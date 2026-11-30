@@ -11,9 +11,9 @@ Earlier iterations of agent tooling in RealizeAlpha relied on fine-grained, per-
 1. **Retire Per-Tool Hooks**: Move disabled per-tool hooks to `.agents/archive/hooks.disabled.json` and document the rationale in `.agents/archive/README.md`.
 2. **Standardize Stage-Boundary Quality Gates**: Consolidate automated verification into deterministic stage boundaries (at the conclusion of the Maker phase and within GitHub Actions CI).
 3. **Consolidate Canonical `software-*` Skills**: Unify all engineering skills under `.github/skills/` (`software-factory`, `software-ideation`, `software-implementation`, `software-release`, `update-docs`) as the single sources of truth.
-4. **Structured Critic Verdict Contract**: Standardize the adversarial review into a machine-readable JSON schema (`CriticAuditVerdict`) verifying the 7 Core Safety Invariants.
+4. **Structured Critic Verdict Contract**: Standardize the adversarial review into a machine-readable JSON schema (`CriticAuditVerdict`) verifying the 7 Core Safety Invariants. The coordinator accepts a task only when the maker reports success, all seven invariant fields are explicitly true, and no blockers are returned.
 
 ## Consequences & Benefits
 - **Zero Inter-Turn Tool Lag**: Agents can perform multi-file edits and intermediate refactoring without interrupted tool calls.
 - **Deterministic CI Parity**: The exact commands executed by the self-healing gate match GitHub Actions (`software-factory-verify.yml`).
-- **Resilient Multi-Iteration Autonomy**: Interrupted workflows recover seamlessly via `.agents/.factory_run_state.json` without duplicating work or tripping merge conflicts.
+- **Explicit Run Recovery**: A normal invocation starts fresh; `--resume` opts into the validated `.agents/.factory_run_state.json` checkpoint. State writes use atomic replacement, and failed task changes are preserved for diagnosis rather than cleaned from the caller's workspace.

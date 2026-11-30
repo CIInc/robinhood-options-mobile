@@ -20,7 +20,9 @@ Features:
 import asyncio
 import json
 import os
+import subprocess
 import sys
+import tempfile
 import time
 from datetime import datetime, timezone
 
@@ -81,15 +83,17 @@ def parse_cli_args(argv):
             _args["focus"] = arg.split("=", 1)[1]
         elif arg == "--dry-run" or arg.startswith("--dry-run="):
             val = arg.split("=", 1)[1] if "=" in arg else "true"
-            _args["dry_run"] = val.lower() in ("true", "1", "yes")
+            _args["dry_run"] = val
         elif arg.startswith("--auto-ideate="):
-            _args["auto_ideate"] = arg.split("=", 1)[1].lower() in ("true", "1", "yes")
+            _args["auto_ideate"] = arg.split("=", 1)[1]
         elif arg.startswith("--release-cadence="):
             _args["release_cadence"] = arg.split("=", 1)[1]
         elif arg.startswith("--release-threshold="):
             _args["release_threshold"] = int(arg.split("=", 1)[1])
         elif arg in ("--metrics", "--show-metrics"):
             _args["show_metrics"] = True
+        elif arg == "--resume":
+            _args["resume"] = True
     return _args
 
 
@@ -97,16 +101,137 @@ def configure(params):
     """Set module-level run parameters. Has no side effects beyond globals."""
     global mode, stages, max_parallel, max_iterations, consecutive_failure_limit
     global focus, auto_ideate, dry_run, release_cadence, release_threshold
-    mode = params.get("mode", "autonomous")  # "autonomous" or "interactive"
-    stages = params.get("stages", "full")    # "full", "ideate", "implement-batch", "single"
-    max_parallel = int(params.get("max_parallel", 1))
-    max_iterations = int(params.get("max_iterations", 3 if mode == "autonomous" else 1))
-    consecutive_failure_limit = int(params.get("failure_limit", 2))
+    global resume_run
+    mode = params.get("mode", "autonomous")
+    stages = params.get("stages", "full")
+    release_cadence = params.get("release_cadence", "milestone")
+    if mode not in ("autonomous", "interactive"):
+        raise ValueError("mode must be 'autonomous' or 'interactive'")
+    if stages not in ("full", "ideate", "implement-batch", "single"):
+        raise ValueError(
+            "stages must be 'full', 'ideate', 'implement-batch', or 'single'"
+        )
+    if release_cadence not in ("milestone", "batch_size", "manual"):
+        raise ValueError(
+            "release_cadence must be 'milestone', 'batch_size', or 'manual'"
+        )
+
+    max_parallel = _positive_int(params, "max_parallel", 1, maximum=4)
+    max_iterations = _positive_int(
+        params, "max_iterations", 3 if mode == "autonomous" else 1
+    )
+    consecutive_failure_limit = _positive_int(params, "failure_limit", 2)
     focus = params.get("focus", "")
-    auto_ideate = bool(params.get("auto_ideate", True))
-    dry_run = bool(params.get("dry_run", False))
-    release_cadence = params.get("release_cadence", "milestone")  # "milestone", "batch_size", "manual"
-    release_threshold = int(params.get("release_threshold", 2))
+    if not isinstance(focus, str):
+        raise ValueError("focus must be a string")
+    auto_ideate = _boolean(params.get("auto_ideate", True), "auto_ideate")
+    dry_run = _boolean(params.get("dry_run", False), "dry_run")
+    resume_run = _boolean(params.get("resume", False), "resume")
+    release_threshold = _positive_int(params, "release_threshold", 2)
+
+
+def _positive_int(params, key, default, maximum=None):
+    value = params.get(key, default)
+    if isinstance(value, bool) or not isinstance(value, (int, str)):
+        raise ValueError(f"{key} must be a positive integer")
+    try:
+        parsed = int(value)
+    except (TypeError, ValueError) as error:
+        raise ValueError(f"{key} must be a positive integer") from error
+    if parsed < 1 or (maximum is not None and parsed > maximum):
+        constraint = f" between 1 and {maximum}" if maximum else " greater than 0"
+        raise ValueError(f"{key} must be{constraint}")
+    return parsed
+
+
+def _boolean(value, name):
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        normalized = value.lower()
+        if normalized in ("true", "1", "yes"):
+            return True
+        if normalized in ("false", "0", "no"):
+            return False
+    raise ValueError(f"{name} must be a boolean")
+
+
+CRITIC_INVARIANTS = (
+    "zero_plaintext_credentials",
+    "feature_access_precedence",
+    "trading_safeguards",
+    "balance_visibility_privacy",
+    "backend_security_complexity",
+    "accessibility_ui_polish",
+    "zero_compile_errors_integrity",
+)
+
+
+def task_plan_error(items, limit):
+    """Return a validation error for malformed or overlapping triage tasks."""
+    if not isinstance(items, list):
+        return "triage items must be a list"
+    if len(items) > limit:
+        return f"triage returned {len(items)} tasks; limit is {limit}"
+
+    seen_targets = {}
+    seen_titles = set()
+    for index, item in enumerate(items):
+        if not isinstance(item, dict):
+            return f"task {index + 1} must be an object"
+        title = item.get("title")
+        targets = item.get("target_files")
+        criteria = item.get("acceptance_criteria")
+        if not isinstance(title, str) or not title.strip():
+            return f"task {index + 1} must have a non-empty title"
+        normalized_title = title.strip().casefold()
+        if normalized_title in seen_titles:
+            return f"duplicate task title: {title}"
+        seen_titles.add(normalized_title)
+        if not isinstance(targets, list) or not targets:
+            return f"task '{title}' must specify target_files"
+        if any(not isinstance(path, str) or not path.strip() for path in targets):
+            return f"task '{title}' has an invalid target file"
+        if not isinstance(criteria, list) or not criteria:
+            return f"task '{title}' must specify acceptance_criteria"
+        if any(not isinstance(criterion, str) or not criterion.strip()
+               for criterion in criteria):
+            return f"task '{title}' has invalid acceptance_criteria"
+        issue_number = item.get("issue_number")
+        if issue_number is not None and (
+                not isinstance(issue_number, int) or
+                isinstance(issue_number, bool) or issue_number < 1):
+            return f"task '{title}' has an invalid issue_number"
+
+        for path in targets:
+            normalized_path = os.path.normpath(path)
+            if normalized_path in (".", "..") or "\\" in normalized_path or \
+                    os.path.isabs(normalized_path) or \
+                    normalized_path.startswith(f"..{os.sep}"):
+                return f"task '{title}' has a target outside the repository"
+            previous = seen_targets.get(normalized_path)
+            if previous:
+                return (
+                    f"tasks '{previous}' and '{title}' both target "
+                    f"{normalized_path}"
+                )
+            seen_targets[normalized_path] = title
+    return None
+
+
+def task_is_approved(maker_result, critic_result):
+    """Require successful maker execution and a complete, unblocked critic pass."""
+    if not isinstance(maker_result, dict) or maker_result.get("success") is not True:
+        return False
+    if not isinstance(critic_result, dict) or critic_result.get("approved") is not True:
+        return False
+    invariants = critic_result.get("invariants")
+    if not isinstance(invariants, dict) or any(
+        invariants.get(name) is not True for name in CRITIC_INVARIANTS
+    ):
+        return False
+    blocking_issues = critic_result.get("blocking_issues")
+    return isinstance(blocking_issues, list) and not blocking_issues
 
 
 # Safe defaults so helpers are usable on import (e.g. from unit tests).
@@ -119,22 +244,51 @@ METRICS_FILE = ".agents/.factory_metrics.json"
 # State & Metrics Utilities
 # -----------------------------------------------------------------------------
 def load_run_state():
+    if not os.path.exists(STATE_FILE):
+        return {"iteration": 0, "completed_tasks": [], "failed_tasks": []}
     try:
-        if os.path.exists(STATE_FILE):
-            with open(STATE_FILE, "r", encoding="utf-8") as f:
-                return json.load(f)
-    except Exception:
-        pass
-    return {"iteration": 0, "completed_tasks": [], "failed_tasks": []}
+        with open(STATE_FILE, "r", encoding="utf-8") as f:
+            state = json.load(f)
+    except (OSError, json.JSONDecodeError) as error:
+        raise RuntimeError(f"Unable to read factory run state {STATE_FILE}") from error
+    if not isinstance(state, dict):
+        raise RuntimeError(f"Factory run state {STATE_FILE} must contain an object")
+    if not isinstance(state.get("iteration", 0), int) or \
+            isinstance(state.get("iteration", 0), bool) or \
+            state.get("iteration", 0) < 0:
+        raise RuntimeError(f"Factory run state {STATE_FILE} has an invalid iteration")
+    if not isinstance(state.get("consecutive_failures", 0), int) or \
+            isinstance(state.get("consecutive_failures", 0), bool) or \
+            state.get("consecutive_failures", 0) < 0:
+        raise RuntimeError(
+            f"Factory run state {STATE_FILE} has invalid consecutive_failures"
+        )
+    for key in ("completed_tasks", "failed_tasks", "verified_titles"):
+        if not isinstance(state.get(key, []), list):
+            raise RuntimeError(f"Factory run state {STATE_FILE} has invalid {key}")
+    state.setdefault("iteration", 0)
+    state.setdefault("consecutive_failures", 0)
+    state.setdefault("completed_tasks", [])
+    state.setdefault("failed_tasks", [])
+    state.setdefault("verified_titles", [])
+    return state
 
 
 def save_run_state(state):
+    directory = os.path.dirname(STATE_FILE)
+    os.makedirs(directory, exist_ok=True)
+    temporary_path = None
     try:
-        os.makedirs(os.path.dirname(STATE_FILE), exist_ok=True)
-        with open(STATE_FILE, "w", encoding="utf-8") as f:
+        with tempfile.NamedTemporaryFile(
+                "w", encoding="utf-8", dir=directory, delete=False) as f:
+            temporary_path = f.name
             json.dump(state, f, indent=2)
-    except Exception as e:
-        log(f"Warning: Unable to persist run state: {e}")
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(temporary_path, STATE_FILE)
+    finally:
+        if temporary_path and os.path.exists(temporary_path):
+            os.unlink(temporary_path)
 
 
 def record_factory_metrics(summary_entry):
@@ -206,6 +360,16 @@ def load_external_context():
     if not os.path.isdir(context_dir):
         return digest
 
+    subprocess.run(
+        [
+            sys.executable,
+            ".agents/context/scripts/validate_context.py",
+            "--check-templates",
+            "--check-staged",
+        ],
+        check=True,
+    )
+
     mapping = {
         "telemetry_crashes": ("telemetry_crashes.json", "telemetry_crashes.template.json"),
         "user_feedback": ("user_feedback.json", "user_feedback.template.json"),
@@ -276,13 +440,21 @@ async def run_pipeline():
     start_time = time.time()
     log(f"Starting Software Factory pipeline: mode={mode}, stages={stages}, max_parallel={max_parallel}, max_iterations={max_iterations}, dry_run={dry_run}, focus='{focus}'")
 
-    state = load_run_state()
-    consecutive_failures = 0
+    state = load_run_state() if resume_run else {
+        "iteration": 0,
+        "consecutive_failures": 0,
+        "completed_tasks": [],
+        "failed_tasks": [],
+        "verified_titles": [],
+    }
+    consecutive_failures = state.get("consecutive_failures", 0)
     iteration = state.get("iteration", 0)
     total_items_attempted = 0
     total_items_completed = 0
     total_items_failed = 0
     circuit_breaker_tripped = False
+    if not dry_run and not resume_run:
+        save_run_state(state)
 
     while iteration < max_iterations:
         iteration += 1
@@ -378,7 +550,7 @@ Return JSON containing:
         triage_prompt = f"""
 You are the Software Factory Triage Coordinator for RealizeAlpha.
 Inspect ROADMAP.md and open GitHub issues (using git/gh tools).
-Identify up to {max_parallel} actionable, unchecked ('- [ ]') items from ROADMAP.md.
+Identify up to {1 if stages == "single" else max_parallel} actionable, unchecked ('- [ ]') items from ROADMAP.md.
 Focus area: '{focus}' (if specified).
 Exclude completed or failed tasks in this run: {state.get('completed_tasks', []) + state.get('failed_tasks', [])}.
 
@@ -419,7 +591,13 @@ Return your plan as JSON matching the schema with:
         plan = await triage_agent(triage_prompt, triage_schema)
         del triage_agent
 
+        if not isinstance(plan, dict):
+            raise RuntimeError("Invalid triage plan: expected an object")
         items = plan.get("items", [])
+        task_limit = 1 if stages == "single" else max_parallel
+        validation_error = task_plan_error(items, task_limit)
+        if validation_error:
+            raise RuntimeError(f"Invalid triage plan: {validation_error}")
         log(f"Triage selected {len(items)} task(s): {[item.get('title') for item in items]}")
         log(f"Triage rationale: {plan.get('rationale')}")
 
@@ -490,6 +668,20 @@ Instructions:
             )
             del maker
 
+            if not isinstance(maker_result, dict) or \
+                    maker_result.get("success") is not True:
+                log(f"Maker did not report success for '{title}'; critic review skipped.")
+                return {
+                    "title": title,
+                    "issue_number": issue_no,
+                    "maker_result": maker_result,
+                    "critic_result": {
+                        "approved": False,
+                        "invariants": {},
+                        "blocking_issues": ["Maker did not report successful verification."],
+                    },
+                }
+
             # Step 3B: Independent Adversarial Critic (Machine-Readable Schema)
             critic = agent(
                 prompt=f"""
@@ -549,15 +741,11 @@ Output an approval decision, per-invariant boolean verification, and any blockin
             )
             del critic
 
-            maker_success = maker_result.get("success", False)
-            critic_approved = critic_result.get("approved", False)
-
-            if not maker_success or not critic_approved:
-                log(f"Task '{title}' failed verification/critique (maker={maker_success}, critic={critic_approved}). Executing automated workspace sanitization & rollback.")
-                try:
-                    os.system("git restore . && git clean -fd")
-                except Exception as e:
-                    log(f"Warning: Failed to sanitize workspace: {e}")
+            if not task_is_approved(maker_result, critic_result):
+                log(
+                    f"Task '{title}' failed verification/critique. "
+                    "Workspace changes were preserved for diagnosis."
+                )
 
             return {
                 "title": title,
@@ -576,11 +764,15 @@ Output an approval decision, per-invariant boolean verification, and any blockin
         # Check approval results
         iteration_successes = 0
         for res in results:
-            approved = res.get("critic_result", {}).get("approved", False)
+            approved = task_is_approved(
+                res.get("maker_result"), res.get("critic_result")
+            )
             issue_id = res.get("issue_number")
             if approved:
                 iteration_successes += 1
                 total_items_completed += 1
+                if res.get("title") and res["title"] not in state["verified_titles"]:
+                    state["verified_titles"].append(res["title"])
                 if issue_id and issue_id not in state["completed_tasks"]:
                     state["completed_tasks"].append(issue_id)
             else:
@@ -593,6 +785,8 @@ Output an approval decision, per-invariant boolean verification, and any blockin
         # Circuit breaker logic
         if iteration_successes == 0 and len(results) > 0:
             consecutive_failures += 1
+            state["consecutive_failures"] = consecutive_failures
+            save_run_state(state)
             log(f"Warning: All tasks in iteration {iteration} failed critic review ({consecutive_failures}/{consecutive_failure_limit}).")
             if consecutive_failures >= consecutive_failure_limit:
                 circuit_breaker_tripped = True
@@ -600,11 +794,16 @@ Output an approval decision, per-invariant boolean verification, and any blockin
                 break
         else:
             consecutive_failures = 0
+            state["consecutive_failures"] = 0
+            save_run_state(state)
 
         # ==============================================================================
         # Phase 4: Documentation & Roadmap Reconciliation
         # ==============================================================================
-        approved_results = [r for r in results if r.get("critic_result", {}).get("approved", False)]
+        approved_results = [
+            r for r in results
+            if task_is_approved(r.get("maker_result"), r.get("critic_result"))
+        ]
         if approved_results:
             phase(f"Iteration {iteration} - 4. Reconcile Documentation & Roadmap")
 
@@ -660,7 +859,7 @@ For each verified item:
             # than waiting for an empty backlog, preventing infinite loops with ideation.
             phase(f"Iteration {iteration} - 6. Release Cadence & Grouping Decision")
 
-            cycle_completed_count = len(state.get("completed_tasks", []))
+            cycle_completed_count = len(state["verified_titles"])
             should_cut_release = False
             release_rationale = ""
 
@@ -671,9 +870,6 @@ For each verified item:
                 if cycle_completed_count >= release_threshold:
                     should_cut_release = True
                     release_rationale = f"Milestone release package complete with {cycle_completed_count} verified feature(s)."
-                elif not items:
-                    should_cut_release = True
-                    release_rationale = "Active milestone backlog completed."
 
             if should_cut_release and cycle_completed_count > 0:
                 log(f"Release Packaging Decision Triggered: {release_rationale}")
@@ -690,9 +886,11 @@ Your task: Bundle verified features from this factory cycle into a cohesive sema
                     role="Release Specialist"
                 )
 
-                categorized_notes = categorize_release_items(state.get("completed_tasks", []))
+                categorized_notes = categorize_release_items(
+                    state["verified_titles"]
+                )
                 release_prompt = f"""
-Prepare and group release package for verified tasks: {state.get('completed_tasks', [])}.
+Prepare and group release package for verified tasks: {state['verified_titles']}.
 Categorized Keep-a-Changelog sections: {json.dumps(categorized_notes, indent=2)}.
 Mode: {mode}, DryRun: {dry_run}, Focus: '{focus}', Cadence: '{release_cadence}'.
 """

@@ -26,7 +26,8 @@ Usage: ./scripts/factory.sh <command> [options]
 
 Commands:
     dry-run [focus]              Simulate a cycle without writing files, state, or metrics.
-    run [focus] [iterations]     Run the autonomous loop (default: 3 iterations).
+    run [focus] [iterations] [--resume]
+                                 Run a new autonomous loop, or explicitly resume saved state.
     interactive [focus]          Run one interactive iteration with user checkpoints.
     context check                Validate context templates and staged files (schema + PII).
     context sample [stream]      Generate a mock context file (telemetry|feedback|brief|calendar|all).
@@ -38,6 +39,7 @@ Commands:
 Examples:
     ./scripts/factory.sh dry-run "agentic trading"
     ./scripts/factory.sh run "portfolio greeks" 2
+    ./scripts/factory.sh run "portfolio greeks" 2 --resume
     ./scripts/factory.sh metrics --ascii
     ./scripts/factory.sh context sample telemetry
 EOF
@@ -58,6 +60,7 @@ case "${CMD}" in
         ITERS="${2:-3}"
         ARGS=(--mode=autonomous --stages=full "--max-iterations=${ITERS}")
         [ -n "${1:-}" ] && ARGS+=("--focus=${1}")
+        [ "${3:-}" = "--resume" ] && ARGS+=(--resume)
         echo "==> Launching autonomous factory loop (${ITERS} iterations)..."
         python3 "${FACTORY_PY}" "${ARGS[@]}"
         ;;

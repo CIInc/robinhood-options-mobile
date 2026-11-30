@@ -12,6 +12,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(REPO_ROOT / ".github/skills/software-factory/scripts"))
@@ -39,6 +40,108 @@ class ImportSideEffectsTest(unittest.TestCase):
     def test_import_has_no_side_effects(self):
         self.assertEqual(_before, _after)
         self.assertNotIn("Starting Software Factory pipeline", _import_out.getvalue())
+
+
+class FactoryConfigurationTest(unittest.TestCase):
+    def setUp(self):
+        fp.configure({})
+
+    def test_bounds_parallelism_and_positive_limits(self):
+        with self.assertRaisesRegex(ValueError, "max_parallel"):
+            fp.configure({"max_parallel": 5})
+        with self.assertRaisesRegex(ValueError, "release_threshold"):
+            fp.configure({"release_threshold": 0})
+
+    def test_invalid_mode_and_stage_are_rejected(self):
+        with self.assertRaisesRegex(ValueError, "mode"):
+            fp.configure({"mode": "surprise"})
+        with self.assertRaisesRegex(ValueError, "stages"):
+            fp.configure({"stages": "unknown"})
+
+    def test_string_false_is_not_truthy(self):
+        fp.configure({"dry_run": "false", "auto_ideate": "0"})
+        self.assertFalse(fp.dry_run)
+        self.assertFalse(fp.auto_ideate)
+
+    def test_resume_flag_is_explicit(self):
+        parsed = fp.parse_cli_args(["--resume"])
+        self.assertTrue(parsed["resume"])
+        fp.configure(parsed)
+        self.assertTrue(fp.resume_run)
+
+
+class TaskPlanValidationTest(unittest.TestCase):
+    def _task(self, title, targets):
+        return {
+            "title": title,
+            "target_files": targets,
+            "acceptance_criteria": ["Behavior is verified"],
+        }
+
+    def test_disjoint_tasks_pass(self):
+        items = [
+            self._task("First", ["lib/first.dart"]),
+            self._task("Second", ["lib/second.dart"]),
+        ]
+        self.assertIsNone(fp.task_plan_error(items, 2))
+
+    def test_overlapping_tasks_are_rejected(self):
+        items = [
+            self._task("First", ["lib/shared.dart"]),
+            self._task("Second", ["lib/shared.dart"]),
+        ]
+        self.assertIn("both target", fp.task_plan_error(items, 2))
+
+    def test_task_count_and_paths_are_bounded(self):
+        items = [
+            self._task("First", ["lib/first.dart"]),
+            self._task("Second", ["lib/second.dart"]),
+        ]
+        self.assertIn("limit is 1", fp.task_plan_error(items, 1))
+        self.assertIn(
+            "outside the repository",
+            fp.task_plan_error([self._task("Escape", ["../outside"])], 1),
+        )
+
+
+class TaskApprovalTest(unittest.TestCase):
+    def _verdict(self):
+        return {
+            "approved": True,
+            "invariants": {key: True for key in fp.CRITIC_INVARIANTS},
+            "blocking_issues": [],
+        }
+
+    def test_requires_maker_success_and_all_critic_invariants(self):
+        self.assertTrue(fp.task_is_approved({"success": True}, self._verdict()))
+        self.assertFalse(fp.task_is_approved({"success": False}, self._verdict()))
+        verdict = self._verdict()
+        verdict["invariants"]["trading_safeguards"] = False
+        self.assertFalse(fp.task_is_approved({"success": True}, verdict))
+
+    def test_blockers_prevent_approval(self):
+        verdict = self._verdict()
+        verdict["blocking_issues"] = ["Missing test evidence"]
+        self.assertFalse(fp.task_is_approved({"success": True}, verdict))
+
+
+class RunStatePersistenceTest(unittest.TestCase):
+    def test_state_is_written_atomically_and_bad_json_is_reported(self):
+        with tempfile.TemporaryDirectory() as directory:
+            state_path = Path(directory) / "nested" / "state.json"
+            with patch.object(fp, "STATE_FILE", str(state_path)):
+                expected = {
+                    "iteration": 2,
+                    "consecutive_failures": 0,
+                    "completed_tasks": [17],
+                    "failed_tasks": [],
+                    "verified_titles": [],
+                }
+                fp.save_run_state(expected)
+                self.assertEqual(fp.load_run_state(), expected)
+                state_path.write_text("{", encoding="utf-8")
+                with self.assertRaisesRegex(RuntimeError, "Unable to read"):
+                    fp.load_run_state()
 
 
 class InferTestFilesTest(unittest.TestCase):
@@ -104,7 +207,8 @@ class MetricsSummaryTest(unittest.TestCase):
     def test_empty_runs(self):
         stats = metrics_summary.calculate_stats([])
         self.assertEqual(stats["total_runs"], 0)
-        self.assertEqual(stats["success_rate"], 100.0)
+        self.assertIsNone(stats["success_rate"])
+        self.assertIn("`N/A`", metrics_summary.format_markdown(stats, [], 5))
 
     def test_mixed_runs(self):
         runs = [

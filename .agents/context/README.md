@@ -45,3 +45,6 @@ python3 .agents/context/scripts/validate_context.py --check-staged
 # Generate sample mock fixtures for offline simulation & dry-runs
 python3 .agents/context/scripts/validate_context.py --generate-sample all
 ```
+
+The factory runs both template and staged-file validation automatically before
+loading this context into an agent prompt. Invalid context prevents ingestion.

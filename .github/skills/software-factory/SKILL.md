@@ -16,23 +16,24 @@ repeating iteratively across backlog slices until the target horizon is complete
 Optional parameters passed as text or key-value pairs:
 - `mode`: `autonomous` (default) or `interactive`
   - In `autonomous` mode, the factory runs continuously as a closed loop: high-confidence ideation items are discovered, scored against the Factory Readiness Rubric, and recorded in `ROADMAP.md`; implementation tasks run through Maker-Verifier-Critic loops; commits are created automatically referencing `#<issue-num>`; and verified issues are closed. Production release deployment (`software-release` pushing to `main` / `promote.yml`) preserves an explicit confirmation gate unless `confirm_release_push=true` is set.
-  - In `interactive` mode, the factory stops and presents decisions to the user before recording proposals, staging commits, or closing issues.
-- `stages`: `full` (`ideate -> triage -> implement -> docs -> release-check`), `implement-batch` (implement $N$ items), or `single` (one item end-to-end). Defaults to `single` when an explicit item or constraint is provided, or `full` when unconstrained.
-- `max_parallel`: `1..4` concurrent worker items (default: `1`).
-  - **Disjoint Ownership Partitioning Rule**: Concurrent workers (`workspace="branch"` or `"share"`) may only implement items whose modified source files in `lib/` and `functions/src/` are disjoint so workers never collide on shared state stores or widgets. Shared repository files (`ROADMAP.md`, `CHANGELOG.md`, `PRODUCT.md`) must be reconciled once in the aggregation phase by the coordinator.
+  - In `interactive` mode, automated commits and issue closures are held. Actual user prompts depend on the host agent runtime; the standalone CLI does not provide an approval UI.
+- `stages`: `full`, `ideate`, `implement-batch`, or `single`. `single` limits triage to one task; `implement-batch` uses `max_parallel`. The pipeline defaults to `full`.
+- `max_parallel`: `1..4` concurrent worker items (default: `1`); values outside that range are rejected.
+  - **Disjoint Ownership Partitioning Rule**: The coordinator validates the task count and target-file overlap before execution. Shared repository files (`ROADMAP.md`, `CHANGELOG.md`, `PRODUCT.md`) should be reconciled once by the coordinator.
 - `max_iterations`: Maximum continuous loop iterations in autonomous mode (default: `3` in `autonomous`, `1` in `interactive`).
 - `failure_limit`: Number of consecutive failed iterations before the Repetitive Failure Circuit Breaker trips and halts the loop (default: `2`).
 - `focus`: Optional product or architectural area (e.g., `"agentic trading"`, `"portfolio greeks"`, `"v0.62.x"`).
 - `auto_ideate`: `true` (default) or `false`. When enabled, the factory automatically discovers and ranks candidate features from open issues and backlog gaps prior to implementation.
-- `dry_run`: `true` or `false` (default: `false`). Simulates a cycle without writing files, run state, metrics, issues, or commits. Under `run_workflow` the dry-run logs candidate tasks, target files, companion tests, and applicable invariants; standalone (`./scripts/factory.sh dry-run`) agents are stubbed, so only control flow and context loading are exercised.
-- `release_cadence`: `milestone` (default), `batch_size`, or `manual`. Determines when to trigger release packaging and cut a release, rather than waiting for an empty backlog (which creates an infinite loop with ongoing ideation).
+- `dry_run`: `true` or `false` (default: `false`). Simulates a cycle without writing files, run state, metrics, issues, or commits. Under `run_workflow` the dry-run logs candidate tasks, target files, companion tests, and applicable invariants; standalone CLI runs use stub agents and cannot implement work.
+- `resume`: `true` or `false` (default: `false`). By default, start a fresh run and replace the saved run state. Use `--resume` to continue the saved iteration and task lists explicitly.
+- `release_cadence`: `milestone` (default), `batch_size`, or `manual`. `batch_size` and `milestone` currently trigger packaging when the current run's verified-task count reaches `release_threshold`; active GitHub milestone completion is not queried. `manual` skips automatic packaging.
 - `release_threshold`: Number of verified features required to trigger a release packaging decision (default: `2`).
 
 ---
 
 ## Architecture: Staged Maker–Verifier–Critic Loop
 
-Every implementation task moves through a deterministic 5-stage state machine:
+Every implementation task is intended to move through this 5-stage process:
 
 ```
 [Stage 1: Spec & Invariants] -> [Stage 2: Maker (Code + Tests)] -> [Stage 3: Self-Healing Gate]
@@ -100,7 +101,10 @@ The critic returns a machine-readable `CriticAuditVerdict` JSON payload:
 }
 ```
 
-If the critic identifies blocking issues or missing tests, return to **Stage 2 (Maker)** for remediation.
+The coordinator accepts an item only when the Maker reports success, the critic
+approves, all seven invariant fields are explicitly `true`, and the blocker list
+is empty. A rejected task's workspace is preserved for diagnosis; never clean or
+restore the caller's repository as a rollback strategy.
 
 ### Stage 5: Reconciler, Documentation & Git Lifecycle
 - Update dedicated feature documentation in `docs/` and `PRODUCT.md` for new architectural capabilities or services.
@@ -113,7 +117,7 @@ If the critic identifies blocking issues or missing tests, return to **Stage 2 (
 ### Stage 6: Release Cadence & Feature Grouping Decision
 To break the infinite loop where ongoing ideation continuously adds new backlog items, the workflow evaluates release packaging inside the cycle:
 - **Feature Grouping**: Groups verified features from the current cycle into a coherent release package.
-- **Cadence Evaluation**: Checks if `release_cadence == "batch_size"` meets `release_threshold` or if active milestone tasks are satisfied.
+- **Cadence Evaluation**: Checks whether the current run's approved task count reaches `release_threshold`. Active GitHub milestone completion is not currently evaluated.
 - **Release Packaging**: Runs `software-release` to bump `pubspec.yaml`, audit safety invariants, generate release notes, and conclude the release cycle (requiring manual push confirmation before pushing tags to `main`).
 
 ---

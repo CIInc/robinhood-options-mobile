@@ -10,14 +10,14 @@ In an autonomous closed-loop software factory, **Ideation & Backlog Discovery** 
 ## Decision
 1. **In-Workflow Release Decision Phase**: Introduce an explicit **Phase 6: Release Cadence & Grouping Decision** inside the continuous loop rather than treating releases as an external trigger after complete backlog drain.
 2. **Configurable Cadence Policies**: Support three release triggering modes:
-   - `milestone` (default): Packages and cuts a release when the active release milestone criteria or feature batch threshold (`release_threshold`, default: 2) is reached.
-   - `batch_size`: Packages and cuts a release as soon as $N$ verified features have passed Maker-Verifier-Critic gates.
+   - `milestone` (default): Currently packages when the current run's verified-task count reaches `release_threshold` (default: 2); GitHub milestone completion is not queried.
+   - `batch_size`: Packages when the current run's verified-task count reaches $N$ (`release_threshold`).
    - `manual`: Bypasses automated releases, holding verified commits on feature branches for developer sign-off.
 3. **Milestone Horizon Isolation**: During Phase 1 (Ideation), newly discovered features are classified by horizon. Proposals queued for future releases are tagged with `future_horizon: True` and recorded under future milestone headings in `ROADMAP.md` without expanding the active release milestone scope.
-4. **Automated Keep-a-Changelog Categorization**: Automatically parse conventional commit prefixes (`feat`, `fix`, `perf`, `sec`) into standard Keep-a-Changelog sections (`### Added`, `### Fixed`, `### Changed`, `### Security`) during release packaging.
+4. **Automated Keep-a-Changelog Categorization**: Categorize verified task titles by conventional prefixes (`feat`, `fix`, `perf`, `sec`) into standard Keep-a-Changelog sections (`### Added`, `### Fixed`, `### Changed`, `### Security`) during release packaging.
 5. **Human Gate for Release Tags**: In-workflow packaging generates release notes, bumps semantic version in `pubspec.yaml`, and creates the release commit, but strictly preserves a human confirmation gate before pushing git tags to `main` or triggering store deployment pipelines.
 
 ## Consequences & Benefits
-- **Deterministic Release Velocity**: Software is continuously packaged and released in small, verified increments (e.g. 2–3 features per release) rather than accumulating risky, monolithic releases.
+- **Bounded Release Batches**: Software can be packaged after a configured number of verified tasks rather than waiting for backlog exhaustion. Milestone completion detection remains future work.
 - **Backlog Scope Protection**: Ongoing ideation continues to enrich the long-term product roadmap without delaying the current release cycle.
 - **Zero Infinite Loop Risk**: The autonomous factory reliably completes cycles and reaches release milestones even with an infinite supply of candidate ideas.

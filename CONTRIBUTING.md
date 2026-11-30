@@ -31,7 +31,7 @@ flowchart TD
 
     Choice -- "External Operational Signals" --> Staging["1. Stage scrubbed context in .agents/context/"]
     Staging --> ValidateContext["2. Validate: python3 .agents/context/scripts/validate_context.py"]
-    ValidateContext --> FactoryRun["3. Trigger /software-factory or software-factory-dispatch.yml"]
+    ValidateContext --> FactoryRun["3. Trigger /software-factory (run_workflow)"]
 
     Choice -- "Release Audit / Promotion" --> Release["1. Run /software-release bump='<patch|minor>'"]
     Release --> HumanConfirm["2. Review diff, changelog, and confirm tag push"]

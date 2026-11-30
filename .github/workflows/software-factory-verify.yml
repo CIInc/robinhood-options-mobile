@@ -39,6 +39,8 @@ jobs:
     steps:
       - name: Checkout source
         uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
 
       - name: Path Filter
         id: filter
@@ -72,7 +74,7 @@ jobs:
 
       - name: Validate YAML workflow files
         run: |
-          python3 -c "import yaml, glob; [yaml.safe_load(open(f)) for f in glob.glob('.github/workflows/*.yml')]; print('All workflow YAML files valid')"
+          ruby -e 'require "yaml"; Dir.glob(".github/workflows/*.yml").each { |file| YAML.load_file(file); puts "#{file}: valid" }'
 
       - name: Validate Python workflow script syntax
         run: |
@@ -142,6 +144,8 @@ jobs:
     steps:
       - name: Checkout source
         uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
 
       - name: Install Flutter
         uses: subosito/flutter-action@v2
@@ -157,6 +161,66 @@ jobs:
 
       - name: Strict static analysis (Zero compile/analysis errors)
         run: flutter analyze --no-fatal-infos
+
+      - name: Run impacted Flutter tests
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          RUN_FULL_SUITE: ${{ inputs.run_full_suite }}
+        run: |
+          if [ "$RUN_FULL_SUITE" = "true" ]; then
+            flutter test
+            exit 0
+          fi
+
+          if [ -z "$BASE_SHA" ]; then
+            echo "No pull request base SHA; skipping targeted tests."
+            exit 0
+          fi
+
+          python3 - "$BASE_SHA" <<'PY'
+          import os
+          import subprocess
+          import sys
+
+          base_sha = sys.argv[1]
+          changed = subprocess.check_output(
+              ["git", "diff", "--name-only", "--relative", f"{base_sha}...HEAD"],
+              text=True,
+          ).splitlines()
+          tests = set()
+          missing_companions = []
+
+          for path in changed:
+              if path.startswith("test/") and path.endswith("_test.dart"):
+                  tests.add(path)
+              elif path.startswith("lib/") and path.endswith(".dart"):
+                  relative = path[len("lib/"):]
+                  stem, extension = os.path.splitext(relative)
+                  basename = os.path.basename(stem)
+                  candidates = (
+                      f"test/{basename}_test{extension}",
+                      f"test/{stem}_test{extension}",
+                  )
+                  companions = [candidate for candidate in candidates
+                                if os.path.isfile(candidate)]
+                  if companions:
+                      tests.update(companions)
+                  else:
+                      missing_companions.append(path)
+
+          for path in missing_companions:
+              print(
+                  f"::warning file=src/robinhood_options_mobile/{path}::"
+                  f"No companion Flutter test found for {path}"
+              )
+          if tests:
+              subprocess.run(
+                  ["flutter", "test", *sorted(tests)],
+                  check=True,
+              )
+          else:
+              print("No changed Dart source or test files; no Flutter tests selected.")
+          PY
 
   cloud_functions_gate:
     name: Cloud Functions Gate

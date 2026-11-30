@@ -35,7 +35,10 @@ def calculate_stats(runs: list) -> dict:
     total_duration = sum(r.get("duration_seconds", 0.0) for r in runs)
     cb_trips = sum(1 for r in runs if r.get("circuit_breaker_tripped"))
 
-    success_rate = 100.0 if (items_completed + items_failed) == 0 else (items_completed / (items_completed + items_failed)) * 100
+    denominator = items_completed + items_failed
+    success_rate = None if denominator == 0 else (
+        items_completed / denominator
+    ) * 100
     avg_duration = 0.0 if total_runs == 0 else total_duration / total_runs
 
     return {
@@ -52,6 +55,10 @@ def calculate_stats(runs: list) -> dict:
 
 
 def format_markdown(stats: dict, runs: list, limit: int) -> str:
+    success_rate = (
+        "N/A" if stats["success_rate"] is None
+        else f"{stats['success_rate']:.1f}%"
+    )
     lines = [
         "### 📊 Software Factory Telemetry & Performance Dashboard",
         "",
@@ -59,9 +66,9 @@ def format_markdown(stats: dict, runs: list, limit: int) -> str:
         "|---|---|---|",
         f"| **Total Factory Runs** | `{stats['total_runs']}` | Total executed pipelines |",
         f"| **Total Cycles / Iterations** | `{stats['total_iterations']}` | Iterations through autonomous loop |",
-        f"| **Items Completed** | `{stats['items_completed']}` | Verified & shipped features/fixes |",
+        f"| **Items Completed** | `{stats['items_completed']}` | Critic-approved tasks |",
         f"| **Items Failed** | `{stats['items_failed']}` | Tasks failing verification or critic |",
-        f"| **Pass Rate** | `{stats['success_rate']:.1f}%` | Maker-Verifier-Critic success percentage |",
+        f"| **Pass Rate** | `{success_rate}` | Maker-Verifier-Critic approval percentage |",
         f"| **Circuit Breaker Trips** | `{stats['cb_trips']}` | Repetitive failure halts |",
         f"| **Avg Cycle Latency** | `{stats['avg_duration']:.1f}s` | Mean duration per factory run |",
         "",
@@ -87,13 +94,17 @@ def format_markdown(stats: dict, runs: list, limit: int) -> str:
 
 
 def format_ascii(stats: dict, runs: list, limit: int) -> str:
+    success_rate = (
+        "N/A" if stats["success_rate"] is None
+        else f"{stats['success_rate']:.1f}%"
+    )
     lines = [
         "+-----------------------------------------------------------------------+",
         "|        SOFTWARE FACTORY TELEMETRY & PERFORMANCE DASHBOARD             |",
         "+-----------------------------------------------------------------------+",
         f"| Total Runs:             {stats['total_runs']:<10} | Cycles Completed:      {stats['total_iterations']:<10} |",
         f"| Items Completed:        {stats['items_completed']:<10} | Items Failed:          {stats['items_failed']:<10} |",
-        f"| Pass Rate:              {stats['success_rate']:<9.1f}% | Circuit Breaker Trips: {stats['cb_trips']:<10} |",
+        f"| Pass Rate:              {success_rate:<10} | Circuit Breaker Trips: {stats['cb_trips']:<10} |",
         f"| Average Duration:       {stats['avg_duration']:<8.1f}s | Total Duration:        {stats['total_duration']:<8.1f}s |",
         "+-----------------------------------------------------------------------+",
         f"| RECENT RUNS (Last {min(limit, len(runs))} runs):",

@@ -58,21 +58,22 @@ Use these copy-pasteable slash command invocations or the `./scripts/factory.sh`
 
 | Developer Scenario | Slash Command Invocation | Developer CLI (`scripts/factory.sh`) | Description |
 |---|---|---|---|
-| **Autonomous Loop Overnight** | `/software-factory mode="autonomous" stages="full" max_iterations=3` | `./scripts/factory.sh run "<focus>" 3` | Runs continuous closed loop: ideate, score, triage, parallel implement, verify, reconcile, and commit. |
-| **Autonomous Milestone Release** | `/software-factory release_cadence="milestone" release_threshold=3` | `./scripts/factory.sh run "" 3` | Evaluates in-workflow feature grouping and cuts a semantic release when batch threshold is reached. |
+| **Agent-Runtime Autonomous Loop** | `/software-factory mode="autonomous" stages="full" max_iterations=3` | — | Runs the agent-backed loop only in a host that injects the `agent` runtime. |
+| **Local CLI Smoke Run** | — | `./scripts/factory.sh run "<focus>" 3` | Standalone CLI uses stub agents; it does not ideate, implement, critique, commit, or close issues. |
+| **Release Packaging Threshold** | `/software-factory release_cadence="milestone" release_threshold=3` | — | Packages when the current run's approved-task count reaches the threshold; GitHub milestone completion is not evaluated. |
 | **Simulation / Dry-Run** | `/software-factory dry_run=true stages="full"` | `./scripts/factory.sh dry-run "<focus>"` | Simulates a cycle without writing files, state, metrics, or commits (full output requires `run_workflow`). |
-| **Single-Item Interactive** | `/software-implementation mode="interactive" focus="<title>"` | `./scripts/factory.sh interactive "<title>"` | Guided Maker-Verifier-Critic loop with human approval checkpoints before staging commits. |
+| **Single-Item Interactive** | `/software-implementation mode="interactive" focus="<title>"` | `./scripts/factory.sh interactive "<title>"` | The skill guides a focused interactive implementation; standalone CLI remains stubbed and does not provide an agent approval UI. |
 | **Ideation & Backlog Discovery** | `/software-ideation focus="agentic trading"` | `./scripts/factory.sh dry-run "agentic trading"` | Evaluates backlog candidates against the 8-point Readiness Rubric and records qualified proposals. |
 | **Context Schema Validation** | — | `./scripts/factory.sh context check` | Validates templates and live context for schemas and Zero-PII compliance. |
 | **Mock Context Generation** | — | `./scripts/factory.sh context sample telemetry` | Scaffolds mock telemetry or user feedback fixtures for offline testing. |
 | **Telemetry Dashboard** | — | `./scripts/factory.sh metrics [--ascii]` | Displays execution performance dashboard, pass rates, and cycle latency. |
 | **Release Preparation & Audit** | `/software-release bump="patch"` | — | Prepares semantic version bump, syncs release notes, audits safety invariants, requiring manual push confirmation. |
 | **Documentation Synchronization** | `/update-docs` | — | Reconciles `ROADMAP.md` Quick Stats, bounds Key Highlights ($\le 5$), and updates `CHANGELOG.md`. |
-| **Disaster Recovery (Resume)** | `/software-factory mode="autonomous"` | `./scripts/factory.sh run` | Automatically reads `.agents/.factory_run_state.json` and resumes from the last completed iteration. |
-| **Reset Circuit Breaker** | — | `./scripts/factory.sh reset` | Clears tripped failure counters and unblocks autonomous factory execution. |
+| **Disaster Recovery (Resume)** | `/software-factory resume=true` | `./scripts/factory.sh run "<focus>" 3 --resume` | Explicitly resumes the saved iteration/task state. A normal run starts a fresh state. |
+| **Reset Saved Run State** | — | `./scripts/factory.sh reset` | Removes the persisted checkpoint after inspection; use a fresh run or explicitly resume with `--resume`. |
 
 > [!NOTE]
-> Outside `run_workflow`, `factory.sh` runs the pipeline with **stubbed agents**: it exercises control flow, context loading, and test mapping, but produces no ideation, rubric scores, or execution DAG. Dry-runs write no files, state, or metrics.
+> Outside `run_workflow`, `factory.sh` runs the pipeline with **stubbed agents**: it exercises control flow and context loading, but produces no ideation, rubric scores, or task plan. Dry-runs write no files, state, or metrics. The GitHub Actions dispatch workflow is a dry-run smoke test, not an agent-backed autonomous execution environment.
 
 Parallel multi-item execution via `run_workflow` (real agents):
 
@@ -98,9 +99,10 @@ call_tool("run_workflow",
 
 | Capability | Enforcement |
 |---|---|
-| Companion test mapping, context schema/PII validation, metrics ledger & dashboard, run-state resume, circuit breaker counter, changelog prefix categorization | **Deterministic code** (`factory_pipeline.py`, `validate_context.py`, `metrics_summary.py`), unit-tested |
-| Format/analyze/test/lint gates, ROADMAP bounds, plaintext-token scan, no committed live context | **CI** (`software-factory-verify.yml`) |
-| Ideation, rubric scoring, deduplication judgment, triage/partitioning, critic verdicts, release grouping & version bump | **Agent-guided** (prompts + structured output schemas under `run_workflow`) |
+| Companion-test path heuristic, task-plan shape/count/path-overlap validation, config validation, run-state persistence, metrics summary, changelog prefix categorization | **Deterministic code** (`factory_pipeline.py`, `metrics_summary.py`), helper-tested |
+| Context schema/PII validation at ingestion and in CI, Python syntax, roadmap bounds, plaintext-token scan, no committed live context | **Deterministic code + CI** (`factory_pipeline.py`, `validate_context.py`, `software-factory-verify.yml`) |
+| Dart formatting/analyzer and impacted Flutter tests (or full suite on manual opt-in); Cloud Functions lint/build/tests | **CI** (`software-factory-verify.yml`) |
+| Ideation, rubric scoring, deduplication judgment, file selection, actual command execution, release grouping & version bump | **Agent-guided** under an injected `run_workflow` host; output claims are not independently executed by the standalone script |
 | Model fallback on quota exhaustion, release blackout around macro events | **Manual / planned** — not automated today |
 
 ---
@@ -176,11 +178,11 @@ sequenceDiagram
 ```
 
 ### 2.1 Full-Cycle Phases
-When invoked with `stages="full"`, each loop iteration runs six phases (Phase 3 runs the per-task 5-stage state machine in §4):
+When invoked through an agent host that injects the `agent` runtime with `stages="full"`, each loop iteration attempts these phases (Phase 3 uses the Maker/Verifier/Critic sequence in §4):
 1. **Ideation & Backlog Discovery**: Scans `PRODUCT.md`, `ROADMAP.md`, and open GitHub issues. Scores candidate proposals against the **Software Factory Readiness Rubric** (bounded scope, testable without external live credentials, compliant with the 7 safety invariants) and automatically records qualified items in `ROADMAP.md` under their appropriate milestone horizon.
 2. **Triage & Disjoint Partitioning**: Evaluates unchecked tasks in the active horizon and selects up to `max_parallel` items with mutually disjoint file boundaries.
-3. **Implementation & Verification**: Executes the Maker agent and Self-Healing Verifier loop with companion test mapping and up to 3 repair retries.
-4. **Adversarial Critique**: Spawns an isolated critic subagent that audits the diff against the 7 Core Safety Invariants without shared author bias, producing a structured `CriticAuditVerdict`.
+3. **Implementation & Verification**: Asks the Maker agent to implement and run focused checks. The pipeline does not itself execute or independently verify those shell commands; the returned Maker result must report success.
+4. **Adversarial Critique**: Asks a critic agent to audit the task and return a structured verdict. The pipeline accepts a task only when Maker success is true, the critic approves, all seven invariant fields are true, and no blockers are listed.
 5. **Reconciliation & Git Lifecycle**: Reconciles documentation, updates `ROADMAP.md` Quick Stats, creates conventional commits (`feat(...): ... (#<num>)`), and closes verified issues (`gh issue close <num>`).
 6. **Release Cadence & Grouping Decision**: Evaluates milestone/batch completion criteria. If satisfied, groups completed features, bumps semantic version in `pubspec.yaml`, generates release notes in `CHANGELOG.md`, and concludes the cycle.
 
@@ -192,7 +194,14 @@ When running multiple tasks in parallel (`max_parallel > 1` via `workspace="bran
 ---
 
 ### 2.3 Release Cadence
-Release cuts are decided inside the loop (Phase 6) rather than after the backlog empties, because ideation keeps adding work. `release_cadence` is `milestone` (default; cut when the active milestone is done or `release_threshold` features are verified), `batch_size` (cut every `release_threshold` features), or `manual`. Future-milestone proposals are tagged `future_horizon` so they do not extend the current release. Pushing release tags to `main` always requires human confirmation. Rationale: [ADR-003](adr/0003-in-workflow-release-cadence.md).
+Release packaging is checked after an approved batch. `milestone` and `batch_size` currently both use the current run's approved-task count and `release_threshold`; the pipeline does not query whether a GitHub milestone is complete. `manual` skips automatic packaging. Release tags pushed to `main` remain subject to the separate human confirmation gate. Future-milestone proposals should be tagged `future_horizon`. Rationale: [ADR-003](adr/0003-in-workflow-release-cadence.md).
+
+### Run State and Workspace Safety
+
+- A normal invocation starts a fresh run and resets the saved task/iteration state. Use `--resume` (or `./scripts/factory.sh run "<focus>" 3 --resume`) to continue the persisted state explicitly.
+- State JSON is validated when loaded and written using an atomic replace. A malformed or unreadable state is an error; inspect or back it up before resetting it.
+- The pipeline validates task count, target paths, and duplicate target ownership before starting a batch. It does not automatically restore or clean the caller's repository after a failure; preserve the workspace for diagnosis.
+- Standalone CLI and GitHub Actions smoke runs use stub agents. To run real work, use the injected agent runtime documented in §1. The dispatch workflow intentionally has read-only repository permissions and runs dry-run only.
 
 ---
 
@@ -371,7 +380,7 @@ When autonomous cycles encounter environment anomalies or gate rejections, consu
 | **Companion Test Not Found**<br>`Warning: No companion test found` | Source file in a nested directory (`lib/services/`, `lib/widgets/`) lacks a mirrored or flat test file. | Dual-path resolution automatically checks `test/<name>_test.dart` and `test/<dir>/<name>_test.dart`. Maker agent creates `test/<name>_test.dart`. | Follow standard naming conventions: `lib/<path>/<name>.dart` $\to$ `test/<name>_test.dart`. |
 | **Disjoint Partitioning Collision**<br>`Tasks touch non-disjoint files` | Multiple unreleased tasks modify overlapping state stores (e.g. `PortfolioStore`) or shared widgets. | The Triage agent is instructed to defer colliding tasks to later iterations; verify in the triage output. | Keep feature scope focused on 1–3 files to maximize parallel partition capacity. |
 | **Staged Context PII Leak**<br>`validate_context.py failed` | External context contains unscrubbed emails, Bearer tokens, API keys, or customer account identifiers. | `python3 .agents/context/scripts/validate_context.py --check-staged`<br>Sanitize violating tokens in `.agents/context/*.json`. | Always scrub identifiers and verify `pii_scrubbed: true` before staging runtime telemetry. |
-| **Infinite Backlog Loop**<br>`Iterations exhausted on ongoing ideation` | Continuous loop discovers new ideas endlessly without cutting a release. | Specify `release_cadence="milestone"` or `release_threshold=2` to group verified features into a release cut. | Ensure in-workflow release cadence decisions evaluate milestone completion boundaries. |
+| **Release Threshold Not Reached**<br>`No package created` | Current run has fewer approved tasks than `release_threshold`, or cadence is `manual`. | Lower the threshold for a future run or use the manual release process. | `milestone` currently uses the same verified-task threshold; active GitHub milestone completion is not evaluated. |
 
 ---
 
@@ -418,14 +427,14 @@ flowchart TD
    - Pre-clustered friction points are passed to the Ideation agent to inform UI polish and accessibility proposals.
 4. **Market Calendar & Economic Infrastructure (`market_calendar.json`)**:
    - Staged macro dates (FOMC rate decisions, CPI releases, quadruple witching, exchange holidays) and OCC corporate action memos.
-   - Passed to the Ideation and Release agents as context. **Not enforced:** nothing currently blocks releases around these events; check the calendar manually before promoting trading-engine changes.
+   - Loaded as context for the Ideation agent only. **Not enforced:** it does not block release packaging; check the calendar manually before promoting trading-engine changes.
 
 ### 2. Privacy & PII Scrubbing Rules
 - External context collectors must scrub customer identifiers, private account balances, passwords, and brokerage OAuth credentials before writing to `.agents/context/`.
 - Live context files (`.agents/context/*.json`) are ignored by `.gitignore`, ensuring transient runtime telemetry is never committed to repository history.
 
 ### 3. Outbound Team Webhooks
-Upon cycle completion or release cut in GitHub Actions (`software-factory-dispatch.yml`), the factory posts a summary message to the team's messaging channel via `SLACK_WEBHOOK_URL`, `TEAMS_WEBHOOK_URL`, or `DISCORD_WEBHOOK_URL`.
+Outbound notifications are not currently dispatched by the GitHub Actions smoke-test workflow. A future agent-runtime integration may publish sanitized cycle summaries through team webhooks.
 
 ---
 
@@ -466,8 +475,8 @@ The Software Factory integrates directly into GitHub Actions workflows:
    - Executes strict `dart format`, `flutter analyze --no-fatal-infos`, impacted tests, and Cloud Functions `npm run lint && npm run build && npm test`.
 
 2. **`software-factory-dispatch.yml`**:
-   - On-demand and scheduled `workflow_dispatch` trigger supporting parameters: `mode`, `stages`, `dry_run`, `max_iterations`, `failure_limit`, and `focus`.
-   - Executes verification gates, outputs GITHUB_STEP_SUMMARY tables, and archives `.agents/.factory_*.json` run state and metrics as job artifacts.
+   - On-demand CLI smoke test accepting an optional focus label.
+   - Runs the standalone pipeline in dry-run mode with stub agents and read-only repository permissions. It does not execute factory agents, mutate files, comment on PRs, dispatch webhooks, or archive run state.
 
 3. **`cd.yml`**:
    - Enforces strict static analysis (with `continue-on-error: true` removed from `flutter analyze`) and Cloud Functions TypeScript compilation on all pushes to `main` and release builds.
