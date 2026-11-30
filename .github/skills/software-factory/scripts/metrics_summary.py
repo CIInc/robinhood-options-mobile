@@ -14,6 +14,50 @@ import json
 import os
 import sys
 
+SUMMARY_COMMENT_MARKER = "<!-- software-factory-summary -->"
+
+
+def format_run_summary_markdown(entry: dict) -> str:
+    """Format a single factory run summary entry as a sticky PR comment / step summary."""
+    focus_val = entry.get("focus") or "_none_"
+    cb = "⚠️ Tripped" if entry.get("circuit_breaker_tripped") else "Clean"
+    return "\n".join([
+        SUMMARY_COMMENT_MARKER,
+        "### 🤖 Autonomous AI Software Factory Execution Summary",
+        "",
+        "| Metric | Value |",
+        "|---|---|",
+        f"| **Mode / Stages** | `{entry.get('mode', 'autonomous')}` / `{entry.get('stages', 'full')}` |",
+        f"| **Focus** | `{focus_val}` |",
+        f"| **Dry Run** | `{entry.get('dry_run', False)}` |",
+        f"| **Duration** | `{entry.get('duration_seconds', 0.0)}s` |",
+        f"| **Iterations** | `{entry.get('iterations_completed', 0)}` |",
+        f"| **Completed Tasks** | `{entry.get('items_completed', 0)}` |",
+        f"| **Failed Tasks** | `{entry.get('items_failed', 0)}` |",
+        f"| **Circuit Breaker** | {cb} |",
+        f"| **Release Cadence** | `{entry.get('release_cadence', 'milestone')}` (threshold: `{entry.get('release_threshold', 2)}`) |",
+        "",
+        "> Updated by GitHub Actions Software Factory Dispatch (`software-factory-dispatch.yml`).",
+    ])
+
+
+def build_webhook_payload(entry: dict, webhook_url: str = "") -> dict:
+    """Build a Slack/Teams (`text`) or Discord (`content`) webhook JSON payload."""
+    cb = "Tripped" if entry.get("circuit_breaker_tripped") else "Clean"
+    focus_val = entry.get("focus") or "none"
+    text = (
+        "RealizeAlpha Software Factory Run\n"
+        f"- Mode / Stages: {entry.get('mode', 'autonomous')} / {entry.get('stages', 'full')} (dry_run={entry.get('dry_run', False)})\n"
+        f"- Focus: {focus_val}\n"
+        f"- Duration: {entry.get('duration_seconds', 0.0)}s | Iterations: {entry.get('iterations_completed', 0)}\n"
+        f"- Completed: {entry.get('items_completed', 0)} | Failed: {entry.get('items_failed', 0)} | Circuit Breaker: {cb}\n"
+        f"- Release Cadence: {entry.get('release_cadence', 'milestone')} (threshold: {entry.get('release_threshold', 2)})"
+    )
+    lower_url = (webhook_url or "").lower()
+    if "discord.com/api/webhooks" in lower_url or "discordapp.com/api/webhooks" in lower_url:
+        return {"content": text}
+    return {"text": text}
+
 
 def load_metrics(metrics_file: str) -> dict:
     if not os.path.exists(metrics_file):

@@ -63,11 +63,37 @@ class FactoryConfigurationTest(unittest.TestCase):
         self.assertFalse(fp.dry_run)
         self.assertFalse(fp.auto_ideate)
 
-    def test_resume_flag_is_explicit(self):
-        parsed = fp.parse_cli_args(["--resume"])
-        self.assertTrue(parsed["resume"])
-        fp.configure(parsed)
+    def test_resume_defaults_and_fresh_override(self):
+        fp.configure({"mode": "autonomous"})
         self.assertTrue(fp.resume_run)
+
+        fp.configure({"mode": "interactive"})
+        self.assertFalse(fp.resume_run)
+
+        fresh = fp.parse_cli_args(["--fresh"])
+        self.assertFalse(fresh["resume"])
+        fp.configure(fresh)
+        self.assertFalse(fp.resume_run)
+
+        explicit_resume = fp.parse_cli_args(["--resume"])
+        self.assertTrue(explicit_resume["resume"])
+        fp.configure(explicit_resume)
+        self.assertTrue(fp.resume_run)
+
+    def test_select_initial_state_resumes_only_unfinished_healthy_runs(self):
+        unfinished = {
+            "iteration": 1,
+            "consecutive_failures": 0,
+            "completed_tasks": [10],
+            "failed_tasks": [],
+            "verified_titles": ["feat: one"],
+        }
+        self.assertEqual(fp.select_initial_state(unfinished, True, 3, 2), unfinished)
+        self.assertEqual(fp.select_initial_state(unfinished, False, 3, 2)["iteration"], 0)
+        finished = {**unfinished, "iteration": 3}
+        self.assertEqual(fp.select_initial_state(finished, True, 3, 2)["iteration"], 0)
+        tripped = {**unfinished, "consecutive_failures": 2}
+        self.assertEqual(fp.select_initial_state(tripped, True, 3, 2)["iteration"], 0)
 
 
 class TaskPlanValidationTest(unittest.TestCase):
@@ -265,6 +291,74 @@ class ValidateContextTest(unittest.TestCase):
     def test_missing_pii_flag_fails(self):
         ok, _ = self._validate(self._base(pii_scrubbed=False))
         self.assertFalse(ok)
+
+
+class SafeTaskRollbackTest(unittest.TestCase):
+    def test_reverts_modified_removes_created_and_preserves_unrelated_files(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            modified = root / "lib" / "existing.dart"
+            modified.parent.mkdir(parents=True)
+            modified.write_text("original", encoding="utf-8")
+
+            unrelated = root / "lib" / "user_wip.dart"
+            unrelated.write_text("user work", encoding="utf-8")
+
+            created = root / "test" / "new_test.dart"
+
+            snap = fp.snapshot_task_files(
+                ["lib/existing.dart", "test/new_test.dart"], repo_root=directory
+            )
+
+            modified.write_text("broken change", encoding="utf-8")
+            created.parent.mkdir(parents=True)
+            created.write_text("bad test", encoding="utf-8")
+            unrelated.write_text("user work still dirty", encoding="utf-8")
+
+            reverted = fp.rollback_task_files(snap, repo_root=directory)
+            self.assertEqual(sorted(reverted), ["lib/existing.dart", "test/new_test.dart"])
+            self.assertEqual(modified.read_text(encoding="utf-8"), "original")
+            self.assertFalse(created.exists())
+            self.assertEqual(unrelated.read_text(encoding="utf-8"), "user work still dirty")
+
+    def test_rejects_path_traversal(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaisesRegex(ValueError, "outside repository"):
+                fp.snapshot_task_files(["../outside.dart"], repo_root=directory)
+
+
+class RunSummaryAndWebhookTest(unittest.TestCase):
+    def test_format_run_summary_markdown_includes_marker(self):
+        md = metrics_summary.format_run_summary_markdown({
+            "mode": "autonomous",
+            "stages": "full",
+            "dry_run": True,
+            "focus": "agentic trading",
+            "duration_seconds": 1.5,
+            "iterations_completed": 1,
+            "items_completed": 2,
+            "items_failed": 0,
+            "circuit_breaker_tripped": False,
+            "release_cadence": "milestone",
+            "release_threshold": 2,
+        })
+        self.assertIn(metrics_summary.SUMMARY_COMMENT_MARKER, md)
+        self.assertIn("agentic trading", md)
+        self.assertIn("`2`", md)
+
+    def test_build_webhook_payload_adapts_slack_and_discord(self):
+        entry = {"mode": "autonomous", "stages": "full", "dry_run": False}
+        slack = metrics_summary.build_webhook_payload(
+            entry, "https://hooks.slack.com/services/T00/B00/XXX"
+        )
+        self.assertIn("text", slack)
+        self.assertNotIn("content", slack)
+
+        discord = metrics_summary.build_webhook_payload(
+            entry, "https://discord.com/api/webhooks/123/abc"
+        )
+        self.assertIn("content", discord)
+        self.assertNotIn("text", discord)
 
 
 if __name__ == "__main__":

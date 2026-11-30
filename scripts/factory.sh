@@ -26,8 +26,9 @@ Usage: ./scripts/factory.sh <command> [options]
 
 Commands:
     dry-run [focus]              Simulate a cycle without writing files, state, or metrics.
-    run [focus] [iterations] [--resume]
-                                 Run a new autonomous loop, or explicitly resume saved state.
+    run [focus] [iterations] [--fresh|--resume]
+                                 Run the autonomous loop (default: 3 iterations; resumes
+                                 unfinished run state automatically unless --fresh is passed).
     interactive [focus]          Run one interactive iteration with user checkpoints.
     context check                Validate context templates and staged files (schema + PII).
     context sample [stream]      Generate a mock context file (telemetry|feedback|brief|calendar|all).
@@ -39,7 +40,7 @@ Commands:
 Examples:
     ./scripts/factory.sh dry-run "agentic trading"
     ./scripts/factory.sh run "portfolio greeks" 2
-    ./scripts/factory.sh run "portfolio greeks" 2 --resume
+    ./scripts/factory.sh run "portfolio greeks" 2 --fresh
     ./scripts/factory.sh metrics --ascii
     ./scripts/factory.sh context sample telemetry
 EOF
@@ -51,7 +52,9 @@ shift || true
 case "${CMD}" in
     dry-run)
         ARGS=(--mode=autonomous --stages=ideate --dry-run)
-        [ -n "${1:-}" ] && ARGS+=("--focus=${1}")
+        if [ -n "${1:-}" ]; then
+            ARGS+=("--focus=${1}")
+        fi
         echo "==> Running Software Factory simulation (dry-run)..."
         python3 "${FACTORY_PY}" "${ARGS[@]}"
         ;;
@@ -59,15 +62,23 @@ case "${CMD}" in
     run)
         ITERS="${2:-3}"
         ARGS=(--mode=autonomous --stages=full "--max-iterations=${ITERS}")
-        [ -n "${1:-}" ] && ARGS+=("--focus=${1}")
-        [ "${3:-}" = "--resume" ] && ARGS+=(--resume)
+        if [ -n "${1:-}" ]; then
+            ARGS+=("--focus=${1}")
+        fi
+        if [ "${3:-}" = "--fresh" ] || [ "${3:-}" = "--no-resume" ]; then
+            ARGS+=(--fresh)
+        elif [ "${3:-}" = "--resume" ]; then
+            ARGS+=(--resume)
+        fi
         echo "==> Launching autonomous factory loop (${ITERS} iterations)..."
         python3 "${FACTORY_PY}" "${ARGS[@]}"
         ;;
 
     interactive)
         ARGS=(--mode=interactive --stages=full --max-iterations=1)
-        [ -n "${1:-}" ] && ARGS+=("--focus=${1}")
+        if [ -n "${1:-}" ]; then
+            ARGS+=("--focus=${1}")
+        fi
         echo "==> Launching interactive factory task..."
         python3 "${FACTORY_PY}" "${ARGS[@]}"
         ;;

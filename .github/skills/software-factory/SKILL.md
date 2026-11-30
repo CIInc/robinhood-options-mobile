@@ -25,7 +25,7 @@ Optional parameters passed as text or key-value pairs:
 - `focus`: Optional product or architectural area (e.g., `"agentic trading"`, `"portfolio greeks"`, `"v0.62.x"`).
 - `auto_ideate`: `true` (default) or `false`. When enabled, the factory automatically discovers and ranks candidate features from open issues and backlog gaps prior to implementation.
 - `dry_run`: `true` or `false` (default: `false`). Simulates a cycle without writing files, run state, metrics, issues, or commits. Under `run_workflow` the dry-run logs candidate tasks, target files, companion tests, and applicable invariants; standalone CLI runs use stub agents and cannot implement work.
-- `resume`: `true` or `false` (default: `false`). By default, start a fresh run and replace the saved run state. Use `--resume` to continue the saved iteration and task lists explicitly.
+- `resume`: `true` or `false`. In `autonomous` mode, unfinished healthy run state (`0 < iteration < max_iterations` and circuit breaker clear) resumes by default (`--fresh` / `--no-resume` starts clean); `interactive` defaults to starting fresh (`--resume` opts in).
 - `release_cadence`: `milestone` (default), `batch_size`, or `manual`. `batch_size` and `milestone` currently trigger packaging when the current run's verified-task count reaches `release_threshold`; active GitHub milestone completion is not queried. `manual` skips automatic packaging.
 - `release_threshold`: Number of verified features required to trigger a release packaging decision (default: `2`).
 
@@ -103,8 +103,10 @@ The critic returns a machine-readable `CriticAuditVerdict` JSON payload:
 
 The coordinator accepts an item only when the Maker reports success, the critic
 approves, all seven invariant fields are explicitly `true`, and the blocker list
-is empty. A rejected task's workspace is preserved for diagnosis; never clean or
-restore the caller's repository as a rollback strategy.
+is empty. In sequential mode (`workspace="inherit"`), failed or rejected tasks
+roll back **only** their pre-snapshotted `target_files` and companion test files
+(never running `git clean -fd` or touching unrelated user files); parallel workers
+discard their isolated `workspace="branch"` clone.
 
 ### Stage 5: Reconciler, Documentation & Git Lifecycle
 - Update dedicated feature documentation in `docs/` and `PRODUCT.md` for new architectural capabilities or services.

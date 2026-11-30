@@ -16,4 +16,4 @@ Earlier iterations of agent tooling in RealizeAlpha relied on fine-grained, per-
 ## Consequences & Benefits
 - **Zero Inter-Turn Tool Lag**: Agents can perform multi-file edits and intermediate refactoring without interrupted tool calls.
 - **Deterministic CI Parity**: The exact commands executed by the self-healing gate match GitHub Actions (`software-factory-verify.yml`).
-- **Explicit Run Recovery**: A normal invocation starts fresh; `--resume` opts into the validated `.agents/.factory_run_state.json` checkpoint. State writes use atomic replacement, and failed task changes are preserved for diagnosis rather than cleaned from the caller's workspace.
+- **Safe Run Recovery & Scoped Rollback**: In `autonomous` mode, unfinished healthy runs resume automatically from atomic `.agents/.factory_run_state.json` checkpoints (`--fresh` starts clean). Failed or critic-rejected sequential tasks roll back only their snapshotted target and companion test files—never touching unrelated developer files or running `git clean -fd`.

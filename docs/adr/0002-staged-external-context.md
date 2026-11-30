@@ -17,11 +17,11 @@ However, granting autonomous agents direct network access or live API credential
 2. **Version-Controlled Zero-PII Templates**: Canonical schema templates (`*.template.json`) with sample fixtures are committed to git, while live JSON files remain ignored in `.gitignore`.
 3. **Mandatory PII Scrubbing & Schema Enforcement**: Staged files must be sanitized of customer identifiers and tokens prior to ingestion, declare `"pii_scrubbed": true`, and pass validation via `.agents/context/scripts/validate_context.py`.
 4. **CI Invariant Enforcement**: GitHub Actions (`software-factory-verify.yml`) automatically blocks pull requests if any non-template `.agents/context/*.json` file is committed, guaranteeing that live external context never pollutes git history.
-5. **Outbound-Only Notification Cards (Future Integration)**: If notification delivery is added, use structured summary cards via outbound webhook URLs (`SLACK_WEBHOOK_URL`, `TEAMS_WEBHOOK_URL`, `DISCORD_WEBHOOK_URL`) rather than direct two-way chat connections.
+5. **Outbound-Only Notification Cards**: Upon completion in `software-factory-dispatch.yml`, publish structured summary cards via outbound webhook URLs (`SLACK_WEBHOOK_URL`, `TEAMS_WEBHOOK_URL`, `DISCORD_WEBHOOK_URL`) rather than maintaining two-way chat connections in the agent runtime.
 6. **Fail-Closed Runtime Validation**: Before loading staged context into an agent prompt, the factory validates templates and staged files with `validate_context.py`; invalid content stops ingestion.
 
 ## Consequences & Benefits
 - **Hermetic & Deterministic Simulation**: Dry-run simulations seamlessly fall back to canonical template fixtures without requiring network access or external credentials.
 - **Strict Privacy Invariant Compliance**: Prevents customer PII and OAuth tokens from ever entering agent prompts or version control.
 - **Turnkey Community & Team Integration**: Any external service (CI cron, Sentry webhook, store review scraper) can deliver context by simply writing a scrubbed JSON file to `.agents/context/`.
-- The current dispatch workflow is a read-only dry-run smoke test and does not send outbound notifications; webhook delivery requires a future agent-runtime integration.
+- `software-factory-dispatch.yml` supports outbound Slack/Teams/Discord summary webhooks and sticky PR summary comments using the transient run summary without exposing secrets to the agent prompt context.

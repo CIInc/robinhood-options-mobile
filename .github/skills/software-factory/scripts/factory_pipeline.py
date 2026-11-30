@@ -92,8 +92,12 @@ def parse_cli_args(argv):
             _args["release_threshold"] = int(arg.split("=", 1)[1])
         elif arg in ("--metrics", "--show-metrics"):
             _args["show_metrics"] = True
-        elif arg == "--resume":
-            _args["resume"] = True
+        elif arg == "--resume" or arg.startswith("--resume="):
+            _args["resume"] = arg.split("=", 1)[1] if "=" in arg else True
+        elif arg in ("--fresh", "--no-resume"):
+            _args["resume"] = False
+        elif arg.startswith("--summary-out="):
+            _args["summary_out"] = arg.split("=", 1)[1]
     return _args
 
 
@@ -101,7 +105,7 @@ def configure(params):
     """Set module-level run parameters. Has no side effects beyond globals."""
     global mode, stages, max_parallel, max_iterations, consecutive_failure_limit
     global focus, auto_ideate, dry_run, release_cadence, release_threshold
-    global resume_run
+    global resume_run, summary_out
     mode = params.get("mode", "autonomous")
     stages = params.get("stages", "full")
     release_cadence = params.get("release_cadence", "milestone")
@@ -124,9 +128,13 @@ def configure(params):
     focus = params.get("focus", "")
     if not isinstance(focus, str):
         raise ValueError("focus must be a string")
+    summary_out = params.get("summary_out", "")
+    if not isinstance(summary_out, str):
+        raise ValueError("summary_out must be a string")
     auto_ideate = _boolean(params.get("auto_ideate", True), "auto_ideate")
     dry_run = _boolean(params.get("dry_run", False), "dry_run")
-    resume_run = _boolean(params.get("resume", False), "resume")
+    resume_default = mode == "autonomous"
+    resume_run = _boolean(params.get("resume", resume_default), "resume")
     release_threshold = _positive_int(params, "release_threshold", 2)
 
 
@@ -433,27 +441,92 @@ def infer_test_files(target_files):
     return list(dict.fromkeys(inferred))
 
 
-# -----------------------------------------------------------------------------
-# Main Async Pipeline
-# -----------------------------------------------------------------------------
-async def run_pipeline():
-    start_time = time.time()
-    log(f"Starting Software Factory pipeline: mode={mode}, stages={stages}, max_parallel={max_parallel}, max_iterations={max_iterations}, dry_run={dry_run}, focus='{focus}'")
-
-    state = load_run_state() if resume_run else {
+def select_initial_state(loaded_state, resume_enabled, max_iters, failure_limit):
+    """Resume unfinished run state when enabled, or return a fresh state."""
+    fresh = {
         "iteration": 0,
         "consecutive_failures": 0,
         "completed_tasks": [],
         "failed_tasks": [],
         "verified_titles": [],
     }
+    if not resume_enabled or not loaded_state:
+        return fresh
+    prev_iter = loaded_state.get("iteration", 0)
+    prev_failures = loaded_state.get("consecutive_failures", 0)
+    if 0 < prev_iter < max_iters and prev_failures < failure_limit:
+        return loaded_state
+    return fresh
+
+
+def _safe_repo_path(path, repo_root="."):
+    """Resolve path inside repo_root or raise ValueError if it escapes."""
+    root = os.path.realpath(repo_root)
+    norm = os.path.normpath(path)
+    if norm in (".", "..") or "\\" in path or os.path.isabs(path) or \
+            norm.startswith(f"..{os.sep}"):
+        raise ValueError(f"Unsafe task path outside repository: {path}")
+    candidate = os.path.realpath(os.path.join(root, norm))
+    if candidate != root and not candidate.startswith(root + os.sep):
+        raise ValueError(f"Unsafe task path escaping repository via symlink: {path}")
+    return norm, candidate
+
+
+def snapshot_task_files(paths, repo_root="."):
+    """Snapshot pre-task file bytes (or None if absent) for task-scoped files."""
+    snapshot = {}
+    for path in dict.fromkeys(paths):
+        norm, full = _safe_repo_path(path, repo_root)
+        if os.path.isfile(full):
+            with open(full, "rb") as f:
+                snapshot[norm] = f.read()
+        else:
+            snapshot[norm] = None
+    return snapshot
+
+
+def rollback_task_files(snapshot, repo_root="."):
+    """Restore modified task files and remove newly created task files only."""
+    reverted = []
+    for norm, original in snapshot.items():
+        _, full = _safe_repo_path(norm, repo_root)
+        if original is None:
+            if os.path.isfile(full):
+                os.unlink(full)
+                reverted.append(norm)
+        else:
+            current = None
+            if os.path.isfile(full):
+                with open(full, "rb") as f:
+                    current = f.read()
+            if current != original:
+                os.makedirs(os.path.dirname(full), exist_ok=True)
+                with open(full, "wb") as f:
+                    f.write(original)
+                reverted.append(norm)
+    return reverted
+
+
+# -----------------------------------------------------------------------------
+# Main Async Pipeline
+# -----------------------------------------------------------------------------
+async def run_pipeline():
+    start_time = time.time()
+    log(f"Starting Software Factory pipeline: mode={mode}, stages={stages}, max_parallel={max_parallel}, max_iterations={max_iterations}, dry_run={dry_run}, resume={resume_run}, focus='{focus}'")
+
+    loaded = load_run_state() if (resume_run and os.path.exists(STATE_FILE)) else None
+    state = select_initial_state(
+        loaded, resume_run, max_iterations, consecutive_failure_limit
+    )
+    if state.get("iteration", 0) > 0:
+        log(f"Resuming unfinished run state at iteration {state['iteration']}/{max_iterations}.")
     consecutive_failures = state.get("consecutive_failures", 0)
     iteration = state.get("iteration", 0)
     total_items_attempted = 0
     total_items_completed = 0
     total_items_failed = 0
     circuit_breaker_tripped = False
-    if not dry_run and not resume_run:
+    if not dry_run:
         save_run_state(state)
 
     while iteration < max_iterations:
@@ -636,6 +709,13 @@ Return your plan as JSON matching the schema with:
             if suggested_tests:
                 log(f"Impact-mapped companion test files: {suggested_tests}")
 
+            # Snapshot only task-scoped files in shared workspace mode so failed/rejected
+            # tasks can roll back cleanly without touching unrelated developer files.
+            use_branch_workspace = max_parallel > 1
+            task_snapshot = None if use_branch_workspace else snapshot_task_files(
+                list(targets) + list(suggested_tests)
+            )
+
             # Step 3A: Maker Agent
             maker = agent(
                 prompt=f"""
@@ -659,7 +739,7 @@ Instructions:
 5. Call finish with your implementation summary and verification results.
 """,
                 role=f"Maker: {title[:24]}",
-                workspace="branch" if max_parallel > 1 else "inherit"
+                workspace="branch" if use_branch_workspace else "inherit"
             )
 
             maker_result = await maker(
@@ -670,7 +750,11 @@ Instructions:
 
             if not isinstance(maker_result, dict) or \
                     maker_result.get("success") is not True:
-                log(f"Maker did not report success for '{title}'; critic review skipped.")
+                if task_snapshot is not None:
+                    reverted = rollback_task_files(task_snapshot)
+                    log(f"Maker did not report success for '{title}'; rolled back {len(reverted)} task file(s): {reverted}")
+                else:
+                    log(f"Maker did not report success for '{title}'; critic review skipped.")
                 return {
                     "title": title,
                     "issue_number": issue_no,
@@ -742,10 +826,17 @@ Output an approval decision, per-invariant boolean verification, and any blockin
             del critic
 
             if not task_is_approved(maker_result, critic_result):
-                log(
-                    f"Task '{title}' failed verification/critique. "
-                    "Workspace changes were preserved for diagnosis."
-                )
+                if task_snapshot is not None:
+                    reverted = rollback_task_files(task_snapshot)
+                    log(
+                        f"Task '{title}' failed verification/critique; "
+                        f"rolled back {len(reverted)} task file(s): {reverted}"
+                    )
+                else:
+                    log(
+                        f"Task '{title}' failed verification/critique "
+                        "(isolated branch workspace discarded)."
+                    )
 
             return {
                 "title": title,
@@ -931,6 +1022,15 @@ Mode: {mode}, DryRun: {dry_run}, Focus: '{focus}', Cadence: '{release_cadence}'.
         log("Dry-run: metrics ledger not updated.")
     else:
         record_factory_metrics(summary_entry)
+
+    if summary_out:
+        try:
+            summary_dir = os.path.dirname(os.path.abspath(summary_out))
+            os.makedirs(summary_dir, exist_ok=True)
+            with open(summary_out, "w", encoding="utf-8") as f:
+                json.dump(summary_entry, f, indent=2)
+        except OSError as e:
+            log(f"Warning: Unable to write summary file {summary_out}: {e}")
 
     log(f"Software Factory finished in {duration_sec}s. Completed: {state.get('completed_tasks')}, Failed: {state.get('failed_tasks')}, CircuitBreaker: {circuit_breaker_tripped}.")
 

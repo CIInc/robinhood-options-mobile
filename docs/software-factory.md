@@ -69,11 +69,11 @@ Use these copy-pasteable slash command invocations or the `./scripts/factory.sh`
 | **Telemetry Dashboard** | — | `./scripts/factory.sh metrics [--ascii]` | Displays execution performance dashboard, pass rates, and cycle latency. |
 | **Release Preparation & Audit** | `/software-release bump="patch"` | — | Prepares semantic version bump, syncs release notes, audits safety invariants, requiring manual push confirmation. |
 | **Documentation Synchronization** | `/update-docs` | — | Reconciles `ROADMAP.md` Quick Stats, bounds Key Highlights ($\le 5$), and updates `CHANGELOG.md`. |
-| **Disaster Recovery (Resume)** | `/software-factory resume=true` | `./scripts/factory.sh run "<focus>" 3 --resume` | Explicitly resumes the saved iteration/task state. A normal run starts a fresh state. |
-| **Reset Saved Run State** | — | `./scripts/factory.sh reset` | Removes the persisted checkpoint after inspection; use a fresh run or explicitly resume with `--resume`. |
+| **Disaster Recovery (Resume)** | `/software-factory resume=true` | `./scripts/factory.sh run "<focus>" 3` (auto) / `--fresh` (reset) | Unfinished healthy runs resume automatically in `autonomous` mode; pass `--fresh` to start clean. |
+| **Reset Saved Run State** | — | `./scripts/factory.sh reset` | Removes the persisted checkpoint so the next run starts from iteration 1. |
 
 > [!NOTE]
-> Outside `run_workflow`, `factory.sh` runs the pipeline with **stubbed agents**: it exercises control flow and context loading, but produces no ideation, rubric scores, or task plan. Dry-runs write no files, state, or metrics. The GitHub Actions dispatch workflow is a dry-run smoke test, not an agent-backed autonomous execution environment.
+> Outside `run_workflow`, `factory.sh` runs the pipeline with **stubbed agents**: it exercises control flow, context validation, summary reporting, and webhook formatting, without implementing code. Dry-runs do not mutate files, `.factory_run_state.json`, or `.factory_metrics.json`. On GitHub-hosted runners, `software-factory-dispatch.yml` runs the pipeline CLI with stubbed agents while publishing sticky PR summaries and optional team webhooks.
 
 Parallel multi-item execution via `run_workflow` (real agents):
 
@@ -99,7 +99,7 @@ call_tool("run_workflow",
 
 | Capability | Enforcement |
 |---|---|
-| Companion-test path heuristic, task-plan shape/count/path-overlap validation, config validation, run-state persistence, metrics summary, changelog prefix categorization | **Deterministic code** (`factory_pipeline.py`, `metrics_summary.py`), helper-tested |
+| Companion-test path heuristic, task-plan shape/count/path-overlap validation, config validation, unfinished-run auto-resume (`--fresh` override), target-scoped task snapshot rollback, run-state atomic persistence, metrics summary, sticky PR comment / webhook payload formatting, changelog prefix categorization | **Deterministic code** (`factory_pipeline.py`, `metrics_summary.py`), helper-tested |
 | Context schema/PII validation at ingestion and in CI, Python syntax, roadmap bounds, plaintext-token scan, no committed live context | **Deterministic code + CI** (`factory_pipeline.py`, `validate_context.py`, `software-factory-verify.yml`) |
 | Dart formatting/analyzer and impacted Flutter tests (or full suite on manual opt-in); Cloud Functions lint/build/tests | **CI** (`software-factory-verify.yml`) |
 | Ideation, rubric scoring, deduplication judgment, file selection, actual command execution, release grouping & version bump | **Agent-guided** under an injected `run_workflow` host; output claims are not independently executed by the standalone script |
@@ -434,7 +434,7 @@ flowchart TD
 - Live context files (`.agents/context/*.json`) are ignored by `.gitignore`, ensuring transient runtime telemetry is never committed to repository history.
 
 ### 3. Outbound Team Webhooks
-Outbound notifications are not currently dispatched by the GitHub Actions smoke-test workflow. A future agent-runtime integration may publish sanitized cycle summaries through team webhooks.
+Upon completion in `software-factory-dispatch.yml`, if any repository secret `SLACK_WEBHOOK_URL`, `TEAMS_WEBHOOK_URL`, or `DISCORD_WEBHOOK_URL` is configured, the workflow formats an adapter-specific payload (`build_webhook_payload`) and dispatches a sanitized cycle summary card to the team's messaging channel.
 
 ---
 
@@ -475,8 +475,8 @@ The Software Factory integrates directly into GitHub Actions workflows:
    - Executes strict `dart format`, `flutter analyze --no-fatal-infos`, impacted tests, and Cloud Functions `npm run lint && npm run build && npm test`.
 
 2. **`software-factory-dispatch.yml`**:
-   - On-demand CLI smoke test accepting an optional focus label.
-   - Runs the standalone pipeline in dry-run mode with stub agents and read-only repository permissions. It does not execute factory agents, mutate files, comment on PRs, dispatch webhooks, or archive run state.
+   - Parameterized `workflow_dispatch` trigger supporting `mode`, `stages`, `dry_run`, `fresh`, `max_iterations`, `failure_limit`, `focus`, `release_cadence`, and `release_threshold` (passed exclusively through environment variables to avoid script injection).
+   - Writes a Markdown step summary, uploads run artifacts, updates a sticky summary comment (`<!-- software-factory-summary -->`) on an active open PR for the branch, and optionally notifies Slack/Teams/Discord webhooks. Note that on GitHub-hosted runners without an Antigravity agent runtime, agents run in stubbed control-flow mode.
 
 3. **`cd.yml`**:
    - Enforces strict static analysis (with `continue-on-error: true` removed from `flutter analyze`) and Cloud Functions TypeScript compilation on all pushes to `main` and release builds.

@@ -1,22 +1,77 @@
-name: Software Factory CLI Smoke Test
+name: Autonomous Software Factory Dispatch
 
 on:
   workflow_dispatch:
     inputs:
+      mode:
+        description: "Factory Execution Mode"
+        required: true
+        default: "autonomous"
+        type: choice
+        options:
+          - autonomous
+          - interactive
+      stages:
+        description: "Stages to Execute"
+        required: true
+        default: "full"
+        type: choice
+        options:
+          - full
+          - ideate
+          - implement-batch
+          - single
+      dry_run:
+        description: "Simulate without mutating files, ledger, or commits"
+        required: true
+        default: true
+        type: boolean
+      fresh:
+        description: "Start clean instead of resuming unfinished run state"
+        required: true
+        default: false
+        type: boolean
+      max_iterations:
+        description: "Maximum Loop Iterations"
+        required: true
+        default: "2"
+        type: string
+      failure_limit:
+        description: "Consecutive Failure Circuit Breaker Limit"
+        required: true
+        default: "2"
+        type: string
       focus:
-        description: "Optional focus label for the local pipeline smoke test"
+        description: "Target Milestone or Feature Focus (optional)"
         required: false
         default: ""
+        type: string
+      release_cadence:
+        description: "Release Cadence Strategy"
+        required: true
+        default: "milestone"
+        type: choice
+        options:
+          - milestone
+          - batch_size
+          - manual
+      release_threshold:
+        description: "Number of verified features to trigger release cut"
+        required: true
+        default: "2"
         type: string
 
 permissions:
   contents: read
 
 jobs:
-  pipeline_smoke_test:
-    name: Exercise standalone dry-run control flow
+  software_factory:
+    name: Run Software Factory Cycle
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: write
 
     steps:
       - name: Checkout repository
@@ -27,13 +82,151 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Run pipeline dry-run with stub agents
+      - name: Execute Software Factory Pipeline
+        id: factory
         env:
+          FACTORY_MODE: ${{ inputs.mode }}
+          FACTORY_STAGES: ${{ inputs.stages }}
+          FACTORY_DRY_RUN: ${{ inputs.dry_run }}
+          FACTORY_FRESH: ${{ inputs.fresh }}
+          FACTORY_MAX_ITERATIONS: ${{ inputs.max_iterations }}
+          FACTORY_FAILURE_LIMIT: ${{ inputs.failure_limit }}
           FACTORY_FOCUS: ${{ inputs.focus }}
+          FACTORY_RELEASE_CADENCE: ${{ inputs.release_cadence }}
+          FACTORY_RELEASE_THRESHOLD: ${{ inputs.release_threshold }}
         run: |
-          python3 .github/skills/software-factory/scripts/factory_pipeline.py \
-            --mode=autonomous \
-            --stages=full \
-            --dry-run=true \
-            --max-iterations=1 \
-            --focus="$FACTORY_FOCUS"
+          ARGS=(
+            "--mode=${FACTORY_MODE}"
+            "--stages=${FACTORY_STAGES}"
+            "--dry-run=${FACTORY_DRY_RUN}"
+            "--max-iterations=${FACTORY_MAX_ITERATIONS}"
+            "--failure-limit=${FACTORY_FAILURE_LIMIT}"
+            "--focus=${FACTORY_FOCUS}"
+            "--release-cadence=${FACTORY_RELEASE_CADENCE}"
+            "--release-threshold=${FACTORY_RELEASE_THRESHOLD}"
+            "--summary-out=/tmp/factory_run_summary.json"
+          )
+          if [ "${FACTORY_FRESH}" = "true" ]; then
+            ARGS+=("--fresh")
+          fi
+          python3 .github/skills/software-factory/scripts/factory_pipeline.py "${ARGS[@]}"
+
+      - name: Publish Step Summary
+        if: always()
+        run: |
+          if [ -f "/tmp/factory_run_summary.json" ]; then
+            python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json
+          import sys
+          sys.path.insert(0, ".github/skills/software-factory/scripts")
+          import metrics_summary
+
+          with open("/tmp/factory_run_summary.json", encoding="utf-8") as f:
+              entry = json.load(f)
+          print(metrics_summary.format_run_summary_markdown(entry))
+          PY
+          fi
+
+      - name: Upload Factory Artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: factory-execution-state
+          path: |
+            /tmp/factory_run_summary.json
+            .agents/.factory_*.json
+          if-no-files-found: ignore
+
+      - name: Publish or Update Sticky Summary Comment on Active PR
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          HEAD_REF: ${{ github.ref_name }}
+        run: |
+          if [ ! -f "/tmp/factory_run_summary.json" ]; then
+            exit 0
+          fi
+          PR_NUMBER="$(gh pr list --head "${HEAD_REF}" --json number --jq '.[0].number' 2>/dev/null || true)"
+          if [ -z "${PR_NUMBER}" ]; then
+            echo "No open PR found for branch ${HEAD_REF}; skipping PR comment."
+            exit 0
+          fi
+          python3 - "${PR_NUMBER}" <<'PY'
+          import json
+          import os
+          import subprocess
+          import sys
+
+          sys.path.insert(0, ".github/skills/software-factory/scripts")
+          import metrics_summary
+
+          pr_number = sys.argv[1]
+          repo = os.environ["REPO"]
+          with open("/tmp/factory_run_summary.json", encoding="utf-8") as f:
+              entry = json.load(f)
+          body = metrics_summary.format_run_summary_markdown(entry)
+
+          existing = subprocess.check_output(
+              ["gh", "api", "--paginate", f"repos/{repo}/issues/{pr_number}/comments"],
+              text=True,
+          )
+          comments = json.loads(existing) if existing.strip() else []
+          sticky_id = None
+          for comment in comments:
+              if metrics_summary.SUMMARY_COMMENT_MARKER in (comment.get("body") or ""):
+                  sticky_id = comment["id"]
+                  break
+
+          payload = json.dumps({"body": body})
+          if sticky_id is not None:
+              subprocess.run(
+                  ["gh", "api", "-X", "PATCH", f"repos/{repo}/issues/comments/{sticky_id}", "--input", "-"],
+                  input=payload,
+                  text=True,
+                  check=True,
+              )
+              print(f"Updated sticky summary comment #{sticky_id} on PR #{pr_number}.")
+          else:
+              subprocess.run(
+                  ["gh", "api", "-X", "POST", f"repos/{repo}/issues/{pr_number}/comments", "--input", "-"],
+                  input=payload,
+                  text=True,
+                  check=True,
+              )
+              print(f"Posted new sticky summary comment on PR #{pr_number}.")
+          PY
+
+      - name: Dispatch Outbound Team Notification Webhook (Slack / Teams / Discord)
+        if: always()
+        env:
+          NOTIFICATION_WEBHOOK: ${{ secrets.SLACK_WEBHOOK_URL || secrets.TEAMS_WEBHOOK_URL || secrets.DISCORD_WEBHOOK_URL }}
+        run: |
+          if [ -z "${NOTIFICATION_WEBHOOK}" ] || [ ! -f "/tmp/factory_run_summary.json" ]; then
+            echo "Webhook not configured or summary missing; skipping notification."
+            exit 0
+          fi
+          python3 - <<'PY'
+          import json
+          import os
+          import sys
+          import urllib.request
+
+          sys.path.insert(0, ".github/skills/software-factory/scripts")
+          import metrics_summary
+
+          webhook = os.environ["NOTIFICATION_WEBHOOK"]
+          with open("/tmp/factory_run_summary.json", encoding="utf-8") as f:
+              entry = json.load(f)
+          payload = json.dumps(metrics_summary.build_webhook_payload(entry, webhook)).encode("utf-8")
+          req = urllib.request.Request(
+              webhook,
+              data=payload,
+              headers={"Content-Type": "application/json"},
+          )
+          try:
+              with urllib.request.urlopen(req, timeout=10) as resp:
+                  print(f"Webhook notification delivered (HTTP {resp.status}).")
+          except Exception as exc:
+              print(f"Webhook notification skipped/failed: {exc}")
+          PY

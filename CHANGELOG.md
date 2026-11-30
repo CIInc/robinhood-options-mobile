@@ -5,11 +5,11 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
-- **Autonomous AI Software Factory tooling ([`docs/software-factory.md`](docs/software-factory.md)):** closed-loop `software-factory` skill and `factory_pipeline.py` workflow (ideation → triage → Maker–Verifier–Critic → docs → git → in-workflow release decision), developer CLI [`scripts/factory.sh`](scripts/factory.sh), metrics dashboard (`metrics_summary.py`), staged external context with Zero-PII validation ([`.agents/context/`](.agents/context/README.md)), `software-factory-verify.yml` / `software-factory-dispatch.yml` (read-only CLI dry-run smoke test) workflows, unit tests for the Python tooling, [`CONTRIBUTING.md`](CONTRIBUTING.md), and ADRs in [`docs/adr/`](docs/adr/README.md).
+- **Autonomous AI Software Factory tooling ([`docs/software-factory.md`](docs/software-factory.md)):** closed-loop `software-factory` skill and `factory_pipeline.py` workflow (ideation → triage → Maker–Verifier–Critic → docs → git → in-workflow release decision), developer CLI [`scripts/factory.sh`](scripts/factory.sh), metrics dashboard & sticky PR/webhook formatters (`metrics_summary.py`), staged external context with Zero-PII validation ([`.agents/context/`](.agents/context/README.md)), `software-factory-verify.yml` / parameterized `software-factory-dispatch.yml` (sticky PR summary comment + Slack/Teams/Discord webhooks), unit tests for the Python tooling, [`CONTRIBUTING.md`](CONTRIBUTING.md), and ADRs in [`docs/adr/`](docs/adr/README.md).
 
 ### Changed
-- `cd.yml` now treats `flutter analyze` as a blocking gate and builds Cloud Functions TypeScript.
-- Software Factory pipeline hardening: runs start fresh by default (`--resume` opts into saved run state), fail-closed external context validation before prompts, strict 7-invariant critic gating, and triage plan overlap/bounds validation.
+- `cd.yml` now treats `flutter analyze` as a blocking gate and builds Cloud Functions TypeScript, with pre-existing analyzer warnings resolved in `option_order.dart`, `home_widget.dart`, and `instrument_widget.dart`.
+- Software Factory pipeline hardening: unfinished healthy runs auto-resume in autonomous mode (`--fresh` starts clean), target-scoped task snapshot rollback reverts only touched task/companion files on failure, fail-closed external context validation before prompts, strict 7-invariant critic gating, and triage plan overlap/bounds validation.
 
 ### Removed
 - Legacy no-op hook scripts (`.agents/scripts/auto_format.sh`, `verify_formatting.sh`) retired under ADR-001.
