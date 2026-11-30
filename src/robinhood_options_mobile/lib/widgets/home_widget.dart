@@ -78,7 +78,6 @@ import 'package:robinhood_options_mobile/widgets/portfolio/portfolio_section_gri
 import 'package:robinhood_options_mobile/services/portfolio_benchmark_service.dart';
 import 'package:robinhood_options_mobile/services/offline_cache_service.dart';
 import 'package:robinhood_options_mobile/services/offline_sync_service.dart';
-import 'package:robinhood_options_mobile/widgets/analytics_style_card.dart';
 import 'package:robinhood_options_mobile/widgets/home/allocation_widget.dart';
 import 'package:robinhood_options_mobile/widgets/offline_status_banner.dart';
 import 'package:robinhood_options_mobile/widgets/portfolio/action_center_widget.dart';

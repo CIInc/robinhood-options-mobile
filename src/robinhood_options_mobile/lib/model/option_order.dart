@@ -209,9 +209,8 @@ class OptionOrder {
       ];
     }
 
-    final optType = legs.isNotEmpty
-        ? (legs.first.optionType ?? 'call').toLowerCase()
-        : 'call';
+    final optType =
+        legs.isNotEmpty ? legs.first.optionType.toLowerCase() : 'call';
     final openingStrategy = isBuy ? 'long_$optType' : 'short_$optType';
 
     return OptionOrder(
@@ -335,7 +334,7 @@ class OptionOrder {
     if (strat.isEmpty && legs.isNotEmpty) {
       final leg = legs.first;
       strat =
-          '${leg.side == "buy" ? "Long" : "Short"} ${(leg.optionType ?? "").toUpperCase()}';
+          '${leg.side == "buy" ? "Long" : "Short"} ${leg.optionType.toUpperCase()}';
     }
     return strat;
   }
