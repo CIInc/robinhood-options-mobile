@@ -198,10 +198,10 @@ Release packaging is checked after an approved batch. `milestone` and `batch_siz
 
 ### Run State and Workspace Safety
 
-- A normal invocation starts a fresh run and resets the saved task/iteration state. Use `--resume` (or `./scripts/factory.sh run "<focus>" 3 --resume`) to continue the persisted state explicitly.
+- Autonomous runs resume unfinished state by default. Pass `--fresh` to start a new run and reset saved task/iteration state, or `--resume` to request resumption explicitly (for example, `./scripts/factory.sh run "<focus>" 3 --resume`).
 - State JSON is validated when loaded and written using an atomic replace. A malformed or unreadable state is an error; inspect or back it up before resetting it.
-- The pipeline validates task count, target paths, and duplicate target ownership before starting a batch. It does not automatically restore or clean the caller's repository after a failure; preserve the workspace for diagnosis.
-- Standalone CLI and GitHub Actions smoke runs use stub agents. To run real work, use the injected agent runtime documented in §1. The dispatch workflow intentionally has read-only repository permissions and runs dry-run only.
+- The pipeline validates task count, target paths, and duplicate target ownership before starting a batch. In a shared workspace, a Maker-reported failure or failed critic review rolls back only that task's snapshotted target files and companion tests; parallel branch workspaces are discarded independently.
+- Standalone CLI runs use stub agents unless an agent runtime is injected as documented in §1. Dispatch defaults to dry-run but can be configured for non-dry runs; it can also publish/update a PR summary comment and send an optional team webhook, so dry-run does not suppress those external notifications.
 
 ---
 
@@ -335,19 +335,19 @@ flowchart LR
 
 ### 1. Progressive Rollout Stages
 1. **Stage 1 (Admin Only)**:
-   - When a new capability is authored by the Maker agent, it is added to `FeatureBundle` with default stage `adminOnly`.
+   - Add the capability to `FeatureBundle` in `src/robinhood_options_mobile/lib/enums.dart`, including its `remoteConfigKey`, and add a `FeatureAccessService.defaultModes` fallback of `FeatureRolloutMode.adminOnly` in `src/robinhood_options_mobile/lib/services/feature_access_service.dart`.
    - Only admin accounts with explicit opt-in can access the feature, protecting standard users during initial deployment.
 2. **Stage 2 (Beta Labs Self-Serve Opt-In)**:
-   - Once verified, the feature is promoted to `stage: FeatureStage.beta`.
+   - Once verified, set the bundle's Remote Config rollout value to `beta_opt_in` (`FeatureRolloutMode.betaOptIn`).
    - Surfaced inside `BetaLabsWidget` under User Settings, allowing early-adopter traders to voluntarily opt in, test, and provide feedback.
 3. **Stage 3 (General Availability)**:
-   - Following stable telemetry and zero safety incidents across a release cycle, the feature is promoted to `stage: FeatureStage.public`.
+   - Following stable telemetry and zero safety incidents across a release cycle, set the bundle's Remote Config rollout value to `public` (`FeatureRolloutMode.public`).
    - Turned on by default for all users, with instant remote kill-switch protection via Firebase Remote Config.
 
 ### 2. Maker Agent Implementation Checklist
 When authoring a new feature, the Maker agent must:
-- Declare the feature bundle in `src/robinhood_options_mobile/lib/model/feature_access.dart` (or corresponding model).
-- Wrap UI entry points with `FeatureAccessService.instance.isFeatureEnabled(FeatureBundle.<feature>, userRole: userRole)`.
+- Declare the feature bundle and Remote Config key in `src/robinhood_options_mobile/lib/enums.dart`, and add its initial rollout fallback to `FeatureAccessService.defaultModes` in `src/robinhood_options_mobile/lib/services/feature_access_service.dart`. A missing fallback defaults to `FeatureRolloutMode.disabled`.
+- Wrap UI entry points with `FeatureAccessService.instance.isFeatureEnabled(FeatureBundle.<feature>, userRole: userRole, user: user)` so explicit `User.featureFlags` grants and opt-outs are honored.
 - Author a dedicated unit test in `test/feature_access_service_test.dart` asserting that unauthenticated or non-beta users cannot access the gated screens.
 - Confirm Invariant 2 compliance in the `CriticAuditVerdict` output.
 
