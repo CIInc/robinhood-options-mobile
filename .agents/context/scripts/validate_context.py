@@ -103,8 +103,10 @@ def validate_file(filepath: str, stream_type: str = None) -> tuple[bool, list[st
         errors.extend(pii_violations)
 
     # 2. General Zero-PII Invariant assertions
-    if not data.get("pii_scrubbed"):
+    if data.get("pii_scrubbed") is not True:
         errors.append(f"{filepath} must explicitly declare 'pii_scrubbed: true'")
+    if data.get("sanitized") is not True:
+        errors.append(f"{filepath} must explicitly declare 'sanitized: true'")
     if not data.get("schema_version"):
         errors.append(f"{filepath} missing 'schema_version'")
 
@@ -197,8 +199,12 @@ def generate_sample(context_dir: str, stream: str):
         with open(tmpl_path, "r", encoding="utf-8") as f:
             content = f.read()
 
-        with open(live_path, "w", encoding="utf-8") as f:
-            f.write(content)
+        try:
+            with open(live_path, "x", encoding="utf-8") as f:
+                f.write(content)
+        except FileExistsError:
+            print(f"[SKIPPED] Existing staged context preserved: {live_path}")
+            continue
 
         print(f"[GENERATED] Scaffolding mock live context: {live_path}")
 

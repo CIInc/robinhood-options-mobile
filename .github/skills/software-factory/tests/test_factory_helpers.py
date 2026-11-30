@@ -309,6 +309,28 @@ class ValidateContextTest(unittest.TestCase):
         ok, _ = self._validate(self._base(pii_scrubbed=False))
         self.assertFalse(ok)
 
+    def test_sanitization_flags_must_be_boolean_true(self):
+        for flag in ("sanitized", "pii_scrubbed"):
+            for value in (False, "true", 1):
+                with self.subTest(flag=flag, value=value):
+                    ok, errors = self._validate(self._base(**{flag: value}))
+                    self.assertFalse(ok)
+                    self.assertTrue(any(flag in error for error in errors))
+
+    def test_sample_generation_preserves_existing_staged_file(self):
+        with tempfile.TemporaryDirectory() as directory:
+            context_dir = Path(directory)
+            template = context_dir / "user_feedback.template.json"
+            staged = context_dir / "user_feedback.json"
+            template.write_text('{"sample":true}', encoding="utf-8")
+            staged.write_text('{"production":true}', encoding="utf-8")
+
+            with contextlib.redirect_stdout(io.StringIO()) as output:
+                validate_context.generate_sample(directory, "feedback")
+
+            self.assertEqual(staged.read_text(encoding="utf-8"), '{"production":true}')
+            self.assertIn("preserved", output.getvalue())
+
 
 class SafeTaskRollbackTest(unittest.TestCase):
     def test_reverts_modified_removes_created_and_preserves_unrelated_files(self):
