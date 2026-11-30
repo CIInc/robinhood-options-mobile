@@ -280,6 +280,23 @@ class ValidateContextTest(unittest.TestCase):
         self.assertFalse(ok)
         self.assertTrue(any("Email" in e for e in errors))
 
+    def test_escaped_email_in_nested_key_and_value_is_flagged(self):
+        payload = (
+            r'{"schema_version":"1.0.0","source":"test","sanitized":true,'
+            r'"pii_scrubbed":true,"feedback_clusters":['
+            r'{"jane.doe\u0040example.com":"jane.doe\u0040example.com"}]}'
+        )
+        with tempfile.NamedTemporaryFile("w", suffix="_user_feedback.json",
+                                         delete=False) as f:
+            f.write(payload)
+        try:
+            ok, errors = validate_context.validate_file(f.name)
+        finally:
+            os.unlink(f.name)
+
+        self.assertFalse(ok)
+        self.assertEqual(sum("Email" in error for error in errors), 2)
+
     def test_luhn_valid_card_is_flagged(self):
         ok, _ = self._validate(self._base(note="card 4111 1111 1111 1111"))
         self.assertFalse(ok)

@@ -54,7 +54,7 @@ def luhn_valid(candidate: str) -> bool:
 
 
 def scan_for_pii(text: str, filepath: str) -> list[str]:
-    """Scan raw text for known PII and secret patterns."""
+    """Scan text for known PII and secret patterns."""
     findings = []
     for pattern, name in PII_PATTERNS:
         matches = re.findall(pattern, text)
@@ -66,6 +66,21 @@ def scan_for_pii(text: str, filepath: str) -> list[str]:
             # Mask the match for safe reporting
             masked = matches[0][:8] + "..." if len(matches[0]) > 8 else "***"
             findings.append(f"Detected {name} ({masked}) in {filepath}")
+    return findings
+
+
+def scan_json_strings_for_pii(value, filepath: str) -> list[str]:
+    """Scan decoded JSON string keys and values recursively for PII."""
+    findings = []
+    if isinstance(value, dict):
+        for key, nested_value in value.items():
+            findings.extend(scan_json_strings_for_pii(key, filepath))
+            findings.extend(scan_json_strings_for_pii(nested_value, filepath))
+    elif isinstance(value, list):
+        for item in value:
+            findings.extend(scan_json_strings_for_pii(item, filepath))
+    elif isinstance(value, str):
+        findings.extend(scan_for_pii(value, filepath))
     return findings
 
 
@@ -83,7 +98,7 @@ def validate_file(filepath: str, stream_type: str = None) -> tuple[bool, list[st
         return False, [f"Invalid JSON in {filepath}: {e}"]
 
     # 1. PII Scan
-    pii_violations = scan_for_pii(raw_text, filepath)
+    pii_violations = scan_json_strings_for_pii(data, filepath)
     if pii_violations:
         errors.extend(pii_violations)
 
