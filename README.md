@@ -460,7 +460,7 @@ Before contributing or running coding agents in this repository, review [CONTRIB
 
 ### Agent Skills & Workflows
 
-RealizeAlpha provides structured agent skills for roadmap planning, autonomous software factory execution, release auditing, and documentation synchronization (see [`docs/software-factory.md`](docs/software-factory.md) for the full architecture and runbook):
+RealizeAlpha provides structured agent skills for roadmap planning, autonomous software factory execution, release auditing, and documentation synchronization (see [`docs/software-factory.md`](docs/software-factory.md) and its [`Quick-Reference CLI Cheat Sheet`](docs/software-factory.md#11-quick-reference-cli-cheat-sheet) for usage modes, step-by-step interactive prompts, and `./scripts/factory.sh` commands):
 
 - **Autonomous Software Factory ([`.github/skills/software-factory/SKILL.md`](.github/skills/software-factory/SKILL.md)):** Orchestrate full-cycle autonomous software factory pipelines (`ideate -> implement -> critic -> docs -> release-check`), simulation dry-runs, or parallel multi-item batches via `run_workflow` (`> /software-factory` or `./scripts/factory.sh`).
 - **Software Implementation ([`.github/skills/software-implementation/SKILL.md`](.github/skills/software-implementation/SKILL.md)):** Implement the highest-priority actionable feature from [ROADMAP.md](ROADMAP.md) end-to-end with tests, self-healing quality gates, and invariant audits (`> /software-implementation`).

@@ -12,7 +12,7 @@ All notable changes to this project will be documented in this file.
 - Software Factory pipeline hardening: unfinished healthy runs auto-resume in autonomous mode (`--fresh` starts clean), target-scoped task snapshot rollback reverts only touched task/companion files on failure, fail-closed external context validation before prompts, strict 7-invariant critic gating, and triage plan overlap/bounds validation.
 
 ### Removed
-- Legacy no-op hook scripts (`.agents/scripts/auto_format.sh`, `verify_formatting.sh`) retired under ADR-001.
+- Legacy per-tool hook configuration (`hooks.disabled.json`), `.agents/archive/`, and no-op hook scripts (`.agents/scripts/auto_format.sh`, `verify_formatting.sh`) retired under ADR-001.
 
 ## [0.62.8] - 2026-11-25
 

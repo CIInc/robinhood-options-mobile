@@ -33,6 +33,7 @@ Optional parameters:
    - Update `src/robinhood_options_mobile/pubspec.yaml` with `version: major.minor.patch+build`
      (e.g., `0.63.0+207`). Follow semantic versioning.
    - Increment the build number monotonically.
+   - Do not edit generated iOS/Android version files directly when they derive from Flutter metadata.
 
 4. **Write release notes in CHANGELOG.md & ROADMAP.md.**
    - Add a dated version section at the top of `CHANGELOG.md` with categories:
@@ -69,6 +70,7 @@ Optional parameters:
      cd src/robinhood_options_mobile/functions && npm run build
      cd src/robinhood_options_mobile/functions && npm test
      ```
+   - Do not build signed platform release binaries locally during routine release preparation; canonical Android/iOS release artifacts are built by `.github/workflows/cd.yml`, and validated Internal/TestFlight builds are promoted to production tracks via `.github/workflows/promote.yml`.
 
 8. **Human Confirmation & Deployment Trigger.**
    - Present the complete release package (version, changelog notes, quality check output).

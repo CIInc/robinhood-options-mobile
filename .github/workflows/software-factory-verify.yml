@@ -8,6 +8,7 @@ on:
       - ".github/workflows/**"
       - ".github/skills/**"
       - ".agents/**"
+      - "scripts/**"
       - "CONTRIBUTING.md"
       - "ROADMAP.md"
       - "CHANGELOG.md"
@@ -60,6 +61,7 @@ jobs:
               - 'PRODUCT.md'
               - 'CONTRIBUTING.md'
               - '.agents/**'
+              - 'scripts/**'
               - '.github/workflows/**'
               - '.github/skills/**'
               - 'src/robinhood_options_mobile/**'
