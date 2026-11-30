@@ -275,6 +275,19 @@ class ValidateContextTest(unittest.TestCase):
         ok, errors = self._validate(self._base())
         self.assertTrue(ok, errors)
 
+    def test_stream_container_must_be_a_list_of_complete_objects(self):
+        ok, errors = self._validate(self._base(feedback_clusters="not a list"))
+        self.assertFalse(ok)
+        self.assertTrue(any("must be a list" in error for error in errors))
+
+        ok, errors = self._validate(self._base(feedback_clusters=["not an object"]))
+        self.assertFalse(ok)
+        self.assertTrue(any("must be an object" in error for error in errors))
+
+        ok, errors = self._validate(self._base(feedback_clusters=[{"topic": "UI"}]))
+        self.assertFalse(ok)
+        self.assertTrue(any("missing required key" in error for error in errors))
+
     def test_email_is_flagged(self):
         ok, errors = self._validate(self._base(note="contact jane.doe@example.com"))
         self.assertFalse(ok)

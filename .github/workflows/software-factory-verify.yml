@@ -185,7 +185,8 @@ jobs:
 
           base_sha = sys.argv[1]
           changed = subprocess.check_output(
-              ["git", "diff", "--name-only", "--relative", f"{base_sha}...HEAD"],
+              ["git", "diff", "--name-only", "--diff-filter=ACMRT", "--relative",
+               f"{base_sha}...HEAD"],
               text=True,
           ).splitlines()
           tests = set()
@@ -193,7 +194,8 @@ jobs:
 
           for path in changed:
               if path.startswith("test/") and path.endswith("_test.dart"):
-                  tests.add(path)
+                  if os.path.isfile(path):
+                      tests.add(path)
               elif path.startswith("lib/") and path.endswith(".dart"):
                   relative = path[len("lib/"):]
                   stem, extension = os.path.splitext(relative)

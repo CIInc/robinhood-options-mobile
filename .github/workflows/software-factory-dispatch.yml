@@ -135,6 +135,7 @@ jobs:
           path: |
             /tmp/factory_run_summary.json
             .agents/.factory_*.json
+          include-hidden-files: true
           if-no-files-found: ignore
 
       - name: Publish or Update Sticky Summary Comment on Active PR
@@ -168,10 +169,12 @@ jobs:
           body = metrics_summary.format_run_summary_markdown(entry)
 
           existing = subprocess.check_output(
-              ["gh", "api", "--paginate", f"repos/{repo}/issues/{pr_number}/comments"],
+              ["gh", "api", "--paginate", "--slurp",
+               f"repos/{repo}/issues/{pr_number}/comments"],
               text=True,
           )
-          comments = json.loads(existing) if existing.strip() else []
+          pages = json.loads(existing) if existing.strip() else []
+          comments = [comment for page in pages for comment in page]
           sticky_id = None
           for comment in comments:
               if metrics_summary.SUMMARY_COMMENT_MARKER in (comment.get("body") or ""):

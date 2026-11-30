@@ -30,6 +30,23 @@ PII_PATTERNS = [
     (r"(?i)\b(sk-[a-zA-Z0-9]{20,})\b", "Secret Key / API Token"),
 ]
 
+STREAM_SCHEMAS = {
+    "telemetry_crashes": ("crashes", (
+        "id", "exception", "file", "line_number", "velocity", "severity",
+        "affected_os", "stack_trace", "reproduction_hint",
+    )),
+    "user_feedback": ("feedback_clusters", (
+        "topic", "source", "frequency", "sentiment", "summary", "suggested_area",
+        "representative_quotes",
+    )),
+    "developer_brief": ("topics", (
+        "channel", "topic", "summary", "consensus", "suggested_files", "priority",
+    )),
+    "market_calendar": ("events", (
+        "date", "type", "event", "impact", "recommendation",
+    )),
+}
+
 REQUIRED_STREAM_KEYS = {
     "telemetry_crashes": ["schema_version", "source", "sanitized", "pii_scrubbed", "crashes"],
     "user_feedback": ["schema_version", "source", "sanitized", "pii_scrubbed", "feedback_clusters"],
@@ -97,6 +114,9 @@ def validate_file(filepath: str, stream_type: str = None) -> tuple[bool, list[st
     except json.JSONDecodeError as e:
         return False, [f"Invalid JSON in {filepath}: {e}"]
 
+    if not isinstance(data, dict):
+        return False, [f"Top-level JSON value in {filepath} must be an object"]
+
     # 1. PII Scan
     pii_violations = scan_json_strings_for_pii(data, filepath)
     if pii_violations:
@@ -122,6 +142,23 @@ def validate_file(filepath: str, stream_type: str = None) -> tuple[bool, list[st
         for required_key in REQUIRED_STREAM_KEYS[stream_type]:
             if required_key not in data:
                 errors.append(f"{filepath} missing required top-level key: '{required_key}'")
+        container_key, required_entry_keys = STREAM_SCHEMAS[stream_type]
+        entries = data.get(container_key)
+        if not isinstance(entries, list):
+            errors.append(f"{filepath} '{container_key}' must be a list")
+        else:
+            for index, entry in enumerate(entries):
+                if not isinstance(entry, dict):
+                    errors.append(
+                        f"{filepath} '{container_key}' entry {index} must be an object"
+                    )
+                    continue
+                for required_key in required_entry_keys:
+                    if required_key not in entry:
+                        errors.append(
+                            f"{filepath} '{container_key}' entry {index} missing "
+                            f"required key: '{required_key}'"
+                        )
 
     return len(errors) == 0, errors
 
