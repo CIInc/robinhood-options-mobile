@@ -11,7 +11,7 @@ This directory serves as the **Staged Context Adapter** for the RealizeAlpha Aut
 | `telemetry_crashes.json` | [`telemetry_crashes.template.json`](telemetry_crashes.template.json) | Firebase Crashlytics, Sentry, GCP Cloud Logging | High-velocity error clusters trigger accelerated hotfix tasks with exact stack traces and companion tests. |
 | `user_feedback.json` | [`user_feedback.template.json`](user_feedback.template.json) | iOS App Store, Google Play Reviews, Beta Labs Surveys | Natural language sentiment clusters identify repeated friction points and guide UI/UX optimization tasks. |
 | `developer_brief.json` | [`developer_brief.template.json`](developer_brief.template.json) | Slack, Microsoft Teams, WhatsApp, Discord Digests | High-priority architectural decisions and feature requests discussed by the engineering team. |
-| `market_calendar.json` | [`market_calendar.template.json`](market_calendar.template.json) | Economic Calendar, FOMC, OCC corporate action memos | Prevents deployments during high-volatility events; ensures option contract math remains compliant. |
+| `market_calendar.json` | [`market_calendar.template.json`](market_calendar.template.json) | Economic Calendar, FOMC, OCC corporate action memos | Provides advisory planning context; operators must manually check deployment blackouts and option-contract compliance. |
 
 ---
 

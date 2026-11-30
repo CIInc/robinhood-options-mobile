@@ -8,6 +8,7 @@ import contextlib
 import io
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -40,6 +41,53 @@ class ImportSideEffectsTest(unittest.TestCase):
     def test_import_has_no_side_effects(self):
         self.assertEqual(_before, _after)
         self.assertNotIn("Starting Software Factory pipeline", _import_out.getvalue())
+
+
+class FactoryCliTest(unittest.TestCase):
+    def _run_and_capture(self, arguments):
+        with tempfile.TemporaryDirectory() as directory:
+            temp_dir = Path(directory)
+            fake_bin = temp_dir / "bin"
+            fake_bin.mkdir()
+            capture = temp_dir / "args.txt"
+            fake_python = fake_bin / "python3"
+            fake_python.write_text(
+                '#!/bin/sh\nprintf "%s\\n" "$@" > "$FACTORY_ARGS_CAPTURE"\n',
+                encoding="utf-8",
+            )
+            fake_python.chmod(0o755)
+            env = os.environ.copy()
+            env["PATH"] = f"{fake_bin}:{env['PATH']}"
+            env["FACTORY_ARGS_CAPTURE"] = str(capture)
+
+            subprocess.run(
+                [str(REPO_ROOT / "scripts/factory.sh"), "run", *arguments],
+                cwd=REPO_ROOT,
+                env=env,
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            return capture.read_text(encoding="utf-8").splitlines()
+
+    def test_run_switches_are_independent_of_optional_positionals(self):
+        defaults = self._run_and_capture([])
+        self.assertIn("--max-iterations=3", defaults)
+        self.assertFalse(any(arg in ("--fresh", "--resume") for arg in defaults))
+
+        fresh_only = self._run_and_capture(["--fresh"])
+        self.assertIn("--fresh", fresh_only)
+        self.assertIn("--max-iterations=3", fresh_only)
+        self.assertFalse(any(arg.startswith("--focus=") for arg in fresh_only))
+
+        focus_and_fresh = self._run_and_capture(["portfolio", "--fresh"])
+        self.assertIn("--focus=portfolio", focus_and_fresh)
+        self.assertIn("--fresh", focus_and_fresh)
+        self.assertIn("--max-iterations=3", focus_and_fresh)
+
+        resume_only = self._run_and_capture(["--resume"])
+        self.assertIn("--resume", resume_only)
+        self.assertIn("--max-iterations=3", resume_only)
 
 
 class FactoryConfigurationTest(unittest.TestCase):

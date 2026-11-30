@@ -60,16 +60,29 @@ case "${CMD}" in
         ;;
 
     run)
-        ITERS="${2:-3}"
+        POSITIONAL_ARGS=()
+        RUN_MODE_ARGS=()
+        for arg in "$@"; do
+            case "${arg}" in
+                --fresh|--no-resume)
+                    RUN_MODE_ARGS+=(--fresh)
+                    ;;
+                --resume)
+                    RUN_MODE_ARGS+=(--resume)
+                    ;;
+                *)
+                    POSITIONAL_ARGS+=("${arg}")
+                    ;;
+            esac
+        done
+
+        FOCUS="${POSITIONAL_ARGS[0]:-}"
+        ITERS="${POSITIONAL_ARGS[1]:-3}"
         ARGS=(--mode=autonomous --stages=full "--max-iterations=${ITERS}")
-        if [ -n "${1:-}" ]; then
-            ARGS+=("--focus=${1}")
+        if [ -n "${FOCUS}" ]; then
+            ARGS+=("--focus=${FOCUS}")
         fi
-        if [ "${3:-}" = "--fresh" ] || [ "${3:-}" = "--no-resume" ]; then
-            ARGS+=(--fresh)
-        elif [ "${3:-}" = "--resume" ]; then
-            ARGS+=(--resume)
-        fi
+        ARGS+=("${RUN_MODE_ARGS[@]}")
         echo "==> Launching autonomous factory loop (${ITERS} iterations)..."
         python3 "${FACTORY_PY}" "${ARGS[@]}"
         ;;
