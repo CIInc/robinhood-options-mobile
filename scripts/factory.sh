@@ -82,7 +82,9 @@ case "${CMD}" in
         if [ -n "${FOCUS}" ]; then
             ARGS+=("--focus=${FOCUS}")
         fi
-        ARGS+=("${RUN_MODE_ARGS[@]}")
+        if [ "${#RUN_MODE_ARGS[@]}" -gt 0 ]; then
+            ARGS+=("${RUN_MODE_ARGS[@]}")
+        fi
         echo "==> Launching autonomous factory loop (${ITERS} iterations)..."
         python3 "${FACTORY_PY}" "${ARGS[@]}"
         ;;

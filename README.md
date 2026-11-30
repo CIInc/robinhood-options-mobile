@@ -460,13 +460,51 @@ Before contributing or running coding agents in this repository, review [CONTRIB
 
 ### Agent Skills & Workflows
 
-RealizeAlpha provides structured agent skills for roadmap planning, autonomous software factory execution, release auditing, and documentation synchronization:
+RealizeAlpha provides structured agent skills for roadmap planning, autonomous software factory execution, release auditing, and documentation synchronization (see [`docs/software-factory.md`](docs/software-factory.md) for the full architecture and runbook):
 
 - **Autonomous Software Factory ([`.github/skills/software-factory/SKILL.md`](.github/skills/software-factory/SKILL.md)):** Orchestrate full-cycle autonomous software factory pipelines (`ideate -> implement -> critic -> docs -> release-check`), simulation dry-runs, or parallel multi-item batches via `run_workflow` (`> /software-factory` or `./scripts/factory.sh`).
 - **Software Implementation ([`.github/skills/software-implementation/SKILL.md`](.github/skills/software-implementation/SKILL.md)):** Implement the highest-priority actionable feature from [ROADMAP.md](ROADMAP.md) end-to-end with tests, self-healing quality gates, and invariant audits (`> /software-implementation`).
 - **Software Ideation ([`.github/skills/software-ideation/SKILL.md`](.github/skills/software-ideation/SKILL.md)):** Propose evidence-backed roadmap items, score against the Software Factory Readiness Rubric, and link GitHub issues (`> /software-ideation`).
 - **Software Release ([`.github/skills/software-release/SKILL.md`](.github/skills/software-release/SKILL.md)):** Prepare releases, audit safety invariants and roadmap completion, run quality gates, and verify CI/CD deployment (`> /software-release`).
 - **Automated Documentation Sync ([`.github/skills/update-docs/SKILL.md`](.github/skills/update-docs/SKILL.md)):** Synchronize `CHANGELOG.md`, `ROADMAP.md`, `README.md`, `PRODUCT.md`, `docs/`, and `.github/copilot-instructions.md` with automated drift verification (`> /update-docs [nextversion]`).
+
+#### Running the Software Factory
+
+Choose how much autonomy you want when invoking the factory in chat:
+
+| Goal | Command / Pattern | Behavior |
+|---|---|---|
+| **1 cycle, pause after every step** | `/software-factory mode="interactive" stages="single" max_iterations=1` *(run inline in chat, see below)* | Pauses for approval after Ideation, Triage/Spec, Maker + Tests, Adversarial Critic, and Docs/Git commit. |
+| **1 item, pause only before commit** | `/software-implementation mode="interactive" count=1` | Runs implementation, verification gates, and critic audit, then stops for review before `git commit` or closing issues. |
+| **Preview / Dry-run (zero writes)** | `/software-factory mode="interactive" stages="single" max_iterations=1 dry_run=true` | Previews candidate tasks, target files, companion tests, and safety invariants without modifying files, state, or metrics. |
+| **Continuous autonomous loop** | `/software-factory mode="autonomous" stages="full" max_iterations=3 focus="<area>"` | Loops via `run_workflow` across up to `max_iterations` cycles, auto-resuming unfinished healthy checkpoints (`resume=false` / `--fresh` starts clean). Still asks before pushing release tags to `main`. |
+| **Manual stage-by-stage turns** | `/software-ideation` $\to$ `/software-implementation` $\to$ `/update-docs` $\to$ `/software-release` | Invoke each skill in its own turn for explicit manual boundaries between discovery, coding, docs, and release prep. |
+
+**Step-by-step interactive prompt (copy-paste into chat):**
+
+```text
+/software-factory mode="interactive" stages="single" max_iterations=1
+Run inline in this conversation (not via run_workflow) and pause for my confirmation after each step:
+1. Ideation (or set auto_ideate=false to pick an existing item from ROADMAP.md)
+2. Triage & Spec (selected item, target files, companion tests, safety invariants)
+3. Maker + Self-Healing Quality Gates (code + test output)
+4. Adversarial Critic (7-invariant verdict)
+5. Docs/ROADMAP sync & Git commit
+```
+
+> **Note:** Background `run_workflow` runs of [`factory_pipeline.py`](.github/skills/software-factory/scripts/factory_pipeline.py) with `mode="interactive"` execute 1 cycle through Phases 1–4 automatically and stop before Phase 5 (`git commit`, `git push`, `gh issue close`), because background workflow scripts cannot prompt mid-run. Running inline in chat allows pausing at every step.
+
+**Local Developer CLI (`./scripts/factory.sh`):**
+
+```bash
+./scripts/factory.sh context check             # Validate .agents/context/ schemas & Zero-PII rules
+./scripts/factory.sh context sample telemetry  # Generate mock crash fixture for local simulation
+./scripts/factory.sh dry-run "portfolio"       # Simulate pipeline control flow without writing state/metrics
+./scripts/factory.sh metrics [--ascii]         # Display telemetry summary (Markdown or ASCII)
+./scripts/factory.sh reset                     # Clear .agents/.factory_run_state.json checkpoint
+```
+
+> Standalone terminal runs of [`scripts/factory.sh`](scripts/factory.sh) stub the LLM agents (exercising control flow, context validation, and metrics only); real agent coding and critiques run through your AI chat host or `run_workflow`.
 
 ## Future Enhancements
 
