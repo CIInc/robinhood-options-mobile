@@ -774,7 +774,7 @@ class _AgenticTradingPerformanceWidgetState
     ColorScheme colorScheme,
   ) {
     final symbol = trade['symbol'] as String? ?? 'N/A';
-    final pnl = trade['profitLoss'] as double? ?? 0.0;
+    final pnl = (trade['profitLoss'] as num?)?.toDouble() ?? 0.0;
     final timestamp = _parseTimestamp(trade['timestamp']);
 
     return Container(
@@ -839,11 +839,11 @@ class _AgenticTradingPerformanceWidgetState
     final symbol = trade['symbol'] as String? ?? 'N/A';
     final action = trade['action'] as String? ?? 'N/A';
     final quantity = trade['quantity'] as num? ?? 0;
-    final price = trade['price'] as double? ?? 0.0;
+    final price = (trade['price'] as num?)?.toDouble() ?? 0.0;
     final timestamp = _parseTimestamp(trade['timestamp']);
     final success = trade['success'] as bool? ?? false;
     final reason = trade['reason'] as String?;
-    final profitLoss = trade['profitLoss'] as double?;
+    final profitLoss = (trade['profitLoss'] as num?)?.toDouble();
     final isPaper = trade['paperMode'] as bool? ?? false;
     final isManual = trade['isManual'] as bool? ?? false;
 
@@ -1057,7 +1057,7 @@ class _AgenticTradingPerformanceWidgetState
     double cumulativePnL = 0.0;
 
     for (final trade in history.reversed) {
-      final profitLoss = trade['profitLoss'] as double?;
+      final profitLoss = (trade['profitLoss'] as num?)?.toDouble();
       if (profitLoss != null) {
         cumulativePnL += profitLoss;
         final timestamp = _parseTimestamp(trade['timestamp']);
@@ -1279,10 +1279,10 @@ class _AgenticTradingPerformanceWidgetState
   ) {
     final symbol = trade['symbol'] as String? ?? 'N/A';
     final action = trade['action'] as String? ?? 'N/A';
-    final quantity = trade['quantity'] as int? ?? 0;
-    final price = trade['price'] as double? ?? 0.0;
+    final quantity = (trade['quantity'] as num?)?.toInt() ?? 0;
+    final price = (trade['price'] as num?)?.toDouble() ?? 0.0;
     final timestamp = _parseTimestamp(trade['timestamp']);
-    final profitLoss = trade['profitLoss'] as double?;
+    final profitLoss = (trade['profitLoss'] as num?)?.toDouble();
     final reason = trade['reason'] as String?;
     final isPaper = trade['paperMode'] as bool? ?? false;
     final proposal = trade['proposal'] as Map<String, dynamic>?;
@@ -1980,7 +1980,7 @@ class _AgenticTradingPerformanceWidgetState
     for (final trade in history) {
       final action = trade['action'] as String? ?? '';
       final reason = trade['reason'] as String? ?? '';
-      final profitLoss = trade['profitLoss'] as double?;
+      final profitLoss = (trade['profitLoss'] as num?)?.toDouble();
 
       if (action == 'BUY') {
         entryTrades++;
@@ -2067,8 +2067,8 @@ class _AgenticTradingPerformanceWidgetState
 
     if (totalTrades > 1) {
       final pnLs = history
-          .where((t) => t['profitLoss'] != null)
-          .map((t) => t['profitLoss'] as double)
+          .map((t) => (t['profitLoss'] as num?)?.toDouble())
+          .whereType<double>()
           .toList();
 
       if (pnLs.length > 1) {
@@ -2094,7 +2094,7 @@ class _AgenticTradingPerformanceWidgetState
     for (final trade in history) {
       final symbol = trade['symbol'] as String?;
       final action = trade['action'] as String?;
-      final profitLoss = trade['profitLoss'] as double?;
+      final profitLoss = (trade['profitLoss'] as num?)?.toDouble();
       final timestampMillis = _parseTimestamp(trade['timestamp']);
 
       if (symbol != null && profitLoss != null) {
@@ -2155,7 +2155,7 @@ class _AgenticTradingPerformanceWidgetState
     // Calculate win rate by indicator combination
     final Map<String, Map<String, int>> indicatorComboStats = {};
     for (final trade in history) {
-      final profitLoss = trade['profitLoss'] as double?;
+      final profitLoss = (trade['profitLoss'] as num?)?.toDouble();
       final indicators = trade['enabledIndicators'];
       if (profitLoss != null && indicators is List && indicators.isNotEmpty) {
         final comboKey = indicators.cast<String>().toList()..sort();
@@ -2182,7 +2182,7 @@ class _AgenticTradingPerformanceWidgetState
     final Map<String, Map<String, int>> individualIndicatorStats = {};
 
     for (final trade in history) {
-      final profitLoss = trade['profitLoss'] as double?;
+      final profitLoss = (trade['profitLoss'] as num?)?.toDouble();
       if (profitLoss == null) continue;
 
       final proposal = trade['proposal'] as Map<String, dynamic>?;

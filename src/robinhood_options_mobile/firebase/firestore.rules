@@ -71,6 +71,10 @@ service cloud.firestore {
       match /alerts/{id} {
         allow read, write: if request.auth.uid == uid;
       }
+      match /automated_buy_trades/{id} {
+        allow read, create, update, delete: if request.auth != null &&
+          (request.auth.uid == uid || request.auth.token.role == 'admin');
+      }
     }
     match /instrument/{instrumentid} {
       allow read: if true;
