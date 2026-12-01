@@ -38,6 +38,7 @@ import 'package:robinhood_options_mobile/services/feature_access_service.dart';
 import 'package:robinhood_options_mobile/widgets/simplified_trading_controls_widget.dart';
 import 'package:robinhood_options_mobile/widgets/position_sizing_simulator_widget.dart';
 import 'package:robinhood_options_mobile/widgets/quant_pro_settings_view.dart';
+import 'package:robinhood_options_mobile/widgets/auto_trading_safe_start_wizard.dart';
 
 class AgenticTradingSettingsWidget extends StatefulWidget {
   final User user;
@@ -3205,37 +3206,18 @@ class _AgenticTradingSettingsWidgetState
                 onChanged: !canRunAutoTrading && !isEnabled
                     ? null
                     : (bool value) async {
-                        // Safety Check when Enabling
+                        SafeStartWizardResult? wizardResult;
+                        // Guided Safe Start Readiness Wizard when Enabling
                         if (value && !isEnabled) {
-                          final isPaperMode =
-                              agenticTradingProvider.config.paperTradingMode;
-
-                          if (!isPaperMode) {
-                            final confirm = await showDialog<bool>(
-                              context: context,
-                              builder: (context) => AlertDialog(
-                                title: const Text('Enable Real-Money Trading?'),
-                                content: const Text(
-                                    'WARNING: You are about to enable automated trading with REAL MONEY.\n\nEnsure you have tested your strategy in Paper Trading mode first.\n\nThe application is provided "as is" and assumes \nNO RESPONSIBILITY for financial losses.'),
-                                actions: [
-                                  TextButton(
-                                    onPressed: () =>
-                                        Navigator.pop(context, false), // Cancel
-                                    child: const Text('Cancel'),
-                                  ),
-                                  FilledButton(
-                                    style: FilledButton.styleFrom(
-                                      backgroundColor: Colors.red,
-                                      foregroundColor: Colors.white,
-                                    ),
-                                    onPressed: () =>
-                                        Navigator.pop(context, true), // Confirm
-                                    child: const Text('Enable Risks'),
-                                  ),
-                                ],
-                              ),
-                            );
-                            if (confirm != true) return;
+                          wizardResult = await AutoTradingSafeStartWizard.show(
+                            context,
+                            initialConfig: agenticTradingProvider.config,
+                            selectedTemplateId: _selectedTemplateId,
+                            isAgenticTradingEnabled: _isAgenticTradingEnabled,
+                            hasExternalService: widget.service != null,
+                          );
+                          if (wizardResult == null || !wizardResult.confirmed) {
+                            return;
                           }
                         }
 
@@ -3276,10 +3258,41 @@ class _AgenticTradingSettingsWidgetState
                               nextTradeTime, countdownSeconds);
                         }
 
+                        var baseConfig = agenticTradingProvider.config;
+                        if (wizardResult != null) {
+                          final chosenArchetype =
+                              wizardResult.selectedArchetype;
+                          if (chosenArchetype != null) {
+                            _selectedTemplateId =
+                                'default_${chosenArchetype.id}';
+                            final updatedStrategy =
+                                chosenArchetype.config.copyWith(
+                              totalCapitalBudgetPercent:
+                                  wizardResult.capitalBudgetPercent / 100.0,
+                            );
+                            baseConfig = baseConfig.copyWith(
+                              tradingMode: chosenArchetype.tradingMode,
+                              strategyConfig: updatedStrategy,
+                            );
+                          } else {
+                            baseConfig = baseConfig.copyWith(
+                              strategyConfig:
+                                  baseConfig.strategyConfig.copyWith(
+                                totalCapitalBudgetPercent:
+                                    wizardResult.capitalBudgetPercent / 100.0,
+                              ),
+                            );
+                          }
+                          baseConfig = baseConfig.copyWith(
+                            paperTradingMode: wizardResult.paperTradingMode,
+                            paperQuoteSource: wizardResult.paperQuoteSource,
+                          );
+                        }
+
                         final newConfig = _createFullConfigFromSettings(
                             agenticTradingProvider,
-                            baseConfig: agenticTradingProvider.config
-                                .copyWith(autoTradeEnabled: value));
+                            baseConfig:
+                                baseConfig.copyWith(autoTradeEnabled: value));
                         await agenticTradingProvider.updateConfig(
                             newConfig, widget.userDocRef);
                         await AgenticTradingBackgroundService.syncScheduling(
@@ -3345,6 +3358,47 @@ class _AgenticTradingSettingsWidgetState
                 selectedBrokerage?.source,
                 automaticPaperQuoteSource,
                 canChangePaperMode,
+              ),
+              const Divider(height: 1),
+              InkWell(
+                key: const ValueKey('safe-start-health-check-button'),
+                onTap: () => AutoTradingSafeStartWizard.show(
+                  context,
+                  initialConfig: agenticTradingProvider.config,
+                  selectedTemplateId: _selectedTemplateId,
+                  isAgenticTradingEnabled: _isAgenticTradingEnabled,
+                  hasExternalService: widget.service != null,
+                  healthCheckOnly: true,
+                ),
+                child: Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.health_and_safety_outlined,
+                        size: 18,
+                        color: colorScheme.primary,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          'Run Pre-Flight Health Check',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: colorScheme.primary,
+                          ),
+                        ),
+                      ),
+                      Icon(
+                        Icons.chevron_right,
+                        size: 18,
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ],
+                  ),
+                ),
               ),
               if (agenticTradingProvider.emergencyStopActivated) ...[
                 const Divider(height: 1),

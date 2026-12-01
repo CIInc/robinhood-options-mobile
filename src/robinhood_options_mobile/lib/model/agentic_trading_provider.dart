@@ -93,6 +93,27 @@ class AgenticTradingCycleDependencies {
       );
 }
 
+/// Non-mutating result of a pre-flight dry-run simulation cycle.
+class DryRunSimulationResult {
+  final bool success;
+  final int signalsEvaluated;
+  final int qualifiedSignals;
+  final List<String> qualifiedSymbols;
+  final String riskGuardStatus;
+  final String summary;
+  final DateTime timestamp;
+
+  const DryRunSimulationResult({
+    required this.success,
+    required this.signalsEvaluated,
+    required this.qualifiedSignals,
+    required this.qualifiedSymbols,
+    required this.riskGuardStatus,
+    required this.summary,
+    required this.timestamp,
+  });
+}
+
 class AgenticTradingProvider with ChangeNotifier {
   static const String uiModePrefsKey = 'agentic_trading_ui_mode';
 
@@ -1367,6 +1388,81 @@ class AgenticTradingProvider with ChangeNotifier {
             .toInt(),
       );
     }
+  }
+
+  /// Executes a read-only pre-flight simulation cycle without mutating
+  /// balances, positions, or submitting brokerage orders.
+  Future<DryRunSimulationResult> runDryRunCycle({
+    BuildContext? context,
+    TradeSignalsProvider? tradeSignalsProvider,
+    AgenticTradingConfig? configOverride,
+  }) async {
+    final effectiveConfig = configOverride ?? _config;
+    final strategy = effectiveConfig.strategyConfig;
+    final isReasoningMode =
+        effectiveConfig.tradingMode == TradingMode.reasoning;
+    final signalsProvider = tradeSignalsProvider ??
+        (context != null
+            ? Provider.of<TradeSignalsProvider>(context, listen: false)
+            : null);
+
+    var evaluatedCount = 0;
+    final qualifiedSymbols = <String>[];
+
+    if (signalsProvider != null) {
+      try {
+        final signals = await signalsProvider.fetchSignals(
+          signalType: isReasoningMode ? null : 'BUY',
+          minSignalStrength: strategy.minSignalStrength.round(),
+          sortBy: 'signalStrength',
+          startDate: DateTime.now().subtract(const Duration(days: 7)),
+          interval: strategy.interval,
+        );
+        evaluatedCount = signals.length;
+        final symbolFilter =
+            strategy.symbolFilter.map((s) => s.trim().toUpperCase()).toSet();
+        for (final signal in signals) {
+          final symbol = (signal['symbol'] as String?)?.toUpperCase();
+          if (symbol == null || symbol.isEmpty) continue;
+          if (symbolFilter.isNotEmpty && !symbolFilter.contains(symbol)) {
+            continue;
+          }
+          final strength = (signal['signalStrength'] as num?)?.toDouble() ?? 0;
+          if (strength >= strategy.minSignalStrength &&
+              !qualifiedSymbols.contains(symbol)) {
+            qualifiedSymbols.add(symbol);
+          }
+        }
+      } catch (e) {
+        _log('ℹ️ Dry-run signal lookup skipped/unavailable: $e');
+      }
+    }
+
+    final dailyLimitOk = effectiveConfig.strategyConfig.dailyTradeLimit <= 0 ||
+        _dailyTradeCount < effectiveConfig.strategyConfig.dailyTradeLimit;
+    final budgetOk =
+        effectiveConfig.strategyConfig.totalCapitalBudgetPercent > 0;
+    final riskGuardStatus = !dailyLimitOk
+        ? 'Daily limit reached ($_dailyTradeCount/${effectiveConfig.strategyConfig.dailyTradeLimit})'
+        : !budgetOk
+            ? 'Capital budget is 0%'
+            : 'All RiskGuard gates clear';
+
+    final summary = signalsProvider == null
+        ? 'Simulation verified config & RiskGuard limits (signal feed offline in local preview).'
+        : evaluatedCount == 0
+            ? 'Pipeline connected • 0 signals met >= ${strategy.minSignalStrength.toStringAsFixed(0)}% strength in lookback.'
+            : 'Evaluated $evaluatedCount signals • ${qualifiedSymbols.length} matched strategy threshold.';
+
+    return DryRunSimulationResult(
+      success: dailyLimitOk && budgetOk,
+      signalsEvaluated: evaluatedCount,
+      qualifiedSignals: qualifiedSymbols.length,
+      qualifiedSymbols: qualifiedSymbols.take(5).toList(),
+      riskGuardStatus: riskGuardStatus,
+      summary: summary,
+      timestamp: DateTime.now(),
+    );
   }
 
   @visibleForTesting

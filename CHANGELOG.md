@@ -2,6 +2,26 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.62.9] - 2026-11-30
+
+**Pre-Flight "Safe Start" Readiness Wizard, Login Lifecycle & Firestore Rules**
+
+### Added
+- **Pre-Flight "Safe Start" Readiness Wizard & Automated Health Check ([#345](https://github.com/CIInc/robinhood-options-mobile/issues/345)):**
+  - Added `AutoTradingReadinessService` ([`lib/services/auto_trading_readiness_service.dart`](src/robinhood_options_mobile/lib/services/auto_trading_readiness_service.dart)) evaluating 5 pre-flight checks before automated execution: Brokerage & OAuth Token freshness, Buying Power / Cash Buffer (respecting `AccountStore.showBalances`), Live Quote Feed & Entry Criteria, Background Task & OEM Battery Readiness (`AgenticTradingBackgroundService.inspectPlatformReadiness`), and Market Session Status (`MarketHours`), with 1-tap remediation actions.
+  - Built `AutoTradingSafeStartWizard` ([`lib/widgets/auto_trading_safe_start_wizard.dart`](src/robinhood_options_mobile/lib/widgets/auto_trading_safe_start_wizard.dart)) as a responsive 4-step modal wizard triggered when toggling Auto-Trading ON in `AgenticTradingSettingsWidget` (and accessible anytime via *Run Pre-Flight Health Check*), including explicit Live-capital risk acknowledgment.
+  - Added non-mutating `AgenticTradingProvider.runDryRunCycle()` and `DryRunSimulationResult` for 1-click pre-flight signal and RiskGuard validation without mutating balances or submitting brokerage orders, verified in `test/auto_trading_safe_start_wizard_test.dart`.
+- **Automated Buy Trades Firestore Security Rules ([`firebase/firestore.rules`](src/robinhood_options_mobile/firebase/firestore.rules)):**
+  - Added owner and admin read/create/update/delete rules for `users/{uid}/automated_buy_trades/{id}`.
+
+### Changed
+- **Login Prompt Challenge & App Lifecycle Handling ([`lib/widgets/login_widget.dart`](src/robinhood_options_mobile/lib/widgets/login_widget.dart), `test/login_widget_prompt_test.dart`):**
+  - Added `WidgetsBindingObserver` app lifecycle handling and improved prompt challenge verification flows, removing legacy duplicated user-info login handlers (`lib/widgets/user_info_widget.dart`).
+
+### Fixed
+- **Agentic Trading Performance Type Casting ([`lib/widgets/agentic_trading_performance_widget.dart`](src/robinhood_options_mobile/lib/widgets/agentic_trading_performance_widget.dart)):**
+  - Hardened dynamic map and numeric type casting when aggregating indicator performance diagnostics.
+
 ## [0.62.8] - 2026-11-25
 
 **Reliable Background Cycle Retry on Lease Contention**

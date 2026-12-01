@@ -1455,6 +1455,18 @@ Access via:
 
 **Strict State Preservation:** Switching between Simplified and Quant Pro modes never overwrites or resets underlying `AgenticTradingConfig` / `TradeStrategyConfig` values. Deep links specifying `initialSection` (`entryStrategies` or `riskManagement`) automatically open Quant Pro Mode and scroll to the target section.
 
+#### Pre-Flight "Safe Start" Readiness Wizard (`#345`)
+Toggling **Auto-Trading** ON in `AgenticTradingSettingsWidget` (or tapping **Run Pre-Flight Health Check** in the Master Control card) launches `AutoTradingSafeStartWizard` (`lib/widgets/auto_trading_safe_start_wizard.dart`), backed by `AutoTradingReadinessService` (`lib/services/auto_trading_readiness_service.dart`):
+1. **Step 1 — Account & Execution Mode:** Select **Paper Simulation** or **Live Real-Money Trading** (requiring explicit risk acknowledgment for Live mode).
+2. **Step 2 — Strategy & Capital Budget:** Choose or confirm a curated `StrategyArchetype` and Capital Budget cap (`totalCapitalBudgetPercent`) with balance-masked dollar preview.
+3. **Step 3 — Automated Pre-Flight Health Check:** Evaluates 5 live prerequisites with green/amber/red diagnostics and 1-tap remediation actions:
+   - **Brokerage & OAuth Token:** Verifies active brokerage link and OAuth token freshness/refreshability.
+   - **Buying Power & Cash Buffer:** Verifies Paper cash or Live buying power (respecting `AccountStore.showBalances` masking).
+   - **Live Quote Feed & Signals:** Confirms quote source connectivity and configured entry criteria.
+   - **Background Task & Battery:** Queries `AgenticTradingBackgroundService.inspectPlatformReadiness()` with 1-tap deep-link to OS battery/background settings.
+   - **Market Session Status:** Inspects `MarketHours.getCurrentTradingSession()` and extended-hours settings.
+4. **Step 4 — One-Click Dry-Run Simulation:** Invokes `AgenticTradingProvider.runDryRunCycle()` to validate signal qualification and RiskGuard gates without mutating balances, positions, or submitting brokerage orders.
+
 **Recent UI Improvements (commit 861f2bc):**
 - **Auto-Save**: Settings automatically saved on every change (no manual save button)
 - **Countdown Timer**: Real-time countdown to next auto-trade check
