@@ -1467,6 +1467,22 @@ Toggling **Auto-Trading** ON in `AgenticTradingSettingsWidget` (or tapping **Run
    - **Market Session Status:** Inspects `MarketHours.getCurrentTradingSession()` and extended-hours settings.
 4. **Step 4 — One-Click Dry-Run Simulation:** Invokes `AgenticTradingProvider.runDryRunCycle()` to validate signal qualification and RiskGuard gates without mutating balances, positions, or submitting brokerage orders.
 
+#### Auto-Trade Performance & Analytics Guide (`AgenticTradingPerformanceWidget`)
+Accessible from the **Trading Monitoring** card (`Performance` or `Today`) or any `Last Trade` detail sheet (`TradeExecutionDetailSheet`), **Auto-Trade Performance** provides two unified views filtered by execution mode (`All Trades`, `Paper`, `Real`) and timeframe (`All Time`, `Today`, `7D`, `30D`):
+
+1. **Stats Tab (Metrics, Charts & Attribution):**
+   - **Performance Summary:**
+     - **Net Realized P&L & Avg:** Total profit/loss from closed exits and average P&L per closed trade (respecting `AccountStore.showBalances` masking).
+     - **Trades vs. Wins / Losses:** `Trades` counts both BUY entries and SELL exits; `Wins` and `Losses` count only closed exits with realized P&L.
+     - **Win Rate:** Computed strictly over closed trades (`Wins / (Wins + Losses)`), so open positions are not penalized as losses.
+   - **Charts:** **Cumulative P&L Trend** (with compact currency ticks and balance-masking support), **Win/Loss Distribution**, and **Daily Trade Volume**.
+   - **Execution & Risk:** **Trade Breakdown** (Entries vs. TP/SL exits), **Best & Worst Trades**, **Advanced Analytics** (`Avg Hold Time`, `Profit Factor > 1.5`, `Expectancy`, `Sharpe`, `Sortino`, and `Omega Ratio > 1.0`), and **Risk Metrics** (`Longest Win/Loss Streak`, `Max Drawdown`). *(See [Portfolio Analytics](portfolio-analytics.md) for account-wide Sharpe, Sortino, and Omega formulas.)*
+   - **Signal & Symbol Attribution:** Win-rate breakdowns by **Time of Day**, **Indicator Combo**, **Signal Strength**, **Individual Indicator**, and **Symbol** to help tune `minSignalStrength` and `symbolFilter`.
+   - Every major card header includes an `(i)` info button surfacing plain-English definitions directly in-app.
+2. **History Tab (Cycle Diagnostics & Trade Audit):**
+   - **Latest Cycle Diagnostics:** Collapsible card displaying the latest auto-trade cycle status (`Success`, `Market Closed`, `No Action`, or `Failed`), timestamp, and evaluated/rejected signals.
+   - **Trade Cards:** Tapping any trade opens `TradeExecutionDetailSheet` with entry/exit prices, P&L, execution reason, signal convergence, and raw audit data.
+
 **Recent UI Improvements (commit 861f2bc):**
 - **Auto-Save**: Settings automatically saved on every change (no manual save button)
 - **Countdown Timer**: Real-time countdown to next auto-trade check

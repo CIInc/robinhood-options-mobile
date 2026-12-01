@@ -1,17 +1,20 @@
 import 'package:flutter/material.dart';
-import 'dart:convert';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
+import 'package:robinhood_options_mobile/model/account_store.dart';
 import 'package:robinhood_options_mobile/model/agentic_trading_provider.dart';
-import 'package:robinhood_options_mobile/model/paper_trading_store.dart';
 import 'package:robinhood_options_mobile/model/user.dart';
 import 'package:robinhood_options_mobile/services/ibrokerage_service.dart';
 import 'package:robinhood_options_mobile/utils/analytics_utils.dart';
+import 'package:robinhood_options_mobile/widgets/analytics_style_card.dart';
+import 'package:robinhood_options_mobile/widgets/shared/trade_execution_detail_sheet.dart';
 import 'package:community_charts_flutter/community_charts_flutter.dart'
     as charts;
 
 enum PerformanceViewMode { all, real, paper }
+
+enum PerformanceTimeframe { allTime, today, sevenDays, thirtyDays }
 
 /// Performance monitoring widget for agentic trading system
 ///
@@ -48,16 +51,162 @@ class _AgenticTradingPerformanceWidgetState
   final DateFormat _dateFormat = DateFormat('MMM dd, yyyy HH:mm');
   final NumberFormat _currencyFormat = NumberFormat.currency(symbol: '\$');
   final NumberFormat _percentFormat =
-      NumberFormat.decimalPercentPattern(decimalDigits: 2);
+      NumberFormat.decimalPercentPattern(decimalDigits: 1);
   PerformanceViewMode _viewMode = PerformanceViewMode.all;
+  PerformanceTimeframe _timeframe = PerformanceTimeframe.allTime;
+
+  bool _isShowBalances(BuildContext context) {
+    try {
+      return Provider.of<AccountStore>(context, listen: false).showBalances;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  String _formatSignedCurrency(double amount, bool showBalances) {
+    if (!showBalances) return '••••';
+    final formattedAbs = _currencyFormat.format(amount.abs());
+    if (amount > 0) return '+$formattedAbs';
+    if (amount < 0) return '-$formattedAbs';
+    return formattedAbs;
+  }
+
+  Widget _buildCardHeader(
+    IconData icon,
+    String title,
+    ColorScheme colorScheme, {
+    Color? iconColor,
+    VoidCallback? onInfo,
+    Key? infoButtonKey,
+  }) {
+    final tint = iconColor ?? colorScheme.primary;
+    return Row(
+      children: [
+        Container(
+          padding: const EdgeInsets.all(8),
+          decoration: BoxDecoration(
+            color: tint.withValues(alpha: 0.1),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Icon(icon, size: 18, color: tint),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(
+            title,
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
+              color: colorScheme.onSurface,
+            ),
+          ),
+        ),
+        if (onInfo != null)
+          IconButton(
+            key: infoButtonKey,
+            tooltip: 'About $title',
+            onPressed: onInfo,
+            icon: Icon(
+              Icons.info_outline,
+              size: 18,
+              color: colorScheme.onSurfaceVariant,
+            ),
+            visualDensity: VisualDensity.compact,
+          ),
+      ],
+    );
+  }
+
+  void _showMetricHelpDialog(
+    BuildContext context, {
+    required String title,
+    required IconData icon,
+    required List<({String term, String meaning})> items,
+  }) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Row(
+          children: [
+            Icon(icon, size: 22, color: colorScheme.primary),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                title,
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+          ],
+        ),
+        content: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: items
+                .map(
+                  (item) => Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          item.term,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          item.meaning,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colorScheme.onSurfaceVariant,
+                            height: 1.35,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                )
+                .toList(),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Got it'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSectionTitle(String title, ColorScheme colorScheme) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 8, bottom: 4),
+      child: Text(
+        title.toUpperCase(),
+        style: TextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.bold,
+          letterSpacing: 0.8,
+          color: colorScheme.onSurfaceVariant,
+        ),
+      ),
+    );
+  }
 
   @override
   void initState() {
     super.initState();
     _tabController = TabController(
-      length: 3,
+      length: 2,
       vsync: this,
-      initialIndex: widget.initialTabIndex.clamp(0, 2),
+      initialIndex: widget.initialTabIndex.clamp(0, 1),
     );
   }
 
@@ -95,18 +244,33 @@ class _AgenticTradingPerformanceWidgetState
           tabs: const [
             Tab(icon: Icon(Icons.analytics), text: 'Stats'),
             Tab(icon: Icon(Icons.history), text: 'History'),
-            Tab(icon: Icon(Icons.trending_up), text: 'Charts'),
           ],
         ),
       ),
-      body: Consumer2<AgenticTradingProvider, PaperTradingStore>(
-        builder: (context, provider, paperStore, child) {
+      body: Selector<
+          AgenticTradingProvider,
+          ({
+            int autoTradeCount,
+            Object? firstAutoTradeTs,
+            int signalHistoryCount,
+            Map<String, dynamic>? lastResult,
+          })>(
+        selector: (_, provider) => (
+          autoTradeCount: provider.autoTradeHistory.length,
+          firstAutoTradeTs: provider.autoTradeHistory.isNotEmpty
+              ? provider.autoTradeHistory.first['timestamp']
+              : null,
+          signalHistoryCount: provider.signalProcessingHistory.length,
+          lastResult: provider.lastAutoTradeResult,
+        ),
+        builder: (context, _, child) {
+          final provider =
+              Provider.of<AgenticTradingProvider>(context, listen: false);
           return TabBarView(
             controller: _tabController,
             children: [
-              _buildStatsTab(context, provider, paperStore, colorScheme),
-              _buildHistoryTab(context, provider, paperStore, colorScheme),
-              _buildChartsTab(context, provider, paperStore, colorScheme),
+              _buildStatsTab(context, provider, colorScheme),
+              _buildHistoryTab(context, provider, colorScheme),
             ],
           );
         },
@@ -114,37 +278,30 @@ class _AgenticTradingPerformanceWidgetState
     );
   }
 
+  List<Map<String, dynamic>> _normalizedAutoTradeHistory(
+      AgenticTradingProvider provider) {
+    final allHistory = provider.autoTradeHistory
+        .map((t) => AgenticTradingProvider.withDerivedProfitLoss(
+            Map<String, dynamic>.from(t)))
+        .toList();
+    allHistory.sort((a, b) {
+      final timeA = _parseTimestamp(a['timestamp']) ?? 0;
+      final timeB = _parseTimestamp(b['timestamp']) ?? 0;
+      return timeB.compareTo(timeA);
+    });
+    return allHistory;
+  }
+
   Widget _buildStatsTab(
     BuildContext context,
     AgenticTradingProvider provider,
-    PaperTradingStore paperStore,
     ColorScheme colorScheme,
   ) {
-    var allHistory = List<Map<String, dynamic>>.from(provider.autoTradeHistory);
-    // Add manual paper trades if in paper or all mode
-    if (_viewMode == PerformanceViewMode.paper ||
-        _viewMode == PerformanceViewMode.all) {
-      final manualPaperHistory = paperStore.history.map((t) {
-        var map = Map<String, dynamic>.from(t);
-        map['paperMode'] = true;
-        map['isManual'] = true;
-        // Normalize for buildTradeCard
-        if (t['type'] != null) {
-          map['action'] = (t['type'] as String).toUpperCase();
-        }
-        return map;
-      }).toList();
-      allHistory.addAll(manualPaperHistory);
-      // Sort by timestamp descending
-      allHistory.sort((a, b) {
-        final timeA = _parseTimestamp(a['timestamp']) ?? 0;
-        final timeB = _parseTimestamp(b['timestamp']) ?? 0;
-        return timeB.compareTo(timeA);
-      });
-    }
+    final allHistory = _normalizedAutoTradeHistory(provider);
 
     final history = _filterHistory(allHistory);
     final stats = allHistory.isNotEmpty ? _calculateStatistics(history) : null;
+    final showBalances = _isShowBalances(context);
 
     return RefreshIndicator(
       onRefresh: () async {
@@ -164,27 +321,45 @@ class _AgenticTradingPerformanceWidgetState
                 ))
           else ...[
             _buildFilterChips(allHistory, colorScheme),
-            const SizedBox(height: 16),
-            _buildOverviewCard(stats!, colorScheme),
-            const SizedBox(height: 16),
-            _buildPerformanceCard(stats, colorScheme),
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
+            _buildPerformanceSummaryCard(
+              stats!,
+              colorScheme,
+              showBalances: showBalances,
+            ),
+            const SizedBox(height: 12),
+            _buildPnLTrendChart(history, colorScheme),
+            const SizedBox(height: 12),
+            _buildWinLossPieChart(stats, colorScheme),
+            const SizedBox(height: 12),
+            _buildSectionTitle('Execution & Risk', colorScheme),
             _buildTradeBreakdownCard(stats, colorScheme),
-            const SizedBox(height: 16),
-            _buildBestWorstCard(stats, colorScheme),
-            const SizedBox(height: 16),
-            _buildAdvancedAnalyticsCard(stats, colorScheme),
-            const SizedBox(height: 16),
-            _buildRiskMetricsCard(stats, colorScheme),
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
+            _buildDailyVolumeChart(history, colorScheme),
+            const SizedBox(height: 12),
+            _buildBestWorstCard(stats, colorScheme, showBalances: showBalances),
+            const SizedBox(height: 12),
+            _buildAdvancedAnalyticsCard(
+              stats,
+              colorScheme,
+              showBalances: showBalances,
+            ),
+            const SizedBox(height: 12),
+            _buildRiskMetricsCard(
+              stats,
+              colorScheme,
+              showBalances: showBalances,
+            ),
+            const SizedBox(height: 12),
+            _buildSectionTitle('Signal & Symbol Attribution', colorScheme),
             _buildTimeOfDayCard(stats, colorScheme),
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
             _buildIndicatorComboCard(stats, colorScheme),
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
             _buildSignalStrengthCard(stats, colorScheme),
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
             _buildSignalPerformanceCard(stats, colorScheme),
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
             _buildSymbolPerformanceCard(stats, colorScheme),
           ]
         ],
@@ -195,34 +370,16 @@ class _AgenticTradingPerformanceWidgetState
   Widget _buildHistoryTab(
     BuildContext context,
     AgenticTradingProvider provider,
-    PaperTradingStore paperStore,
     ColorScheme colorScheme,
   ) {
-    var allHistory = List<Map<String, dynamic>>.from(provider.autoTradeHistory);
-    // Add manual paper trades if in paper or all mode
-    if (_viewMode == PerformanceViewMode.paper ||
-        _viewMode == PerformanceViewMode.all) {
-      final manualPaperHistory = paperStore.history.map((t) {
-        var map = Map<String, dynamic>.from(t);
-        map['paperMode'] = true;
-        map['isManual'] = true;
-        // Normalize for buildTradeCard
-        if (t['type'] != null) {
-          map['action'] = (t['type'] as String).toUpperCase();
-        }
-        return map;
-      }).toList();
-      allHistory.addAll(manualPaperHistory);
-      // Sort by timestamp descending
-      allHistory.sort((a, b) {
-        final timeA = _parseTimestamp(a['timestamp']) ?? 0;
-        final timeB = _parseTimestamp(b['timestamp']) ?? 0;
-        return timeB.compareTo(timeA);
-      });
-    }
+    final allHistory = _normalizedAutoTradeHistory(provider);
     final history = _filterHistory(allHistory);
+    final hasCycleDiagnostics = provider.lastAutoTradeResult != null ||
+        provider.signalProcessingHistory.isNotEmpty;
+    final showFilterRow = allHistory.isNotEmpty;
+    final headerCount = (showFilterRow ? 1 : 0) + (hasCycleDiagnostics ? 1 : 0);
 
-    if (history.isEmpty) {
+    if (history.isEmpty && !hasCycleDiagnostics && !showFilterRow) {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
@@ -260,76 +417,261 @@ class _AgenticTradingPerformanceWidgetState
 
     return ListView.builder(
       padding: const EdgeInsets.all(16),
-      itemCount: history.length,
+      itemCount: history.length + headerCount,
       itemBuilder: (context, index) {
-        final trade = history[index];
+        if (showFilterRow && index == 0) {
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: _buildFilterChips(allHistory, colorScheme),
+          );
+        }
+        final diagIndex = showFilterRow ? 1 : 0;
+        if (hasCycleDiagnostics && index == diagIndex) {
+          return Column(
+            children: [
+              _buildLatestCycleDiagnosticsCard(
+                context,
+                provider,
+                colorScheme,
+              ),
+              if (history.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 48),
+                  child: Column(
+                    children: [
+                      Icon(
+                        Icons.history,
+                        size: 56,
+                        color: colorScheme.onSurface.withValues(alpha: 0.3),
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        'No executed trades yet',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                          color: colorScheme.onSurface.withValues(alpha: 0.7),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          );
+        }
+        final tradeIndex = index - headerCount;
+        final trade = history[tradeIndex];
         return _buildTradeCard(trade, colorScheme);
       },
     );
   }
 
-  Widget _buildChartsTab(
+  Widget _buildLatestCycleDiagnosticsCard(
     BuildContext context,
     AgenticTradingProvider provider,
-    PaperTradingStore paperStore,
     ColorScheme colorScheme,
   ) {
-    var allHistory = List<Map<String, dynamic>>.from(provider.autoTradeHistory);
-    // Add manual paper trades if in paper or all mode
-    if (_viewMode == PerformanceViewMode.paper ||
-        _viewMode == PerformanceViewMode.all) {
-      final manualPaperHistory = paperStore.history.map((t) {
-        var map = Map<String, dynamic>.from(t);
-        map['paperMode'] = true;
-        map['isManual'] = true;
-        // Normalize for buildTradeCard
-        if (t['type'] != null) {
-          map['action'] = (t['type'] as String).toUpperCase();
-        }
-        return map;
-      }).toList();
-      allHistory.addAll(manualPaperHistory);
-      // Sort by timestamp descending
-      allHistory.sort((a, b) {
-        final timeA = _parseTimestamp(a['timestamp']) ?? 0;
-        final timeB = _parseTimestamp(b['timestamp']) ?? 0;
-        return timeB.compareTo(timeA);
-      });
+    final result = provider.lastAutoTradeResult;
+    final isSuccess = result?['success'] == true;
+    final message =
+        result?['message']?.toString() ?? 'Recent signal evaluation history';
+    final lowerMsg = message.toLowerCase();
+    final isMarketClosed = lowerMsg.contains('market is closed');
+    final isPausedOrSkipped = !isSuccess &&
+        !isMarketClosed &&
+        (lowerMsg.contains('no trades executed') ||
+            lowerMsg.contains('no buy signals') ||
+            lowerMsg.contains('no signals') ||
+            lowerMsg.contains('cooldown') ||
+            lowerMsg.contains('disabled') ||
+            lowerMsg.contains('daily trade limit'));
+
+    DateTime? executionTime;
+    final ts = result?['timestamp'];
+    if (ts is String) {
+      executionTime = DateTime.tryParse(ts);
+    } else if (ts is int) {
+      executionTime = DateTime.fromMillisecondsSinceEpoch(ts);
     }
 
-    final history = _filterHistory(allHistory);
+    final rawSignals = result?['processedSignals'] is List &&
+            (result!['processedSignals'] as List).isNotEmpty
+        ? (result['processedSignals'] as List)
+        : provider.signalProcessingHistory.take(20).toList();
 
-    if (history.isEmpty) {
-      return _buildEmptyState(
-        'No data for charts',
-        'Charts will display once trades are executed',
-        Icons.bar_chart,
-        colorScheme,
-      );
-    }
+    final statusColor = result == null
+        ? colorScheme.primary
+        : isSuccess
+            ? Colors.green
+            : isMarketClosed
+                ? colorScheme.primary
+                : (isPausedOrSkipped ? Colors.orange : colorScheme.error);
+    final statusLabel = result == null
+        ? 'Signal Log'
+        : isSuccess
+            ? 'Success'
+            : isMarketClosed
+                ? 'Market Closed'
+                : (isPausedOrSkipped ? 'No Action' : 'Failed');
 
-    final stats = _calculateStatistics(history);
+    return Card(
+      key: const ValueKey('history-latest-cycle-diagnostics-card'),
+      elevation: 0,
+      margin: const EdgeInsets.only(bottom: 14),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: statusColor.withValues(alpha: 0.3)),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: ExpansionTile(
+        leading: Icon(
+          result == null
+              ? Icons.radar
+              : isSuccess
+                  ? Icons.check_circle_outline
+                  : isMarketClosed
+                      ? Icons.schedule
+                      : (isPausedOrSkipped
+                          ? Icons.info_outline
+                          : Icons.error_outline),
+          color: statusColor,
+        ),
+        title: Row(
+          children: [
+            const Expanded(
+              child: Text(
+                'Latest Cycle Diagnostics',
+                style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+              ),
+            ),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+              decoration: BoxDecoration(
+                color: statusColor.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Text(
+                statusLabel,
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.bold,
+                  color: statusColor,
+                ),
+              ),
+            ),
+          ],
+        ),
+        subtitle: Text(
+          executionTime != null
+              ? '${_dateFormat.format(executionTime)} • $message'
+              : message,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontSize: 12,
+            color: colorScheme.onSurfaceVariant,
+          ),
+        ),
+        childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+        children: [
+          if (rawSignals.isEmpty)
+            Text(
+              'No evaluated signals recorded in this cycle.',
+              style: TextStyle(
+                fontSize: 12,
+                color: colorScheme.onSurfaceVariant,
+              ),
+            )
+          else
+            ...rawSignals.map((s) {
+              final signalMap =
+                  s is Map ? Map<String, dynamic>.from(s) : <String, dynamic>{};
+              final symbol = signalMap['symbol']?.toString() ?? 'Unknown';
+              final status = signalMap['processedStatus']?.toString();
+              final isAccepted = status == 'Accepted';
+              final isRetrying = status == 'Retry';
+              final rejectionReason = signalMap['rejectionReason']?.toString();
+              final price = (signalMap['currentPrice'] as num?)?.toDouble();
+              final badgeColor = isAccepted
+                  ? Colors.green
+                  : isRetrying
+                      ? Colors.orange
+                      : colorScheme.error;
 
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        _buildPnLTrendChart(history, colorScheme),
-        const SizedBox(height: 24),
-        _buildWinLossPieChart(stats, colorScheme),
-        const SizedBox(height: 24),
-        _buildDailyVolumeChart(history, colorScheme),
-      ],
+              return Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      isAccepted
+                          ? Icons.check_circle
+                          : isRetrying
+                              ? Icons.schedule
+                              : Icons.cancel,
+                      size: 16,
+                      color: badgeColor,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            price != null
+                                ? '$symbol • ${_currencyFormat.format(price)}'
+                                : symbol,
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          if (rejectionReason != null &&
+                              rejectionReason.isNotEmpty)
+                            Text(
+                              rejectionReason,
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }),
+        ],
+      ),
     );
   }
 
   List<Map<String, dynamic>> _filterHistory(
       List<Map<String, dynamic>> history) {
+    Iterable<Map<String, dynamic>> filtered = history;
     if (_viewMode == PerformanceViewMode.paper) {
-      return history.where((t) => t['paperMode'] == true).toList();
+      filtered = filtered.where((t) => t['paperMode'] == true);
     } else if (_viewMode == PerformanceViewMode.real) {
-      return history.where((t) => t['paperMode'] != true).toList();
+      filtered = filtered.where((t) => t['paperMode'] != true);
     }
-    return history;
+
+    if (_timeframe != PerformanceTimeframe.allTime) {
+      final now = DateTime.now();
+      final cutoff = switch (_timeframe) {
+        PerformanceTimeframe.today => DateTime(now.year, now.month, now.day),
+        PerformanceTimeframe.sevenDays => now.subtract(const Duration(days: 7)),
+        PerformanceTimeframe.thirtyDays =>
+          now.subtract(const Duration(days: 30)),
+        PerformanceTimeframe.allTime => DateTime.fromMillisecondsSinceEpoch(0),
+      };
+      final cutoffMs = cutoff.millisecondsSinceEpoch;
+      filtered = filtered.where((t) {
+        final ts = _parseTimestamp(t['timestamp']);
+        return ts != null && ts >= cutoffMs;
+      });
+    }
+    return filtered.toList();
   }
 
   Widget _buildFilterChips(
@@ -339,73 +681,102 @@ class _AgenticTradingPerformanceWidgetState
     final paperCount = allHistory.where((t) => t['paperMode'] == true).length;
     final realCount = allHistory.where((t) => t['paperMode'] != true).length;
 
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        children: [
-          FilterChip(
-            label: Text('All Trades (${allHistory.length})'),
-            selected: _viewMode == PerformanceViewMode.all,
-            onSelected: (selected) {
-              if (selected) {
-                setState(() => _viewMode = PerformanceViewMode.all);
-              }
-            },
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              FilterChip(
+                label: Text('All Trades (${allHistory.length})'),
+                selected: _viewMode == PerformanceViewMode.all,
+                onSelected: (selected) {
+                  if (selected) {
+                    setState(() => _viewMode = PerformanceViewMode.all);
+                  }
+                },
+              ),
+              const SizedBox(width: 8),
+              FilterChip(
+                label: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.description,
+                        size: 16,
+                        color: _viewMode == PerformanceViewMode.paper
+                            ? colorScheme.onPrimary
+                            : Colors.blue),
+                    const SizedBox(width: 4),
+                    Text('Paper ($paperCount)'),
+                  ],
+                ),
+                selected: _viewMode == PerformanceViewMode.paper,
+                onSelected: (selected) {
+                  setState(() => _viewMode = PerformanceViewMode.paper);
+                },
+                checkmarkColor: colorScheme.onPrimary,
+                selectedColor: Colors.blue,
+                labelStyle: TextStyle(
+                  color: _viewMode == PerformanceViewMode.paper
+                      ? colorScheme.onPrimary
+                      : colorScheme.onSurface,
+                ),
+              ),
+              const SizedBox(width: 8),
+              FilterChip(
+                label: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.attach_money,
+                        size: 16,
+                        color: _viewMode == PerformanceViewMode.real
+                            ? colorScheme.onPrimary
+                            : Colors.green),
+                    const SizedBox(width: 4),
+                    Text('Real ($realCount)'),
+                  ],
+                ),
+                selected: _viewMode == PerformanceViewMode.real,
+                onSelected: (selected) {
+                  setState(() => _viewMode = PerformanceViewMode.real);
+                },
+                checkmarkColor: colorScheme.onPrimary,
+                selectedColor: Colors.green,
+                labelStyle: TextStyle(
+                  color: _viewMode == PerformanceViewMode.real
+                      ? colorScheme.onPrimary
+                      : colorScheme.onSurface,
+                ),
+              ),
+            ],
           ),
-          const SizedBox(width: 8),
-          FilterChip(
-            label: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.description,
-                    size: 16,
-                    color: _viewMode == PerformanceViewMode.paper
-                        ? colorScheme.onPrimary
-                        : Colors.blue),
-                const SizedBox(width: 4),
-                Text('Paper ($paperCount)'),
-              ],
-            ),
-            selected: _viewMode == PerformanceViewMode.paper,
-            onSelected: (selected) {
-              setState(() => _viewMode = PerformanceViewMode.paper);
-            },
-            checkmarkColor: colorScheme.onPrimary,
-            selectedColor: Colors.blue,
-            labelStyle: TextStyle(
-              color: _viewMode == PerformanceViewMode.paper
-                  ? colorScheme.onPrimary
-                  : colorScheme.onSurface,
-            ),
+        ),
+        const SizedBox(height: 8),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              for (final entry in const [
+                (PerformanceTimeframe.allTime, 'All Time'),
+                (PerformanceTimeframe.today, 'Today'),
+                (PerformanceTimeframe.sevenDays, '7D'),
+                (PerformanceTimeframe.thirtyDays, '30D'),
+              ])
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: ChoiceChip(
+                    key: ValueKey('perf-timeframe-${entry.$1.name}'),
+                    label: Text(entry.$2),
+                    visualDensity: VisualDensity.compact,
+                    selected: _timeframe == entry.$1,
+                    onSelected: (_) => setState(() => _timeframe = entry.$1),
+                  ),
+                ),
+            ],
           ),
-          const SizedBox(width: 8),
-          FilterChip(
-            label: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.attach_money,
-                    size: 16,
-                    color: _viewMode == PerformanceViewMode.real
-                        ? colorScheme.onPrimary
-                        : Colors.green),
-                const SizedBox(width: 4),
-                Text('Real ($realCount)'),
-              ],
-            ),
-            selected: _viewMode == PerformanceViewMode.real,
-            onSelected: (selected) {
-              setState(() => _viewMode = PerformanceViewMode.real);
-            },
-            checkmarkColor: colorScheme.onPrimary,
-            selectedColor: Colors.green,
-            labelStyle: TextStyle(
-              color: _viewMode == PerformanceViewMode.real
-                  ? colorScheme.onPrimary
-                  : colorScheme.onSurface,
-            ),
-          ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
@@ -447,121 +818,156 @@ class _AgenticTradingPerformanceWidgetState
     );
   }
 
-  Widget _buildOverviewCard(
+  Widget _buildPerformanceSummaryCard(
     Map<String, dynamic> stats,
-    ColorScheme colorScheme,
-  ) {
-    return Card(
-      elevation: 2,
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          children: [
-            Row(
-              children: [
-                Icon(Icons.insights, color: colorScheme.primary),
-                const SizedBox(width: 8),
-                Text(
-                  'Performance Overview',
-                  style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                    color: colorScheme.onSurface,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 20),
-            Row(
-              children: [
-                Expanded(
-                  child: _buildStatItem(
-                    'Total Trades',
-                    stats['totalTrades'].toString(),
-                    Icons.swap_horiz,
-                    colorScheme.primary,
-                  ),
-                ),
-                Expanded(
-                  child: _buildStatItem(
-                    'Success Rate',
-                    _percentFormat.format(stats['successRate']),
-                    Icons.check_circle,
-                    stats['successRate'] >= 0.5 ? Colors.green : Colors.orange,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                Expanded(
-                  child: _buildStatItem(
-                    'Wins',
-                    stats['wins'].toString(),
-                    Icons.trending_up,
-                    Colors.green,
-                  ),
-                ),
-                Expanded(
-                  child: _buildStatItem(
-                    'Losses',
-                    stats['losses'].toString(),
-                    Icons.trending_down,
-                    Colors.red,
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildPerformanceCard(
-    Map<String, dynamic> stats,
-    ColorScheme colorScheme,
-  ) {
+    ColorScheme colorScheme, {
+    bool showBalances = true,
+  }) {
     final totalPnL = stats['totalPnL'] as double;
     final avgPnL = stats['avgPnL'] as double;
+    final pnlColor = totalPnL >= 0 ? Colors.green : colorScheme.error;
+    final avgColor = avgPnL >= 0 ? Colors.green : colorScheme.error;
 
-    return Card(
-      elevation: 2,
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          children: [
-            Row(
-              children: [
-                Icon(Icons.account_balance_wallet, color: colorScheme.primary),
-                const SizedBox(width: 8),
-                Text(
-                  'Profit & Loss',
-                  style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                    color: colorScheme.onSurface,
-                  ),
+    return AnalyticsStyleCard(
+      key: const ValueKey('performance-summary-hero-card'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _buildCardHeader(
+            Icons.insights,
+            'Performance Summary',
+            colorScheme,
+            infoButtonKey: const ValueKey('perf-summary-info-btn'),
+            onInfo: () => _showMetricHelpDialog(
+              context,
+              title: 'Performance Summary',
+              icon: Icons.insights,
+              items: const [
+                (
+                  term: 'Net Realized P&L & Avg',
+                  meaning:
+                      'Total profit or loss from closed auto-trades in the selected filter, plus the average P&L per closed trade.',
+                ),
+                (
+                  term: 'Trades vs. Wins / Losses',
+                  meaning:
+                      'Trades includes both BUY entries and SELL exits. Only closed exits with realized P&L are counted in Wins and Losses.',
+                ),
+                (
+                  term: 'Win Rate',
+                  meaning:
+                      'Percentage of closed trades that ended in profit: Wins / (Wins + Losses). Open positions are not counted as losses.',
                 ),
               ],
             ),
-            const SizedBox(height: 20),
-            _buildPnLItem(
-              'Total P&L',
-              totalPnL,
-              Icons.monetization_on,
-              totalPnL >= 0 ? Colors.green : Colors.red,
+          ),
+          const SizedBox(height: 16),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: pnlColor.withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: pnlColor.withValues(alpha: 0.25)),
             ),
-            const SizedBox(height: 12),
-            _buildPnLItem(
-              'Average P&L per Trade',
-              avgPnL,
-              Icons.trending_up,
-              avgPnL >= 0 ? Colors.green : Colors.red,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'NET REALIZED P&L',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.6,
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.baseline,
+                  textBaseline: TextBaseline.alphabetic,
+                  children: [
+                    Expanded(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          _formatSignedCurrency(totalPnL, showBalances),
+                          style: TextStyle(
+                            fontSize: 28,
+                            fontWeight: FontWeight.bold,
+                            color: pnlColor,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: avgColor.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        'Avg ${_formatSignedCurrency(avgPnL, showBalances)}',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: avgColor,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ),
-          ],
-        ),
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Expanded(
+                child: _buildStatItem(
+                  'Trades',
+                  stats['totalTrades'].toString(),
+                  Icons.swap_horiz,
+                  colorScheme.primary,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _buildStatItem(
+                  'Win Rate',
+                  _percentFormat.format(stats['successRate']),
+                  Icons.check_circle_outline,
+                  stats['successRate'] >= 0.5 ? Colors.green : Colors.orange,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: _buildStatItem(
+                  (stats['wins'] as int) == 1 ? 'Win' : 'Wins',
+                  stats['wins'].toString(),
+                  Icons.trending_up,
+                  Colors.green,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _buildStatItem(
+                  (stats['losses'] as int) == 1 ? 'Loss' : 'Losses',
+                  stats['losses'].toString(),
+                  Icons.trending_down,
+                  colorScheme.error,
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -570,102 +976,79 @@ class _AgenticTradingPerformanceWidgetState
     Map<String, dynamic> stats,
     ColorScheme colorScheme,
   ) {
-    return Card(
-      elevation: 2,
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          children: [
-            Row(
-              children: [
-                Icon(Icons.category, color: colorScheme.primary),
-                const SizedBox(width: 8),
-                Text(
-                  'Trade Breakdown',
-                  style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                    color: colorScheme.onSurface,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 20),
-            _buildBreakdownRow(
-              'Entry Trades',
-              stats['entryTrades'],
-              Icons.login,
-              Colors.blue,
-            ),
-            const SizedBox(height: 12),
-            _buildBreakdownRow(
-              'TP Exits',
-              stats['takeProfitExits'],
-              Icons.check_circle,
-              Colors.green,
-            ),
-            const SizedBox(height: 12),
-            _buildBreakdownRow(
-              'SL Exits',
-              stats['stopLossExits'],
-              Icons.cancel,
-              Colors.red,
-            ),
-          ],
-        ),
+    return AnalyticsStyleCard(
+      child: Column(
+        children: [
+          _buildCardHeader(
+            Icons.category,
+            'Trade Breakdown',
+            colorScheme,
+          ),
+          const SizedBox(height: 16),
+          _buildBreakdownRow(
+            'Entry Trades',
+            stats['entryTrades'],
+            Icons.login,
+            Colors.blue,
+          ),
+          const SizedBox(height: 12),
+          _buildBreakdownRow(
+            'TP Exits',
+            stats['takeProfitExits'],
+            Icons.check_circle,
+            Colors.green,
+          ),
+          const SizedBox(height: 12),
+          _buildBreakdownRow(
+            'SL Exits',
+            stats['stopLossExits'],
+            Icons.cancel,
+            Colors.red,
+          ),
+        ],
       ),
     );
   }
 
   Widget _buildBestWorstCard(
     Map<String, dynamic> stats,
-    ColorScheme colorScheme,
-  ) {
+    ColorScheme colorScheme, {
+    bool showBalances = true,
+  }) {
     final bestTrade = stats['bestTrade'] as Map<String, dynamic>?;
     final worstTrade = stats['worstTrade'] as Map<String, dynamic>?;
 
-    return Card(
-      elevation: 2,
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          children: [
-            Row(
-              children: [
-                Icon(Icons.star, color: colorScheme.primary),
-                const SizedBox(width: 8),
-                Text(
-                  'Best & Worst Trades',
-                  style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                    color: colorScheme.onSurface,
-                  ),
-                ),
-              ],
+    return AnalyticsStyleCard(
+      child: Column(
+        children: [
+          _buildCardHeader(
+            Icons.star,
+            'Best & Worst Trades',
+            colorScheme,
+          ),
+          const SizedBox(height: 16),
+          if (bestTrade != null) ...[
+            _buildTradeHighlight(
+              'Best Trade',
+              bestTrade,
+              Icons.emoji_events,
+              Colors.green,
+              colorScheme,
+              showBalances: showBalances,
             ),
-            const SizedBox(height: 20),
-            if (bestTrade != null) ...[
-              _buildTradeHighlight(
-                'Best Trade',
-                bestTrade,
-                Icons.emoji_events,
-                Colors.green,
-                colorScheme,
-              ),
-              const SizedBox(height: 16),
-            ],
-            if (worstTrade != null) ...[
-              _buildTradeHighlight(
-                'Worst Trade',
-                worstTrade,
-                Icons.warning,
-                Colors.red,
-                colorScheme,
-              ),
-            ],
+            const SizedBox(height: 12),
           ],
-        ),
+          if (worstTrade != null) ...[
+            _buildTradeHighlight(
+              'Worst Trade',
+              worstTrade,
+              Icons.warning,
+              Colors.red,
+              colorScheme,
+              showBalances: showBalances,
+            ),
+          ],
+        ],
       ),
     );
   }
@@ -696,40 +1079,6 @@ class _AgenticTradingPerformanceWidgetState
             color: color.withValues(alpha: 0.7),
           ),
           textAlign: TextAlign.center,
-        ),
-      ],
-    );
-  }
-
-  Widget _buildPnLItem(
-    String label,
-    double amount,
-    IconData icon,
-    Color color,
-  ) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        Row(
-          children: [
-            Icon(icon, color: color, size: 24),
-            const SizedBox(width: 12),
-            Text(
-              label,
-              style: const TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-          ],
-        ),
-        Text(
-          _currencyFormat.format(amount),
-          style: TextStyle(
-            fontSize: 18,
-            fontWeight: FontWeight.bold,
-            color: color,
-          ),
         ),
       ],
     );
@@ -771,8 +1120,9 @@ class _AgenticTradingPerformanceWidgetState
     Map<String, dynamic> trade,
     IconData icon,
     Color color,
-    ColorScheme colorScheme,
-  ) {
+    ColorScheme colorScheme, {
+    bool showBalances = true,
+  }) {
     final symbol = trade['symbol'] as String? ?? 'N/A';
     final pnl = (trade['profitLoss'] as num?)?.toDouble() ?? 0.0;
     final timestamp = _parseTimestamp(trade['timestamp']);
@@ -823,9 +1173,9 @@ class _AgenticTradingPerformanceWidgetState
             ),
           ),
           Text(
-            _currencyFormat.format(pnl),
+            _formatSignedCurrency(pnl, showBalances),
             style: TextStyle(
-              fontSize: 20,
+              fontSize: 18,
               fontWeight: FontWeight.bold,
               color: color,
             ),
@@ -839,7 +1189,10 @@ class _AgenticTradingPerformanceWidgetState
     final symbol = trade['symbol'] as String? ?? 'N/A';
     final action = trade['action'] as String? ?? 'N/A';
     final quantity = trade['quantity'] as num? ?? 0;
-    final price = (trade['price'] as num?)?.toDouble() ?? 0.0;
+    final price =
+        ((trade['price'] ?? trade['exitPrice'] ?? trade['entryPrice']) as num?)
+                ?.toDouble() ??
+            0.0;
     final timestamp = _parseTimestamp(trade['timestamp']);
     final success = trade['success'] as bool? ?? false;
     final reason = trade['reason'] as String?;
@@ -863,7 +1216,15 @@ class _AgenticTradingPerformanceWidgetState
     }
 
     return Card(
+      elevation: 0,
       margin: const EdgeInsets.only(bottom: 12),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(
+          color: colorScheme.outlineVariant.withValues(alpha: 0.45),
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: () => _showTradeDetails(trade, colorScheme),
         child: Padding(
@@ -963,7 +1324,9 @@ class _AgenticTradingPerformanceWidgetState
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          '$quantity shares @ ${_currencyFormat.format(price)}',
+                          _isShowBalances(context)
+                              ? '$quantity shares @ ${_currencyFormat.format(price)}'
+                              : '$quantity shares @ ••••',
                           style: TextStyle(
                             fontSize: 13,
                             color: colorScheme.onSurface.withValues(alpha: 0.7),
@@ -977,7 +1340,8 @@ class _AgenticTradingPerformanceWidgetState
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
                         Text(
-                          _currencyFormat.format(profitLoss),
+                          _formatSignedCurrency(
+                              profitLoss, _isShowBalances(context)),
                           style: TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.bold,
@@ -1086,43 +1450,53 @@ class _AgenticTradingPerformanceWidgetState
       ),
     ];
 
-    return Card(
-      elevation: 2,
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(Icons.show_chart, color: colorScheme.primary),
-                const SizedBox(width: 8),
-                Text(
-                  'Cumulative P&L Trend',
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                    color: colorScheme.onSurface,
-                  ),
+    final showBalances = _isShowBalances(context);
+    return AnalyticsStyleCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _buildCardHeader(
+            Icons.show_chart,
+            'Cumulative P&L Trend',
+            colorScheme,
+          ),
+          const SizedBox(height: 16),
+          if (!showBalances)
+            Container(
+              height: 120,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color:
+                    colorScheme.surfaceContainerHighest.withValues(alpha: 0.25),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Text(
+                'Chart hidden while balances are masked',
+                style: TextStyle(
+                  fontSize: 13,
+                  color: colorScheme.onSurfaceVariant,
                 ),
-              ],
-            ),
-            const SizedBox(height: 20),
+              ),
+            )
+          else
             SizedBox(
               height: 200,
               child: charts.TimeSeriesChart(
                 series,
                 animate: true,
                 dateTimeFactory: const charts.LocalDateTimeFactory(),
-                primaryMeasureAxis: const charts.NumericAxisSpec(
-                  tickProviderSpec: charts.BasicNumericTickProviderSpec(
+                primaryMeasureAxis: charts.NumericAxisSpec(
+                  tickFormatterSpec:
+                      charts.BasicNumericTickFormatterSpec.fromNumberFormat(
+                    NumberFormat.compactSimpleCurrency(),
+                  ),
+                  tickProviderSpec: const charts.BasicNumericTickProviderSpec(
                     desiredTickCount: 5,
                   ),
                 ),
               ),
             ),
-          ],
-        ),
+        ],
       ),
     );
   }
@@ -1154,45 +1528,32 @@ class _AgenticTradingPerformanceWidgetState
       ),
     ];
 
-    return Card(
-      elevation: 2,
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(Icons.pie_chart, color: colorScheme.primary),
-                const SizedBox(width: 8),
-                Text(
-                  'Win/Loss Distribution',
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                    color: colorScheme.onSurface,
+    return AnalyticsStyleCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _buildCardHeader(
+            Icons.pie_chart,
+            'Win/Loss Distribution',
+            colorScheme,
+          ),
+          const SizedBox(height: 16),
+          SizedBox(
+            height: 200,
+            child: charts.PieChart<String>(
+              series,
+              animate: true,
+              defaultRenderer: charts.ArcRendererConfig(
+                arcWidth: 60,
+                arcRendererDecorators: [
+                  charts.ArcLabelDecorator(
+                    labelPosition: charts.ArcLabelPosition.auto,
                   ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 20),
-            SizedBox(
-              height: 200,
-              child: charts.PieChart<String>(
-                series,
-                animate: true,
-                defaultRenderer: charts.ArcRendererConfig(
-                  arcWidth: 60,
-                  arcRendererDecorators: [
-                    charts.ArcLabelDecorator(
-                      labelPosition: charts.ArcLabelPosition.auto,
-                    ),
-                  ],
-                ),
+                ],
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -1231,44 +1592,31 @@ class _AgenticTradingPerformanceWidgetState
       ),
     ];
 
-    return Card(
-      elevation: 2,
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(Icons.bar_chart, color: colorScheme.primary),
-                const SizedBox(width: 8),
-                Text(
-                  'Daily Trade Volume',
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                    color: colorScheme.onSurface,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 20),
-            SizedBox(
-              height: 200,
-              child: charts.TimeSeriesChart(
-                series,
-                animate: true,
-                dateTimeFactory: const charts.LocalDateTimeFactory(),
-                defaultRenderer: charts.BarRendererConfig<DateTime>(),
-                primaryMeasureAxis: const charts.NumericAxisSpec(
-                  tickProviderSpec: charts.BasicNumericTickProviderSpec(
-                    desiredTickCount: 5,
-                  ),
+    return AnalyticsStyleCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _buildCardHeader(
+            Icons.bar_chart,
+            'Daily Trade Volume',
+            colorScheme,
+          ),
+          const SizedBox(height: 16),
+          SizedBox(
+            height: 200,
+            child: charts.TimeSeriesChart(
+              series,
+              animate: true,
+              dateTimeFactory: const charts.LocalDateTimeFactory(),
+              defaultRenderer: charts.BarRendererConfig<DateTime>(),
+              primaryMeasureAxis: const charts.NumericAxisSpec(
+                tickProviderSpec: charts.BasicNumericTickProviderSpec(
+                  desiredTickCount: 5,
                 ),
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -1277,686 +1625,17 @@ class _AgenticTradingPerformanceWidgetState
     Map<String, dynamic> trade,
     ColorScheme colorScheme,
   ) {
-    final symbol = trade['symbol'] as String? ?? 'N/A';
-    final action = trade['action'] as String? ?? 'N/A';
-    final quantity = (trade['quantity'] as num?)?.toInt() ?? 0;
-    final price = (trade['price'] as num?)?.toDouble() ?? 0.0;
-    final timestamp = _parseTimestamp(trade['timestamp']);
-    final profitLoss = (trade['profitLoss'] as num?)?.toDouble();
-    final reason = trade['reason'] as String?;
-    final isPaper = trade['paperMode'] as bool? ?? false;
-    final proposal = trade['proposal'] as Map<String, dynamic>?;
-
-    // Signal data
-    int? signalStrength;
-    Map<String, dynamic>? indicators;
-    if (proposal != null) {
-      final multiIndicatorResult =
-          proposal['multiIndicatorResult'] as Map<String, dynamic>?;
-      if (multiIndicatorResult != null) {
-        signalStrength = multiIndicatorResult['signalStrength'] as int?;
-        indicators =
-            multiIndicatorResult['indicators'] as Map<String, dynamic>?;
-      }
-    }
-
-    final totalValue = price * quantity;
-    final isBuy = action == 'BUY';
-    final color = isBuy
-        ? Colors.blue
-        : (profitLoss != null && profitLoss >= 0 ? Colors.green : Colors.red);
-    final icon = isBuy
-        ? Icons.shopping_cart
-        : (profitLoss != null && profitLoss >= 0
-            ? Icons.trending_up
-            : Icons.trending_down);
-
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (context) {
-        return DraggableScrollableSheet(
-          initialChildSize: 0.8,
-          minChildSize: 0.5,
-          maxChildSize: 0.95,
-          builder: (context, scrollController) {
-            return Container(
-              decoration: BoxDecoration(
-                color: colorScheme.surface,
-                borderRadius:
-                    const BorderRadius.vertical(top: Radius.circular(20)),
-              ),
-              child: Column(
-                children: [
-                  // Handle bar
-                  Center(
-                    child: Container(
-                      margin: const EdgeInsets.only(top: 12, bottom: 8),
-                      width: 40,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: colorScheme.onSurface.withValues(alpha: 0.2),
-                        borderRadius: BorderRadius.circular(2),
-                      ),
-                    ),
-                  ),
-                  // Content
-                  Expanded(
-                    child: ListView(
-                      controller: scrollController,
-                      padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
-                      children: [
-                        // Header
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  children: [
-                                    Text(
-                                      symbol,
-                                      style: TextStyle(
-                                        fontSize: 28,
-                                        fontWeight: FontWeight.bold,
-                                        color: colorScheme.onSurface,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 12),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                          horizontal: 10, vertical: 4),
-                                      decoration: BoxDecoration(
-                                        color: color.withValues(alpha: 0.15),
-                                        borderRadius: BorderRadius.circular(8),
-                                      ),
-                                      child: Row(
-                                        children: [
-                                          Icon(icon, size: 16, color: color),
-                                          const SizedBox(width: 4),
-                                          Text(
-                                            action,
-                                            style: TextStyle(
-                                              fontSize: 14,
-                                              fontWeight: FontWeight.bold,
-                                              color: color,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    if (isPaper) ...[
-                                      const SizedBox(width: 8),
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(
-                                            horizontal: 8, vertical: 4),
-                                        decoration: BoxDecoration(
-                                          color: Colors.blue
-                                              .withValues(alpha: 0.15),
-                                          borderRadius:
-                                              BorderRadius.circular(8),
-                                        ),
-                                        child: const Text(
-                                          'PAPER',
-                                          style: TextStyle(
-                                            fontSize: 10,
-                                            fontWeight: FontWeight.bold,
-                                            color: Colors.blue,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ],
-                                ),
-                                if (timestamp != null)
-                                  Text(
-                                    _dateFormat.format(
-                                        DateTime.fromMillisecondsSinceEpoch(
-                                            timestamp)),
-                                    style: TextStyle(
-                                      fontSize: 14,
-                                      color: colorScheme.onSurface
-                                          .withValues(alpha: 0.6),
-                                    ),
-                                  ),
-                              ],
-                            ),
-                            IconButton(
-                              icon: const Icon(Icons.close),
-                              onPressed: () => Navigator.pop(context),
-                              style: IconButton.styleFrom(
-                                backgroundColor: colorScheme
-                                    .surfaceContainerHighest
-                                    .withValues(alpha: 0.5),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 24),
-
-                        // Financial Summary
-                        Container(
-                          padding: const EdgeInsets.all(20),
-                          decoration: BoxDecoration(
-                            color: colorScheme.surfaceContainerHighest
-                                .withValues(alpha: 0.3),
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(
-                                color: colorScheme.outlineVariant
-                                    .withValues(alpha: 0.5)),
-                          ),
-                          child: Column(
-                            children: [
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: _buildDetailMetric(
-                                      'Price',
-                                      _currencyFormat.format(price),
-                                      colorScheme,
-                                    ),
-                                  ),
-                                  Container(
-                                      width: 1,
-                                      height: 40,
-                                      color: colorScheme.outlineVariant),
-                                  Expanded(
-                                    child: _buildDetailMetric(
-                                      'Quantity',
-                                      quantity.toString(),
-                                      colorScheme,
-                                    ),
-                                  ),
-                                  Container(
-                                      width: 1,
-                                      height: 40,
-                                      color: colorScheme.outlineVariant),
-                                  Expanded(
-                                    child: _buildDetailMetric(
-                                      'Total Value',
-                                      _currencyFormat.format(totalValue),
-                                      colorScheme,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              if (profitLoss != null) ...[
-                                const Divider(height: 32),
-                                Row(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    Column(
-                                      children: [
-                                        Text(
-                                          'Realized P&L',
-                                          style: TextStyle(
-                                            fontSize: 14,
-                                            color: colorScheme.onSurface
-                                                .withValues(alpha: 0.7),
-                                          ),
-                                        ),
-                                        const SizedBox(height: 4),
-                                        Text(
-                                          _currencyFormat.format(profitLoss),
-                                          style: TextStyle(
-                                            fontSize: 32,
-                                            fontWeight: FontWeight.bold,
-                                            color: profitLoss >= 0
-                                                ? Colors.green
-                                                : Colors.red,
-                                          ),
-                                        ),
-                                        if (totalValue > 0)
-                                          Container(
-                                            margin:
-                                                const EdgeInsets.only(top: 4),
-                                            padding: const EdgeInsets.symmetric(
-                                                horizontal: 8, vertical: 2),
-                                            decoration: BoxDecoration(
-                                              color: (profitLoss >= 0
-                                                      ? Colors.green
-                                                      : Colors.red)
-                                                  .withValues(alpha: 0.1),
-                                              borderRadius:
-                                                  BorderRadius.circular(12),
-                                            ),
-                                            child: Text(
-                                              '${profitLoss >= 0 ? '+' : ''}${_percentFormat.format(profitLoss / (totalValue - profitLoss))}', // approx return calc if totalValue is exit value
-                                              style: TextStyle(
-                                                fontSize: 14,
-                                                fontWeight: FontWeight.bold,
-                                                color: profitLoss >= 0
-                                                    ? Colors.green
-                                                    : Colors.red,
-                                              ),
-                                            ),
-                                          ),
-                                      ],
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 24),
-
-                        // Exit Reason / Strategy
-                        if (reason != null) ...[
-                          Text(
-                            'Execution Context',
-                            style: TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.bold,
-                              color: colorScheme.onSurface,
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-                          Container(
-                            padding: const EdgeInsets.all(16),
-                            decoration: BoxDecoration(
-                              color: colorScheme.surface,
-                              borderRadius: BorderRadius.circular(12),
-                              border:
-                                  Border.all(color: colorScheme.outlineVariant),
-                            ),
-                            child: Row(
-                              children: [
-                                Icon(Icons.info_outline,
-                                    color: colorScheme.primary),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Text(
-                                    reason,
-                                    style: TextStyle(
-                                      fontSize: 14,
-                                      color: colorScheme.onSurface,
-                                      height: 1.4,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(height: 24),
-                        ],
-
-                        // Signal Analysis
-                        if (signalStrength != null || indicators != null) ...[
-                          Text(
-                            'Signal Intelligence',
-                            style: TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.bold,
-                              color: colorScheme.onSurface,
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-                          if (signalStrength != null) ...[
-                            Container(
-                              padding: const EdgeInsets.all(16),
-                              decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  colors: [
-                                    colorScheme.primaryContainer
-                                        .withValues(alpha: 0.1),
-                                    colorScheme.surface,
-                                  ],
-                                  begin: Alignment.topLeft,
-                                  end: Alignment.bottomRight,
-                                ),
-                                borderRadius: BorderRadius.circular(12),
-                                border: Border.all(
-                                    color: colorScheme.outlineVariant
-                                        .withValues(alpha: 0.5)),
-                              ),
-                              child: Row(
-                                children: [
-                                  SizedBox(
-                                    width: 60,
-                                    height: 60,
-                                    child: Stack(
-                                      children: [
-                                        Center(
-                                          child: CircularProgressIndicator(
-                                            value: signalStrength / 100,
-                                            strokeWidth: 6,
-                                            backgroundColor: colorScheme
-                                                .outlineVariant
-                                                .withValues(alpha: 0.3),
-                                            valueColor:
-                                                AlwaysStoppedAnimation<Color>(
-                                              signalStrength >= 80
-                                                  ? Colors.green
-                                                  : signalStrength >= 60
-                                                      ? Colors.blue
-                                                      : Colors.orange,
-                                            ),
-                                          ),
-                                        ),
-                                        Center(
-                                          child: Text(
-                                            signalStrength.toString(),
-                                            style: const TextStyle(
-                                              fontSize: 18,
-                                              fontWeight: FontWeight.bold,
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  const SizedBox(width: 16),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          'Signal Strength',
-                                          style: TextStyle(
-                                            fontSize: 16,
-                                            fontWeight: FontWeight.bold,
-                                            color: colorScheme.onSurface,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 4),
-                                        Text(
-                                          signalStrength >= 80
-                                              ? 'Strong alignment across multiple indicators.'
-                                              : signalStrength >= 60
-                                                  ? 'Moderate consensus among active indicators.'
-                                                  : 'Weak or mixed signals detected.',
-                                          style: TextStyle(
-                                            fontSize: 13,
-                                            color: colorScheme.onSurface
-                                                .withValues(alpha: 0.7),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(height: 16),
-                          ],
-                          if (indicators != null && indicators.isNotEmpty) ...[
-                            Text(
-                              'Active Indicators',
-                              style: TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w600,
-                                color: colorScheme.onSurface
-                                    .withValues(alpha: 0.7),
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            Wrap(
-                              spacing: 8,
-                              runSpacing: 8,
-                              children: indicators.entries.map((entry) {
-                                // Extract signal direction if available in the indicator data
-                                final data = entry.value;
-                                String? signal; // 'BUY', 'SELL', 'NEUTRAL'
-                                if (data is Map<String, dynamic>) {
-                                  signal = data['signal'] as String?;
-                                } else if (data is String) {
-                                  signal = data;
-                                }
-
-                                final isBullish = signal == 'BUY';
-                                final isBearish = signal == 'SELL';
-                                final chipColor = isBullish
-                                    ? Colors.green
-                                    : (isBearish ? Colors.red : Colors.grey);
-
-                                return Container(
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 12, vertical: 6),
-                                  decoration: BoxDecoration(
-                                    color: chipColor.withValues(alpha: 0.1),
-                                    borderRadius: BorderRadius.circular(20),
-                                    border: Border.all(
-                                        color:
-                                            chipColor.withValues(alpha: 0.3)),
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Icon(
-                                        isBullish
-                                            ? Icons.arrow_upward
-                                            : (isBearish
-                                                ? Icons.arrow_downward
-                                                : Icons.remove),
-                                        size: 14,
-                                        color: chipColor,
-                                      ),
-                                      const SizedBox(width: 6),
-                                      Text(
-                                        _formatIndicatorName(entry.key),
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.bold,
-                                          color: chipColor.withOpacity(
-                                              0.9), // use withOpacity if custom colors, or standard colorScheme
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                );
-                              }).toList(),
-                            ),
-                            const SizedBox(height: 24),
-                          ],
-                        ],
-
-                        // Raw Data Expander
-                        Theme(
-                          data: Theme.of(context)
-                              .copyWith(dividerColor: Colors.transparent),
-                          child: ExpansionTile(
-                            title: Text(
-                              'Raw Trade Data',
-                              style: TextStyle(
-                                fontSize: 14,
-                                color: colorScheme.onSurface
-                                    .withValues(alpha: 0.6),
-                              ),
-                            ),
-                            iconColor:
-                                colorScheme.onSurface.withValues(alpha: 0.6),
-                            collapsedIconColor:
-                                colorScheme.onSurface.withValues(alpha: 0.6),
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.all(16),
-                                decoration: BoxDecoration(
-                                  color: colorScheme.surfaceContainerHighest
-                                      .withValues(alpha: 0.3),
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                child: Column(
-                                  children: trade.entries.map((entry) {
-                                    var displayValue = entry.value;
-                                    bool isComplex = displayValue is Map ||
-                                        displayValue is List;
-
-                                    // Try to parse JSON strings
-                                    if (!isComplex &&
-                                        displayValue is String &&
-                                        (displayValue.trim().startsWith('{') ||
-                                            displayValue
-                                                .trim()
-                                                .startsWith('['))) {
-                                      try {
-                                        displayValue = jsonDecode(displayValue);
-                                        isComplex = true;
-                                      } catch (_) {}
-                                    }
-
-                                    String valueString;
-                                    if (isComplex) {
-                                      try {
-                                        valueString =
-                                            const JsonEncoder.withIndent('  ')
-                                                .convert(displayValue);
-                                      } catch (e) {
-                                        valueString = displayValue.toString();
-                                      }
-                                    } else {
-                                      valueString = displayValue.toString();
-                                    }
-
-                                    if (isComplex) {
-                                      return Padding(
-                                        padding:
-                                            const EdgeInsets.only(bottom: 12),
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Text(
-                                              entry.key,
-                                              style: TextStyle(
-                                                fontSize: 12,
-                                                fontFamily: 'RobotoMono',
-                                                color: colorScheme.onSurface
-                                                    .withValues(alpha: 0.6),
-                                                fontWeight: FontWeight.bold,
-                                              ),
-                                            ),
-                                            const SizedBox(height: 4),
-                                            Container(
-                                              width: double.infinity,
-                                              padding: const EdgeInsets.all(12),
-                                              decoration: BoxDecoration(
-                                                color: colorScheme.surface
-                                                    .withValues(alpha: 0.5),
-                                                borderRadius:
-                                                    BorderRadius.circular(8),
-                                              ),
-                                              child: SelectableText(
-                                                valueString,
-                                                style: TextStyle(
-                                                  fontSize: 11,
-                                                  fontFamily: 'RobotoMono',
-                                                  color: colorScheme.onSurface,
-                                                ),
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      );
-                                    }
-
-                                    return Padding(
-                                      padding: const EdgeInsets.only(bottom: 8),
-                                      child: Row(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Expanded(
-                                            flex: 2,
-                                            child: Text(
-                                              entry.key,
-                                              style: TextStyle(
-                                                fontSize: 12,
-                                                fontFamily: 'RobotoMono',
-                                                color: colorScheme.onSurface
-                                                    .withValues(alpha: 0.6),
-                                              ),
-                                            ),
-                                          ),
-                                          Expanded(
-                                            flex: 3,
-                                            child: SelectableText(
-                                              valueString,
-                                              style: TextStyle(
-                                                fontSize: 12,
-                                                fontFamily: 'RobotoMono',
-                                                color: colorScheme.onSurface,
-                                              ),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    );
-                                  }).toList(),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            );
-          },
-        );
-      },
+    TradeExecutionDetailSheet.show(
+      context,
+      trade: trade,
     );
-  }
-
-  Widget _buildDetailMetric(
-      String label, String value, ColorScheme colorScheme) {
-    return Column(
-      children: [
-        Text(
-          label,
-          style: TextStyle(
-            fontSize: 12,
-            color: colorScheme.onSurface.withValues(alpha: 0.6),
-          ),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          value,
-          style: TextStyle(
-            fontSize: 16,
-            fontWeight: FontWeight.bold,
-            color: colorScheme.onSurface,
-          ),
-        ),
-      ],
-    );
-  }
-
-  String _formatIndicatorName(String key) {
-    const Map<String, String> labels = {
-      'priceMovement': 'Price Movement',
-      'momentum': 'RSI (Momentum)',
-      'marketDirection': 'Market Direction',
-      'volume': 'Volume Analysis',
-      'macd': 'MACD',
-      'bollingerBands': 'Bollinger Bands',
-      'stochastic': 'Stochastic',
-      'atr': 'ATR',
-      'obv': 'OBV',
-      'vwap': 'VWAP',
-      'adx': 'ADX',
-      'williamsR': 'Williams %R',
-      'ichimoku': 'Ichimoku Cloud',
-      'cci': 'CCI',
-      'parabolicSar': 'Parabolic SAR',
-      'roc': 'Rate of Change',
-      'chaikinMoneyFlow': 'Chaikin Money Flow',
-      'fibonacciRetracements': 'Fibonacci Retracements',
-      'pivotPoints': 'Pivot Points',
-      'gammaExposure': 'Gamma Exposure (GEX)',
-    };
-    return labels[key] ?? key;
   }
 
   Map<String, dynamic> _calculateStatistics(
     List<Map<String, dynamic>> history,
   ) {
     int totalTrades = history.length;
+    int closedWithPnL = 0;
     int wins = 0;
     int losses = 0;
     int entryTrades = 0;
@@ -1987,6 +1666,7 @@ class _AgenticTradingPerformanceWidgetState
       }
 
       if (profitLoss != null) {
+        closedWithPnL++;
         totalPnL += profitLoss;
         runningPnL += profitLoss;
 
@@ -2047,8 +1727,9 @@ class _AgenticTradingPerformanceWidgetState
       }
     }
 
-    final successRate = totalTrades > 0 ? wins / totalTrades : 0.0;
-    final avgPnL = totalTrades > 0 ? totalPnL / totalTrades : 0.0;
+    final closedCount = wins + losses;
+    final successRate = closedCount > 0 ? wins / closedCount : 0.0;
+    final avgPnL = closedWithPnL > 0 ? totalPnL / closedWithPnL : 0.0;
 
     // Profit Factor = Gross Profit / Gross Loss
     final profitFactor =
@@ -2268,8 +1949,9 @@ class _AgenticTradingPerformanceWidgetState
 
   Widget _buildAdvancedAnalyticsCard(
     Map<String, dynamic> stats,
-    ColorScheme colorScheme,
-  ) {
+    ColorScheme colorScheme, {
+    bool showBalances = true,
+  }) {
     final sharpeRatio = stats['sharpeRatio'] as double? ?? 0.0;
     final sortinoRatio = stats['sortinoRatio'] as double? ?? 0.0;
     final omegaRatio = stats['omegaRatio'] as double? ?? 0.0;
@@ -2281,520 +1963,542 @@ class _AgenticTradingPerformanceWidgetState
     final minutes = (avgHoldTimeMinutes % 60).round();
     final holdTimeDisplay = hours > 0 ? '${hours}h ${minutes}m' : '${minutes}m';
 
-    return Card(
-      elevation: 2,
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(Icons.insights, color: colorScheme.primary),
-                const SizedBox(width: 8),
-                Text(
-                  'Advanced Analytics',
-                  style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                    color: colorScheme.onSurface,
-                  ),
+    return AnalyticsStyleCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _buildCardHeader(
+            Icons.insights,
+            'Advanced Analytics',
+            colorScheme,
+            infoButtonKey: const ValueKey('perf-advanced-info-btn'),
+            onInfo: () => _showMetricHelpDialog(
+              context,
+              title: 'Advanced Analytics',
+              icon: Icons.insights,
+              items: const [
+                (
+                  term: 'Avg Hold Time',
+                  meaning:
+                      'Average duration between automated BUY entry and SELL exit.',
+                ),
+                (
+                  term: 'Profit Factor',
+                  meaning:
+                      'Gross winning dollars divided by gross losing dollars. Above 1.5 is solid; above 2.0 is strong.',
+                ),
+                (
+                  term: 'Expectancy',
+                  meaning:
+                      'Expected dollar gain (or loss) per trade based on your win rate and average win/loss size.',
+                ),
+                (
+                  term: 'Sharpe & Sortino Ratios',
+                  meaning:
+                      'Return relative to volatility. Sharpe penalizes all swings; Sortino only penalizes downside losses (above 1.0 is favorable).',
+                ),
+                (
+                  term: 'Omega Ratio',
+                  meaning:
+                      'Probability-weighted ratio of gains versus losses. Above 1.0 means gains outweigh losses.',
                 ),
               ],
             ),
-            const SizedBox(height: 20),
-            Row(
-              children: [
-                Expanded(
-                  child: Container(
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color:
-                          colorScheme.primaryContainer.withValues(alpha: 0.3),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Column(
-                      children: [
-                        Icon(
-                          Icons.speed,
-                          size: 32,
-                          color: colorScheme.primary,
+          ),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              Expanded(
+                child: Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: colorScheme.primaryContainer.withValues(alpha: 0.3),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Column(
+                    children: [
+                      Icon(
+                        Icons.speed,
+                        size: 32,
+                        color: colorScheme.primary,
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'Sharpe Ratio',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: colorScheme.onSurface.withValues(alpha: 0.7),
                         ),
-                        const SizedBox(height: 8),
-                        Text(
-                          'Sharpe Ratio',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: colorScheme.onSurface.withValues(alpha: 0.7),
-                          ),
-                        ),
-                        Text(
-                          sharpeRatio.toStringAsFixed(2),
-                          style: TextStyle(
-                            fontSize: 24,
-                            fontWeight: FontWeight.bold,
-                            color: sharpeRatio > 1
-                                ? Colors.green
-                                : sharpeRatio > 0
-                                    ? Colors.orange
-                                    : Colors.red,
-                          ),
-                        ),
-                        Text(
-                          sharpeRatio > 1
-                              ? 'Good'
+                      ),
+                      Text(
+                        sharpeRatio.toStringAsFixed(2),
+                        style: TextStyle(
+                          fontSize: 24,
+                          fontWeight: FontWeight.bold,
+                          color: sharpeRatio > 1
+                              ? Colors.green
                               : sharpeRatio > 0
-                                  ? 'Fair'
-                                  : 'Poor',
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: colorScheme.onSurface.withValues(alpha: 0.6),
-                          ),
+                                  ? Colors.orange
+                                  : Colors.red,
                         ),
-                      ],
-                    ),
+                      ),
+                      Text(
+                        sharpeRatio > 1
+                            ? 'Good'
+                            : sharpeRatio > 0
+                                ? 'Fair'
+                                : 'Poor',
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: colorScheme.onSurface.withValues(alpha: 0.6),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Container(
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color:
-                          colorScheme.secondaryContainer.withValues(alpha: 0.3),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Column(
-                      children: [
-                        Icon(
-                          Icons.access_time,
-                          size: 32,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color:
+                        colorScheme.secondaryContainer.withValues(alpha: 0.3),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Column(
+                    children: [
+                      Icon(
+                        Icons.access_time,
+                        size: 32,
+                        color: colorScheme.secondary,
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'Avg Hold Time',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: colorScheme.onSurface.withValues(alpha: 0.7),
+                        ),
+                      ),
+                      Text(
+                        holdTimeDisplay,
+                        style: TextStyle(
+                          fontSize: 24,
+                          fontWeight: FontWeight.bold,
                           color: colorScheme.secondary,
                         ),
-                        const SizedBox(height: 8),
-                        Text(
-                          'Avg Hold Time',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: colorScheme.onSurface.withValues(alpha: 0.7),
-                          ),
+                      ),
+                      Text(
+                        avgHoldTimeMinutes > 0 ? 'Per trade' : 'N/A',
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: colorScheme.onSurface.withValues(alpha: 0.6),
                         ),
-                        Text(
-                          holdTimeDisplay,
-                          style: TextStyle(
-                            fontSize: 24,
-                            fontWeight: FontWeight.bold,
-                            color: colorScheme.secondary,
-                          ),
-                        ),
-                        Text(
-                          avgHoldTimeMinutes > 0 ? 'Per trade' : 'N/A',
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: colorScheme.onSurface.withValues(alpha: 0.6),
-                          ),
-                        ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: (profitFactor > 2
+                            ? Colors.green
+                            : profitFactor > 1
+                                ? Colors.orange
+                                : Colors.red)
+                        .withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
                       color: (profitFactor > 2
                               ? Colors.green
                               : profitFactor > 1
                                   ? Colors.orange
                                   : Colors.red)
-                          .withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: (profitFactor > 2
-                                ? Colors.green
-                                : profitFactor > 1
-                                    ? Colors.orange
-                                    : Colors.red)
-                            .withValues(alpha: 0.3),
-                      ),
+                          .withValues(alpha: 0.3),
                     ),
-                    child: Column(
-                      children: [
-                        Icon(
-                          Icons.trending_up,
-                          size: 24,
+                  ),
+                  child: Column(
+                    children: [
+                      Icon(
+                        Icons.trending_up,
+                        size: 24,
+                        color: profitFactor > 2
+                            ? Colors.green
+                            : profitFactor > 1
+                                ? Colors.orange
+                                : Colors.red,
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        'Profit Factor',
+                        style: TextStyle(
+                          fontSize: 10,
+                          color: colorScheme.onSurface.withValues(alpha: 0.7),
+                        ),
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        profitFactor.toStringAsFixed(2),
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
                           color: profitFactor > 2
                               ? Colors.green
                               : profitFactor > 1
                                   ? Colors.orange
                                   : Colors.red,
                         ),
-                        const SizedBox(height: 6),
-                        Text(
-                          'Profit Factor',
-                          style: TextStyle(
-                            fontSize: 10,
-                            color: colorScheme.onSurface.withValues(alpha: 0.7),
-                          ),
-                          textAlign: TextAlign.center,
+                      ),
+                      Text(
+                        profitFactor > 1 ? 'Profitable' : 'Losing',
+                        style: TextStyle(
+                          fontSize: 9,
+                          color: colorScheme.onSurface.withValues(alpha: 0.5),
                         ),
-                        const SizedBox(height: 4),
-                        Text(
-                          profitFactor.toStringAsFixed(2),
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.bold,
-                            color: profitFactor > 2
-                                ? Colors.green
-                                : profitFactor > 1
-                                    ? Colors.orange
-                                    : Colors.red,
-                          ),
-                        ),
-                        Text(
-                          profitFactor > 1 ? 'Profitable' : 'Losing',
-                          style: TextStyle(
-                            fontSize: 9,
-                            color: colorScheme.onSurface.withValues(alpha: 0.5),
-                          ),
-                        ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: (expectancy > 0 ? Colors.green : Colors.red)
+                        .withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
                       color: (expectancy > 0 ? Colors.green : Colors.red)
-                          .withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: (expectancy > 0 ? Colors.green : Colors.red)
-                            .withValues(alpha: 0.3),
-                      ),
+                          .withValues(alpha: 0.3),
                     ),
-                    child: Column(
-                      children: [
-                        Icon(
-                          Icons.calculate,
-                          size: 24,
+                  ),
+                  child: Column(
+                    children: [
+                      Icon(
+                        Icons.calculate,
+                        size: 24,
+                        color: expectancy > 0 ? Colors.green : Colors.red,
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        'Expectancy',
+                        style: TextStyle(
+                          fontSize: 10,
+                          color: colorScheme.onSurface.withValues(alpha: 0.7),
+                        ),
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        _formatSignedCurrency(expectancy, showBalances),
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
                           color: expectancy > 0 ? Colors.green : Colors.red,
                         ),
-                        const SizedBox(height: 6),
-                        Text(
-                          'Expectancy',
-                          style: TextStyle(
-                            fontSize: 10,
-                            color: colorScheme.onSurface.withValues(alpha: 0.7),
-                          ),
-                          textAlign: TextAlign.center,
+                      ),
+                      Text(
+                        'Per trade',
+                        style: TextStyle(
+                          fontSize: 9,
+                          color: colorScheme.onSurface.withValues(alpha: 0.5),
                         ),
-                        const SizedBox(height: 4),
-                        Text(
-                          _currencyFormat.format(expectancy),
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.bold,
-                            color: expectancy > 0 ? Colors.green : Colors.red,
-                          ),
-                        ),
-                        Text(
-                          'Per trade',
-                          style: TextStyle(
-                            fontSize: 9,
-                            color: colorScheme.onSurface.withValues(alpha: 0.5),
-                          ),
-                        ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color:
-                          colorScheme.tertiaryContainer.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: colorScheme.tertiary.withValues(alpha: 0.3),
-                      ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: colorScheme.tertiaryContainer.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: colorScheme.tertiary.withValues(alpha: 0.3),
                     ),
-                    child: Column(
-                      children: [
-                        Icon(
-                          Icons.analytics,
-                          size: 24,
+                  ),
+                  child: Column(
+                    children: [
+                      Icon(
+                        Icons.analytics,
+                        size: 24,
+                        color: colorScheme.tertiary,
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        'Sortino Ratio',
+                        style: TextStyle(
+                          fontSize: 10,
+                          color: colorScheme.onSurface.withValues(alpha: 0.7),
+                        ),
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        sortinoRatio.toStringAsFixed(2),
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
                           color: colorScheme.tertiary,
                         ),
-                        const SizedBox(height: 6),
-                        Text(
-                          'Sortino Ratio',
-                          style: TextStyle(
-                            fontSize: 10,
-                            color: colorScheme.onSurface.withValues(alpha: 0.7),
-                          ),
-                          textAlign: TextAlign.center,
+                      ),
+                      Text(
+                        sortinoRatio > 1 ? 'Good' : 'Poor',
+                        style: TextStyle(
+                          fontSize: 9,
+                          color: colorScheme.onSurface.withValues(alpha: 0.5),
                         ),
-                        const SizedBox(height: 4),
-                        Text(
-                          sortinoRatio.toStringAsFixed(2),
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.bold,
-                            color: colorScheme.tertiary,
-                          ),
-                        ),
-                        Text(
-                          sortinoRatio > 1 ? 'Good' : 'Poor',
-                          style: TextStyle(
-                            fontSize: 9,
-                            color: colorScheme.onSurface.withValues(alpha: 0.5),
-                          ),
-                        ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color:
-                          colorScheme.tertiaryContainer.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: colorScheme.tertiary.withValues(alpha: 0.3),
-                      ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: colorScheme.tertiaryContainer.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: colorScheme.tertiary.withValues(alpha: 0.3),
                     ),
-                    child: Column(
-                      children: [
-                        Icon(
-                          Icons.balance,
-                          size: 24,
+                  ),
+                  child: Column(
+                    children: [
+                      Icon(
+                        Icons.balance,
+                        size: 24,
+                        color: colorScheme.tertiary,
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        'Omega Ratio',
+                        style: TextStyle(
+                          fontSize: 10,
+                          color: colorScheme.onSurface.withValues(alpha: 0.7),
+                        ),
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        omegaRatio.toStringAsFixed(2),
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
                           color: colorScheme.tertiary,
                         ),
-                        const SizedBox(height: 6),
-                        Text(
-                          'Omega Ratio',
-                          style: TextStyle(
-                            fontSize: 10,
-                            color: colorScheme.onSurface.withValues(alpha: 0.7),
-                          ),
-                          textAlign: TextAlign.center,
+                      ),
+                      Text(
+                        omegaRatio > 1 ? 'Positive' : 'Negative',
+                        style: TextStyle(
+                          fontSize: 9,
+                          color: colorScheme.onSurface.withValues(alpha: 0.5),
                         ),
-                        const SizedBox(height: 4),
-                        Text(
-                          omegaRatio.toStringAsFixed(2),
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.bold,
-                            color: colorScheme.tertiary,
-                          ),
-                        ),
-                        Text(
-                          omegaRatio > 1 ? 'Positive' : 'Negative',
-                          style: TextStyle(
-                            fontSize: 9,
-                            color: colorScheme.onSurface.withValues(alpha: 0.5),
-                          ),
-                        ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 ),
-              ],
-            ),
-          ],
-        ),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
 
   Widget _buildRiskMetricsCard(
     Map<String, dynamic> stats,
-    ColorScheme colorScheme,
-  ) {
+    ColorScheme colorScheme, {
+    bool showBalances = true,
+  }) {
     final longestWinStreak = stats['longestWinStreak'] as int? ?? 0;
     final longestLossStreak = stats['longestLossStreak'] as int? ?? 0;
     final maxDrawdown = stats['maxDrawdown'] as double? ?? 0.0;
 
-    return Card(
-      elevation: 2,
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(Icons.shield, color: colorScheme.primary),
-                const SizedBox(width: 8),
-                Text(
-                  'Risk Metrics',
-                  style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                    color: colorScheme.onSurface,
-                  ),
+    return AnalyticsStyleCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _buildCardHeader(
+            Icons.shield,
+            'Risk Metrics',
+            colorScheme,
+            infoButtonKey: const ValueKey('perf-risk-info-btn'),
+            onInfo: () => _showMetricHelpDialog(
+              context,
+              title: 'Risk Metrics',
+              icon: Icons.shield,
+              items: const [
+                (
+                  term: 'Longest Win / Loss Streak',
+                  meaning:
+                      'Maximum consecutive winning or losing closed trades. Helps gauge strategy consistency and risk comfort.',
+                ),
+                (
+                  term: 'Max Drawdown',
+                  meaning:
+                      'Largest peak-to-trough drop in cumulative realized P&L. Lower drawdown means smoother capital growth.',
                 ),
               ],
             ),
-            const SizedBox(height: 20),
-            Row(
-              children: [
-                Expanded(
-                  child: Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: Colors.green.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                          color: Colors.green.withValues(alpha: 0.3)),
-                    ),
-                    child: Column(
-                      children: [
-                        const Icon(Icons.local_fire_department,
-                            size: 24, color: Colors.green),
-                        const SizedBox(height: 6),
-                        Text(
-                          'Win Streak',
-                          style: TextStyle(
-                            fontSize: 10,
-                            color: colorScheme.onSurface.withValues(alpha: 0.7),
-                          ),
-                          textAlign: TextAlign.center,
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          longestWinStreak.toString(),
-                          style: const TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.green,
-                          ),
-                        ),
-                        Text(
-                          'Best run',
-                          style: TextStyle(
-                            fontSize: 9,
-                            color: colorScheme.onSurface.withValues(alpha: 0.5),
-                          ),
-                        ),
-                      ],
-                    ),
+          ),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              Expanded(
+                child: Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: Colors.green.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(12),
+                    border:
+                        Border.all(color: Colors.green.withValues(alpha: 0.3)),
                   ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: Colors.red.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(12),
-                      border:
-                          Border.all(color: Colors.red.withValues(alpha: 0.3)),
-                    ),
-                    child: Column(
-                      children: [
-                        const Icon(Icons.trending_down,
-                            size: 24, color: Colors.red),
-                        const SizedBox(height: 6),
-                        Text(
-                          'Loss Streak',
-                          style: TextStyle(
-                            fontSize: 10,
-                            color: colorScheme.onSurface.withValues(alpha: 0.7),
-                          ),
-                          textAlign: TextAlign.center,
+                  child: Column(
+                    children: [
+                      const Icon(Icons.local_fire_department,
+                          size: 24, color: Colors.green),
+                      const SizedBox(height: 6),
+                      Text(
+                        'Win Streak',
+                        style: TextStyle(
+                          fontSize: 10,
+                          color: colorScheme.onSurface.withValues(alpha: 0.7),
                         ),
-                        const SizedBox(height: 4),
-                        Text(
-                          longestLossStreak.toString(),
-                          style: const TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.red,
-                          ),
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        longestWinStreak.toString(),
+                        style: const TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.green,
                         ),
-                        Text(
-                          'Worst run',
-                          style: TextStyle(
-                            fontSize: 9,
-                            color: colorScheme.onSurface.withValues(alpha: 0.5),
-                          ),
+                      ),
+                      Text(
+                        'Best run',
+                        style: TextStyle(
+                          fontSize: 9,
+                          color: colorScheme.onSurface.withValues(alpha: 0.5),
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: (maxDrawdown > 0 ? Colors.orange : colorScheme.surface)
-                    .withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: (maxDrawdown > 0 ? Colors.orange : colorScheme.outline)
-                      .withValues(alpha: 0.3),
                 ),
               ),
-              child: Column(
-                children: [
-                  Icon(
-                    Icons.show_chart,
-                    size: 24,
+              const SizedBox(width: 12),
+              Expanded(
+                child: Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: Colors.red.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(12),
+                    border:
+                        Border.all(color: Colors.red.withValues(alpha: 0.3)),
+                  ),
+                  child: Column(
+                    children: [
+                      const Icon(Icons.trending_down,
+                          size: 24, color: Colors.red),
+                      const SizedBox(height: 6),
+                      Text(
+                        'Loss Streak',
+                        style: TextStyle(
+                          fontSize: 10,
+                          color: colorScheme.onSurface.withValues(alpha: 0.7),
+                        ),
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        longestLossStreak.toString(),
+                        style: const TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.red,
+                        ),
+                      ),
+                      Text(
+                        'Worst run',
+                        style: TextStyle(
+                          fontSize: 9,
+                          color: colorScheme.onSurface.withValues(alpha: 0.5),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: (maxDrawdown > 0 ? Colors.orange : colorScheme.surface)
+                  .withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: (maxDrawdown > 0 ? Colors.orange : colorScheme.outline)
+                    .withValues(alpha: 0.3),
+              ),
+            ),
+            child: Column(
+              children: [
+                Icon(
+                  Icons.show_chart,
+                  size: 24,
+                  color: maxDrawdown > 0 ? Colors.orange : colorScheme.primary,
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Max Drawdown',
+                  style: TextStyle(
+                    fontSize: 10,
+                    color: colorScheme.onSurface.withValues(alpha: 0.7),
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  showBalances ? _currencyFormat.format(maxDrawdown) : '••••',
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
                     color:
                         maxDrawdown > 0 ? Colors.orange : colorScheme.primary,
                   ),
-                  const SizedBox(height: 6),
-                  Text(
-                    'Max Drawdown',
-                    style: TextStyle(
-                      fontSize: 10,
-                      color: colorScheme.onSurface.withValues(alpha: 0.7),
-                    ),
-                    textAlign: TextAlign.center,
+                ),
+                Text(
+                  maxDrawdown > 0 ? 'Peak to trough' : 'No drawdown yet',
+                  style: TextStyle(
+                    fontSize: 9,
+                    color: colorScheme.onSurface.withValues(alpha: 0.5),
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    _currencyFormat.format(maxDrawdown),
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                      color:
-                          maxDrawdown > 0 ? Colors.orange : colorScheme.primary,
-                    ),
-                  ),
-                  Text(
-                    maxDrawdown > 0 ? 'Peak to trough' : 'No drawdown yet',
-                    style: TextStyle(
-                      fontSize: 9,
-                      color: colorScheme.onSurface.withValues(alpha: 0.5),
-                    ),
-                  ),
-                ],
-              ),
+                ),
+              ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -2806,108 +2510,93 @@ class _AgenticTradingPerformanceWidgetState
     final timeOfDayStats =
         stats['timeOfDayStats'] as Map<String, Map<String, int>>? ?? {};
 
-    return Card(
-      elevation: 2,
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(Icons.schedule, color: colorScheme.primary),
-                const SizedBox(width: 8),
-                Text(
-                  'Performance by Time of Day',
-                  style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                    color: colorScheme.onSurface,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            ...timeOfDayStats.entries.map((entry) {
-              final timeSlot = entry.key;
-              final wins = entry.value['wins'] ?? 0;
-              final losses = entry.value['losses'] ?? 0;
-              final total = wins + losses;
-              final winRate = total > 0 ? wins / total : 0.0;
+    return AnalyticsStyleCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _buildCardHeader(
+            Icons.schedule,
+            'Performance by Time of Day',
+            colorScheme,
+          ),
+          const SizedBox(height: 16),
+          ...timeOfDayStats.entries.map((entry) {
+            final timeSlot = entry.key;
+            final wins = entry.value['wins'] ?? 0;
+            final losses = entry.value['losses'] ?? 0;
+            final total = wins + losses;
+            final winRate = total > 0 ? wins / total : 0.0;
 
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          timeSlot,
-                          style: const TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w600,
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        timeSlot,
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      Text(
+                        total > 0 ? '${wins}W / ${losses}L' : 'No trades',
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: colorScheme.onSurface.withValues(alpha: 0.7),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(4),
+                          child: LinearProgressIndicator(
+                            value: total > 0 ? winRate : 0.0,
+                            minHeight: 8,
+                            backgroundColor: Colors.red.withValues(alpha: 0.2),
+                            valueColor: AlwaysStoppedAnimation<Color>(
+                              winRate >= 0.6
+                                  ? Colors.green
+                                  : winRate >= 0.4
+                                      ? Colors.orange
+                                      : Colors.red,
+                            ),
                           ),
                         ),
-                        Text(
-                          total > 0 ? '${wins}W / ${losses}L' : 'No trades',
+                      ),
+                      const SizedBox(width: 12),
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(minWidth: 56),
+                        child: Text(
+                          total > 0 ? _percentFormat.format(winRate) : '-',
                           style: TextStyle(
-                            fontSize: 13,
-                            color: colorScheme.onSurface.withValues(alpha: 0.7),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(4),
-                            child: LinearProgressIndicator(
-                              value: total > 0 ? winRate : 0.0,
-                              minHeight: 8,
-                              backgroundColor:
-                                  Colors.red.withValues(alpha: 0.2),
-                              valueColor: AlwaysStoppedAnimation<Color>(
-                                winRate >= 0.6
+                            fontSize: 14,
+                            fontWeight: FontWeight.bold,
+                            color: total > 0
+                                ? (winRate >= 0.6
                                     ? Colors.green
                                     : winRate >= 0.4
                                         ? Colors.orange
-                                        : Colors.red,
-                              ),
-                            ),
+                                        : Colors.red)
+                                : colorScheme.onSurface.withValues(alpha: 0.5),
                           ),
+                          textAlign: TextAlign.end,
                         ),
-                        const SizedBox(width: 12),
-                        SizedBox(
-                          width: 50,
-                          child: Text(
-                            total > 0 ? _percentFormat.format(winRate) : '-',
-                            style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.bold,
-                              color: total > 0
-                                  ? (winRate >= 0.6
-                                      ? Colors.green
-                                      : winRate >= 0.4
-                                          ? Colors.orange
-                                          : Colors.red)
-                                  : colorScheme.onSurface
-                                      .withValues(alpha: 0.5),
-                            ),
-                            textAlign: TextAlign.end,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              );
-            }),
-          ],
-        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            );
+          }),
+        ],
       ),
     );
   }
@@ -2938,136 +2627,122 @@ class _AgenticTradingPerformanceWidgetState
         return bTotal.compareTo(aTotal); // Then by volume
       });
 
-    // Helper to format indicator names
-    String formatIndicatorName(String key) {
-      const Map<String, String> labels = {
-        'priceMovement': 'Price',
-        'momentum': 'RSI',
-        'marketDirection': 'Market',
-        'volume': 'Volume',
-        'macd': 'MACD',
-        'bollingerBands': 'BB',
-        'stochastic': 'Stoch',
-        'atr': 'ATR',
-        'obv': 'OBV',
-        'vwap': 'VWAP',
-        'adx': 'ADX',
-        'williamsR': 'W%R',
-        'ichimoku': 'Cloud',
-      };
-      return labels[key] ?? key;
-    }
-
-    return Card(
-      elevation: 2,
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(Icons.category, color: colorScheme.primary),
-                const SizedBox(width: 8),
-                Text(
-                  'Performance by Indicator Combo',
-                  style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                    color: colorScheme.onSurface,
-                  ),
+    return AnalyticsStyleCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _buildCardHeader(
+            Icons.category,
+            'Performance by Indicator Combo',
+            colorScheme,
+            infoButtonKey: const ValueKey('perf-attribution-info-btn'),
+            onInfo: () => _showMetricHelpDialog(
+              context,
+              title: 'Signal & Symbol Attribution',
+              icon: Icons.category,
+              items: const [
+                (
+                  term: 'Time of Day & Indicator Combo',
+                  meaning:
+                      'Shows which market hours and indicator combinations produced the highest win rates across your closed trades.',
+                ),
+                (
+                  term: 'Signal Strength & Symbol',
+                  meaning:
+                      'Compares outcomes by signal confidence bucket and ticker so you can raise Min Signal Strength or refine Symbol Filters.',
                 ),
               ],
             ),
-            const SizedBox(height: 16),
-            ...sortedCombos.take(8).map((entry) {
-              final comboString = entry.key;
-              final wins = entry.value['wins']!;
-              final losses = entry.value['losses']!;
-              final total = entry.value['total']!;
-              final winRate = total > 0 ? wins / total : 0.0;
+          ),
+          const SizedBox(height: 16),
+          ...sortedCombos.take(8).map((entry) {
+            final comboString = entry.key;
+            final wins = entry.value['wins']!;
+            final losses = entry.value['losses']!;
+            final total = entry.value['total']!;
+            final winRate = total > 0 ? wins / total : 0.0;
 
-              // Format combo display
-              final indicators = comboString.split('+');
-              final displayNames = indicators.map(formatIndicatorName).toList();
-              final displayCombo = displayNames.join(' + ');
+            // Format combo display
+            final indicators = comboString.split('+');
+            final displayNames = indicators
+                .map(TradeExecutionDetailSheet.formatIndicatorName)
+                .toList();
+            final displayCombo = displayNames.join(' + ');
 
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Expanded(
-                          child: Text(
-                            displayCombo,
-                            style: const TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                            ),
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          '${wins}W / ${losses}L',
-                          style: TextStyle(
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          displayCombo,
+                          style: const TextStyle(
                             fontSize: 13,
-                            color: colorScheme.onSurface.withValues(alpha: 0.7),
+                            fontWeight: FontWeight.w600,
                           ),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
                         ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(4),
-                            child: LinearProgressIndicator(
-                              value: winRate,
-                              minHeight: 8,
-                              backgroundColor:
-                                  Colors.red.withValues(alpha: 0.2),
-                              valueColor: AlwaysStoppedAnimation<Color>(
-                                winRate >= 0.7
-                                    ? Colors.green
-                                    : winRate >= 0.5
-                                        ? Colors.orange
-                                        : Colors.red,
-                              ),
-                            ),
-                          ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        '${wins}W / ${losses}L',
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: colorScheme.onSurface.withValues(alpha: 0.7),
                         ),
-                        const SizedBox(width: 12),
-                        SizedBox(
-                          width: 50,
-                          child: Text(
-                            _percentFormat.format(winRate),
-                            style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.bold,
-                              color: winRate >= 0.7
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(4),
+                          child: LinearProgressIndicator(
+                            value: winRate,
+                            minHeight: 8,
+                            backgroundColor: Colors.red.withValues(alpha: 0.2),
+                            valueColor: AlwaysStoppedAnimation<Color>(
+                              winRate >= 0.7
                                   ? Colors.green
                                   : winRate >= 0.5
                                       ? Colors.orange
                                       : Colors.red,
                             ),
-                            textAlign: TextAlign.end,
                           ),
                         ),
-                      ],
-                    ),
-                  ],
-                ),
-              );
-            }),
-          ],
-        ),
+                      ),
+                      const SizedBox(width: 12),
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(minWidth: 56),
+                        child: Text(
+                          _percentFormat.format(winRate),
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.bold,
+                            color: winRate >= 0.7
+                                ? Colors.green
+                                : winRate >= 0.5
+                                    ? Colors.orange
+                                    : Colors.red,
+                          ),
+                          textAlign: TextAlign.end,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            );
+          }),
+        ],
       ),
     );
   }
@@ -3091,105 +2766,91 @@ class _AgenticTradingPerformanceWidgetState
         return bStart.compareTo(aStart); // Higher strength first
       });
 
-    return Card(
-      elevation: 2,
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(Icons.signal_cellular_alt, color: colorScheme.primary),
-                const SizedBox(width: 8),
-                Text(
-                  'Performance by Signal Strength',
-                  style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                    color: colorScheme.onSurface,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            ...sortedBuckets.map((entry) {
-              final bucket = entry.key;
-              final wins = entry.value['wins']!;
-              final losses = entry.value['losses']!;
-              final total = entry.value['total']!;
-              final winRate = total > 0 ? wins / total : 0.0;
+    return AnalyticsStyleCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _buildCardHeader(
+            Icons.signal_cellular_alt,
+            'Performance by Signal Strength',
+            colorScheme,
+          ),
+          const SizedBox(height: 16),
+          ...sortedBuckets.map((entry) {
+            final bucket = entry.key;
+            final wins = entry.value['wins']!;
+            final losses = entry.value['losses']!;
+            final total = entry.value['total']!;
+            final winRate = total > 0 ? wins / total : 0.0;
 
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          'Strength $bucket',
-                          style: const TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                          ),
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        'Strength $bucket',
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
                         ),
-                        Text(
-                          '${wins}W / ${losses}L ($total)',
-                          style: TextStyle(
-                            fontSize: 13,
-                            color: colorScheme.onSurface.withValues(alpha: 0.7),
-                          ),
+                      ),
+                      Text(
+                        '${wins}W / ${losses}L ($total)',
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: colorScheme.onSurface.withValues(alpha: 0.7),
                         ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(4),
-                            child: LinearProgressIndicator(
-                              value: winRate,
-                              minHeight: 8,
-                              backgroundColor:
-                                  Colors.red.withValues(alpha: 0.2),
-                              valueColor: AlwaysStoppedAnimation<Color>(
-                                winRate >= 0.7
-                                    ? Colors.green
-                                    : winRate >= 0.5
-                                        ? Colors.orange
-                                        : Colors.red,
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        SizedBox(
-                          width: 50,
-                          child: Text(
-                            _percentFormat.format(winRate),
-                            style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.bold,
-                              color: winRate >= 0.7
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(4),
+                          child: LinearProgressIndicator(
+                            value: winRate,
+                            minHeight: 8,
+                            backgroundColor: Colors.red.withValues(alpha: 0.2),
+                            valueColor: AlwaysStoppedAnimation<Color>(
+                              winRate >= 0.7
                                   ? Colors.green
                                   : winRate >= 0.5
                                       ? Colors.orange
                                       : Colors.red,
                             ),
-                            textAlign: TextAlign.end,
                           ),
                         ),
-                      ],
-                    ),
-                  ],
-                ),
-              );
-            }),
-          ],
-        ),
+                      ),
+                      const SizedBox(width: 12),
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(minWidth: 56),
+                        child: Text(
+                          _percentFormat.format(winRate),
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.bold,
+                            color: winRate >= 0.7
+                                ? Colors.green
+                                : winRate >= 0.5
+                                    ? Colors.orange
+                                    : Colors.red,
+                          ),
+                          textAlign: TextAlign.end,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            );
+          }),
+        ],
       ),
     );
   }
@@ -3221,105 +2882,92 @@ class _AgenticTradingPerformanceWidgetState
         return bTotal.compareTo(aTotal);
       });
 
-    return Card(
-      elevation: 2,
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(Icons.check_circle_outline, color: colorScheme.primary),
-                const SizedBox(width: 8),
-                Text(
-                  'Individual Indicator Performance',
-                  style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                    color: colorScheme.onSurface,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            ...sortedIndicators.map((entry) {
-              final indicator = entry.key;
-              final wins = entry.value['wins']!;
-              final losses = entry.value['losses']!;
-              final total = entry.value['total']!;
-              final winRate = total > 0 ? wins / total : 0.0;
+    return AnalyticsStyleCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _buildCardHeader(
+            Icons.check_circle_outline,
+            'Individual Indicator Performance',
+            colorScheme,
+          ),
+          const SizedBox(height: 16),
+          ...sortedIndicators.map((entry) {
+            final indicator = entry.key;
+            final wins = entry.value['wins']!;
+            final losses = entry.value['losses']!;
+            final total = entry.value['total']!;
+            final winRate = total > 0 ? wins / total : 0.0;
 
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          _formatIndicatorName(indicator),
-                          style: const TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                          ),
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        TradeExecutionDetailSheet.formatIndicatorName(
+                            indicator),
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
                         ),
-                        Text(
-                          '${wins}W / ${losses}L',
-                          style: TextStyle(
-                            fontSize: 13,
-                            color: colorScheme.onSurface.withValues(alpha: 0.7),
-                          ),
+                      ),
+                      Text(
+                        '${wins}W / ${losses}L',
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: colorScheme.onSurface.withValues(alpha: 0.7),
                         ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(4),
-                            child: LinearProgressIndicator(
-                              value: winRate,
-                              minHeight: 8,
-                              backgroundColor:
-                                  Colors.red.withValues(alpha: 0.2),
-                              valueColor: AlwaysStoppedAnimation<Color>(
-                                winRate >= 0.7
-                                    ? Colors.green
-                                    : winRate >= 0.5
-                                        ? Colors.orange
-                                        : Colors.red,
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        SizedBox(
-                          width: 50,
-                          child: Text(
-                            _percentFormat.format(winRate),
-                            style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.bold,
-                              color: winRate >= 0.7
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(4),
+                          child: LinearProgressIndicator(
+                            value: winRate,
+                            minHeight: 8,
+                            backgroundColor: Colors.red.withValues(alpha: 0.2),
+                            valueColor: AlwaysStoppedAnimation<Color>(
+                              winRate >= 0.7
                                   ? Colors.green
                                   : winRate >= 0.5
                                       ? Colors.orange
                                       : Colors.red,
                             ),
-                            textAlign: TextAlign.end,
                           ),
                         ),
-                      ],
-                    ),
-                  ],
-                ),
-              );
-            }),
-          ],
-        ),
+                      ),
+                      const SizedBox(width: 12),
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(minWidth: 56),
+                        child: Text(
+                          _percentFormat.format(winRate),
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.bold,
+                            color: winRate >= 0.7
+                                ? Colors.green
+                                : winRate >= 0.5
+                                    ? Colors.orange
+                                    : Colors.red,
+                          ),
+                          textAlign: TextAlign.end,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            );
+          }),
+        ],
       ),
     );
   }
@@ -3339,101 +2987,87 @@ class _AgenticTradingPerformanceWidgetState
     final sortedSymbols = symbolStats.entries.toList()
       ..sort((a, b) => b.value['total']!.compareTo(a.value['total']!));
 
-    return Card(
-      elevation: 2,
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(Icons.bar_chart, color: colorScheme.primary),
-                const SizedBox(width: 8),
-                Text(
-                  'Performance by Symbol',
-                  style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                    color: colorScheme.onSurface,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            ...sortedSymbols.take(10).map((entry) {
-              final symbol = entry.key;
-              final wins = entry.value['wins']!;
-              final losses = entry.value['losses']!;
-              final total = entry.value['total']!;
-              final winRate = total > 0 ? wins / total : 0.0;
+    return AnalyticsStyleCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _buildCardHeader(
+            Icons.bar_chart,
+            'Performance by Symbol',
+            colorScheme,
+          ),
+          const SizedBox(height: 16),
+          ...sortedSymbols.take(10).map((entry) {
+            final symbol = entry.key;
+            final wins = entry.value['wins']!;
+            final losses = entry.value['losses']!;
+            final total = entry.value['total']!;
+            final winRate = total > 0 ? wins / total : 0.0;
 
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          symbol,
-                          style: const TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                          ),
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        symbol,
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
                         ),
-                        Text(
-                          '${wins}W / ${losses}L',
-                          style: TextStyle(
-                            fontSize: 14,
-                            color: colorScheme.onSurface.withValues(alpha: 0.7),
-                          ),
+                      ),
+                      Text(
+                        '${wins}W / ${losses}L',
+                        style: TextStyle(
+                          fontSize: 14,
+                          color: colorScheme.onSurface.withValues(alpha: 0.7),
                         ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(4),
-                            child: LinearProgressIndicator(
-                              value: winRate,
-                              minHeight: 8,
-                              backgroundColor:
-                                  Colors.red.withValues(alpha: 0.2),
-                              valueColor: AlwaysStoppedAnimation<Color>(
-                                winRate >= 0.6
-                                    ? Colors.green
-                                    : winRate >= 0.4
-                                        ? Colors.orange
-                                        : Colors.red,
-                              ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(4),
+                          child: LinearProgressIndicator(
+                            value: winRate,
+                            minHeight: 8,
+                            backgroundColor: Colors.red.withValues(alpha: 0.2),
+                            valueColor: AlwaysStoppedAnimation<Color>(
+                              winRate >= 0.6
+                                  ? Colors.green
+                                  : winRate >= 0.4
+                                      ? Colors.orange
+                                      : Colors.red,
                             ),
                           ),
                         ),
-                        const SizedBox(width: 12),
-                        Text(
-                          _percentFormat.format(winRate),
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.bold,
-                            color: winRate >= 0.6
-                                ? Colors.green
-                                : winRate >= 0.4
-                                    ? Colors.orange
-                                    : Colors.red,
-                          ),
+                      ),
+                      const SizedBox(width: 12),
+                      Text(
+                        _percentFormat.format(winRate),
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.bold,
+                          color: winRate >= 0.6
+                              ? Colors.green
+                              : winRate >= 0.4
+                                  ? Colors.orange
+                                  : Colors.red,
                         ),
-                      ],
-                    ),
-                  ],
-                ),
-              );
-            }),
-          ],
-        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            );
+          }),
+        ],
       ),
     );
   }
