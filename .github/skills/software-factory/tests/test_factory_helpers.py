@@ -198,6 +198,58 @@ class TaskApprovalTest(unittest.TestCase):
         verdict["blocking_issues"] = ["Missing test evidence"]
         self.assertFalse(fp.task_is_approved({"success": True}, verdict))
 
+    def test_ui_tasks_require_running_app_screenshots_and_ux_review(self):
+        verdict = self._verdict()
+        self.assertFalse(
+            fp.task_is_approved(
+                {"success": True},
+                verdict,
+                require_visual_validation=True,
+            )
+        )
+
+        maker_result = {
+            "success": True,
+            "visual_validation": {
+                "app_launched": True,
+                "runtime": "iOS simulator",
+                "screenshots": ["artifacts/settings-screen.png"],
+                "ux_review": "Checked responsive layout and accessibility.",
+            },
+        }
+        self.assertTrue(
+            fp.task_is_approved(
+                maker_result,
+                verdict,
+                require_visual_validation=True,
+            )
+        )
+
+        maker_result["visual_validation"]["screenshots"] = []
+        self.assertFalse(
+            fp.task_is_approved(
+                maker_result,
+                verdict,
+                require_visual_validation=True,
+            )
+        )
+
+
+class VisualValidationScopeTest(unittest.TestCase):
+    def test_ui_surfaces_require_visual_validation(self):
+        self.assertTrue(fp.task_requires_visual_validation([
+            "src/robinhood_options_mobile/lib/widgets/home_widget.dart",
+        ]))
+        self.assertTrue(fp.task_requires_visual_validation(["ios/Runner/AppDelegate.swift"]))
+
+    def test_non_ui_files_do_not_require_visual_validation(self):
+        self.assertFalse(fp.task_requires_visual_validation([
+            "src/robinhood_options_mobile/functions/src/macro-agent.ts",
+        ]))
+        self.assertFalse(fp.task_requires_visual_validation([
+            "src/robinhood_options_mobile/lib/services/market_data_service.dart",
+        ]))
+
 
 class RunStatePersistenceTest(unittest.TestCase):
     def test_state_is_written_atomically_and_bad_json_is_reported(self):

@@ -55,6 +55,10 @@ Every implementation task is intended to move through this 5-stage process:
   - Cloud Functions: `src/robinhood_options_mobile/functions/src/`
   - Firestore rules: `src/robinhood_options_mobile/firebase/firestore.rules`
 - Add or update focused unit and widget tests covering positive behavior, edge cases, and regression boundaries.
+- For UI or other user-visible changes, run the actual app on an available simulator, emulator, or device and exercise the changed flow; widget tests alone do not count as a running-app check. Use a guest/demo/paper or read-only path—never place live brokerage orders or expose credentials while testing.
+- Capture and surface screenshots for the changed states as run artifacts (do not commit generated screenshots); a short video is optional when it demonstrates an interaction better. Record the runtime/device and the evidence locations. UI tasks without a successful app run and screenshot evidence are not approved.
+- Review the running experience for practical UX improvements, including accessibility, clear loading/empty/error states, balance masking, and narrow layouts. Make small, directly relevant improvements when warranted; report what was reviewed and when no change was appropriate. Do not expand feature scope just to redesign unrelated screens.
+- For backend-only or non-visual tasks, explicitly report visual validation as not applicable and why.
 
 ### Stage 3: Self-Healing Verification Gate
 Execute the narrowest relevant checks with an automated repair loop (up to 3 bounded retries):
@@ -72,16 +76,18 @@ Execute the narrowest relevant checks with an automated repair loop (up to 3 bou
    ```
    *(Google ESLint `max-len <= 80` is strictly enforced; run `npm run lint -- --fix` to auto-resolve mechanical formatting issues.)*
 3. If analysis or tests fail, diagnose the error output, apply targeted corrections, and re-run. If unresolved after 3 attempts, halt and report the failure.
+4. For UI tasks, the running-app check and visual evidence are additional required gates, not replacements for formatting, analysis, or focused tests.
 
 ### Stage 4: Independent Adversarial Critic
-Before marking any task ready, invoke a dedicated critic subagent or execute an explicit adversarial review against the 7 core invariants in `AGENTS.md`:
+Before marking any task ready, invoke a dedicated critic subagent or execute an explicit adversarial review against the 7 core safety invariants in `AGENTS.md`, plus the visual-evidence check:
 1. **Zero Plaintext Credentials**: OAuth tokens and API secrets stored exclusively via `SecureTokenStorage` (`flutter_secure_storage`). Never in `SharedPreferences` or Firestore.
 2. **Feature Access Hierarchy**: Precedence strictly follows Remote Config kill switch $\to$ per-user flags $\to$ `adminOnly` / `beta` / `public`.
 3. **Trading Safeguards & Quote Isolation**: Live-quote BUY guard ($>3\%$ deviation block), Paper TP/SL exits isolated through the simulated ledger (`account == null`), and dynamic sizing boundaries respected.
 4. **Balance Masking & Privacy**: Masked portfolio values honored across charts and widgets; multi-broker tax lots remain on-device.
 5. **Cloud Functions Security & $O(1)$ Space**: All callables authenticated and inputs validated; technical indicator and backtest loops maintain $O(1)$ auxiliary space without slicing per bar.
 6. **UI Polish & Accessibility**: Financial rows have natural `Semantics(label: ...)`; layouts do not overflow down to `320px` viewports.
-7. **Zero Compile Errors & Strict Types**: Verification with `dart analyze` and `tsc` shows zero errors or type mismatches.
+7. **Running-App Visual Evidence**: For UI changes, confirm the Maker launched the app, exercised the changed flow, supplied screenshot evidence, and documented a UX review. For non-UI tasks, verify the not-applicable explanation.
+8. **Zero Compile Errors & Strict Types**: Verification with `dart analyze` and `tsc` shows zero errors or type mismatches.
 
 The critic returns a machine-readable `CriticAuditVerdict` JSON payload:
 ```json
@@ -94,6 +100,7 @@ The critic returns a machine-readable `CriticAuditVerdict` JSON payload:
     "balance_visibility_privacy": true,
     "backend_security_complexity": true,
     "accessibility_ui_polish": true,
+    "visual_validation": true,
     "zero_compile_errors_integrity": true
   },
   "blocking_issues": [],
@@ -102,8 +109,8 @@ The critic returns a machine-readable `CriticAuditVerdict` JSON payload:
 ```
 
 The coordinator accepts an item only when the Maker reports success, the critic
-approves, all seven invariant fields are explicitly `true`, and the blocker list
-is empty. In sequential mode (`workspace="inherit"`), failed or rejected tasks
+approves, all eight audit fields are explicitly `true`, and the blocker list is
+empty. In sequential mode (`workspace="inherit"`), failed or rejected tasks
 roll back **only** their pre-snapshotted `target_files` and companion test files
 (never running `git clean -fd` or touching unrelated user files); parallel workers
 discard their isolated `workspace="branch"` clone.
@@ -154,6 +161,7 @@ The software factory completes with a structured summary containing:
 - Execution mode (`autonomous` vs. `interactive`) and worker topology (sequential or parallel fan-out)
 - Files modified and behavior delivered
 - Self-healing gate results (Dart format, analyzer, Flutter tests, Cloud Functions lint/build/tests)
-- Adversarial critic audit report verifying the 7 safety invariants
+- Running-app/device verification, screenshot artifact links (and optional video) for UI changes, plus concise UX review; state not applicable for non-UI work
+- Adversarial critic audit report verifying the 7 safety invariants and visual-evidence check
 - Documentation and roadmap reconciliation summary (`docs/`, `PRODUCT.md`, `CHANGELOG.md`, `ROADMAP.md`)
 - Git commit hashes and GitHub issue status updates

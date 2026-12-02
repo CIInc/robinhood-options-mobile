@@ -171,8 +171,25 @@ CRITIC_INVARIANTS = (
     "balance_visibility_privacy",
     "backend_security_complexity",
     "accessibility_ui_polish",
+    "visual_validation",
     "zero_compile_errors_integrity",
 )
+
+
+def task_requires_visual_validation(targets):
+    """Require a running-app visual check for tasks targeting UI surfaces."""
+    ui_directories = {"widgets", "screens", "pages"}
+    for path in targets:
+        normalized = path.replace("\\", "/").strip("/")
+        parts = normalized.split("/")
+        if any(
+            parts[index] == "lib" and parts[index + 1] in ui_directories
+            for index in range(len(parts) - 1)
+        ):
+            return True
+        if any(part in ("ios", "android") for part in parts):
+            return True
+    return False
 
 
 def task_plan_error(items, limit):
@@ -227,10 +244,23 @@ def task_plan_error(items, limit):
     return None
 
 
-def task_is_approved(maker_result, critic_result):
+def task_is_approved(maker_result, critic_result, require_visual_validation=False):
     """Require successful maker execution and a complete, unblocked critic pass."""
     if not isinstance(maker_result, dict) or maker_result.get("success") is not True:
         return False
+    if require_visual_validation:
+        visual = maker_result.get("visual_validation")
+        if not isinstance(visual, dict) or visual.get("app_launched") is not True:
+            return False
+        if not isinstance(visual.get("runtime"), str) or not visual["runtime"].strip():
+            return False
+        screenshots = visual.get("screenshots")
+        if not isinstance(screenshots, list) or not screenshots or any(
+            not isinstance(item, str) or not item.strip() for item in screenshots
+        ):
+            return False
+        if not isinstance(visual.get("ux_review"), str) or not visual["ux_review"].strip():
+            return False
     if not isinstance(critic_result, dict) or critic_result.get("approved") is not True:
         return False
     invariants = critic_result.get("invariants")
@@ -704,10 +734,13 @@ Return your plan as JSON matching the schema with:
             criteria = task_item.get("acceptance_criteria", [])
             invariants = task_item.get("safety_invariants", [])
             suggested_tests = infer_test_files(targets)
+            require_visual_validation = task_requires_visual_validation(targets)
 
             log(f"Starting Maker for: {title} (#{issue_no})")
             if suggested_tests:
                 log(f"Impact-mapped companion test files: {suggested_tests}")
+            if require_visual_validation:
+                log("UI task: running-app test and screenshot evidence are required.")
 
             # Snapshot only task-scoped files in shared workspace mode so failed/rejected
             # tasks can roll back cleanly without touching unrelated developer files.
@@ -732,11 +765,23 @@ Safety invariants to uphold:
 Instructions:
 1. Inspect existing code and write the complete, minimal implementation.
 2. Add or update focused unit and widget tests (prioritize companion test files).
-3. Run the self-healing gate:
+3. For UI or user-visible flow changes, start the actual app on an available
+   simulator/emulator/device, exercise the changed flow, and capture at least
+   one screenshot for each important changed state. Attach or surface the
+   screenshots as run artifacts; do not commit generated evidence. A short
+   video is optional when it communicates an interaction better than screenshots.
+   Review the running UI for usability, accessibility, balance masking, clear
+   loading/empty/error states, and narrow-screen layout. Make small, directly
+   relevant UI/UX improvements when they clearly help; report when no further
+   improvement is warranted. If no app runtime is available, report the visual
+   check as blocked and do not claim the task passed.
+4. Run the self-healing gate:
    - For Flutter: `dart format --output=none --set-exit-if-changed .`, `dart analyze`, and `flutter test test/<test_file>.dart`
    - For Functions: `npm run lint`, `npm run build`, `npm test` in `src/robinhood_options_mobile/functions/`
-4. If errors occur, diagnose and repair (up to 3 attempts).
-5. Call finish with your implementation summary and verification results.
+5. If errors occur, diagnose and repair (up to 3 attempts).
+6. Call finish with your implementation summary, verification results, and
+   visual-validation details. For non-UI changes, mark visual validation
+   not applicable and explain why.
 """,
                 role=f"Maker: {title[:24]}",
                 workspace="branch" if use_branch_workspace else "inherit"
@@ -744,7 +789,34 @@ Instructions:
 
             maker_result = await maker(
                 "Implement the feature and verify all tests pass cleanly.",
-                {"type": "object", "properties": {"success": {"type": "boolean"}, "summary": {"type": "string"}}, "required": ["success", "summary"]}
+                {
+                    "type": "object",
+                    "properties": {
+                        "success": {"type": "boolean"},
+                        "summary": {"type": "string"},
+                        "visual_validation": {
+                            "type": "object",
+                            "properties": {
+                                "app_launched": {"type": "boolean"},
+                                "runtime": {"type": "string"},
+                                "screenshots": {
+                                    "type": "array",
+                                    "items": {"type": "string"},
+                                },
+                                "video": {"type": "string"},
+                                "ux_review": {"type": "string"},
+                            },
+                            "required": [
+                                "app_launched",
+                                "runtime",
+                                "screenshots",
+                                "video",
+                                "ux_review",
+                            ],
+                        },
+                    },
+                    "required": ["success", "summary", "visual_validation"],
+                }
             )
             del maker
 
@@ -774,14 +846,17 @@ Inspect the git diff created for task '{title}'.
 Verify against the acceptance criteria:
 {json.dumps(criteria, indent=2)}
 
-Audit strictly against RealizeAlpha's 7 Core Safety Invariants:
+Audit strictly against RealizeAlpha's 7 Core Safety Invariants and the
+additional visual-evidence check:
 1. Zero Plaintext Credentials (SecureTokenStorage exclusively)
 2. FeatureAccessService hierarchy respected
 3. Live-quote BUY guard (>3% deviation) and Paper TP/SL exit isolation
 4. Balance masking across charts/widgets
 5. Cloud Functions auth checks and O(1) indicator space
 6. UI accessibility (Semantics labels) and 320px responsive layout
-7. Clean compile and strict type safety
+7. For UI changes, verify the launched app, changed-flow screenshots, and UX
+   review supplied by the Maker; for non-UI changes, confirm this is not applicable.
+8. Clean compile and strict type safety
 
 Output an approval decision, per-invariant boolean verification, and any blocking issues found.
 """,
@@ -801,6 +876,7 @@ Output an approval decision, per-invariant boolean verification, and any blockin
                             "balance_visibility_privacy": {"type": "boolean"},
                             "backend_security_complexity": {"type": "boolean"},
                             "accessibility_ui_polish": {"type": "boolean"},
+                            "visual_validation": {"type": "boolean"},
                             "zero_compile_errors_integrity": {"type": "boolean"}
                         },
                         "required": [
@@ -810,6 +886,7 @@ Output an approval decision, per-invariant boolean verification, and any blockin
                             "balance_visibility_privacy",
                             "backend_security_complexity",
                             "accessibility_ui_polish",
+                            "visual_validation",
                             "zero_compile_errors_integrity"
                         ]
                     },
@@ -825,7 +902,9 @@ Output an approval decision, per-invariant boolean verification, and any blockin
             )
             del critic
 
-            if not task_is_approved(maker_result, critic_result):
+            if not task_is_approved(
+                maker_result, critic_result, require_visual_validation
+            ):
                 if task_snapshot is not None:
                     reverted = rollback_task_files(task_snapshot)
                     log(
@@ -841,6 +920,7 @@ Output an approval decision, per-invariant boolean verification, and any blockin
             return {
                 "title": title,
                 "issue_number": issue_no,
+                "require_visual_validation": require_visual_validation,
                 "maker_result": maker_result,
                 "critic_result": critic_result
             }
@@ -856,7 +936,9 @@ Output an approval decision, per-invariant boolean verification, and any blockin
         iteration_successes = 0
         for res in results:
             approved = task_is_approved(
-                res.get("maker_result"), res.get("critic_result")
+                res.get("maker_result"),
+                res.get("critic_result"),
+                res.get("require_visual_validation", False),
             )
             issue_id = res.get("issue_number")
             if approved:
@@ -893,7 +975,11 @@ Output an approval decision, per-invariant boolean verification, and any blockin
         # ==============================================================================
         approved_results = [
             r for r in results
-            if task_is_approved(r.get("maker_result"), r.get("critic_result"))
+            if task_is_approved(
+                r.get("maker_result"),
+                r.get("critic_result"),
+                r.get("require_visual_validation", False),
+            )
         ]
         if approved_results:
             phase(f"Iteration {iteration} - 4. Reconcile Documentation & Roadmap")
@@ -971,7 +1057,7 @@ Your task: Bundle verified features from this factory cycle into a cohesive sema
 1. Group verified features into release notes in CHANGELOG.md.
 2. Determine appropriate version bump ('patch' or 'minor').
 3. Bump version in `src/robinhood_options_mobile/pubspec.yaml`.
-4. Audit all 7 Core Safety Invariants.
+4. Audit the 7 Core Safety Invariants and any applicable visual evidence.
 5. In autonomous mode, prepare the release commit. Note: do NOT push release commits/tags to main without explicit human confirmation.
 """,
                     role="Release Specialist"
