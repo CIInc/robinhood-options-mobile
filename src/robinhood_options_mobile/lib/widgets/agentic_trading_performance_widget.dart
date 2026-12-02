@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
 import 'package:robinhood_options_mobile/model/account_store.dart';
 import 'package:robinhood_options_mobile/model/agentic_trading_provider.dart';
+import 'package:robinhood_options_mobile/model/trade_lifecycle_event.dart';
 import 'package:robinhood_options_mobile/model/user.dart';
 import 'package:robinhood_options_mobile/services/ibrokerage_service.dart';
 import 'package:robinhood_options_mobile/utils/analytics_utils.dart';
@@ -1199,6 +1200,12 @@ class _AgenticTradingPerformanceWidgetState
     final profitLoss = (trade['profitLoss'] as num?)?.toDouble();
     final isPaper = trade['paperMode'] as bool? ?? false;
     final isManual = trade['isManual'] as bool? ?? false;
+    final slippageBps = (trade['slippageBps'] as num?)?.toDouble() ??
+        TradeLifecycleAudit.calculateSlippageBps(
+          action: action,
+          signalPrice: (trade['signalPrice'] as num?)?.toDouble(),
+          fillPrice: price,
+        );
 
     final isExit = action == 'SELL' &&
         reason != null &&
@@ -1396,14 +1403,64 @@ class _AgenticTradingPerformanceWidgetState
               ],
               if (timestamp != null) ...[
                 const SizedBox(height: 8),
-                Text(
-                  _dateFormat.format(
-                    DateTime.fromMillisecondsSinceEpoch(timestamp),
-                  ),
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: colorScheme.onSurface.withValues(alpha: 0.5),
-                  ),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        _dateFormat.format(
+                          DateTime.fromMillisecondsSinceEpoch(timestamp),
+                        ),
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: colorScheme.onSurface.withValues(alpha: 0.5),
+                        ),
+                      ),
+                    ),
+                    if (slippageBps != null) ...[
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: (slippageBps <= 0.05
+                                  ? Colors.green
+                                  : slippageBps <= 15.0
+                                      ? Colors.amber.shade800
+                                      : colorScheme.error)
+                              .withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          TradeLifecycleAudit.formatSlippageBps(slippageBps),
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold,
+                            color: slippageBps <= 0.05
+                                ? Colors.green
+                                : slippageBps <= 15.0
+                                    ? Colors.amber.shade800
+                                    : colorScheme.error,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                    ],
+                    Icon(
+                      Icons.timeline,
+                      size: 14,
+                      color: colorScheme.primary.withValues(alpha: 0.7),
+                    ),
+                    const SizedBox(width: 3),
+                    Text(
+                      'Audit',
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w600,
+                        color: colorScheme.primary.withValues(alpha: 0.8),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ],
@@ -1655,11 +1712,18 @@ class _AgenticTradingPerformanceWidgetState
     double runningPnL = 0.0;
     double maxPnL = 0.0;
     double maxDrawdown = 0.0;
+    double slippageSum = 0.0;
+    int slippageSampleCount = 0;
 
     for (final trade in history) {
       final action = trade['action'] as String? ?? '';
       final reason = trade['reason'] as String? ?? '';
       final profitLoss = (trade['profitLoss'] as num?)?.toDouble();
+      final slippage = (trade['slippageBps'] as num?)?.toDouble();
+      if (slippage != null && slippage.isFinite) {
+        slippageSum += slippage;
+        slippageSampleCount++;
+      }
 
       if (action == 'BUY') {
         entryTrades++;
@@ -1944,6 +2008,9 @@ class _AgenticTradingPerformanceWidgetState
       'longestWinStreak': longestWinStreak,
       'longestLossStreak': longestLossStreak,
       'maxDrawdown': maxDrawdown,
+      'avgSlippageBps':
+          slippageSampleCount > 0 ? slippageSum / slippageSampleCount : null,
+      'slippageSampleCount': slippageSampleCount,
     };
   }
 
@@ -1958,6 +2025,8 @@ class _AgenticTradingPerformanceWidgetState
     final avgHoldTimeMinutes = stats['avgHoldTimeMinutes'] as double? ?? 0.0;
     final profitFactor = stats['profitFactor'] as double? ?? 0.0;
     final expectancy = stats['expectancy'] as double? ?? 0.0;
+    final avgSlippageBps = stats['avgSlippageBps'] as double?;
+    final slippageSampleCount = stats['slippageSampleCount'] as int? ?? 0;
 
     final hours = (avgHoldTimeMinutes / 60).floor();
     final minutes = (avgHoldTimeMinutes % 60).round();
@@ -2001,6 +2070,11 @@ class _AgenticTradingPerformanceWidgetState
                   term: 'Omega Ratio',
                   meaning:
                       'Probability-weighted ratio of gains versus losses. Above 1.0 means gains outweigh losses.',
+                ),
+                (
+                  term: 'Avg Fill Slippage (bps)',
+                  meaning:
+                      'Average execution price difference vs. signal price in basis points (100 bps = 1%). Negative values indicate favorable price improvement.',
                 ),
               ],
             ),
@@ -2317,6 +2391,60 @@ class _AgenticTradingPerformanceWidgetState
                 ),
               ),
             ],
+          ),
+          const SizedBox(height: 12),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.3),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: colorScheme.outlineVariant.withValues(alpha: 0.4),
+              ),
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.compare_arrows,
+                  size: 18,
+                  color: avgSlippageBps == null
+                      ? colorScheme.onSurfaceVariant
+                      : (avgSlippageBps <= 0.05
+                          ? Colors.green
+                          : avgSlippageBps <= 15.0
+                              ? Colors.amber.shade800
+                              : colorScheme.error),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    'Avg Fill Slippage',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: colorScheme.onSurface.withValues(alpha: 0.8),
+                    ),
+                  ),
+                ),
+                Text(
+                  avgSlippageBps != null
+                      ? '${TradeLifecycleAudit.formatSlippageBps(avgSlippageBps)} ($slippageSampleCount)'
+                      : 'N/A',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.bold,
+                    color: avgSlippageBps == null
+                        ? colorScheme.onSurfaceVariant
+                        : (avgSlippageBps <= 0.05
+                            ? Colors.green
+                            : avgSlippageBps <= 15.0
+                                ? Colors.amber.shade800
+                                : colorScheme.error),
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
       ),

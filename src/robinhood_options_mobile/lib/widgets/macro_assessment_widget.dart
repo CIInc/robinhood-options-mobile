@@ -142,27 +142,23 @@ class _MacroAssessmentWidgetState extends State<MacroAssessmentWidget> {
                               Icon(Icons.public, color: statusColor, size: 24),
                         ),
                         const SizedBox(width: 12),
-                        Flexible(
+                        Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Flexible(
-                                    child: Text(
-                                      'Macro Market State',
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .titleMedium
-                                          ?.copyWith(
-                                              fontWeight: FontWeight.bold),
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                                ],
+                              Text(
+                                'Macro Market State',
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .titleMedium
+                                    ?.copyWith(fontWeight: FontWeight.bold),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                               ),
-                              Row(
+                              Wrap(
+                                spacing: 6,
+                                runSpacing: 2,
+                                crossAxisAlignment: WrapCrossAlignment.center,
                                 children: [
                                   Text(
                                     'Global Risk Assessment',
@@ -173,8 +169,7 @@ class _MacroAssessmentWidgetState extends State<MacroAssessmentWidget> {
                                           null &&
                                       provider.previousMacroAssessment!
                                               .status !=
-                                          assessment.status) ...[
-                                    const SizedBox(width: 6),
+                                          assessment.status)
                                     Container(
                                       padding: const EdgeInsets.symmetric(
                                           horizontal: 6, vertical: 2),
@@ -191,7 +186,6 @@ class _MacroAssessmentWidgetState extends State<MacroAssessmentWidget> {
                                         ),
                                       ),
                                     ),
-                                  ],
                                 ],
                               ),
                             ],
@@ -200,7 +194,9 @@ class _MacroAssessmentWidgetState extends State<MacroAssessmentWidget> {
                       ],
                     ),
                   ),
+                  const SizedBox(width: 8),
                   Row(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
                       if (_isLoading)
                         const Padding(
@@ -255,12 +251,16 @@ class _MacroAssessmentWidgetState extends State<MacroAssessmentWidget> {
                       children: [
                         Icon(Icons.cyclone, size: 13, color: statusColor),
                         const SizedBox(width: 4),
-                        Text(
-                          'Economic Cycle Phase: ${assessment.cyclePhase}',
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.bold,
-                            color: statusColor,
+                        Flexible(
+                          child: Text(
+                            'Economic Cycle Phase: ${assessment.cyclePhase}',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                              color: statusColor,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                           ),
                         ),
                       ],
@@ -320,39 +320,43 @@ class _MacroAssessmentWidgetState extends State<MacroAssessmentWidget> {
                           style: Theme.of(context).textTheme.bodySmall,
                         ),
                         const SizedBox(height: 4),
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.baseline,
-                          textBaseline: TextBaseline.alphabetic,
-                          children: [
-                            Text(
-                              '${assessment.score.toInt()}',
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .headlineLarge
-                                  ?.copyWith(
-                                    color: statusColor,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                            ),
-                            Text(
-                              '/100',
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .titleLarge
-                                  ?.copyWith(
-                                    color: colorScheme.onSurface
-                                        .withValues(alpha: 0.4),
-                                  ),
-                            ),
-                            if (provider.previousMacroAssessment != null) ...[
-                              const SizedBox(width: 12),
-                              _buildScoreTrendIcon(
-                                  assessment.score.toDouble(),
-                                  provider.previousMacroAssessment!.score
-                                      .toDouble(),
-                                  context),
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.baseline,
+                            textBaseline: TextBaseline.alphabetic,
+                            children: [
+                              Text(
+                                '${assessment.score.toInt()}',
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .headlineLarge
+                                    ?.copyWith(
+                                      color: statusColor,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                              ),
+                              Text(
+                                '/100',
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .titleLarge
+                                    ?.copyWith(
+                                      color: colorScheme.onSurface
+                                          .withValues(alpha: 0.4),
+                                    ),
+                              ),
+                              if (provider.previousMacroAssessment != null) ...[
+                                const SizedBox(width: 12),
+                                _buildScoreTrendIcon(
+                                    assessment.score.toDouble(),
+                                    provider.previousMacroAssessment!.score
+                                        .toDouble(),
+                                    context),
+                              ],
                             ],
-                          ],
+                          ),
                         ),
                         const SizedBox(height: 12),
                         Padding(
@@ -397,14 +401,18 @@ class _MacroAssessmentWidgetState extends State<MacroAssessmentWidget> {
                               Icon(Icons.lightbulb_outline,
                                   size: 14, color: colorScheme.primary),
                               const SizedBox(width: 4),
-                              Text(
-                                'Guidance',
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .labelSmall
-                                    ?.copyWith(
-                                        color: colorScheme.primary,
-                                        fontWeight: FontWeight.bold),
+                              Flexible(
+                                child: Text(
+                                  'Guidance',
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .labelSmall
+                                      ?.copyWith(
+                                          color: colorScheme.primary,
+                                          fontWeight: FontWeight.bold),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
                               ),
                             ],
                           ),
@@ -461,27 +469,36 @@ class _MacroAssessmentWidgetState extends State<MacroAssessmentWidget> {
                       ),
                     ),
                   ),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Text(
-                        'Update: ${_formatDate(assessment.timestamp)}',
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              color:
-                                  colorScheme.onSurface.withValues(alpha: 0.4),
-                              fontSize: 10,
-                            ),
-                      ),
-                      Text(
-                        'Next Review: 4:00 PM ET',
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              color:
-                                  colorScheme.onSurface.withValues(alpha: 0.25),
-                              fontSize: 8,
-                              fontWeight: FontWeight.w300,
-                            ),
-                      ),
-                    ],
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Text(
+                          'Update: ${_formatDate(assessment.timestamp)}',
+                          style:
+                              Theme.of(context).textTheme.bodySmall?.copyWith(
+                                    color: colorScheme.onSurface
+                                        .withValues(alpha: 0.4),
+                                    fontSize: 10,
+                                  ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        Text(
+                          'Next Review: 4:00 PM ET',
+                          style:
+                              Theme.of(context).textTheme.bodySmall?.copyWith(
+                                    color: colorScheme.onSurface
+                                        .withValues(alpha: 0.25),
+                                    fontSize: 8,
+                                    fontWeight: FontWeight.w300,
+                                  ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               ),
@@ -585,13 +602,16 @@ class _MacroAssessmentWidgetState extends State<MacroAssessmentWidget> {
             ],
           ),
           const SizedBox(height: 6),
-          Text(
-            valueStr,
-            style: TextStyle(
-              color: colorScheme.onSurface,
-              fontSize: 18,
-              fontWeight: FontWeight.w900,
-              letterSpacing: -0.5,
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              valueStr,
+              style: TextStyle(
+                color: colorScheme.onSurface,
+                fontSize: 18,
+                fontWeight: FontWeight.w900,
+                letterSpacing: -0.5,
+              ),
             ),
           ),
           const SizedBox(height: 4),

@@ -1,6 +1,11 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:provider/provider.dart';
+import 'package:robinhood_options_mobile/model/account_store.dart';
+import 'package:robinhood_options_mobile/model/agentic_trading_provider.dart';
+import 'package:robinhood_options_mobile/model/trade_strategy_config.dart';
+import 'package:robinhood_options_mobile/widgets/portfolio/trade_lifecycle_timeline_card.dart';
 
 /// Shared bottom sheet displaying detailed execution metrics, signal
 /// convergence, and raw audit data for an automated or paper trade.
@@ -72,9 +77,27 @@ class TradeExecutionDetailSheet extends StatelessWidget {
     return labels[key] ?? key;
   }
 
+  static bool _resolveShowBalances(BuildContext context) {
+    try {
+      return Provider.of<AccountStore?>(context)?.showBalances ?? true;
+    } on ProviderNotFoundException {
+      return true;
+    }
+  }
+
+  static AgenticTradingProvider? _resolveAgenticProvider(BuildContext context) {
+    try {
+      return Provider.of<AgenticTradingProvider?>(context, listen: false);
+    } on ProviderNotFoundException {
+      return null;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    final showBalances = _resolveShowBalances(context);
+    final agenticProvider = _resolveAgenticProvider(context);
     final symbol = trade['symbol'] as String? ?? 'N/A';
     final action = (trade['action'] as String? ?? 'N/A').toUpperCase();
     final isRejected =
@@ -90,6 +113,20 @@ class TradeExecutionDetailSheet extends StatelessWidget {
         trade['reason'] as String? ?? trade['rejectionReason'] as String?;
     final isPaper = trade['paperMode'] as bool? ?? false;
     final proposal = trade['proposal'] as Map<String, dynamic>?;
+    final TradeStrategyConfig? strategyConfig =
+        agenticProvider?.config.strategyConfig;
+    Map<String, dynamic>? matchedTrackedBuy;
+    if (agenticProvider != null && action == 'BUY' && !isRejected) {
+      for (final tracked in agenticProvider.automatedBuyTrades) {
+        final trackedSymbol =
+            (tracked['symbol'] as String?)?.toUpperCase() ?? '';
+        final trackedPaper = tracked['paperMode'] as bool? ?? false;
+        if (trackedSymbol == symbol.toUpperCase() && trackedPaper == isPaper) {
+          matchedTrackedBuy = tracked;
+          break;
+        }
+      }
+    }
 
     int? signalStrength;
     Map<String, dynamic>? indicators;
@@ -255,7 +292,9 @@ class TradeExecutionDetailSheet extends StatelessWidget {
                               Expanded(
                                 child: _buildDetailMetric(
                                   'Price',
-                                  _currencyFormat.format(price),
+                                  showBalances
+                                      ? _currencyFormat.format(price)
+                                      : r'$••••',
                                   colorScheme,
                                 ),
                               ),
@@ -277,7 +316,9 @@ class TradeExecutionDetailSheet extends StatelessWidget {
                               Expanded(
                                 child: _buildDetailMetric(
                                   'Total Value',
-                                  _currencyFormat.format(totalValue),
+                                  showBalances
+                                      ? _currencyFormat.format(totalValue)
+                                      : r'$••••',
                                   colorScheme,
                                 ),
                               ),
@@ -297,7 +338,9 @@ class TradeExecutionDetailSheet extends StatelessWidget {
                                 ),
                                 const SizedBox(height: 4),
                                 Text(
-                                  _currencyFormat.format(profitLoss),
+                                  showBalances
+                                      ? _currencyFormat.format(profitLoss)
+                                      : r'$••••',
                                   style: TextStyle(
                                     fontSize: 32,
                                     fontWeight: FontWeight.bold,
@@ -336,7 +379,14 @@ class TradeExecutionDetailSheet extends StatelessWidget {
                         ],
                       ),
                     ),
-                    const SizedBox(height: 24),
+                    const SizedBox(height: 20),
+                    TradeLifecycleTimelineCard(
+                      trade: trade,
+                      activeTrackedBuy: matchedTrackedBuy,
+                      strategyConfig: strategyConfig,
+                      showBalancesOverride: showBalances,
+                    ),
+                    const SizedBox(height: 20),
                     if (reason != null) ...[
                       Text(
                         'Execution Context',

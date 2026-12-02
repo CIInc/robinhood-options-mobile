@@ -26,6 +26,7 @@ import 'package:robinhood_options_mobile/model/user.dart';
 import 'package:robinhood_options_mobile/model/user_info.dart';
 import 'package:robinhood_options_mobile/model/brokerage_user_store.dart';
 import 'package:robinhood_options_mobile/services/biometric_service.dart';
+import 'package:robinhood_options_mobile/services/agentic_approval_notification_service.dart';
 import 'package:robinhood_options_mobile/services/agentic_trading_background_service.dart';
 import 'package:robinhood_options_mobile/services/demo_service.dart';
 import 'package:robinhood_options_mobile/services/firestore_service.dart';
@@ -315,9 +316,12 @@ class _NavigationStatefulWidgetState extends State<NavigationStatefulWidget>
 
     const AndroidInitializationSettings initializationSettingsAndroid =
         AndroidInitializationSettings('@mipmap/ic_launcher');
-    const DarwinInitializationSettings initializationSettingsDarwin =
-        DarwinInitializationSettings();
-    const InitializationSettings initializationSettings =
+    final DarwinInitializationSettings initializationSettingsDarwin =
+        DarwinInitializationSettings(
+      notificationCategories:
+          AgenticApprovalNotificationService.darwinCategories,
+    );
+    final InitializationSettings initializationSettings =
         InitializationSettings(
             android: initializationSettingsAndroid,
             iOS: initializationSettingsDarwin,
@@ -480,6 +484,20 @@ class _NavigationStatefulWidgetState extends State<NavigationStatefulWidget>
       playSound: !isSilent,
       enableVibration: !isSilent,
       actions: <AndroidNotificationAction>[
+        if (message.data['type'] == 'agentic_approval' ||
+            message.data['type'] == 'pending_approval') ...[
+          const AndroidNotificationAction(
+            AgenticApprovalNotificationService.approveActionId,
+            'Approve & Submit',
+            showsUserInterface: true,
+          ),
+          const AndroidNotificationAction(
+            AgenticApprovalNotificationService.rejectActionId,
+            'Reject',
+            cancelNotification: true,
+            showsUserInterface: true,
+          ),
+        ],
         if (message.data['type'] == 'trade_signal') ...[
           const AndroidNotificationAction('TRADE', 'Trade',
               showsUserInterface: true),
@@ -629,6 +647,7 @@ class _NavigationStatefulWidgetState extends State<NavigationStatefulWidget>
             observer: widget.observer,
             generativeService: _generativeService,
             initialProposalId: proposalId,
+            initialNotificationAction: actionId,
           ),
         ),
       );

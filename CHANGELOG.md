@@ -2,6 +2,31 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.62.10] - 2026-12-01
+
+**Interactive 5-Stage Trade Lifecycle Timeline, Performance UI Modernization & Macro Overflow Fix**
+
+### Added
+- **Auto-Trading Interactive Trade Lifecycle Timeline & Execution Auditor ([#339](https://github.com/CIInc/robinhood-options-mobile/issues/339)):**
+  - Added `TradeLifecycleAudit`, `TradeLifecycleMilestone`, and signed basis-point (`bps`) fill slippage tracking (`lib/model/trade_lifecycle_event.dart`), persisting `lifecycleEvents`, `signalPrice`, `liveQuotePrice`, `slippageBps`, `stopLossPrice`, and `takeProfitPrice` to `auto_trade_history`.
+  - Built `TradeLifecycleTimelineCard` (`lib/widgets/portfolio/trade_lifecycle_timeline_card.dart`) with expandable 5-stage milestones (*Signal Qualification*, *Regime & GEX*, *Reasoning & RiskGuard*, *Execution & Slippage*, *Exit Bracket State*) and integrated it into `TradeExecutionDetailSheet`, `AutomatedTradeProposalDetailWidget`, and `AgenticTradingPerformanceWidget` (*Avg Fill Slippage* + History `Audit` badges).
+  - Added `AgenticApprovalNotificationService` (`lib/services/agentic_approval_notification_service.dart`) and `pending_approval` support in `sendAgenticTradeNotification` (`functions/src/agentic-trading-notifications.ts`), delivering on-device mini-sparkline PNG previews with Entry/SL/TP reference lines and 1-tap `APPROVE_SUBMIT` / `REJECT` actions routed through `navigation_widget.dart` and `AutomatedTradingApprovalsWidget` (with Live-mode confirmation dialog and `RiskCircuitBreakerService` lockout guard).
+- **Flutter Driver Live Inspection Entrypoint (`lib/driver_main.dart`, `.vscode/launch.json`):**
+  - Added `flutter_driver` dev dependency and `"Flutter (Driver)"` VS Code launch configuration for live simulator UI inspection and hot reload.
+
+### Changed
+- **Auto-Trade Performance UI/UX Modernization & Execution Sheet Consolidation (`lib/widgets/agentic_trading_performance_widget.dart`, `lib/widgets/shared/trade_execution_detail_sheet.dart`, `lib/widgets/agentic_trading_settings_widget.dart`):**
+  - Redesigned `AgenticTradingPerformanceWidget` with flat Material 3 `AnalyticsStyleCard` surfaces, consolidated 2-tab layout (`Stats` | `History`), `All Time` / `Today` / `7D` / `30D` timeframe filters, `Selector`-scoped chart rebuilds, `AccountStore.showBalances` chart/summary masking, and in-app `(i)` metric help dialogs.
+  - Extracted shared `TradeExecutionDetailSheet` and surfaced `Latest Cycle Diagnostics` in the `History` tab, unifying `AgenticTradingSettingsWidget` Monitoring tile drill-downs and classifying `"Market is closed"` cycles as `Market Closed` instead of `Failed`.
+
+### Fixed
+- **Audit Metadata, Slippage & Privacy Masking ([#339](https://github.com/CIInc/robinhood-options-mobile/issues/339)):**
+  - Fixed `AgenticTradingProvider.approveOrder` and `rejectOrder` so `proposal`, `signal`, and `assessment` metadata are preserved in `auto_trade_history`, and fixed `TradeExecutionDetailSheet` to mask `Price`, `Total Value`, and `Realized P&L` when `AccountStore.showBalances` is `false`.
+- **Auto-Trade Performance Data Accuracy (`lib/widgets/agentic_trading_performance_widget.dart`):**
+  - Fixed `$0.00` exit price fallback (`price ?? exitPrice ?? entryPrice`), eliminated `paperStore.history` double-counting, and computed Win Rate and Avg P&L strictly over closed trades.
+- **Macro Market State Refresh `RenderFlex` Overflow (`lib/widgets/macro_assessment_widget.dart`):**
+  - Replaced the unconstrained subtitle `Row` (`Global Risk Assessment` + `SHIFT`) with `Wrap` inside `Expanded`, added `FittedBox` scaling to `Macro Score` and indicator values, and verified zero overflows during active refresh on `320×800` viewports (`test/widgets/macro_assessment_widget_test.dart`).
+
 ## [0.62.9] - 2026-11-30
 
 **Pre-Flight "Safe Start" Readiness Wizard, Login Lifecycle & Firestore Rules**

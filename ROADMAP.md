@@ -7,9 +7,19 @@ This document outlines the planned features, enhancements, and delivery mileston
 - [Summary](#summary)
 - [Release Cadence & Milestone Overview](#release-cadence--milestone-overview)
 - [Planned Enhancements 🚀](#planned-enhancements-)
-  - [v0.62.0: 1-Tap Strategy Archetypes, Macro Economic Radar & Beta Labs Demos (Target: Q1 2027)](#v0620-1-tap-strategy-archetypes-macro-economic-radar--beta-labs-demos-target-q1-2027)
-  - [v0.63.0: Advanced Derivatives, Institutional Flow & Cross-Broker Rebalancing (Target: Q2 2027)](#v0630-advanced-derivatives-institutional-flow--cross-broker-rebalancing-target-q2-2027)
-  - [v0.64.0+: Multi-Broker Expansion, Market-Neutral StatArb & Quant Platform (Target: Q3/Q4 2027)](#v0640-multi-broker-expansion-market-neutral-statarb--quant-platform-target-q3q4-2027)
+  - [v0.63.0: Production Gate, App Check & Auth Hardening (Target: Jan 2027)](#v0630-production-gate-app-check--auth-hardening-target-jan-2027)
+  - [v0.64.0: Auto-Trade Capital Protection & Live Account Pinning (Target: Feb 2027)](#v0640-auto-trade-capital-protection--live-account-pinning-target-feb-2027)
+  - [v0.65.0: Earnings Risk & Volatility Intelligence (Target: Mar 2027)](#v0650-earnings-risk--volatility-intelligence-target-mar-2027)
+  - [v0.66.0: Schwab Parity & Multi-Account Rebalancing (Target: Q2 2027)](#v0660-schwab-parity--multi-account-rebalancing-target-q2-2027)
+  - [v0.67.0: Signal Quality & Macro Intelligence (Target: Q2 2027)](#v0670-signal-quality--macro-intelligence-target-q2-2027)
+  - [v0.68.0: Options Yield & 0DTE Analytics (Target: Q2 2027)](#v0680-options-yield--0dte-analytics-target-q2-2027)
+  - [v0.69.0: AI Strategy Copilot & UX Polish (Target: Q3 2027)](#v0690-ai-strategy-copilot--ux-polish-target-q3-2027)
+  - [v0.70.0: Portfolio Hedging & Smart Order Routing (Target: Q3 2027)](#v0700-portfolio-hedging--smart-order-routing-target-q3-2027)
+  - [v0.71.0: Futures, Crypto & Forex Expansion (Target: Q3/Q4 2027)](#v0710-futures-crypto--forex-expansion-target-q3q4-2027)
+  - [v0.72.0: Multi-Broker Integrations & Real-Time Data (Target: Q4 2027)](#v0720-multi-broker-integrations--real-time-data-target-q4-2027)
+  - [v0.73.0: Quant Platform, StatArb & Security Audit (Target: Q4 2027)](#v0730-quant-platform-statarb--security-audit-target-q4-2027)
+  - [v0.74.0: Multi-Platform Workspace & Education (Target: Q4 2027)](#v0740-multi-platform-workspace--education-target-q4-2027)
+  - [v1.0.0+ Exploratory Horizon: Advisory & Frontier Research](#v100-exploratory-horizon-advisory--frontier-research)
   - [Active Risk Register & Safeguards](#active-risk-register--safeguards)
 - [Completed Features ✅](#completed-features-)
   - [Portfolio Intelligence, Greeks & Tax Optimization](#portfolio-intelligence-greeks--tax-optimization)
@@ -31,19 +41,19 @@ This document outlines the planned features, enhancements, and delivery mileston
 
 **RealizeAlpha** is a professional-grade mobile trading and analytics platform designed for multi-account investing, quantitative derivatives risk modeling, and safety-first automated execution. This roadmap outlines current development priorities, upcoming release milestones, and completed platform capabilities.
 
-**Last reviewed:** November 30, 2026 · **Current app version:** 0.62.9
+**Last reviewed:** December 1, 2026 · **Current app version:** 0.62.10
 
 ### Quick Stats
-- **Completed checklist items:** 83 high-level capability blocks (86 checked items, 500+ sub-features)
-- **Planned checklist items:** 41 actionable tasks across milestone horizons (v0.62.x: 7, v0.63.0: 13, v0.64.0+: 21)
-- **GitHub issues:** 151 total — 58 open and 93 closed (as of November 30, 2026)
+- **Completed checklist items:** 84 high-level capability blocks (81 checked items, 500+ sub-features)
+- **Planned checklist items:** 40 actionable tasks across focused semantic minor releases (`v0.63.0`–`v0.65.0`: 7, `v0.66.0`–`v0.68.0`: 8, `v0.69.0`–`v0.74.0`: 21, `v1.0.0+` Exploratory: 4)
+- **GitHub issues:** 151 total — 58 open and 93 closed (as of December 1, 2026)
 - **Planning focus:** Uphold reliability, client-side credential security, and test coverage over speculative breadth; prioritize execution safety, risk circuit breakers, and institutional derivatives analytics.
 
 ### Key Highlights
+- ✅ **v0.62.10:** **5-Stage Trade Lifecycle Timeline, Performance UI Redesign & Macro Overflow Fix:** `TradeLifecycleTimelineCard` with signed `bps` fill slippage, `AccountStore.showBalances` masking, actionable `requireApproval` sparkline notifications (`APPROVE_SUBMIT` / `REJECT`), Material 3 `Stats | History` performance redesign, and `MacroAssessmentWidget` refresh overflow fix ([docs](docs/agentic-trading.md), [#339](https://github.com/CIInc/robinhood-options-mobile/issues/339)).
 - ✅ **v0.62.9:** **Pre-Flight "Safe Start" Readiness Wizard & Automated Health Check:** 4-step guided onboarding flow (`AutoTradingSafeStartWizard`), 5-point live prerequisite checks (`AutoTradingReadinessService`) with 1-tap remediation, and non-mutating `runDryRunCycle()` simulation ([docs](docs/agentic-trading.md), [#345](https://github.com/CIInc/robinhood-options-mobile/issues/345)).
 - ✅ **v0.62.8:** **Reliable Background Cycle Retry on Lease Contention:** Background auto-trading reports retryable contention when a cycle cannot acquire its in-process/shared Firestore lease, while avoiding retries after a cycle starts ([docs](docs/agentic-trading.md)).
 - ✅ **v0.62.7:** **Advanced Position Sizing Modes & Interactive Sizing Simulator:** 3-way per-order trade sizing (`fixedShares`, `targetDollar`, `dynamicRisk`), cumulative concentration limits (`maxShares` vs. `maxPercent`), global capital budget (`totalCapitalBudgetPercent`), and interactive on-device `PositionSizingSimulatorWidget` testing live pricing, ATR, and pre-flight RiskGuard approval ([docs](docs/agentic-trading.md)).
-- ✅ **v0.62.6:** **Automated Trading Configuration Handbook & Plain-English Macro Guidance:** Comprehensive 45+ setting operational handbook (`docs/agentic-trading.md`), interactive educational dialogs for strategy styles and risk comfort presets in `SimplifiedTradingControlsWidget`, and plain-English macro regime explanations (`statusFriendlyTitle`, `statusExplanation`) ([docs](docs/agentic-trading.md), [#344](https://github.com/CIInc/robinhood-options-mobile/issues/344)).
 - ✅ **v0.62.0 Release:** 1-Tap Curated Strategy Archetypes (*Conservative Core*, *Momentum Breakout*, *Options Income Harvester*, *Reasoning AI Agent*) with Walk-Forward Performance Badges, Macro Assessment Economic Cycle Radar (Expansion, Late-Cycle, Recession Watch), Inflation YoY & Yield Curve Spreads, and Beta Labs Interactive Demos ([docs](docs/agentic-trading.md), [#343](https://github.com/CIInc/robinhood-options-mobile/issues/343), [#351](https://github.com/CIInc/robinhood-options-mobile/issues/351)).
 
 ---
@@ -59,6 +69,7 @@ RealizeAlpha follows semantic versioning with focused minor releases and automat
 | **v0.60.0–v0.60.10** | Shipped ✅ | On-device auto-trading, active-brokerage selection recovery and Live-mode switch confirmation, automatic Paper quote source with optional pinning, Paper TP/SL exits through the simulated ledger, signed long/short stock return percentages, ticker-based Paper position matching across instrument URLs, Multi-Asset Brinson & Greek Return Attribution with disaggregated Dividends, Cash Sweeps & SLIP lending yield coverage (`#278`), native iOS `BGTaskScheduler` / Android OEM battery readiness diagnostics & settings deep-linking (`com.realizealpha.background_execution`), Workmanager & market-calendar Schwab/Paper EOD exit acceptance tests (`#282`), and Android disk-cleanup build workflow | [`docs/agentic-trading.md`](docs/agentic-trading.md), [`docs/portfolio-redesign.md`](docs/portfolio-redesign.md), [`docs/paper-trading-architecture.md`](docs/paper-trading-architecture.md), [`docs/return-attribution.md`](docs/return-attribution.md), [#278](https://github.com/CIInc/robinhood-options-mobile/issues/278), [#282](https://github.com/CIInc/robinhood-options-mobile/issues/282) |
 | **v0.61.x (v0.61.0–v0.61.8)** | Shipped ✅ | **Quantitative Derivatives & Execution Hardening:** Macro Regime Walk-Forward Backtesting (`#273`), Options Copy Defined-Risk Guardrails (`#279`), Monte Carlo Derivatives Stress Engine (`#303`), Closed-Form Higher-Order Greeks (Vanna, Charm, Vomma) & 2D Spot × IV Cross-Shock Stress Matrix (`#335`), Dedicated Automated Trading Pending Approvals & Batch Review Center (`#282`), Bounded Startup Waits & Fresh Quote Validation, Market Close Cutoff Safeguards, and Paper Market-Close Exit Reconciliation | [#273](https://github.com/CIInc/robinhood-options-mobile/issues/273), [#279](https://github.com/CIInc/robinhood-options-mobile/issues/279), [#282](https://github.com/CIInc/robinhood-options-mobile/issues/282), [PR #314](https://github.com/CIInc/robinhood-options-mobile/pull/314), [#303](https://github.com/CIInc/robinhood-options-mobile/issues/303), [#335](https://github.com/CIInc/robinhood-options-mobile/issues/335) |
 | **v0.62.7** | Shipped ✅ | **Advanced Position Sizing Modes & Pre-Flight Sizing Simulator:** 3-way per-order sizing (`fixedShares`, `targetDollar`, `dynamicRisk`), binary position limits (`maxShares` vs `maxPercent`), global Capital Budget (`totalCapitalBudgetPercent`), interactive pre-flight sizing simulator (`PositionSizingSimulatorWidget`), and non-destructive archetype application | [`docs/agentic-trading.md`](docs/agentic-trading.md), [#345](https://github.com/CIInc/robinhood-options-mobile/issues/345), [#344](https://github.com/CIInc/robinhood-options-mobile/issues/344), [#343](https://github.com/CIInc/robinhood-options-mobile/issues/343) |
+| **v0.62.10** | Shipped ✅ | **5-Stage Trade Lifecycle Timeline, Performance UI Redesign & Macro Overflow Fix:** `TradeLifecycleAudit` & `TradeLifecycleTimelineCard` with signed `bps` fill slippage, `AccountStore.showBalances` masking, actionable `requireApproval` sparkline notifications (`APPROVE_SUBMIT` / `REJECT`), Material 3 `Stats \| History` performance redesign (`TradeExecutionDetailSheet`), and `MacroAssessmentWidget` refresh overflow fix | [`docs/agentic-trading.md`](docs/agentic-trading.md), [#339](https://github.com/CIInc/robinhood-options-mobile/issues/339) |
 | **v0.62.9** | Shipped ✅ | **Pre-Flight "Safe Start" Readiness Wizard & Automated Health Check:** 4-step guided activation flow (`AutoTradingSafeStartWizard`), 5-point live health checks (`AutoTradingReadinessService`) with 1-tap remediation, non-mutating `runDryRunCycle()` simulation, login lifecycle challenge handling, and `automated_buy_trades` Firestore rules | [`docs/agentic-trading.md`](docs/agentic-trading.md), [#345](https://github.com/CIInc/robinhood-options-mobile/issues/345) |
 | **v0.62.8** | Shipped ✅ | **Reliable Background Cycle Retry on Lease Contention:** Pre-cycle in-process/shared-lease contention returns a retryable task result; cycles that acquire a lease are not replayed | [`docs/agentic-trading.md`](docs/agentic-trading.md) |
 | **v0.62.7** | Shipped ✅ | **Advanced Position Sizing Modes, Cumulative Concentration Limits & Sizing Simulator:** 3-way per-order sizing (`fixedShares`, `targetDollar`, `dynamicRisk`), cumulative limit modes (`maxShares`, `maxPercent`), global capital budget, and interactive on-device simulator | [`docs/agentic-trading.md`](docs/agentic-trading.md) |
@@ -69,130 +80,146 @@ RealizeAlpha follows semantic versioning with focused minor releases and automat
 | **v0.62.4** | Ready for device testing 🧪 | **Market Data Bar Alignment:** Cached and provider OHLCV bars stay paired with timestamps; incomplete price bars are dropped as a row to prevent shifted dates in technical indicators and Event Study | [`docs/event-study.md`](docs/event-study.md) |
 | **v0.62.1** | Shipped ✅ | **iOS Background Brokerage OAuth Availability:** Brokerage Keychain credentials use `AfterFirstUnlock` for background access after the first unlock following reboot; MCP retains its default accessibility. Broader hardware-backed key enforcement remains open under `#88` | [`docs/secure-token-storage.md`](docs/secure-token-storage.md), [#88](https://github.com/CIInc/robinhood-options-mobile/issues/88) |
 | **v0.62.0** | Shipped ✅ | **1-Tap Strategy Archetypes, Strategy Style Controls, Macro Economic Radar & Beta Labs Demos:** 1-Tap Curated Strategy Archetypes with Walk-Forward Performance Badges (`#343`), Strategy Style & Seamless Auto-Trading Controls, Macro Assessment Economic Cycle Radar (Expansion, Late-Cycle, Recession Watch), Inflation YoY & Yield Curve Spreads (`#137`, `#351`), Beta Labs Interactive Demos & Deep Feature Navigation | [`docs/agentic-trading.md`](docs/agentic-trading.md), [#343](https://github.com/CIInc/robinhood-options-mobile/issues/343), [#351](https://github.com/CIInc/robinhood-options-mobile/issues/351) |
-| **v0.62.x** | In Progress 🚧 (Target: Q1 2027) | **Execution Safety, Resilient Exits & Simplified Auto-Trading:** Pre-Flight Safe Start Wizard (`#345`), Broker-Native Bracket (OTOCO) & OCO Exit Orders & Authoritative Live Account Pinning (`#108`, `#282`), Strategy Backtest-to-Paper-to-Live Drift Monitor & Promotion Gate (`#337`), Trade Lifecycle Timeline & Auditor (`#339`), Automated Earnings Blackout Gate (`#340`), Firebase App Check Production Attestation Transition (`#350`), Schwab Market-Data Parity (`#138`), Reusable Order Templates (`#116`) | [#108](https://github.com/CIInc/robinhood-options-mobile/issues/108), [#116](https://github.com/CIInc/robinhood-options-mobile/issues/116), [#138](https://github.com/CIInc/robinhood-options-mobile/issues/138), [#282](https://github.com/CIInc/robinhood-options-mobile/issues/282), [#337](https://github.com/CIInc/robinhood-options-mobile/issues/337), [#339](https://github.com/CIInc/robinhood-options-mobile/issues/339), [#340](https://github.com/CIInc/robinhood-options-mobile/issues/340), [#345](https://github.com/CIInc/robinhood-options-mobile/issues/345), [#350](https://github.com/CIInc/robinhood-options-mobile/issues/350) |
-| **v0.63.0** | Planned 🚀 (Target: Q2 2027) | **Advanced Derivatives, Institutional Flow & Cross-Broker Rebalancing:** Automated Options Yield Harvesting (Covered Calls & CSPs) (`#338`), Autonomous Portfolio Delta-Neutral Hedging & Tail-Risk Armor (`#341`), Automated Gamma Scalping & Delta Rebalancer (`#349`), Official Government CPI/PCE via FRED (`#351`), Market Breadth & Sector Velocity Pre-Entry Gate (`#348`), Multi-Indicator Collinearity & VIF Heatmap (`#305`), Institutional Smart Money vs. Retail Divergence Heatmap (`#336`), Intraday 0DTE Volatility & Net Dealer GEX Radar (`#304`), Automated Earnings Implied Move (`#301`), Batch Rebalancing Order Pad (`#302`), Smart Order Routing (`#108`), Futures Term Structure & SPAN Margin (`#103`, [#104](https://github.com/CIInc/robinhood-options-mobile/issues/104), [#105](https://github.com/CIInc/robinhood-options-mobile/issues/105), [#67](https://github.com/CIInc/robinhood-options-mobile/issues/67), [#106](https://github.com/CIInc/robinhood-options-mobile/issues/106), [#111](https://github.com/CIInc/robinhood-options-mobile/issues/111)) | [#67](https://github.com/CIInc/robinhood-options-mobile/issues/67), [#103](https://github.com/CIInc/robinhood-options-mobile/issues/103), [#104](https://github.com/CIInc/robinhood-options-mobile/issues/104), [#105](https://github.com/CIInc/robinhood-options-mobile/issues/105), [#106](https://github.com/CIInc/robinhood-options-mobile/issues/106), [#108](https://github.com/CIInc/robinhood-options-mobile/issues/108), [#111](https://github.com/CIInc/robinhood-options-mobile/issues/111), [#301](https://github.com/CIInc/robinhood-options-mobile/issues/301), [#302](https://github.com/CIInc/robinhood-options-mobile/issues/302), [#304](https://github.com/CIInc/robinhood-options-mobile/issues/304), [#305](https://github.com/CIInc/robinhood-options-mobile/issues/305), [#336](https://github.com/CIInc/robinhood-options-mobile/issues/336), [#338](https://github.com/CIInc/robinhood-options-mobile/issues/338), [#341](https://github.com/CIInc/robinhood-options-mobile/issues/341), [#348](https://github.com/CIInc/robinhood-options-mobile/issues/348), [#349](https://github.com/CIInc/robinhood-options-mobile/issues/349), [#351](https://github.com/CIInc/robinhood-options-mobile/issues/351) |
-| **v0.64.0+** | Planned 🚀 (Target: Q3/Q4 2027) | **Multi-Broker Expansion, Market-Neutral StatArb & Quant Platform:** Cointegrated Sector Pairs Arbitrage (`#342`), Natural Language AI Strategy Copilot (`#346`), Plaid Account Linking (`#15`, [#92](https://github.com/CIInc/robinhood-options-mobile/issues/92), [#121](https://github.com/CIInc/robinhood-options-mobile/issues/121)), Fidelity API (`#33`), IBKR (`#30`), OpenAPI Webhook Gateway (`#137`), Desktop/iPad Floating Workspace, Comprehensive Test Coverage (`#90`), 2FA & Hardware Security Enclave (`#88`, [#89](https://github.com/CIInc/robinhood-options-mobile/issues/89)) | [#15](https://github.com/CIInc/robinhood-options-mobile/issues/15), [#30](https://github.com/CIInc/robinhood-options-mobile/issues/30), [#33](https://github.com/CIInc/robinhood-options-mobile/issues/33), [#88](https://github.com/CIInc/robinhood-options-mobile/issues/88), [#89](https://github.com/CIInc/robinhood-options-mobile/issues/89), [#90](https://github.com/CIInc/robinhood-options-mobile/issues/90), [#125](https://github.com/CIInc/robinhood-options-mobile/issues/125), [#137](https://github.com/CIInc/robinhood-options-mobile/issues/137), [#140](https://github.com/CIInc/robinhood-options-mobile/issues/140), [#342](https://github.com/CIInc/robinhood-options-mobile/issues/342), [#346](https://github.com/CIInc/robinhood-options-mobile/issues/346) |
+| **v0.63.0** | Planned 🚀 (Target: Jan 2027) | **Production Gate, App Check & Auth Hardening:** Firebase App Check Production Attestation (`#350`), Complete Two-Factor Authentication (`#89`), Code Quality & 0-Warning Gate (`#125`) | [#89](https://github.com/CIInc/robinhood-options-mobile/issues/89), [#125](https://github.com/CIInc/robinhood-options-mobile/issues/125), [#350](https://github.com/CIInc/robinhood-options-mobile/issues/350) |
+| **v0.64.0** | Planned 🚀 (Target: Feb 2027) | **Auto-Trade Capital Protection & Live Account Pinning:** Broker-Native Bracket (OTOCO) & OCO Exits & Live Account Pin (`#108`, `#282`), Strategy Drift Monitor & Promotion Gate (`#337`) | [#108](https://github.com/CIInc/robinhood-options-mobile/issues/108), [#282](https://github.com/CIInc/robinhood-options-mobile/issues/282), [#337](https://github.com/CIInc/robinhood-options-mobile/issues/337) |
+| **v0.65.0** | Planned 🚀 (Target: Mar 2027) | **Earnings Risk & Volatility Intelligence:** Automated Earnings Implied Move vs. Realized Move Analyzer (`#301`), Automated Earnings Blackout Gate & IV Harvester (`#340`) | [#137](https://github.com/CIInc/robinhood-options-mobile/issues/137), [#301](https://github.com/CIInc/robinhood-options-mobile/issues/301), [#340](https://github.com/CIInc/robinhood-options-mobile/issues/340) |
+| **v0.66.0–v0.68.0** | Planned 🚀 (Target: Q2 2027) | **Schwab Rebalancing, Signal Quality & Options Yield:** Schwab Parity (`#138`), Batch Rebalancing (`#302`), Official CPI/PCE via FRED (`#351`), Sector Velocity (`#348`), VIF Heatmap (`#305`), Smart Money vs. Retail (`#336`), Options Yield Harvesting (`#338`), 0DTE GEX & Pin Radar (`#304`) | [#138](https://github.com/CIInc/robinhood-options-mobile/issues/138), [#302](https://github.com/CIInc/robinhood-options-mobile/issues/302), [#304](https://github.com/CIInc/robinhood-options-mobile/issues/304), [#305](https://github.com/CIInc/robinhood-options-mobile/issues/305), [#336](https://github.com/CIInc/robinhood-options-mobile/issues/336), [#338](https://github.com/CIInc/robinhood-options-mobile/issues/338), [#348](https://github.com/CIInc/robinhood-options-mobile/issues/348), [#351](https://github.com/CIInc/robinhood-options-mobile/issues/351) |
+| **v0.69.0–v0.74.0** | Planned 🚀 (Target: Q3/Q4 2027) | **AI Copilot, Hedging, Multi-Broker & Platform Expansion:** NL AI Strategy Copilot (`#346`), Mobile UX (`#117`), Widget Tests (`#90`), Delta Hedging (`#341`), Gamma Scalping (`#349`), SOR (`#108`), Futures Term Structure & SPAN Margin (`#103`–`#111`), Crypto/Forex Templates (`#116`), Plaid/Fidelity/IBKR (`#15`, `#33`, `#30`, `#121`), Pairs StatArb (`#342`), OpenAPI (`#137`), Security Audit (`#135`), Desktop/Wearables/Docs | [#15](https://github.com/CIInc/robinhood-options-mobile/issues/15), [#30](https://github.com/CIInc/robinhood-options-mobile/issues/30), [#33](https://github.com/CIInc/robinhood-options-mobile/issues/33), [#90](https://github.com/CIInc/robinhood-options-mobile/issues/90), [#103](https://github.com/CIInc/robinhood-options-mobile/issues/103), [#116](https://github.com/CIInc/robinhood-options-mobile/issues/116), [#117](https://github.com/CIInc/robinhood-options-mobile/issues/117), [#135](https://github.com/CIInc/robinhood-options-mobile/issues/135), [#341](https://github.com/CIInc/robinhood-options-mobile/issues/341), [#342](https://github.com/CIInc/robinhood-options-mobile/issues/342), [#346](https://github.com/CIInc/robinhood-options-mobile/issues/346), [#349](https://github.com/CIInc/robinhood-options-mobile/issues/349) |
 
 ---
 
 ## Planned Enhancements 🚀
 
-### v0.62.0: 1-Tap Strategy Archetypes, Macro Economic Radar & Beta Labs Demos (Target: Q1 2027)
+RealizeAlpha follows **Semantic Versioning (`MAJOR.MINOR.PATCH`)** for planned work:
+- **Patch (`0.MINOR.PATCH`)**: Bug fixes, reliability hardening, UI polish, and security patches.
+- **Minor (`0.MINOR.0`)**: Focused, cohesive feature slices (typically 2–6 related items) that can ship independently.
+- **Major / Exploratory (`v1.0.0+`)**: Fundamental architecture shifts or regulatory-bound research horizons.
 
-#### Auto-Trading Experience & Workflow Simplification
-- [x] **1-Tap Curated Strategy Archetypes (Presets) with Walk-Forward Performance Badges** (v0.62.0, [#343](https://github.com/CIInc/robinhood-options-mobile/issues/343), [Tracking: #84](https://github.com/CIInc/robinhood-options-mobile/issues/84), [#109](https://github.com/CIInc/robinhood-options-mobile/issues/109)):
-  - Provide 4 curated strategy archetypes (*Conservative Core*, *Momentum Breakout*, *Options Income Harvester*, *Reasoning AI Agent*) that pre-configure all 35 underlying indicators, stops, and risk bounds with a single tap.
-  - Surface empirical Walk-Forward Performance Badges (historical 1-year win rate, profit factor, max drawdown) and allow 1-tap cloning to custom presets.
-- [x] **Progressive Disclosure UI (Simplified Mode vs. Quant Pro Mode)** (v0.62.5, [docs](docs/agentic-trading.md), [#344](https://github.com/CIInc/robinhood-options-mobile/issues/344), [Tracking: #117](https://github.com/CIInc/robinhood-options-mobile/issues/117), [#282](https://github.com/CIInc/robinhood-options-mobile/issues/282)):
-  - Streamline `AgenticTradingSettingsWidget` by introducing a Simplified Mode default (`SimplifiedTradingControlsWidget`) showing 4 essential controls: Strategy Archetype selector (always opening detail dialog before applying), Capital Allocation budget slider, 3-position Risk Comfort toggle (Conservative/Balanced/Aggressive), and Master Control / Emergency Stop.
-  - Provide a single-tap Quant Pro Mode toggle (`QuantProSettingsView`) unlocking granular indicator weights, custom indicators, GEX structural stop thresholds, and OEM background journals while preserving 100% of configuration state across mode switches.
-- [x] **Advanced Position Sizing Modes, Cumulative Concentration Limits & Sizing Simulator** (v0.62.7, [docs](docs/agentic-trading.md)):
-  - Provide 3-way per-order trade sizing (`PositionSizingMode`: Fixed Shares, Target Dollar Allocation, Dynamic ATR Risk).
-  - Enforce cumulative position ceiling modes (`PositionLimitMode`: Max Shares vs. Max Portfolio Concentration %) and global capital budget (`totalCapitalBudgetPercent`).
-  - Interactive on-device sandbox simulator (`PositionSizingSimulatorWidget`) testing stock price, ATR volatility, dollar allocations, and pre-flight RiskGuard approval.
-- [x] **Pre-Flight "Safe Start" Readiness Wizard & Automated Health Check** (v0.62.0, [#345](https://github.com/CIInc/robinhood-options-mobile/issues/345), [Tracking: #282](https://github.com/CIInc/robinhood-options-mobile/issues/282)):
-  - Guide users through a 4-step interactive onboarding flow upon enabling auto-trading: Account & Mode selection $\to$ Capital allocation $\to$ Live pre-flight health validation (OAuth token, cash buffer, quote feed, background task registration, and OEM battery guidance) $\to$ 1-click dry-run simulation cycle.
-- [ ] **Auto-Trading Interactive Trade Lifecycle Timeline & Execution Auditor** (v0.62.0, [#339](https://github.com/CIInc/robinhood-options-mobile/issues/339), [Tracking: #282](https://github.com/CIInc/robinhood-options-mobile/issues/282)):
-  - Render an interactive, step-by-step decision audit card in `AgenticTradingPerformanceWidget` and trade detail screens tracking the complete order lifecycle: Signal & 19-Indicator convergence $\to$ Macro Regime & GEX context $\to$ Gemini Chain of Thought $\to$ RiskGuard portfolio validation $\to$ Live Quote vs. Execution Fill (slippage in bps) $\to$ Active Bracket Status.
-  - Add actionable interactive push notifications for semi-automated (`requireApproval: true`) mode with 1-tap Approve & Submit / Reject actions and mini-sparkline preview.
+*(All completed `v0.62.x` items—including Strategy Archetypes `#343`, Progressive Disclosure `#344`, Advanced Position Sizing, Dynamic ATR Stops `#347`, Safe Start Wizard `#345`, and Trade Lifecycle Timeline `#339`—are recorded under [Completed Features ✅](#completed-features-).)*
 
-#### Execution Safety, Drift Protection & Order Parity
-- [ ] **Broker-Native Bracket (OTOCO) & One-Cancels-Other (OCO) Exit Protection Orders & Authoritative Account Pinning** (v0.62.0, [#108](https://github.com/CIInc/robinhood-options-mobile/issues/108), [Tracking: #282](https://github.com/CIInc/robinhood-options-mobile/issues/282)):
-  - Attach simultaneous Take-Profit Limit and Stop-Loss exit brackets at order entry or pair existing position exits as OCO orders with live Risk:Reward preview and native Schwab conditional order routing.
-  - Enforce explicit authoritative live account pinning (`liveAccountPin`) in `AgenticTradingConfig` when multiple brokerages (Robinhood and Schwab) are linked, ensuring orders execute strictly through the user's chosen primary brokerage rather than arbitrary routing.
-  - Eliminate vulnerable client-polling TP/SL exits by deploying broker-native stop orders on Robinhood and atomic OTOCO simulated resting orders in the Cloud Functions paper orders engine.
-- [ ] **Strategy Backtest-to-Paper-to-Live Execution Drift Monitor & Promotion Readiness Gate** (v0.62.0, [#337](https://github.com/CIInc/robinhood-options-mobile/issues/337), [Tracking: #282](https://github.com/CIInc/robinhood-options-mobile/issues/282), [#137](https://github.com/CIInc/robinhood-options-mobile/issues/137)):
-  - Compare realized Paper and Live auto-trading win rate, profit factor, average fill slippage, and max drawdown in `AgenticTradingPerformanceWidget` against the active strategy template's walk-forward backtest baseline.
-  - Enforce a configurable Paper-to-Live Promotion Readiness Gate in `AgenticTradingSettingsWidget` (requiring $\ge 25$ completed simulated trades, Profit Factor $\ge 1.35$, Win Rate $\ge 50\%$, and Max Drawdown $\le 10\%$, with an explicit 2-step user safety override).
-  - Require the user to pin an authoritative live account (`liveAccountPin`) when enabling Live auto-trading, preventing accidental cross-broker order dispersion while preserving multi-broker balance awareness.
-  - Support an optional `autoDemoteToPaperOnDrift` safeguard in `AgenticTradingProvider` that automatically reverts live execution to simulated Paper mode if realized live drawdown or win-rate degradation breaches $2\sigma$ of walk-forward expectation.
-- [ ] **Automated Earnings Blackout Gate & Pre-Earnings IV Expansion Harvester** (v0.62.0, [#340](https://github.com/CIInc/robinhood-options-mobile/issues/340), [Tracking: #301](https://github.com/CIInc/robinhood-options-mobile/issues/301), [#137](https://github.com/CIInc/robinhood-options-mobile/issues/137)):
-  - Automatically pause automated equity entries for symbols with corporate earnings announcements within a configurable pre-earnings window (default: 3–5 days) to eliminate binary gap and IV crush risk.
-  - Surface an opt-in Pre-Earnings IV Expansion Harvester strategy entering calendar or straddle positions 10–14 days prior to earnings and closing them 24 hours before the release.
-- [ ] **Schwab Market-Data & Order-Lifecycle Parity** (v0.62.0, [#138](https://github.com/CIInc/robinhood-options-mobile/issues/138)): Complete the remaining quote, OHLCV, fundamentals, movers, order-preview, margin-check, and in-flight replacement coverage.
-- [ ] **Reusable Crypto & Forex Order Templates** (v0.62.0, [#116](https://github.com/CIInc/robinhood-options-mobile/issues/116)): Save and reuse instrument-specific order configurations while preserving live price and risk validation.
-- [x] **Volatility-Adaptive Dynamic ATR Trailing Stops & Profit Ratchet** (v0.62.2, [#347](https://github.com/CIInc/robinhood-options-mobile/issues/347), [Tracking: #282](https://github.com/CIInc/robinhood-options-mobile/issues/282)):
-  - Dynamically scale ATR stop-loss and take-profit multipliers based on the asset's realized volatility percentile and ATR expansion/contraction.
-  - Implement a dynamic ratchet mechanism in `AgenticTradingProvider` widening stops during volatility compression to prevent whipsaws and tightening trailing stops when ATR expands.
-  - Surface active dynamic ATR trailing stop levels and profit targets in `AutomatedTradeProposalDetailWidget` and position order cards.
+---
 
-#### Infrastructure, Security & Platform Attestation
-- [ ] **Firebase App Check Production Attestation & Enforcement Transition (Target Due Date: January 21, 2027)** (v0.62.0, [#350](https://github.com/CIInc/robinhood-options-mobile/issues/350)):
+### v0.63.0: Production Gate, App Check & Auth Hardening (Target: Jan 2027)
+
+- [ ] **Firebase App Check Production Attestation & Enforcement Transition (Target Due Date: January 21, 2027)** ([#350](https://github.com/CIInc/robinhood-options-mobile/issues/350)):
   - Transition Firebase Vertex AI / Agent Platform (`firebase_ai`) from temporary monitoring to full hardware-backed device attestation prior to the January 21, 2027 enforcement deadline.
   - Implement Apple App Attest with DeviceCheck fallback (`AppleAppAttestWithDeviceCheckFallbackProvider()`) for iOS/macOS production builds with registered Apple Developer `.p8` signing keys and Team IDs in Firebase Console.
   - Link Google Cloud Project `realizealpha` to Google Play Integrity API and register release signing SHA-256 certificate fingerprints in Firebase Console.
   - Establish friction-free local developer/simulator workflows using Xcode Scheme launch arguments (`-FIRDebugTestingToken <DEBUG_TOKEN>`) and registered debug tokens.
   - Track verified vs. unverified request ratios in Firebase App Check API metrics until reaching $\ge 99\%$ verified traffic before toggling production enforcement.
+- [ ] **Complete Two-Factor Authentication** ([#89](https://github.com/CIInc/robinhood-options-mobile/issues/89)): Complete TOTP setup, SMS backup and recovery codes, and trusted-device flows.
+- [ ] **Code Quality & Maintenance** ([#125](https://github.com/CIInc/robinhood-options-mobile/issues/125)):
+  - Complete Dart 3 migration, resolve remaining deprecated member uses, and enforce zero warnings in static analysis.
 
 ---
 
-### v0.63.0: Advanced Derivatives, Institutional Flow & Cross-Broker Rebalancing (Target: Q2 2027)
+### v0.64.0: Auto-Trade Capital Protection & Live Account Pinning (Target: Feb 2027)
 
-#### Derivatives, Options & Futures Analytics
-- [ ] **Automated Systematic Options Yield Harvesting (Covered Calls & Cash-Secured Puts)** (v0.63.0, [#338](https://github.com/CIInc/robinhood-options-mobile/issues/338), [Tracking: #109](https://github.com/CIInc/robinhood-options-mobile/issues/109), [#137](https://github.com/CIInc/robinhood-options-mobile/issues/137)):
-  - Scan held equity inventory ($\ge 100$ shares) for technical overbought extremes ($RSI > 70$) to automatically write delta $0.20-0.30$ covered calls ($21-45$ DTE, annualized yield $\ge 12\%$).
-  - Systematically evaluate cash-secured put (CSP) writing at key support / Pivot levels on qualified BUY setups when cash balance supports full assignment.
-  - Enforce automated defensive roll triggers if short legs are tested, integrating with the Multi-Leg Options Defense Playbook.
-- [ ] **Autonomous Portfolio Delta-Neutral Hedging & Tail-Risk Armor** (v0.63.0, [#341](https://github.com/CIInc/robinhood-options-mobile/issues/341), [Tracking: #303](https://github.com/CIInc/robinhood-options-mobile/issues/303), [#335](https://github.com/CIInc/robinhood-options-mobile/issues/335), [#158](https://github.com/CIInc/robinhood-options-mobile/issues/158)):
-  - Calculate real-time portfolio Beta-Weighted Net Delta ($\Delta_{\text{SPY}}$) and Monte Carlo path-dependent 95% CVaR across all held stock and options positions.
-  - Automatically evaluate and deploy defined-risk index put vertical spreads or inverse ETF hedges when macro regime shifts to Bear High-Vol or dealer positioning flips negative, capped by a strict `maxHedgingBudgetPercent` (1–2% of portfolio equity).
-- [ ] **Automated Earnings Implied Move vs. Historical Realized Move & Straddle Mispricing Analyzer** (v0.63.0, [#301](https://github.com/CIInc/robinhood-options-mobile/issues/301), [Tracking: #118](https://github.com/CIInc/robinhood-options-mobile/issues/118), [#137](https://github.com/CIInc/robinhood-options-mobile/issues/137)):
+- [ ] **Broker-Native Bracket (OTOCO) & One-Cancels-Other (OCO) Exit Protection Orders & Authoritative Account Pinning** ([#108](https://github.com/CIInc/robinhood-options-mobile/issues/108), [Tracking: #282](https://github.com/CIInc/robinhood-options-mobile/issues/282)):
+  - Attach simultaneous Take-Profit Limit and Stop-Loss exit brackets at order entry or pair existing position exits as OCO orders with live Risk:Reward preview and native Schwab conditional order routing.
+  - Enforce explicit authoritative live account pinning (`liveAccountPin`) in `AgenticTradingConfig` when multiple brokerages (Robinhood and Schwab) are linked, ensuring orders execute strictly through the user's chosen primary brokerage rather than arbitrary routing.
+  - Eliminate vulnerable client-polling TP/SL exits by deploying broker-native stop orders on Robinhood and atomic OTOCO simulated resting orders in the Cloud Functions paper orders engine.
+- [ ] **Strategy Backtest-to-Paper-to-Live Execution Drift Monitor & Promotion Readiness Gate** ([#337](https://github.com/CIInc/robinhood-options-mobile/issues/337), [Tracking: #282](https://github.com/CIInc/robinhood-options-mobile/issues/282), [#137](https://github.com/CIInc/robinhood-options-mobile/issues/137)):
+  - Compare realized Paper and Live auto-trading win rate, profit factor, average fill slippage, and max drawdown in `AgenticTradingPerformanceWidget` against the active strategy template's walk-forward backtest baseline.
+  - Enforce a configurable Paper-to-Live Promotion Readiness Gate in `AgenticTradingSettingsWidget` (requiring $\ge 25$ completed simulated trades, Profit Factor $\ge 1.35$, Win Rate $\ge 50\%$, and Max Drawdown $\le 10\%$, with an explicit 2-step user safety override).
+  - Require the user to pin an authoritative live account (`liveAccountPin`) when enabling Live auto-trading, preventing accidental cross-broker order dispersion while preserving multi-broker balance awareness.
+  - Support an optional `autoDemoteToPaperOnDrift` safeguard in `AgenticTradingProvider` that automatically reverts live execution to simulated Paper mode if realized live drawdown or win-rate degradation breaches $2\sigma$ of walk-forward expectation.
+
+---
+
+### v0.65.0: Earnings Risk & Volatility Intelligence (Target: Mar 2027)
+
+- [ ] **Automated Earnings Implied Move vs. Historical Realized Move & Straddle Mispricing Analyzer** ([#301](https://github.com/CIInc/robinhood-options-mobile/issues/301), [Tracking: #118](https://github.com/CIInc/robinhood-options-mobile/issues/118), [#137](https://github.com/CIInc/robinhood-options-mobile/issues/137)):
   - Display ATM straddle implied move ($0.84 \times \text{straddle price}$) and expected price range for equities with earnings dates within 30 days.
   - Correlate historical earnings dates with daily bars over prior 8–12 quarters to compute average actual 1-day move, max move, and volatility crush frequency.
   - Surface an Earnings Implied Move Card in `OptionChainWidget` and stock detail pages with historical IV crush metrics and expected value indicators.
-- [ ] **Intraday 0DTE Volatility, Net Dealer GEX & Pin Magnetism Radar** (v0.63.0, [#304](https://github.com/CIInc/robinhood-options-mobile/issues/304), [Tracking: #134](https://github.com/CIInc/robinhood-options-mobile/issues/134), [#137](https://github.com/CIInc/robinhood-options-mobile/issues/137)):
-  - Isolate 0DTE/1DTE options contracts to compute real-time strike-by-strike Gamma Exposure (GEX) and intraday Zero Gamma / Gamma Flip levels.
-  - Pinpoint the 4:00 PM Pin Magnet Strike (highest gamma concentration and open interest driving market-maker hedging compression).
-  - Track intraday Charm decay and expected market-maker re-hedging flows over 1–3 hour windows with 250ms stream throttling.
-- [ ] **Futures Contract Roll Assistant, Term Structure & Contango/Backwardation Analyzer** (v0.63.0, [#103](https://github.com/CIInc/robinhood-options-mobile/issues/103), [#104](https://github.com/CIInc/robinhood-options-mobile/issues/104), [#105](https://github.com/CIInc/robinhood-options-mobile/issues/105)):
-  - Expiration and First Notice countdown alerts, front-to-back contract term-structure curve (contango/backwardation roll yield), contract specifications, and guided calendar roll assistant.
-- [ ] **Futures SPAN Margin Health, Liquidation Distance & Intraday Seasonality Analytics** (v0.63.0, [#67](https://github.com/CIInc/robinhood-options-mobile/issues/67), [#106](https://github.com/CIInc/robinhood-options-mobile/issues/106), [#111](https://github.com/CIInc/robinhood-options-mobile/issues/111)):
-  - Per-contract and aggregate futures Initial/Maintenance Margin utilization, effective notional leverage, estimated liquidation price / ATR shock cushion, and Action Center low-buffer alerts.
-- [ ] **Automated Options Gamma Scalping & Dynamic Delta Rebalancing** (v0.63.0, [#349](https://github.com/CIInc/robinhood-options-mobile/issues/349), [Tracking: #335](https://github.com/CIInc/robinhood-options-mobile/issues/335), [#341](https://github.com/CIInc/robinhood-options-mobile/issues/341)):
-  - Automate rule-based gamma scalping on held long option volatility positions (straddles, strangles, vertical spreads) by submitting offsetting underlying equity share orders when net position delta drifts beyond a configurable threshold ($|\Delta_{\text{net}}| \ge 25$).
-  - Systematically capture intraday underlying share oscillations to offset option theta decay while resetting net delta to neutral ($|\Delta_{\text{net}}| \le 5$).
-  - Surface a real-time Gamma Scalp Ledger in `AgenticTradingPerformanceWidget` tracking round-trip equity scalp cash flow against option decay.
+- [ ] **Automated Earnings Blackout Gate & Pre-Earnings IV Expansion Harvester** ([#340](https://github.com/CIInc/robinhood-options-mobile/issues/340), [Tracking: #301](https://github.com/CIInc/robinhood-options-mobile/issues/301), [#137](https://github.com/CIInc/robinhood-options-mobile/issues/137)):
+  - Automatically pause automated equity entries for symbols with corporate earnings announcements within a configurable pre-earnings window (default: 3–5 days) to eliminate binary gap and IV crush risk.
+  - Surface an opt-in Pre-Earnings IV Expansion Harvester strategy entering calendar or straddle positions 10–14 days prior to earnings and closing them 24 hours before the release.
 
-#### Quantitative Research & Institutional Flow
-- [ ] **Official Macroeconomic Ingestion: Government CPI & PCE via FRED API / Gemini Macro Callable** (v0.63.0, [#351](https://github.com/CIInc/robinhood-options-mobile/issues/351), [Tracking: #137](https://github.com/CIInc/robinhood-options-mobile/issues/137)):
+---
+
+### v0.66.0: Schwab Parity & Multi-Account Rebalancing (Target: Q2 2027)
+
+- [ ] **Schwab Market-Data & Order-Lifecycle Parity** ([#138](https://github.com/CIInc/robinhood-options-mobile/issues/138)): Complete the remaining quote, OHLCV, fundamentals, movers, order-preview, margin-check, and in-flight replacement coverage.
+- [ ] **Multi-Account Batch Rebalancing Order Pad & Cross-Broker Allocation Executor** ([#302](https://github.com/CIInc/robinhood-options-mobile/issues/302), [Tracking: #108](https://github.com/CIInc/robinhood-options-mobile/issues/108), [#277](https://github.com/CIInc/robinhood-options-mobile/issues/277)):
+  - Convert Risk Parity or custom target weight drift into concrete, validated Buy/Sell limit orders across connected Robinhood and Schwab accounts.
+  - Support configurable minimum trade thresholds, cash reserve buffers, and tax-aware lot selection (prioritizing high-cost lots in taxable accounts).
+  - Provide a dry-run staging sheet with per-order toggles, estimated execution values, and sequential execution with circuit breaker verification.
+
+---
+
+### v0.67.0: Signal Quality & Macro Intelligence (Target: Q2 2027)
+
+- [ ] **Official Macroeconomic Ingestion: Government CPI & PCE via FRED API / Gemini Macro Callable** ([#351](https://github.com/CIInc/robinhood-options-mobile/issues/351), [Tracking: #137](https://github.com/CIInc/robinhood-options-mobile/issues/137)):
   - Ingest official headline CPI YoY (`CPIAUCSL`), Core CPI YoY (`CPILFESL`), and Core PCE (`PCEPILFE`) directly from St. Louis Fed FRED or a dedicated Gemini Macro Callable.
   - Cache monthly releases in Firestore under `macroAssessment/officialInflation` with 30-day TTL.
   - Surface official government inflation statistics and last-release timestamps alongside market-implied TIPS Breakeven expectations in `MacroAssessmentDashboardWidget` and `MacroAssessmentWidget`.
-- [ ] **Multi-Indicator Signal Collinearity & Alpha Redundancy Heatmap** (v0.63.0, [#305](https://github.com/CIInc/robinhood-options-mobile/issues/305), [Tracking: #137](https://github.com/CIInc/robinhood-options-mobile/issues/137)):
+- [ ] **Cross-Asset Market Breadth & Sector Velocity Pre-Entry Gate** ([#348](https://github.com/CIInc/robinhood-options-mobile/issues/348), [Tracking: #137](https://github.com/CIInc/robinhood-options-mobile/issues/137)):
+  - Compute sector ETF relative momentum (5-day and 20-day return vs. SPY) and breadth metrics across the 11 major SPDR sector ETFs.
+  - In `agentic-trading.ts` and `AgenticTradingProvider`, evaluate sector momentum before qualifying individual stock proposals, suppressing BUY proposals in decaying sectors and prioritizing leading sectors.
+  - Display a Sector Alignment Badge (`Sector Leading 🟢`, `Sector Neutral ⚪`, `Sector Lagging 🔴`) in the Pending Approvals review interface.
+- [ ] **Multi-Indicator Signal Collinearity & Alpha Redundancy Heatmap** ([#305](https://github.com/CIInc/robinhood-options-mobile/issues/305), [Tracking: #137](https://github.com/CIInc/robinhood-options-mobile/issues/137)):
   - Compute pairwise Pearson correlation matrix and Variance Inflation Factor (VIF) across all 19 technical indicators over historical bars.
   - Group indicators into 5 orthogonal clusters (Trend, Momentum, Volatility, Volume, Structure) and apply VIF weighting in `agentic-trading.ts` so collinear oscillators do not artificially inflate signal confidence.
   - Surface an interactive $19 \times 19$ Factor Collinearity Heatmap in `BacktestingWidget` and `MacroAssessmentDashboardWidget`.
   - Warn when strategy indicators have correlation $> 0.80$ to eliminate redundant oscillator/trend signals and prevent curve-fitting.
-- [ ] **Institutional "Smart Money" vs. Retail Positioning Divergence Heatmap & Multi-Signal Convergence Scorer** (v0.63.0, [#336](https://github.com/CIInc/robinhood-options-mobile/issues/336), [Tracking: #137](https://github.com/CIInc/robinhood-options-mobile/issues/137)):
+- [ ] **Institutional "Smart Money" vs. Retail Positioning Divergence Heatmap & Multi-Signal Convergence Scorer** ([#336](https://github.com/CIInc/robinhood-options-mobile/issues/336), [Tracking: #137](https://github.com/CIInc/robinhood-options-mobile/issues/137)):
   - Contrast normalized institutional/insider flow (13F whale accumulation, SEC Form 4 open-market cluster buys, Congressional STOCK Act disclosures, unusual options sweeps) against Retail Net Buy/Sell Order Flow across portfolio and watchlist symbols.
   - Compute a deterministic Multi-Signal Convergence Score when $\ge 2$ independent institutional datasets align within a rolling 30-day window, with explicit filing-lag provenance badges (`T+0` Options Sweep, `T+2` Form 4, `T+30` STOCK Act, `T+45` 13F).
   - Integrate institutional-vs-retail divergence into `FactorAlignmentService` and `PortfolioAlertService`.
-- [ ] **Cross-Asset Market Breadth & Sector Velocity Pre-Entry Gate** (v0.63.0, [#348](https://github.com/CIInc/robinhood-options-mobile/issues/348), [Tracking: #137](https://github.com/CIInc/robinhood-options-mobile/issues/137)):
-  - Compute sector ETF relative momentum (5-day and 20-day return vs. SPY) and breadth metrics across the 11 major SPDR sector ETFs.
-  - In `agentic-trading.ts` and `AgenticTradingProvider`, evaluate sector momentum before qualifying individual stock proposals, suppressing BUY proposals in decaying sectors and prioritizing leading sectors.
-  - Display a Sector Alignment Badge (`Sector Leading 🟢`, `Sector Neutral ⚪`, `Sector Lagging 🔴`) in the Pending Approvals review interface.
 
-#### Execution & Cross-Broker Optimization
-- [ ] **Multi-Account Batch Rebalancing Order Pad & Cross-Broker Allocation Executor** (v0.63.0, [#302](https://github.com/CIInc/robinhood-options-mobile/issues/302), [Tracking: #108](https://github.com/CIInc/robinhood-options-mobile/issues/108), [#277](https://github.com/CIInc/robinhood-options-mobile/issues/277)):
-  - Convert Risk Parity or custom target weight drift into concrete, validated Buy/Sell limit orders across connected Robinhood and Schwab accounts.
-  - Support configurable minimum trade thresholds, cash reserve buffers, and tax-aware lot selection (prioritizing high-cost lots in taxable accounts).
-  - Provide a dry-run staging sheet with per-order toggles, estimated execution values, and sequential execution with circuit breaker verification.
-- [ ] **Smart Order Routing (SOR) & Cross-Broker Margin & Borrow Optimizer** (v0.63.0, [#108](https://github.com/CIInc/robinhood-options-mobile/issues/108)):
+---
+
+### v0.68.0: Options Yield & 0DTE Analytics (Target: Q2 2027)
+
+- [ ] **Automated Systematic Options Yield Harvesting (Covered Calls & Cash-Secured Puts)** ([#338](https://github.com/CIInc/robinhood-options-mobile/issues/338), [Tracking: #109](https://github.com/CIInc/robinhood-options-mobile/issues/109), [#137](https://github.com/CIInc/robinhood-options-mobile/issues/137)):
+  - Scan held equity inventory ($\ge 100$ shares) for technical overbought extremes ($RSI > 70$) to automatically write delta $0.20-0.30$ covered calls ($21-45$ DTE, annualized yield $\ge 12\%$).
+  - Systematically evaluate cash-secured put (CSP) writing at key support / Pivot levels on qualified BUY setups when cash balance supports full assignment.
+  - Enforce automated defensive roll triggers if short legs are tested, integrating with the Multi-Leg Options Defense Playbook.
+- [ ] **Intraday 0DTE Volatility, Net Dealer GEX & Pin Magnetism Radar** ([#304](https://github.com/CIInc/robinhood-options-mobile/issues/304), [Tracking: #134](https://github.com/CIInc/robinhood-options-mobile/issues/134), [#137](https://github.com/CIInc/robinhood-options-mobile/issues/137)):
+  - Isolate 0DTE/1DTE options contracts to compute real-time strike-by-strike Gamma Exposure (GEX) and intraday Zero Gamma / Gamma Flip levels.
+  - Pinpoint the 4:00 PM Pin Magnet Strike (highest gamma concentration and open interest driving market-maker hedging compression).
+  - Track intraday Charm decay and expected market-maker re-hedging flows over 1–3 hour windows with 250ms stream throttling.
+
+---
+
+### v0.69.0: AI Strategy Copilot & UX Polish (Target: Q3 2027)
+
+- [ ] **Natural Language AI Strategy Copilot & Instant Mini-Backtest Tuning** ([#346](https://github.com/CIInc/robinhood-options-mobile/issues/346), [Tracking: #84](https://github.com/CIInc/robinhood-options-mobile/issues/84), [#109](https://github.com/CIInc/robinhood-options-mobile/issues/109)):
+  - Conversational Gemini-powered strategy designer translating plain-English trader requests into strictly validated `TradeStrategyConfig` schemas with parameter diff cards.
+  - Run instant on-device 60-day mini-backtests over cached S&P 500 bars to provide immediate win rate, profit factor, and drawdown feedback before applying.
+- [ ] **Mobile UX & Platform-Specific Improvements** ([#117](https://github.com/CIInc/robinhood-options-mobile/issues/117)): Add tablet-optimized layouts, haptic feedback, and voice-assistant integration while retaining the existing landscape and dark-mode support.
+- [ ] **Comprehensive Widget Test Coverage** ([#90](https://github.com/CIInc/robinhood-options-mobile/issues/90)): Expand screen-level interaction, golden, accessibility, and CI-integrated widget testing.
+
+---
+
+### v0.70.0: Portfolio Hedging & Smart Order Routing (Target: Q3 2027)
+
+- [ ] **Autonomous Portfolio Delta-Neutral Hedging & Tail-Risk Armor** ([#341](https://github.com/CIInc/robinhood-options-mobile/issues/341), [Tracking: #303](https://github.com/CIInc/robinhood-options-mobile/issues/303), [#335](https://github.com/CIInc/robinhood-options-mobile/issues/335), [#158](https://github.com/CIInc/robinhood-options-mobile/issues/158)):
+  - Calculate real-time portfolio Beta-Weighted Net Delta ($\Delta_{\text{SPY}}$) and Monte Carlo path-dependent 95% CVaR across all held stock and options positions.
+  - Automatically evaluate and deploy defined-risk index put vertical spreads or inverse ETF hedges when macro regime shifts to Bear High-Vol or dealer positioning flips negative, capped by a strict `maxHedgingBudgetPercent` (1–2% of portfolio equity).
+- [ ] **Automated Options Gamma Scalping & Dynamic Delta Rebalancing** ([#349](https://github.com/CIInc/robinhood-options-mobile/issues/349), [Tracking: #335](https://github.com/CIInc/robinhood-options-mobile/issues/335), [#341](https://github.com/CIInc/robinhood-options-mobile/issues/341)):
+  - Automate rule-based gamma scalping on held long option volatility positions (straddles, strangles, vertical spreads) by submitting offsetting underlying equity share orders when net position delta drifts beyond a configurable threshold ($|\Delta_{\text{net}}| \ge 25$).
+  - Systematically capture intraday underlying share oscillations to offset option theta decay while resetting net delta to neutral ($|\Delta_{\text{net}}| \le 5$).
+  - Surface a real-time Gamma Scalp Ledger in `AgenticTradingPerformanceWidget` tracking round-trip equity scalp cash flow against option decay.
+- [ ] **Smart Order Routing (SOR) & Cross-Broker Margin & Borrow Optimizer** ([#108](https://github.com/CIInc/robinhood-options-mobile/issues/108)):
   - Dynamically evaluate and route equity/option orders between connected brokerages (Robinhood and Schwab) to minimize margin requirements, borrow fees, and maximize uninvested cash yields.
 
 ---
 
-### v0.64.0+: Multi-Broker Expansion, Market-Neutral StatArb & Quant Platform (Target: Q3/Q4 2027)
+### v0.71.0: Futures, Crypto & Forex Expansion (Target: Q3/Q4 2027)
 
-#### Quantitative Research & Algorithmic Trading
-- [ ] **Cointegrated Sector Pairs & Market-Neutral Statistical Arbitrage Engine** (v0.64.0+, [#342](https://github.com/CIInc/robinhood-options-mobile/issues/342), [Tracking: #305](https://github.com/CIInc/robinhood-options-mobile/issues/305), [#137](https://github.com/CIInc/robinhood-options-mobile/issues/137)):
-  - Compute rolling Engle-Granger cointegration tests and Augmented Dickey-Fuller (ADF) statistics across liquid sector equity and ETF pairs.
-  - Execute atomic dual-leg entry (Long Asset A + Short Asset B) when the normalized spread diverges by $\ge 2.0\sigma$, with automatic mean-reversion unwinds ($Z \to 0.0$) and divergence stop-losses ($Z \ge 3.5\sigma$).
-- [ ] **Natural Language AI Strategy Copilot & Instant Mini-Backtest Tuning** (v0.64.0+, [#346](https://github.com/CIInc/robinhood-options-mobile/issues/346), [Tracking: #84](https://github.com/CIInc/robinhood-options-mobile/issues/84), [#109](https://github.com/CIInc/robinhood-options-mobile/issues/109)):
-  - Conversational Gemini-powered strategy designer translating plain-English trader requests into strictly validated `TradeStrategyConfig` schemas with parameter diff cards.
-  - Run instant on-device 60-day mini-backtests over cached S&P 500 bars to provide immediate win rate, profit factor, and drawdown feedback before applying.
+- [ ] **Futures Contract Roll Assistant, Term Structure & Contango/Backwardation Analyzer** ([#103](https://github.com/CIInc/robinhood-options-mobile/issues/103), [#104](https://github.com/CIInc/robinhood-options-mobile/issues/104), [#105](https://github.com/CIInc/robinhood-options-mobile/issues/105)):
+  - Expiration and First Notice countdown alerts, front-to-back contract term-structure curve (contango/backwardation roll yield), contract specifications, and guided calendar roll assistant.
+- [ ] **Futures SPAN Margin Health, Liquidation Distance & Intraday Seasonality Analytics** ([#67](https://github.com/CIInc/robinhood-options-mobile/issues/67), [#106](https://github.com/CIInc/robinhood-options-mobile/issues/106), [#111](https://github.com/CIInc/robinhood-options-mobile/issues/111)):
+  - Per-contract and aggregate futures Initial/Maintenance Margin utilization, effective notional leverage, estimated liquidation price / ATR shock cushion, and Action Center low-buffer alerts.
+- [ ] **Reusable Crypto & Forex Order Templates** ([#116](https://github.com/CIInc/robinhood-options-mobile/issues/116)): Save and reuse instrument-specific order configurations while preserving live price and risk validation.
 
-#### Multi-Broker & External Integrations
+---
+
+### v0.72.0: Multi-Broker Integrations & Real-Time Data (Target: Q4 2027)
+
 - [ ] **Plaid Account Linking & Unified Transaction Sync** ([#15](https://github.com/CIInc/robinhood-options-mobile/issues/15), [#92](https://github.com/CIInc/robinhood-options-mobile/issues/92), [#121](https://github.com/CIInc/robinhood-options-mobile/issues/121), [#123](https://github.com/CIInc/robinhood-options-mobile/issues/123)):
   - Secure institutional account linking via Plaid Link for read-only aggregation across external banks, brokerages, and retirement plans.
 - [ ] **Direct Fidelity Brokerage API Integration** ([#33](https://github.com/CIInc/robinhood-options-mobile/issues/33)): Add API authentication and direct position streaming beyond the existing Fidelity CSV import/export workflow.
@@ -200,31 +227,36 @@ RealizeAlpha follows semantic versioning with focused minor releases and automat
 - [ ] **Interactive Brokers (IBKR) Integration** ([#30](https://github.com/CIInc/robinhood-options-mobile/issues/30)):
   - Client portal API integration for global multi-currency portfolios and direct routing.
 
-#### Mobile Product Experience & Education
-- [ ] **Mobile UX & Platform-Specific Improvements** ([#117](https://github.com/CIInc/robinhood-options-mobile/issues/117)): Add tablet-optimized layouts, haptic feedback, and voice-assistant integration while retaining the existing landscape and dark-mode support.
-- [ ] **Investment Education & Learning Platform** ([#119](https://github.com/CIInc/robinhood-options-mobile/issues/119)): Develop strategy guides, options education, interactive tutorials, video explanations, and a glossary.
+---
 
-#### Quant Developer Platform & Multi-Platform Workspace
+### v0.73.0: Quant Platform, StatArb & Security Audit (Target: Q4 2027)
+
+- [ ] **Cointegrated Sector Pairs & Market-Neutral Statistical Arbitrage Engine** ([#342](https://github.com/CIInc/robinhood-options-mobile/issues/342), [Tracking: #305](https://github.com/CIInc/robinhood-options-mobile/issues/305), [#137](https://github.com/CIInc/robinhood-options-mobile/issues/137)):
+  - Compute rolling Engle-Granger cointegration tests and Augmented Dickey-Fuller (ADF) statistics across liquid sector equity and ETF pairs.
+  - Execute atomic dual-leg entry (Long Asset A + Short Asset B) when the normalized spread diverges by $\ge 2.0\sigma$, with automatic mean-reversion unwinds ($Z \to 0.0$) and divergence stop-losses ($Z \ge 3.5\sigma$).
 - [ ] **Developer API & Local OpenAPI Webhook Gateway** ([#137](https://github.com/CIInc/robinhood-options-mobile/issues/137)):
   - Embedded local WebSocket and REST API server in the Flutter client allowing quantitative users to stream live quotes, Greeks, and signals to external Python/Node.js scripts without cloud relay.
+- [ ] **End-to-End Encryption for Sensitive Metadata**:
+  - Encrypt custom user trade notes and private watchlists on-device before writing to Firestore.
+- [ ] **Security Audit & Infrastructure Roadmap** ([#135](https://github.com/CIInc/robinhood-options-mobile/issues/135)):
+  - Third-party security assessment, enterprise MCP server hardening, and zero-knowledge portfolio verification badges.
+
+---
+
+### v0.74.0: Multi-Platform Workspace & Education (Target: Q4 2027)
+
 - [ ] **Desktop & iPad Multi-Pane Floating Workspace**:
   - Native Flutter Desktop (macOS/Windows) and iPad split-view workspace with floating order pads, live depth, and detachable charts.
 - [ ] **Smart Watch & Wearables App**:
   - Apple Watch and Wear OS companion apps with glanceable portfolio P&L, price alerts, and watchlists.
-
-#### Technical Excellence, Security & Documentation
-- [ ] **Comprehensive Widget Test Coverage** ([#90](https://github.com/CIInc/robinhood-options-mobile/issues/90)): Expand screen-level interaction, golden, accessibility, and CI-integrated widget testing.
-- [ ] **Complete Two-Factor Authentication** ([#89](https://github.com/CIInc/robinhood-options-mobile/issues/89)): Complete TOTP setup, SMS backup and recovery codes, and trusted-device flows.
-- [ ] **Code Quality & Maintenance** ([#125](https://github.com/CIInc/robinhood-options-mobile/issues/125)):
-  - Complete Dart 3 migration, resolve remaining deprecated member uses, and enforce zero warnings in static analysis.
+- [ ] **Investment Education & Learning Platform** ([#119](https://github.com/CIInc/robinhood-options-mobile/issues/119)): Develop strategy guides, options education, interactive tutorials, video explanations, and a glossary.
 - [ ] **Documentation & Developer Experience** ([#94](https://github.com/CIInc/robinhood-options-mobile/issues/94), [#95](https://github.com/CIInc/robinhood-options-mobile/issues/95), [#96](https://github.com/CIInc/robinhood-options-mobile/issues/96), [#140](https://github.com/CIInc/robinhood-options-mobile/issues/140)):
   - Complete API reference, developer onboarding guide, and Architecture Decision Records (ADRs).
-- [ ] **Security Audit & Infrastructure Roadmap** ([#135](https://github.com/CIInc/robinhood-options-mobile/issues/135)):
-  - Third-party security assessment, enterprise MCP server hardening, and zero-knowledge portfolio verification badges.
-- [ ] **End-to-End Encryption for Sensitive Metadata**:
-  - Encrypt custom user trade notes and private watchlists on-device before writing to Firestore.
 
-#### Selective Long-Term Research (Advisory & Exploratory)
+---
+
+### v1.0.0+ Exploratory Horizon: Advisory & Frontier Research
+
 - [ ] **Server-Side Auto-Execute**: Evaluated only if secure cloud key storage (Cloud KMS) and sub-second broker relay can be achieved without compromising client-side token sovereignty.
 - [ ] **Live & Social Sentiment Agent** ([Tracking: #118](https://github.com/CIInc/robinhood-options-mobile/issues/118)): Expand sentiment beyond cached news into low-latency earnings-call transcripts and public Fed speeches with strict confidence bounds and non-advisory advisory guardrails.
 - [ ] **External Social & Community Features** ([#113](https://github.com/CIInc/robinhood-options-mobile/issues/113)): Explore Reddit and Twitter sentiment, community trade ideas, and broader portfolio-following tools beyond existing investor groups and discussion threads.
@@ -275,6 +307,7 @@ RealizeAlpha follows semantic versioning with focused minor releases and automat
 - [x] **In-App Behavioral Tilt & Overtrading Safeguards** (v0.55.1, [Tracking: #142](https://github.com/CIInc/robinhood-options-mobile/issues/142)): Software-based tilt detection monitoring rapid cancel/replace loops and revenge trading.
 
 ### Trade Signals & Agentic Trading
+- [x] **Interactive Trade Lifecycle Timeline & Execution Auditor** (v0.62.0, [docs](docs/agentic-trading.md), [#339](https://github.com/CIInc/robinhood-options-mobile/issues/339)): 5-stage `TradeLifecycleTimelineCard` (Signal Clusters, Macro/GEX, Reasoning/RiskGuard, Live Quote vs. Fill `bps` Slippage, Exit Bracket State) across detail sheets, performance analytics, and proposals, with `AccountStore.showBalances` masking and actionable `requireApproval` sparkline notifications (`APPROVE_SUBMIT` / `REJECT`).
 - [x] **Advanced Position Sizing Modes, Cumulative Concentration Limits & Sizing Simulator** (v0.62.7, [docs](docs/agentic-trading.md)): 3-way per-order trade sizing (`PositionSizingMode`: `fixedShares`, `targetDollar`, `dynamicRisk` with `targetDollarAllocation`, `riskPerTrade`, `atrMultiplier`), cumulative position ceiling selector (`PositionLimitMode`: `maxShares` vs. `maxPercent` with `maxPositionSize`, `maxPortfolioConcentration`), global `totalCapitalBudgetPercent`, and interactive on-device `PositionSizingSimulatorWidget` testing live pricing, ATR, dollar allocations, and pre-flight RiskGuard approval.
 - [x] **Progressive Disclosure Auto-Trading UI (Simplified Mode vs. Quant Pro Mode)** (v0.62.5, [docs](docs/agentic-trading.md), [#344](https://github.com/CIInc/robinhood-options-mobile/issues/344)): Streamlined `SimplifiedTradingControlsWidget` default (Master Control & Emergency Stop, Strategy Archetypes with detail dialog inspection, Capital Budget slider, 3-state Risk Comfort toggle) and `QuantProSettingsView` toggle with `SharedPreferences` persistence (`agentic_trading_ui_mode`) and strict state preservation across mode switches.
 - [x] **Provider-Resilient Scheduled Signal Generation & Secret-Safe Retry Logs** (v0.62.3, [docs](docs/agentic-trading.md)): Enforce cache-only GEX for proposal callables, reject expired exposure in cache-only mode, redact credential-like URL parameters from retry logs, and stagger daily/hourly/15-minute jobs with five-symbol intraday batches.

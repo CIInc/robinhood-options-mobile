@@ -2020,3 +2020,21 @@ Navigator.push(
   - Risk management controls
   - Settings UI
   - Unit tests
+
+---
+
+### 5-Stage Trade Lifecycle Timeline & Execution Auditor (`#339`)
+
+Every automated trade, pending proposal, rejected signal, and automated TP/SL exit surfaces a structured 5-stage audit timeline (`TradeLifecycleTimelineCard` in `lib/widgets/portfolio/trade_lifecycle_timeline_card.dart`) inside `TradeExecutionDetailSheet`, `AutomatedTradeProposalDetailWidget`, and `AgenticTradingPerformanceWidget`:
+
+1. **Signal Qualification:** Composite signal strength and 5 orthogonal indicator cluster badges (*Trend*, *Momentum*, *Volatility*, *Volume*, *Structure*).
+2. **Regime & GEX Context:** Macro regime (`BULLISH`, `NEUTRAL`, `BEARISH`, `RISK_OFF`) plus Dealer GEX positioning, Gamma Flip, Call Wall (`pTrans`), and Put Wall (`nTrans`).
+3. **Reasoning & RiskGuard:** AI Chain-of-Thought or systematic rationale, position sizing mode/caps, and RiskGuard clearance.
+4. **Execution & Slippage (`bps`):** `Signal Price -> Live Quote -> Fill Price` progression and signed execution slippage in basis points:
+   $$\text{slippageBps} = \text{sideSign} \times \frac{P_{\text{fill}} - P_{\text{signal}}}{P_{\text{signal}}} \times 10{,}000$$
+   where $\text{sideSign} = +1$ for `BUY` and $-1$ for `SELL` (positive = adverse slippage; negative = favorable price improvement). `Avg Fill Slippage` is also aggregated in **Performance → Stats → Advanced Analytics**.
+5. **Exit Bracket State:** Active Stop-Loss, Take-Profit, trailing peak (`highestPrice`), and 5-tier partial exit progress for open positions, or realized exit reason and P&L for closed trades.
+
+#### Privacy Masking & Actionable Approval Notifications
+- **Balance Privacy Masking:** Dollar prices, total values, GEX strikes, and realized P&L mask automatically as `$••••` whenever `AccountStore.showBalances` is `false`, while `bps` slippage and indicator clusters remain visible.
+- **Actionable Pending-Approval Notifications:** When `requireApproval: true` queues a new proposal and `notifyOnBuy` is enabled, `AgenticApprovalNotificationService` renders an on-device mini-sparkline PNG with Entry, Stop-Loss, and Take-Profit reference lines alongside **Approve & Submit** (`APPROVE_SUBMIT`) and **Reject** (`REJECT`) actions (mirrored by `sendAgenticTradeNotification` with `type: "pending_approval"`). Tapping **Approve & Submit** executes directly in Paper mode (still enforcing the $\le 3\%$ live-quote guard) and prompts a 1-tap foreground confirmation dialog + `RiskCircuitBreakerService` lockout check in Live mode.

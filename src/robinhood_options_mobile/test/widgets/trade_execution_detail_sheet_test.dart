@@ -69,12 +69,18 @@ void main() {
       expect(find.text('AAPL'), findsOneWidget);
       expect(find.text('BUY'), findsOneWidget);
       expect(find.text('PAPER'), findsOneWidget);
-      expect(find.text('85'), findsOneWidget);
 
       final sheetScrollable = find.descendant(
         of: find.byType(TradeExecutionDetailSheet),
         matching: find.byType(Scrollable),
       );
+      await tester.scrollUntilVisible(
+        find.text('85'),
+        200,
+        scrollable: sheetScrollable,
+      );
+      expect(find.text('85'), findsOneWidget);
+
       await tester.scrollUntilVisible(
         find.text('MACD'),
         200,
