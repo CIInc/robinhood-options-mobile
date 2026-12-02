@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import 'package:robinhood_options_mobile/model/account_store.dart';
@@ -713,8 +714,10 @@ class _AutoTradingSafeStartWizardState
                 child: ChoiceChip(
                   label: Text('$preset%'),
                   selected: selected,
-                  onSelected: (_) =>
-                      setState(() => _capitalBudgetPercent = preset.toDouble()),
+                  onSelected: (_) {
+                    HapticFeedback.selectionClick();
+                    setState(() => _capitalBudgetPercent = preset.toDouble());
+                  },
                 ),
               );
             }).toList(),
