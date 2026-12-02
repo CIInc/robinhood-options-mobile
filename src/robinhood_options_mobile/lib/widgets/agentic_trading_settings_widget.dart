@@ -38,6 +38,8 @@ import 'package:robinhood_options_mobile/services/feature_access_service.dart';
 import 'package:robinhood_options_mobile/widgets/simplified_trading_controls_widget.dart';
 import 'package:robinhood_options_mobile/widgets/position_sizing_simulator_widget.dart';
 import 'package:robinhood_options_mobile/widgets/quant_pro_settings_view.dart';
+import 'package:robinhood_options_mobile/widgets/auto_trading_safe_start_wizard.dart';
+import 'package:robinhood_options_mobile/widgets/shared/trade_execution_detail_sheet.dart';
 
 class AgenticTradingSettingsWidget extends StatefulWidget {
   final User user;
@@ -1932,12 +1934,16 @@ class _AgenticTradingSettingsWidgetState
         children: [
           Icon(icon, size: 20, color: theme.colorScheme.onSurfaceVariant),
           const SizedBox(height: 4),
-          Text(
-            value,
-            style: theme.textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.bold,
-              color: valueColor,
-              fontSize: 14,
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              value,
+              maxLines: 1,
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.bold,
+                color: valueColor,
+                fontSize: 14,
+              ),
             ),
           ),
           Text(
@@ -3205,37 +3211,18 @@ class _AgenticTradingSettingsWidgetState
                 onChanged: !canRunAutoTrading && !isEnabled
                     ? null
                     : (bool value) async {
-                        // Safety Check when Enabling
+                        SafeStartWizardResult? wizardResult;
+                        // Guided Safe Start Readiness Wizard when Enabling
                         if (value && !isEnabled) {
-                          final isPaperMode =
-                              agenticTradingProvider.config.paperTradingMode;
-
-                          if (!isPaperMode) {
-                            final confirm = await showDialog<bool>(
-                              context: context,
-                              builder: (context) => AlertDialog(
-                                title: const Text('Enable Real-Money Trading?'),
-                                content: const Text(
-                                    'WARNING: You are about to enable automated trading with REAL MONEY.\n\nEnsure you have tested your strategy in Paper Trading mode first.\n\nThe application is provided "as is" and assumes \nNO RESPONSIBILITY for financial losses.'),
-                                actions: [
-                                  TextButton(
-                                    onPressed: () =>
-                                        Navigator.pop(context, false), // Cancel
-                                    child: const Text('Cancel'),
-                                  ),
-                                  FilledButton(
-                                    style: FilledButton.styleFrom(
-                                      backgroundColor: Colors.red,
-                                      foregroundColor: Colors.white,
-                                    ),
-                                    onPressed: () =>
-                                        Navigator.pop(context, true), // Confirm
-                                    child: const Text('Enable Risks'),
-                                  ),
-                                ],
-                              ),
-                            );
-                            if (confirm != true) return;
+                          wizardResult = await AutoTradingSafeStartWizard.show(
+                            context,
+                            initialConfig: agenticTradingProvider.config,
+                            selectedTemplateId: _selectedTemplateId,
+                            isAgenticTradingEnabled: _isAgenticTradingEnabled,
+                            hasExternalService: widget.service != null,
+                          );
+                          if (wizardResult == null || !wizardResult.confirmed) {
+                            return;
                           }
                         }
 
@@ -3276,10 +3263,41 @@ class _AgenticTradingSettingsWidgetState
                               nextTradeTime, countdownSeconds);
                         }
 
+                        var baseConfig = agenticTradingProvider.config;
+                        if (wizardResult != null) {
+                          final chosenArchetype =
+                              wizardResult.selectedArchetype;
+                          if (chosenArchetype != null) {
+                            _selectedTemplateId =
+                                'default_${chosenArchetype.id}';
+                            final updatedStrategy =
+                                chosenArchetype.config.copyWith(
+                              totalCapitalBudgetPercent:
+                                  wizardResult.capitalBudgetPercent / 100.0,
+                            );
+                            baseConfig = baseConfig.copyWith(
+                              tradingMode: chosenArchetype.tradingMode,
+                              strategyConfig: updatedStrategy,
+                            );
+                          } else {
+                            baseConfig = baseConfig.copyWith(
+                              strategyConfig:
+                                  baseConfig.strategyConfig.copyWith(
+                                totalCapitalBudgetPercent:
+                                    wizardResult.capitalBudgetPercent / 100.0,
+                              ),
+                            );
+                          }
+                          baseConfig = baseConfig.copyWith(
+                            paperTradingMode: wizardResult.paperTradingMode,
+                            paperQuoteSource: wizardResult.paperQuoteSource,
+                          );
+                        }
+
                         final newConfig = _createFullConfigFromSettings(
                             agenticTradingProvider,
-                            baseConfig: agenticTradingProvider.config
-                                .copyWith(autoTradeEnabled: value));
+                            baseConfig:
+                                baseConfig.copyWith(autoTradeEnabled: value));
                         await agenticTradingProvider.updateConfig(
                             newConfig, widget.userDocRef);
                         await AgenticTradingBackgroundService.syncScheduling(
@@ -3345,6 +3363,47 @@ class _AgenticTradingSettingsWidgetState
                 selectedBrokerage?.source,
                 automaticPaperQuoteSource,
                 canChangePaperMode,
+              ),
+              const Divider(height: 1),
+              InkWell(
+                key: const ValueKey('safe-start-health-check-button'),
+                onTap: () => AutoTradingSafeStartWizard.show(
+                  context,
+                  initialConfig: agenticTradingProvider.config,
+                  selectedTemplateId: _selectedTemplateId,
+                  isAgenticTradingEnabled: _isAgenticTradingEnabled,
+                  hasExternalService: widget.service != null,
+                  healthCheckOnly: true,
+                ),
+                child: Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.health_and_safety_outlined,
+                        size: 18,
+                        color: colorScheme.primary,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          'Run Pre-Flight Health Check',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: colorScheme.primary,
+                          ),
+                        ),
+                      ),
+                      Icon(
+                        Icons.chevron_right,
+                        size: 18,
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ],
+                  ),
+                ),
               ),
               if (agenticTradingProvider.emergencyStopActivated) ...[
                 const Divider(height: 1),
@@ -3717,15 +3776,12 @@ class _AgenticTradingSettingsWidgetState
                 Expanded(
                   child: InkWell(
                     onTap: () {
-                      if (agenticTradingProvider.lastAutoTradeResult != null) {
-                        _showLastExecutionDetails(
-                            context, agenticTradingProvider);
-                      } else {
+                      void openPerformanceHistory() {
                         Navigator.push(
                           context,
                           MaterialPageRoute(
                             builder: (context) =>
-                                AutomatedTradingApprovalsWidget(
+                                AgenticTradingPerformanceWidget(
                               user: widget.user,
                               userDocRef: widget.userDocRef,
                               service: widget.service,
@@ -3733,6 +3789,16 @@ class _AgenticTradingSettingsWidgetState
                             ),
                           ),
                         );
+                      }
+
+                      if (agenticTradingProvider.autoTradeHistory.isNotEmpty) {
+                        TradeExecutionDetailSheet.show(
+                          context,
+                          trade: agenticTradingProvider.autoTradeHistory.first,
+                          onViewHistory: openPerformanceHistory,
+                        );
+                      } else {
+                        openPerformanceHistory();
                       }
                     },
                     borderRadius: BorderRadius.circular(12),
@@ -3803,10 +3869,22 @@ class _AgenticTradingSettingsWidgetState
                               : totalPnl < 0
                                   ? colorScheme.error
                                   : colorScheme.onSurfaceVariant;
-                      final pnlPrefix = totalPnl > 0 ? '+' : '';
-                      final pnlText = closedCount == 0 && totalPnl == 0
-                          ? '\$0.00'
-                          : '$pnlPrefix\$${totalPnl.toStringAsFixed(2)}';
+                      bool showBalances = true;
+                      try {
+                        showBalances =
+                            Provider.of<AccountStore>(context).showBalances;
+                      } catch (_) {}
+                      final formattedAbs =
+                          NumberFormat.simpleCurrency().format(totalPnl.abs());
+                      final pnlText = !showBalances
+                          ? '••••'
+                          : closedCount == 0 && totalPnl == 0
+                              ? '\$0.00'
+                              : totalPnl > 0
+                                  ? '+$formattedAbs'
+                                  : totalPnl < 0
+                                      ? '-$formattedAbs'
+                                      : formattedAbs;
                       return _buildSummaryItem(
                         context,
                         'Performance',
@@ -6756,462 +6834,6 @@ class _AgenticTradingSettingsWidgetState
           subtitle: subtitle,
           childrenPadding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
           children: children,
-        ),
-      ),
-    );
-  }
-
-  void _showLastExecutionDetails(
-      BuildContext context, AgenticTradingProvider provider) {
-    if (provider.lastAutoTradeResult == null) return;
-
-    final result = provider.lastAutoTradeResult!;
-    final isSuccess = result['success'] == true;
-    final colorScheme = Theme.of(context).colorScheme;
-
-    DateTime? executionTime;
-    if (result.containsKey('timestamp')) {
-      final ts = result['timestamp'];
-      if (ts is String) {
-        executionTime = DateTime.tryParse(ts);
-      } else if (ts is int) {
-        executionTime = DateTime.fromMillisecondsSinceEpoch(ts);
-      }
-    }
-    executionTime ??= DateTime.now();
-    final message = result['message']?.toString() ?? 'No message';
-    final isNoAction = !isSuccess &&
-        (message.contains('No trades executed') ||
-            message.contains('No BUY signals') ||
-            message.contains('No signals'));
-    final trades = result['trades'] is List ? result['trades'] as List : [];
-    final signals = (result['processedSignals'] is List &&
-            (result['processedSignals'] as List).isNotEmpty)
-        ? (result['processedSignals'] as List)
-        : provider.signalProcessingHistory.take(20).toList();
-
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      showDragHandle: true,
-      builder: (context) => DraggableScrollableSheet(
-        initialChildSize: 0.6,
-        minChildSize: 0.4,
-        maxChildSize: 0.9,
-        expand: false,
-        builder: (context, scrollController) => ListView(
-          controller: scrollController,
-          padding: const EdgeInsets.all(16),
-          children: [
-            Text(
-              'Last Execution',
-              style: TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.bold,
-                color: colorScheme.onSurface,
-              ),
-            ),
-            const SizedBox(height: 16),
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: isSuccess
-                    ? Colors.green.withValues(alpha: 0.1)
-                    : (isNoAction
-                        ? Colors.orange.withValues(alpha: 0.1)
-                        : colorScheme.error.withValues(alpha: 0.1)),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: isSuccess
-                      ? Colors.green.withValues(alpha: 0.3)
-                      : (isNoAction
-                          ? Colors.orange.withValues(alpha: 0.3)
-                          : colorScheme.error.withValues(alpha: 0.3)),
-                ),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Icon(
-                        isSuccess
-                            ? Icons.check_circle
-                            : (isNoAction
-                                ? Icons.info_outline
-                                : Icons.error_outline),
-                        size: 20,
-                        color: isSuccess
-                            ? Colors.green
-                            : (isNoAction ? Colors.orange : colorScheme.error),
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        isSuccess
-                            ? 'Success'
-                            : (isNoAction ? 'No Action' : 'Failed'),
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.bold,
-                          color: isSuccess
-                              ? Colors.green
-                              : (isNoAction
-                                  ? Colors.orange
-                                  : colorScheme.error),
-                        ),
-                      ),
-                      const Spacer(),
-                      Text(
-                        _formatTime(executionTime!),
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: colorScheme.onSurfaceVariant,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    message,
-                    style: TextStyle(
-                      fontSize: 14,
-                      color: colorScheme.onSurface,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            if (trades.isNotEmpty) ...[
-              const SizedBox(height: 24),
-              Text(
-                'Executed Trades',
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                  color: colorScheme.onSurface,
-                ),
-              ),
-              const SizedBox(height: 8),
-              ...trades.map((trade) {
-                final symbol = trade['symbol'] ?? 'Unknown';
-                final side = trade['side'] ?? 'Unknown';
-                final quantity = trade['quantity'] ?? 0;
-                final price = trade['price'];
-                final reason = trade['reason'] as String?;
-                return Card(
-                  margin: const EdgeInsets.only(bottom: 8),
-                  elevation: 0,
-                  color: colorScheme.surfaceContainer,
-                  child: ListTile(
-                    leading: Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: side.toString().toLowerCase() == 'buy'
-                            ? Colors.green.withValues(alpha: 0.1)
-                            : Colors.red.withValues(alpha: 0.1),
-                        shape: BoxShape.circle,
-                      ),
-                      child: Text(
-                        side.toString().substring(0, 1).toUpperCase(),
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          color: side.toString().toLowerCase() == 'buy'
-                              ? Colors.green
-                              : Colors.red,
-                        ),
-                      ),
-                    ),
-                    title: Text('$quantity $symbol'),
-                    subtitle: (price != null || reason != null)
-                        ? Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              if (price != null)
-                                Text('@ \$${price.toString()}'),
-                              if (reason != null)
-                                Text(
-                                  reason,
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    color: colorScheme.onSurfaceVariant,
-                                  ),
-                                ),
-                            ],
-                          )
-                        : null,
-                  ),
-                );
-              }),
-            ],
-            if (trades.isEmpty && provider.autoTradeHistory.isNotEmpty) ...[
-              const SizedBox(height: 24),
-              Text(
-                'Last Recorded Trade',
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                  color: colorScheme.onSurface,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Builder(builder: (context) {
-                final trade = provider.autoTradeHistory.first;
-                final symbol = trade['symbol'] ?? 'Unknown';
-                final side = trade['action'] ?? 'Unknown';
-                final quantity = trade['quantity'] ?? 0;
-                final price = trade['price'];
-                final reason = trade['rejectionReason'] as String? ??
-                    (trade['paperMode'] == true ? 'Paper Trade' : null);
-
-                return Card(
-                  margin: const EdgeInsets.only(bottom: 8),
-                  elevation: 0,
-                  color: colorScheme.surfaceContainer,
-                  child: ListTile(
-                    leading: Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: side.toString().toLowerCase() == 'buy'
-                            ? Colors.green.withValues(alpha: 0.1)
-                            : Colors.red.withValues(alpha: 0.1),
-                        shape: BoxShape.circle,
-                      ),
-                      child: Text(
-                        (side.toString().isNotEmpty
-                                ? side.toString().substring(0, 1)
-                                : '?')
-                            .toUpperCase(),
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          color: side.toString().toLowerCase() == 'buy'
-                              ? Colors.green
-                              : Colors.red,
-                        ),
-                      ),
-                    ),
-                    title: Text('$quantity $symbol'),
-                    subtitle: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        if (price != null) Text('@ \$${price.toString()}'),
-                        if (trade['timestamp'] != null)
-                          Text(
-                            _formatTime(DateTime.tryParse(trade['timestamp']) ??
-                                DateTime.now()),
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                        if (reason != null)
-                          Text(
-                            reason,
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                );
-              }),
-            ],
-            if (signals.isNotEmpty) ...[
-              const SizedBox(height: 24),
-              Text(
-                'Processed Signals',
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                  color: colorScheme.onSurface,
-                ),
-              ),
-              const SizedBox(height: 8),
-              ...signals.map((s) {
-                final symbol = s['symbol'] as String? ?? "Unknown";
-                final strength =
-                    s['multiIndicatorResult']?['signalStrength'] as int?;
-                final isAccepted = s['processedStatus'] == 'Accepted';
-                final isRetrying = s['processedStatus'] == 'Retry';
-                final rejectionReason = s['rejectionReason'] as String?;
-                final optimization = s['optimization'] as Map<String, dynamic>?;
-                final price = s['currentPrice'];
-                final timestamp = s['timestamp'] as int?;
-
-                return Card(
-                  elevation: 0,
-                  color: colorScheme.surfaceContainerLow,
-                  margin: const EdgeInsets.only(bottom: 8),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    side: BorderSide(
-                      color: colorScheme.outlineVariant.withValues(alpha: 0.5),
-                    ),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(12.0),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Icon(
-                              isAccepted
-                                  ? Icons.check_circle
-                                  : isRetrying
-                                      ? Icons.schedule
-                                      : Icons.cancel,
-                              color: isAccepted
-                                  ? Colors.green
-                                  : isRetrying
-                                      ? Colors.orange
-                                      : Colors.red,
-                              size: 18,
-                            ),
-                            const SizedBox(width: 8),
-                            Text(
-                              symbol,
-                              style:
-                                  const TextStyle(fontWeight: FontWeight.bold),
-                            ),
-                            if (price != null) ...[
-                              const SizedBox(width: 8),
-                              Text(
-                                '\$${price.toStringAsFixed(2)}',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: colorScheme.onSurfaceVariant,
-                                ),
-                              ),
-                            ],
-                            const Spacer(),
-                            if (strength != null)
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 6, vertical: 2),
-                                decoration: BoxDecoration(
-                                  color: (strength >= 80
-                                          ? Colors.green
-                                          : (strength >= 60
-                                              ? Colors.orange
-                                              : Colors.red))
-                                      .withValues(alpha: 0.1),
-                                  borderRadius: BorderRadius.circular(4),
-                                ),
-                                child: Text(
-                                  '$strength%',
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.bold,
-                                    color: strength >= 80
-                                        ? Colors.green
-                                        : (strength >= 60
-                                            ? Colors.orange
-                                            : Colors.red),
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
-                        if (rejectionReason != null)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 4),
-                            child: Text(
-                              rejectionReason,
-                              style: TextStyle(
-                                color: isRetrying
-                                    ? Colors.orange
-                                    : colorScheme.error,
-                                fontSize: 12,
-                              ),
-                            ),
-                          )
-                        else if (isAccepted)
-                          const Padding(
-                            padding: EdgeInsets.only(top: 4),
-                            child: Text(
-                              'Signal accepted',
-                              style: TextStyle(
-                                color: Colors.green,
-                                fontSize: 12,
-                              ),
-                            ),
-                          ),
-                        if (optimization != null)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 8),
-                            child: Container(
-                              padding: const EdgeInsets.all(8),
-                              decoration: BoxDecoration(
-                                color: colorScheme.primaryContainer
-                                    .withValues(alpha: 0.3),
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
-                                    children: [
-                                      Icon(Icons.auto_awesome,
-                                          size: 12, color: colorScheme.primary),
-                                      const SizedBox(width: 4),
-                                      Text(
-                                        'AI Optimization',
-                                        style: TextStyle(
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.bold,
-                                          color: colorScheme.primary,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    '${optimization['refinedSignal']} (${optimization['confidenceScore']}%)',
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w500,
-                                      color: colorScheme.onSurface,
-                                    ),
-                                  ),
-                                  if (optimization['reasoning'] != null)
-                                    Text(
-                                      optimization['reasoning'],
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        color: colorScheme.onSurfaceVariant,
-                                      ),
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        if (timestamp != null)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 8),
-                            child: Text(
-                              DateFormat('MMM d, h:mm a').format(
-                                  DateTime.fromMillisecondsSinceEpoch(
-                                      timestamp)),
-                              style: TextStyle(
-                                fontSize: 10,
-                                color: colorScheme.onSurfaceVariant
-                                    .withValues(alpha: 0.6),
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                );
-              }),
-            ],
-          ],
         ),
       ),
     );

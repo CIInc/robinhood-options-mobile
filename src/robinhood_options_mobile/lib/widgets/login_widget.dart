@@ -26,18 +26,20 @@ class LoginWidget extends StatefulWidget {
     required this.observer,
     this.initialSource,
     this.initialUserName,
+    this.robinhoodService,
   });
 
   final FirebaseAnalytics analytics;
   final FirebaseAnalyticsObserver observer;
   final BrokerageSource? initialSource;
   final String? initialUserName;
+  final RobinhoodService? robinhoodService;
 
   @override
   State<LoginWidget> createState() => _LoginWidgetState();
 }
 
-class _LoginWidgetState extends State<LoginWidget> {
+class _LoginWidgetState extends State<LoginWidget> with WidgetsBindingObserver {
   BrokerageSource source = BrokerageSource.demo;
 
   Future<http.Response>? authenticationResponse;
@@ -66,6 +68,10 @@ class _LoginWidgetState extends State<LoginWidget> {
   String challengeType = 'prompt'; //'email'; // 'app'; //sms // prompt
   bool mfaRequired = false;
   bool loading = false;
+  bool _isCheckingChallenge = false;
+
+  RobinhoodService get _robinhoodService =>
+      widget.robinhoodService ?? RobinhoodService();
 
   final List<Map<String, dynamic>> _brokerageOptions = const [
     {
@@ -138,6 +144,7 @@ class _LoginWidgetState extends State<LoginWidget> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
 
     if (widget.initialSource != null) {
       source = widget.initialSource!;
@@ -197,6 +204,7 @@ class _LoginWidgetState extends State<LoginWidget> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     // Clean up the focus node when the Form is disposed.
     myFocusNode.dispose();
 
@@ -307,7 +315,7 @@ class _LoginWidgetState extends State<LoginWidget> {
                     _stopMonitoringClipboard();
                     _stopPollingPromptChallenge();
                     var service = source == BrokerageSource.robinhood
-                        ? RobinhoodService()
+                        ? _robinhoodService
                         : source == BrokerageSource.schwab
                             ? SchwabService()
                             : DemoService();
@@ -1059,7 +1067,34 @@ class _LoginWidgetState extends State<LoginWidget> {
         ));
   }
 
-  void _login() async {
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed &&
+        source == BrokerageSource.robinhood &&
+        mfaRequired &&
+        challengeType == 'prompt' &&
+        challengeRequestId != null &&
+        !popped) {
+      // Re-check immediately on resume in case the OS paused polling while
+      // the user switched to the Robinhood app to approve the prompt.
+      unawaited(_checkPromptChallengeOnce());
+      if (_promptPollTimer == null || !_promptPollTimer!.isActive) {
+        _startPollingPromptChallenge();
+      }
+    }
+  }
+
+  void _showErrorSnackBar(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..removeCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: Text(message),
+        behavior: SnackBarBehavior.floating,
+      ));
+  }
+
+  Future<void> _login() async {
     if (source == BrokerageSource.demo ||
         (userCtl.text == 'demo' && passCtl.text == 'demo')) {
       DemoService().login();
@@ -1115,54 +1150,73 @@ class _LoginWidgetState extends State<LoginWidget> {
       setState(() {
         loading = true;
       });
-      var service = RobinhoodService();
-      var response = await service.login(
-          service.authEndpoint, userCtl.text, passCtl.text,
-          clientId: service.clientId,
-          basicAuth: false,
-          deviceToken: deviceToken,
-          requestId: requestId,
-          mfaCode: smsCtl.text.isNotEmpty
-              ? smsCtl.text
-              : (mfaCtl.text.isNotEmpty ? mfaCtl.text : null),
-          challengeType: challengeType,
-          challengeId: mfaCtl.text.isEmpty ? challengeResponseId : null);
-      var authResult = jsonDecode(response.body);
-      if (authResult['verification_workflow'] != null) {
-        var workflowId = authResult['verification_workflow']['id'];
-        var userMachineResponse =
-            await service.userMachine(deviceToken!, workflowId);
-        var userMachine = jsonDecode(userMachineResponse.body);
-        computerId = userMachine['id'];
-        var userViewResponse = await service.userView(computerId!);
-        var userView = jsonDecode(userViewResponse.body);
-        if (userView['context'] != null &&
-            userView['context']['sheriff_challenge'] != null) {
-          setState(() {
-            loading = false;
-            mfaRequired = true;
-            challengeType = userView['context']['sheriff_challenge']['type'];
-            challengeRequestId = userView['context']['sheriff_challenge']['id'];
-            myFocusNode.requestFocus();
-          });
-          if (challengeType == 'prompt') {
-            _startPollingPromptChallenge();
+      try {
+        var service = _robinhoodService;
+        var response = await service.login(
+            service.authEndpoint, userCtl.text, passCtl.text,
+            clientId: service.clientId,
+            basicAuth: false,
+            deviceToken: deviceToken,
+            requestId: requestId,
+            mfaCode: smsCtl.text.isNotEmpty
+                ? smsCtl.text
+                : (mfaCtl.text.isNotEmpty ? mfaCtl.text : null),
+            challengeType: challengeType,
+            challengeId: mfaCtl.text.isEmpty ? challengeResponseId : null);
+        var authResult = jsonDecode(response.body);
+        if (authResult['verification_workflow'] != null) {
+          var workflowId = authResult['verification_workflow']['id'];
+          var userMachineResponse =
+              await service.userMachine(deviceToken!, workflowId);
+          var userMachine = jsonDecode(userMachineResponse.body);
+          computerId = userMachine['id'];
+          var userViewResponse = await service.userView(computerId!);
+          var userView = jsonDecode(userViewResponse.body);
+          if (userView['context'] != null &&
+              userView['context']['sheriff_challenge'] != null) {
+            if (mounted) {
+              setState(() {
+                loading = false;
+                mfaRequired = true;
+                challengeType = userView['context']['sheriff_challenge']
+                        ['type'] ??
+                    'prompt';
+                challengeRequestId =
+                    userView['context']['sheriff_challenge']['id'];
+                myFocusNode.requestFocus();
+              });
+            }
+            if (challengeType == 'prompt') {
+              _startPollingPromptChallenge();
+            }
+          } else {
+            final headingText = userView['context']?['heading']?['text'];
+            if (mounted) {
+              setState(() {
+                loading = false;
+              });
+              _showErrorSnackBar(headingText != null
+                  ? "$headingText"
+                  : "Login verification failed.");
+            }
           }
         } else {
           if (mounted) {
-            ScaffoldMessenger.of(context)
-              ..removeCurrentSnackBar()
-              ..showSnackBar(SnackBar(
-                content: Text("${userView['context']['heading']['text']}"),
-                behavior: SnackBarBehavior.floating,
-              )); // Login failed:
+            setState(() {
+              loading = false;
+              authenticationResponse = Future.value(response);
+            });
           }
         }
-      } else {
-        setState(() {
-          loading = false;
-          authenticationResponse = Future.value(response);
-        });
+      } catch (e) {
+        debugPrint('Error during Robinhood login: $e');
+        _showErrorSnackBar("Login failed. Please try again.");
+      } finally {
+        if (mounted && loading) {
+          setState(() {
+            loading = false;
+          });
+        }
       }
 
       // setState(() {
@@ -1187,19 +1241,82 @@ class _LoginWidgetState extends State<LoginWidget> {
     }
   }
 
-  void _handleChallenge() async {
-    if (challengeRequestId != null) {
-      setState(() {
-        loading = true;
-      });
-      var service = RobinhoodService();
-      var challengeResponse = await service.respondChallenge(
-          challengeRequestId!, smsCtl.text.isEmpty ? mfaCtl.text : smsCtl.text);
-      this.challengeResponse = Future.value(challengeResponse);
-      var responseJson = jsonDecode(challengeResponse.body);
-      challengeResponseId = responseJson['id'];
-      await service.postUserView(computerId!);
-      _login();
+  Future<void> _completeValidatedPromptChallenge(
+      RobinhoodService service) async {
+    _stopPollingPromptChallenge();
+    challengeResponseId = challengeRequestId;
+    if (computerId != null) {
+      final userViewResponse = await service.postUserView(computerId!);
+      if (userViewResponse.statusCode < 200 ||
+          userViewResponse.statusCode >= 300) {
+        throw Exception(
+            'Failed to continue verification (${userViewResponse.statusCode})');
+      }
+    }
+    await _login();
+  }
+
+  Future<void> _handleChallenge() async {
+    if (challengeRequestId == null || _isCheckingChallenge) {
+      return;
+    }
+    _isCheckingChallenge = true;
+    setState(() {
+      loading = true;
+    });
+    try {
+      final service = _robinhoodService;
+      if (challengeType == 'prompt') {
+        final response = await service.getChallenge(challengeRequestId!);
+        if (response.statusCode == 200) {
+          final challengeJson = jsonDecode(response.body);
+          final status = challengeJson['status'];
+          if (status == 'validated') {
+            await _completeValidatedPromptChallenge(service);
+          } else if (status == 'issued') {
+            _showErrorSnackBar(
+                "Please approve the login prompt in your Robinhood app first.");
+            if (_promptPollTimer == null || !_promptPollTimer!.isActive) {
+              _startPollingPromptChallenge();
+            }
+          } else {
+            _stopPollingPromptChallenge();
+            _showErrorSnackBar("Challenge status: $status");
+          }
+        } else {
+          _showErrorSnackBar(
+              "Unable to verify prompt (${response.statusCode}). Please try again.");
+        }
+      } else {
+        _stopPollingPromptChallenge();
+        final challengeResponse = await service.respondChallenge(
+            challengeRequestId!,
+            smsCtl.text.isEmpty ? mfaCtl.text : smsCtl.text);
+        this.challengeResponse = Future.value(challengeResponse);
+        final responseJson = jsonDecode(challengeResponse.body);
+        if (challengeResponse.statusCode < 200 ||
+            challengeResponse.statusCode >= 300 ||
+            responseJson['id'] == null) {
+          _showErrorSnackBar(responseJson['detail']?.toString() ??
+              "Invalid verification code.");
+          return;
+        }
+        challengeResponseId = responseJson['id'];
+        if (computerId != null) {
+          await service.postUserView(computerId!);
+        }
+        await _login();
+      }
+    } catch (e) {
+      debugPrint('Error handling challenge: $e');
+      _showErrorSnackBar("Verification failed. Please try again.");
+    } finally {
+      _isCheckingChallenge = false;
+      if (mounted && loading) {
+        setState(() {
+          loading = false;
+        });
+      }
     }
   }
 
@@ -1225,6 +1342,47 @@ class _LoginWidgetState extends State<LoginWidget> {
     clipboardContentStream.close();
   }
 
+  Future<void> _checkPromptChallengeOnce() async {
+    if (challengeRequestId == null || _isCheckingChallenge || popped) {
+      return;
+    }
+    _isCheckingChallenge = true;
+    try {
+      final service = _robinhoodService;
+      final response = await service.getChallenge(challengeRequestId!);
+      if (response.statusCode == 200) {
+        final challengeJson = jsonDecode(response.body);
+        final status = challengeJson['status'];
+        debugPrint('Prompt challenge status: $status');
+        if (status == 'validated') {
+          _stopPollingPromptChallenge();
+          if (!mounted) return;
+          setState(() {
+            loading = true;
+          });
+          await _completeValidatedPromptChallenge(service);
+        } else if (status != 'issued') {
+          _stopPollingPromptChallenge();
+          if (mounted) {
+            setState(() {
+              loading = false;
+            });
+            _showErrorSnackBar("Challenge status: $status");
+          }
+        }
+      }
+    } catch (e) {
+      debugPrint('Error polling prompt challenge: $e');
+    } finally {
+      _isCheckingChallenge = false;
+      if (mounted && loading) {
+        setState(() {
+          loading = false;
+        });
+      }
+    }
+  }
+
   void _startPollingPromptChallenge() {
     _promptPollTimer?.cancel();
     _promptPollTimer =
@@ -1233,43 +1391,7 @@ class _LoginWidgetState extends State<LoginWidget> {
         timer.cancel();
         return;
       }
-      try {
-        var service = RobinhoodService();
-        var response = await service.getChallenge(challengeRequestId!);
-        if (response.statusCode == 200) {
-          var challengeJson = jsonDecode(response.body);
-          var status = challengeJson['status'];
-          debugPrint('Prompt challenge status: $status');
-          if (status == 'validated') {
-            _stopPollingPromptChallenge();
-            if (mounted) {
-              setState(() {
-                loading = true;
-              });
-              challengeResponseId = challengeRequestId;
-              if (computerId != null) {
-                await service.postUserView(computerId!);
-              }
-              _login();
-            }
-          } else if (status != 'issued') {
-            _stopPollingPromptChallenge();
-            if (mounted) {
-              setState(() {
-                loading = false;
-              });
-              ScaffoldMessenger.of(context)
-                ..removeCurrentSnackBar()
-                ..showSnackBar(SnackBar(
-                  content: Text("Challenge status: $status"),
-                  behavior: SnackBarBehavior.floating,
-                ));
-            }
-          }
-        }
-      } catch (e) {
-        debugPrint('Error polling prompt challenge: $e');
-      }
+      await _checkPromptChallengeOnce();
     });
   }
 

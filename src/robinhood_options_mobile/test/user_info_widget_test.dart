@@ -95,7 +95,7 @@ void main() {
     });
 
     testWidgets(
-        'Renders account cards with active badge, agentic badge, balances, and chips',
+        'Renders account cards with active badge, agentic badge, and balances without redundant chips',
         (WidgetTester tester) async {
       final userInfo = UserInfo(
         url: 'https://api.robinhood.com/user/',
@@ -168,14 +168,14 @@ void main() {
       expect(find.text('\$10,000.00'), findsOneWidget); // Buying power
       expect(find.text('\$5,000.00'), findsOneWidget); // Cash
       expect(find.text('Level 3'), findsOneWidget); // Options level
-      expect(find.text('PDT Protected'), findsOneWidget);
-      expect(find.text('Margin: \$2,500.00'), findsOneWidget);
+      expect(find.text('PDT Protected'), findsNothing);
+      expect(find.text('Margin: \$2,500.00'), findsNothing);
+      expect(find.text('Margin Calls'), findsNothing);
+      expect(find.text('Stock Lending'), findsNothing);
 
       // Account 2
       expect(find.text('Account ACC002'), findsOneWidget);
       expect(find.text('Cash'), findsWidgets);
-      expect(find.text('Day Trades'), findsOneWidget);
-      expect(find.text('Unleveraged'), findsOneWidget);
     });
 
     testWidgets('Switches active account when tapping another account card',

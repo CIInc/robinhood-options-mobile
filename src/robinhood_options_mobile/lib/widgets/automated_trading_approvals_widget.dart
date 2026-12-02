@@ -50,6 +50,7 @@ class AutomatedTradingApprovalsWidget extends StatefulWidget {
   final FirebaseAnalyticsObserver? observer;
   final GenerativeService? generativeService;
   final String? initialProposalId;
+  final String? initialNotificationAction;
   final int initialTabIndex;
 
   const AutomatedTradingApprovalsWidget({
@@ -62,6 +63,7 @@ class AutomatedTradingApprovalsWidget extends StatefulWidget {
     this.observer,
     this.generativeService,
     this.initialProposalId,
+    this.initialNotificationAction,
     this.initialTabIndex = 0,
   });
 
@@ -119,12 +121,57 @@ class _AutomatedTradingApprovalsWidgetState
     final provider =
         Provider.of<AgenticTradingProvider>(context, listen: false);
     final target = provider.pendingProposals
-        .where((p) => p.id == widget.initialProposalId)
+        .where((p) =>
+            p.id == widget.initialProposalId ||
+            p.firestoreId == widget.initialProposalId)
         .firstOrNull;
 
     if (target != null && mounted) {
       _hasOpenedInitial = true;
-      _openDetail(target);
+      final action = widget.initialNotificationAction;
+      if (action == 'REJECT') {
+        _rejectSingle(provider, target);
+      } else if (action == 'APPROVE_SUBMIT') {
+        if (provider.config.paperTradingMode) {
+          _approveSingle(provider, target);
+        } else {
+          _confirmAndApproveLiveFromNotification(provider, target);
+        }
+      } else {
+        _openDetail(target);
+      }
+    }
+  }
+
+  Future<void> _confirmAndApproveLiveFromNotification(
+    AgenticTradingProvider provider,
+    AutomatedTradeProposal target,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        title: Text('Approve Live ${target.action.toDisplayString()} Order?'),
+        content: Text(
+          'Submit live brokerage ${target.action.toDisplayString()} order for '
+          '${target.quantity} shares of ${target.symbol} at approx. '
+          '\$${target.price.toStringAsFixed(2)}?\n\n'
+          'Live orders remain protected by the <=3% quote deviation guard and '
+          'Risk Circuit Breakers.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogCtx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogCtx, true),
+            child: const Text('Approve & Submit'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && mounted) {
+      await _approveSingle(provider, target);
     }
   }
 
@@ -436,6 +483,13 @@ class _AutomatedTradingApprovalsWidgetState
     final colorScheme = theme.colorScheme;
     final provider = Provider.of<AgenticTradingProvider>(context);
     final allProposals = provider.pendingProposals;
+    if (!_hasOpenedInitial &&
+        widget.initialProposalId != null &&
+        allProposals.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _checkInitialProposal();
+      });
+    }
     final filteredProposals = _applyFiltersAndSort(allProposals);
 
     return Scaffold(

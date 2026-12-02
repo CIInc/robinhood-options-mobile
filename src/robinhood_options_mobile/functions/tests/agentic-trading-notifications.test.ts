@@ -153,4 +153,30 @@ describe("sendAgenticTradeNotification Security Checks", () => {
       failureCount: 0,
     });
   });
+
+  test("sends pending_approval notification with AGENTIC_APPROVAL metadata",
+    async () => {
+      const response = await (sendAgenticTradeNotification as any).run({
+        auth: { uid: "user1", token: {} },
+        data: {
+          userId: "user1",
+          type: "pending_approval",
+          symbol: "NVDA",
+          action: "BUY",
+          quantity: 4,
+          price: 140.5,
+          proposalId: "prop_123",
+          confidence: 84,
+          stopLossPrice: 133.48,
+          takeProfitPrice: 154.55,
+          isPaperTrade: true,
+        },
+      });
+
+      expect(response).toEqual({
+        success: true,
+        successCount: 1,
+        failureCount: 0,
+      });
+    });
 });

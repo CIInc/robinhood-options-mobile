@@ -28,12 +28,18 @@ interface NotificationRequest {
   | "stop_loss"
   | "emergency_stop"
   | "missed_exit"
-  | "daily_summary";
+  | "daily_summary"
+  | "pending_approval";
   symbol?: string;
   quantity?: number;
   price?: number;
   profitLoss?: number;
   isPaperTrade?: boolean;
+  proposalId?: string;
+  action?: string;
+  confidence?: number;
+  stopLossPrice?: number;
+  takeProfitPrice?: number;
   dailyStats?: {
     totalTrades: number;
     wins: number;
@@ -123,6 +129,21 @@ export const sendAgenticTradeNotification = onCall(async (request) => {
 
     // Build notification content based on type
     const { title, body } = buildNotificationContent(data);
+    const isPendingApproval = data.type === "pending_approval";
+    const safeSymbol =
+      data.symbol && /^[A-Za-z0-9.-]{1,10}$/.test(data.symbol) ?
+        data.symbol.toUpperCase() :
+        undefined;
+    const imageUrl =
+      isPendingApproval && safeSymbol ?
+        `https://charts2.finviz.com/chart.ashx?t=${safeSymbol}&ty=c&ta=0&p=d&s=l` :
+        undefined;
+    const channelId = isPendingApproval ?
+      "agentic_approvals" :
+      "agentic_trades";
+    const apnsCategory = isPendingApproval ?
+      "AGENTIC_APPROVAL" :
+      "AGENTIC_TRADE";
 
     // Send notification to all user devices
     const response = await messaging.sendEachForMulticast({
@@ -130,23 +151,31 @@ export const sendAgenticTradeNotification = onCall(async (request) => {
       notification: {
         title: title,
         body: body,
+        ...(imageUrl ? { imageUrl } : {}),
       },
       data: {
-        type: "agentic_trade",
+        type: isPendingApproval ? "agentic_approval" : "agentic_trade",
         eventType: data.type,
         symbol: data.symbol || "",
         quantity: data.quantity?.toString() || "",
         price: data.price?.toString() || "",
         profitLoss: data.profitLoss?.toString() || "",
+        proposalId: data.proposalId || "",
+        action: data.action || "",
+        stopLossPrice: data.stopLossPrice?.toString() || "",
+        takeProfitPrice: data.takeProfitPrice?.toString() || "",
+        channelId,
+        ...(imageUrl ? { imageUrl } : {}),
       },
       android: {
         priority: "high",
         notification: {
-          channelId: "agentic_trades",
+          channelId,
           priority: "high",
           sound: "default",
           color: getNotificationColor(data.type),
           tag: data.symbol || undefined, // Group by symbol if available
+          ...(imageUrl ? { imageUrl } : {}),
         },
       },
       apns: {
@@ -154,10 +183,12 @@ export const sendAgenticTradeNotification = onCall(async (request) => {
           aps: {
             sound: "default",
             badge: 1,
-            category: "AGENTIC_TRADE",
+            category: apnsCategory,
+            ...(isPendingApproval ? { "mutable-content": 1 } : {}),
             threadId: data.symbol || undefined, // Group by symbol on iOS
           },
         },
+        ...(imageUrl ? { fcmOptions: { imageUrl } } : {}),
       },
     });
 
@@ -256,6 +287,8 @@ function checkNotificationPreference(
     return config.notifyOnEmergencyStop !== false;
   case "missed_exit":
     return config.notifyOnMissedExit !== false;
+  case "pending_approval":
+    return config.notifyOnBuy !== false;
   case "daily_summary":
     return config.notifyDailySummary === true;
   default:
@@ -369,6 +402,36 @@ function buildNotificationContent(data: NotificationRequest): {
     };
   }
 
+  case "pending_approval": {
+    const side = (data.action || "BUY").toUpperCase();
+    const parts: string[] = [
+      `Entry: $${price?.toFixed(2) ?? "N/A"} • Qty: ${quantity ?? 0}`,
+    ];
+    if (
+      typeof data.stopLossPrice === "number" &&
+      Number.isFinite(data.stopLossPrice) &&
+      data.stopLossPrice > 0 &&
+      typeof data.takeProfitPrice === "number" &&
+      Number.isFinite(data.takeProfitPrice) &&
+      data.takeProfitPrice > 0
+    ) {
+      parts.push(
+        `SL: $${data.stopLossPrice.toFixed(2)} • ` +
+        `TP: $${data.takeProfitPrice.toFixed(2)}`
+      );
+    }
+    if (
+      typeof data.confidence === "number" &&
+      Number.isFinite(data.confidence)
+    ) {
+      parts.push(`Confidence: ${Math.round(data.confidence)}%`);
+    }
+    return {
+      title: `${prefix}⚡ Approval Needed: ${side} ${symbol}`,
+      body: parts.join("\n"),
+    };
+  }
+
   case "daily_summary": {
     if (dailyStats) {
       const { totalTrades, wins, losses, totalPnL } = dailyStats;
@@ -415,6 +478,8 @@ function getNotificationColor(type: string): string {
     return "#FF9800"; // Orange
   case "missed_exit":
     return "#F44336"; // Red
+  case "pending_approval":
+    return "#2563EB"; // Blue
   case "daily_summary":
     return "#9C27B0"; // Purple
   default:

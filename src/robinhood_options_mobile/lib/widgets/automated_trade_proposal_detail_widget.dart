@@ -18,6 +18,7 @@ import 'package:robinhood_options_mobile/model/user.dart';
 import 'package:robinhood_options_mobile/services/generative_service.dart';
 import 'package:robinhood_options_mobile/services/ibrokerage_service.dart';
 import 'package:robinhood_options_mobile/widgets/instrument_widget.dart';
+import 'package:robinhood_options_mobile/widgets/portfolio/trade_lifecycle_timeline_card.dart';
 
 /// Interactive deep-dive screen/sheet displaying full AI signal diagnostics,
 /// GEX levels, RiskGuard checks, buying power impact, and execution controls.
@@ -467,6 +468,13 @@ class _AutomatedTradeProposalDetailWidgetState
                   ],
                 ),
               ),
+            ),
+            const SizedBox(height: 14),
+            TradeLifecycleTimelineCard(
+              trade: _proposal.rawMap,
+              strategyConfig: provider.config.strategyConfig,
+              isPendingProposal: true,
+              showBalancesOverride: showBalances,
             ),
             const SizedBox(height: 14),
 

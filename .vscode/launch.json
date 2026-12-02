@@ -20,5 +20,11 @@
             "request": "launch",
             "program": "src/robinhood_options_mobile/lib/main.dart"
         },
+        {
+            "name": "Flutter (Driver)",
+            "type": "dart",
+            "request": "launch",
+            "program": "src/robinhood_options_mobile/lib/driver_main.dart"
+        },
     ]
 }

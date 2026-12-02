@@ -1455,6 +1455,34 @@ Access via:
 
 **Strict State Preservation:** Switching between Simplified and Quant Pro modes never overwrites or resets underlying `AgenticTradingConfig` / `TradeStrategyConfig` values. Deep links specifying `initialSection` (`entryStrategies` or `riskManagement`) automatically open Quant Pro Mode and scroll to the target section.
 
+#### Pre-Flight "Safe Start" Readiness Wizard (`#345`)
+Toggling **Auto-Trading** ON in `AgenticTradingSettingsWidget` (or tapping **Run Pre-Flight Health Check** in the Master Control card) launches `AutoTradingSafeStartWizard` (`lib/widgets/auto_trading_safe_start_wizard.dart`), backed by `AutoTradingReadinessService` (`lib/services/auto_trading_readiness_service.dart`):
+1. **Step 1 — Account & Execution Mode:** Select **Paper Simulation** or **Live Real-Money Trading** (requiring explicit risk acknowledgment for Live mode).
+2. **Step 2 — Strategy & Capital Budget:** Choose or confirm a curated `StrategyArchetype` and Capital Budget cap (`totalCapitalBudgetPercent`) with balance-masked dollar preview.
+3. **Step 3 — Automated Pre-Flight Health Check:** Evaluates 5 live prerequisites with green/amber/red diagnostics and 1-tap remediation actions:
+   - **Brokerage & OAuth Token:** Verifies active brokerage link and OAuth token freshness/refreshability.
+   - **Buying Power & Cash Buffer:** Verifies Paper cash or Live buying power (respecting `AccountStore.showBalances` masking).
+   - **Live Quote Feed & Signals:** Confirms quote source connectivity and configured entry criteria.
+   - **Background Task & Battery:** Queries `AgenticTradingBackgroundService.inspectPlatformReadiness()` with 1-tap deep-link to OS battery/background settings.
+   - **Market Session Status:** Inspects `MarketHours.getCurrentTradingSession()` and extended-hours settings.
+4. **Step 4 — One-Click Dry-Run Simulation:** Invokes `AgenticTradingProvider.runDryRunCycle()` to validate signal qualification and RiskGuard gates without mutating balances, positions, or submitting brokerage orders.
+
+#### Auto-Trade Performance & Analytics Guide (`AgenticTradingPerformanceWidget`)
+Accessible from the **Trading Monitoring** card (`Performance` or `Today`) or any `Last Trade` detail sheet (`TradeExecutionDetailSheet`), **Auto-Trade Performance** provides two unified views filtered by execution mode (`All Trades`, `Paper`, `Real`) and timeframe (`All Time`, `Today`, `7D`, `30D`):
+
+1. **Stats Tab (Metrics, Charts & Attribution):**
+   - **Performance Summary:**
+     - **Net Realized P&L & Avg:** Total profit/loss from closed exits and average P&L per closed trade (respecting `AccountStore.showBalances` masking).
+     - **Trades vs. Wins / Losses:** `Trades` counts both BUY entries and SELL exits; `Wins` and `Losses` count only closed exits with realized P&L.
+     - **Win Rate:** Computed strictly over closed trades (`Wins / (Wins + Losses)`), so open positions are not penalized as losses.
+   - **Charts:** **Cumulative P&L Trend** (with compact currency ticks and balance-masking support), **Win/Loss Distribution**, and **Daily Trade Volume**.
+   - **Execution & Risk:** **Trade Breakdown** (Entries vs. TP/SL exits), **Best & Worst Trades**, **Advanced Analytics** (`Avg Hold Time`, `Profit Factor > 1.5`, `Expectancy`, `Sharpe`, `Sortino`, and `Omega Ratio > 1.0`), and **Risk Metrics** (`Longest Win/Loss Streak`, `Max Drawdown`). *(See [Portfolio Analytics](portfolio-analytics.md) for account-wide Sharpe, Sortino, and Omega formulas.)*
+   - **Signal & Symbol Attribution:** Win-rate breakdowns by **Time of Day**, **Indicator Combo**, **Signal Strength**, **Individual Indicator**, and **Symbol** to help tune `minSignalStrength` and `symbolFilter`.
+   - Every major card header includes an `(i)` info button surfacing plain-English definitions directly in-app.
+2. **History Tab (Cycle Diagnostics & Trade Audit):**
+   - **Latest Cycle Diagnostics:** Collapsible card displaying the latest auto-trade cycle status (`Success`, `Market Closed`, `No Action`, or `Failed`), timestamp, and evaluated/rejected signals.
+   - **Trade Cards:** Tapping any trade opens `TradeExecutionDetailSheet` with entry/exit prices, P&L, execution reason, signal convergence, and raw audit data.
+
 **Recent UI Improvements (commit 861f2bc):**
 - **Auto-Save**: Settings automatically saved on every change (no manual save button)
 - **Countdown Timer**: Real-time countdown to next auto-trade check
@@ -1992,3 +2020,21 @@ Navigator.push(
   - Risk management controls
   - Settings UI
   - Unit tests
+
+---
+
+### 5-Stage Trade Lifecycle Timeline & Execution Auditor (`#339`)
+
+Every automated trade, pending proposal, rejected signal, and automated TP/SL exit surfaces a structured 5-stage audit timeline (`TradeLifecycleTimelineCard` in `lib/widgets/portfolio/trade_lifecycle_timeline_card.dart`) inside `TradeExecutionDetailSheet`, `AutomatedTradeProposalDetailWidget`, and `AgenticTradingPerformanceWidget`:
+
+1. **Signal Qualification:** Composite signal strength and 5 orthogonal indicator cluster badges (*Trend*, *Momentum*, *Volatility*, *Volume*, *Structure*).
+2. **Regime & GEX Context:** Macro regime (`BULLISH`, `NEUTRAL`, `BEARISH`, `RISK_OFF`) plus Dealer GEX positioning, Gamma Flip, Call Wall (`pTrans`), and Put Wall (`nTrans`).
+3. **Reasoning & RiskGuard:** AI Chain-of-Thought or systematic rationale, position sizing mode/caps, and RiskGuard clearance.
+4. **Execution & Slippage (`bps`):** `Signal Price -> Live Quote -> Fill Price` progression and signed execution slippage in basis points:
+   $$\text{slippageBps} = \text{sideSign} \times \frac{P_{\text{fill}} - P_{\text{signal}}}{P_{\text{signal}}} \times 10{,}000$$
+   where $\text{sideSign} = +1$ for `BUY` and $-1$ for `SELL` (positive = adverse slippage; negative = favorable price improvement). `Avg Fill Slippage` is also aggregated in **Performance → Stats → Advanced Analytics**.
+5. **Exit Bracket State:** Active Stop-Loss, Take-Profit, trailing peak (`highestPrice`), and 5-tier partial exit progress for open positions, or realized exit reason and P&L for closed trades.
+
+#### Privacy Masking & Actionable Approval Notifications
+- **Balance Privacy Masking:** Dollar prices, total values, GEX strikes, and realized P&L mask automatically as `$••••` whenever `AccountStore.showBalances` is `false`, while `bps` slippage and indicator clusters remain visible.
+- **Actionable Pending-Approval Notifications:** When `requireApproval: true` queues a new proposal and `notifyOnBuy` is enabled, `AgenticApprovalNotificationService` renders an on-device mini-sparkline PNG with Entry, Stop-Loss, and Take-Profit reference lines alongside **Approve & Submit** (`APPROVE_SUBMIT`) and **Reject** (`REJECT`) actions (mirrored by `sendAgenticTradeNotification` with `type: "pending_approval"`). Tapping **Approve & Submit** executes directly in Paper mode (still enforcing the $\le 3\%$ live-quote guard) and prompts a 1-tap foreground confirmation dialog + `RiskCircuitBreakerService` lockout check in Live mode.

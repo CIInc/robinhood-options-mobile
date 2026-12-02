@@ -27,6 +27,9 @@ import 'package:robinhood_options_mobile/services/agentic_trading_brokerage_serv
 import 'package:robinhood_options_mobile/services/agentic_trading_run_journal.dart';
 import 'package:robinhood_options_mobile/model/macro_assessment.dart';
 import 'package:robinhood_options_mobile/model/automated_trade_proposal.dart';
+import 'package:robinhood_options_mobile/model/trade_lifecycle_event.dart';
+import 'package:robinhood_options_mobile/services/agentic_approval_notification_service.dart';
+import 'package:robinhood_options_mobile/services/risk_circuit_breaker_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
@@ -91,6 +94,27 @@ class AgenticTradingCycleDependencies {
         quoteStore: Provider.of<QuoteStore>(context, listen: false),
         requireFreshQuotes: true,
       );
+}
+
+/// Non-mutating result of a pre-flight dry-run simulation cycle.
+class DryRunSimulationResult {
+  final bool success;
+  final int signalsEvaluated;
+  final int qualifiedSignals;
+  final List<String> qualifiedSymbols;
+  final String riskGuardStatus;
+  final String summary;
+  final DateTime timestamp;
+
+  const DryRunSimulationResult({
+    required this.success,
+    required this.signalsEvaluated,
+    required this.qualifiedSignals,
+    required this.qualifiedSymbols,
+    required this.riskGuardStatus,
+    required this.summary,
+    required this.timestamp,
+  });
 }
 
 class AgenticTradingProvider with ChangeNotifier {
@@ -373,6 +397,9 @@ class AgenticTradingProvider with ChangeNotifier {
       _macroAssessment = assessment;
   MacroAssessment? _previousMacroAssessment;
   MacroAssessment? get previousMacroAssessment => _previousMacroAssessment;
+  @visibleForTesting
+  set previousMacroAssessmentForTesting(MacroAssessment? assessment) =>
+      _previousMacroAssessment = assessment;
   List<MacroAssessment> _macroHistory = [];
   List<MacroAssessment> get macroHistory => _macroHistory;
   bool _isAiAnalysisLoading = false;
@@ -1367,6 +1394,81 @@ class AgenticTradingProvider with ChangeNotifier {
             .toInt(),
       );
     }
+  }
+
+  /// Executes a read-only pre-flight simulation cycle without mutating
+  /// balances, positions, or submitting brokerage orders.
+  Future<DryRunSimulationResult> runDryRunCycle({
+    BuildContext? context,
+    TradeSignalsProvider? tradeSignalsProvider,
+    AgenticTradingConfig? configOverride,
+  }) async {
+    final effectiveConfig = configOverride ?? _config;
+    final strategy = effectiveConfig.strategyConfig;
+    final isReasoningMode =
+        effectiveConfig.tradingMode == TradingMode.reasoning;
+    final signalsProvider = tradeSignalsProvider ??
+        (context != null
+            ? Provider.of<TradeSignalsProvider>(context, listen: false)
+            : null);
+
+    var evaluatedCount = 0;
+    final qualifiedSymbols = <String>[];
+
+    if (signalsProvider != null) {
+      try {
+        final signals = await signalsProvider.fetchSignals(
+          signalType: isReasoningMode ? null : 'BUY',
+          minSignalStrength: strategy.minSignalStrength.round(),
+          sortBy: 'signalStrength',
+          startDate: DateTime.now().subtract(const Duration(days: 7)),
+          interval: strategy.interval,
+        );
+        evaluatedCount = signals.length;
+        final symbolFilter =
+            strategy.symbolFilter.map((s) => s.trim().toUpperCase()).toSet();
+        for (final signal in signals) {
+          final symbol = (signal['symbol'] as String?)?.toUpperCase();
+          if (symbol == null || symbol.isEmpty) continue;
+          if (symbolFilter.isNotEmpty && !symbolFilter.contains(symbol)) {
+            continue;
+          }
+          final strength = (signal['signalStrength'] as num?)?.toDouble() ?? 0;
+          if (strength >= strategy.minSignalStrength &&
+              !qualifiedSymbols.contains(symbol)) {
+            qualifiedSymbols.add(symbol);
+          }
+        }
+      } catch (e) {
+        _log('ℹ️ Dry-run signal lookup skipped/unavailable: $e');
+      }
+    }
+
+    final dailyLimitOk = effectiveConfig.strategyConfig.dailyTradeLimit <= 0 ||
+        _dailyTradeCount < effectiveConfig.strategyConfig.dailyTradeLimit;
+    final budgetOk =
+        effectiveConfig.strategyConfig.totalCapitalBudgetPercent > 0;
+    final riskGuardStatus = !dailyLimitOk
+        ? 'Daily limit reached ($_dailyTradeCount/${effectiveConfig.strategyConfig.dailyTradeLimit})'
+        : !budgetOk
+            ? 'Capital budget is 0%'
+            : 'All RiskGuard gates clear';
+
+    final summary = signalsProvider == null
+        ? 'Simulation verified config & RiskGuard limits (signal feed offline in local preview).'
+        : evaluatedCount == 0
+            ? 'Pipeline connected • 0 signals met >= ${strategy.minSignalStrength.toStringAsFixed(0)}% strength in lookback.'
+            : 'Evaluated $evaluatedCount signals • ${qualifiedSymbols.length} matched strategy threshold.';
+
+    return DryRunSimulationResult(
+      success: dailyLimitOk && budgetOk,
+      signalsEvaluated: evaluatedCount,
+      qualifiedSignals: qualifiedSymbols.length,
+      qualifiedSymbols: qualifiedSymbols.take(5).toList(),
+      riskGuardStatus: riskGuardStatus,
+      summary: summary,
+      timestamp: DateTime.now(),
+    );
   }
 
   @visibleForTesting
@@ -2706,6 +2808,62 @@ class AgenticTradingProvider with ChangeNotifier {
         : null;
   }
 
+  double _extractFillPrice(String responseBody, double fallbackPrice) {
+    try {
+      final decoded = jsonDecode(responseBody);
+      if (decoded is Map) {
+        for (final key in const ['average_price', 'averagePrice', 'price']) {
+          final raw = decoded[key];
+          if (raw is num && raw.isFinite && raw > 0) {
+            return raw.toDouble();
+          }
+          if (raw is String) {
+            final parsed = double.tryParse(raw);
+            if (parsed != null && parsed.isFinite && parsed > 0) {
+              return parsed;
+            }
+          }
+        }
+      }
+    } catch (_) {}
+    return fallbackPrice;
+  }
+
+  ({double? stopLossPrice, double? takeProfitPrice}) _computeSuggestedBracket({
+    required double entryPrice,
+    Map<String, dynamic>? proposal,
+  }) {
+    if (!entryPrice.isFinite || entryPrice <= 0) {
+      return (stopLossPrice: null, takeProfitPrice: null);
+    }
+    final strat = _config.strategyConfig;
+    if (strat.dynamicAtrStopsEnabled) {
+      final rawAtr = proposal?['atr'] ??
+          (proposal?['multiIndicatorResult'] is Map
+              ? ((proposal!['multiIndicatorResult'] as Map)['indicators'] is Map
+                  ? (((proposal['multiIndicatorResult'] as Map)['indicators']
+                          as Map)['atr'] is Map
+                      ? (((proposal['multiIndicatorResult']
+                          as Map)['indicators'] as Map)['atr'] as Map)['value']
+                      : null)
+                  : null)
+              : null);
+      if (rawAtr is num && rawAtr.isFinite && rawAtr > 0) {
+        final atr = rawAtr.toDouble();
+        return (
+          stopLossPrice: (entryPrice - atr * strat.atrStopMultiplier)
+              .clamp(0.01, double.infinity),
+          takeProfitPrice: entryPrice + atr * strat.atrProfitMultiplier,
+        );
+      }
+    }
+    return (
+      stopLossPrice: (entryPrice * (1.0 - strat.stopLossPercent / 100.0))
+          .clamp(0.01, double.infinity),
+      takeProfitPrice: entryPrice * (1.0 + strat.takeProfitPercent / 100.0),
+    );
+  }
+
   /// Returns the live price to enter at, or null when the entry must be skipped.
   /// Without a quote source the stored [price] is returned unchanged.
   Future<double?> _confirmEntryPrice({
@@ -3283,6 +3441,13 @@ class AgenticTradingProvider with ChangeNotifier {
                 proposalPrice > 0) {
               currentPrice = proposalPrice;
             }
+            final double signalPrice = proposalPrice != null &&
+                    proposalPrice.isFinite &&
+                    proposalPrice > 0
+                ? proposalPrice
+                : ((signal['currentPrice'] as num?)?.toDouble() ??
+                    currentPrice);
+            double? liveQuotePrice;
             final action = proposal['action'] as String?;
             final quantity = proposal['quantity'] as int?;
 
@@ -3325,6 +3490,7 @@ class AgenticTradingProvider with ChangeNotifier {
                 requireFreshQuote: requireFreshQuotes,
               );
               if (confirmedPrice == null) continue;
+              liveQuotePrice = confirmedPrice;
               currentPrice = confirmedPrice;
             }
 
@@ -3446,6 +3612,9 @@ class AgenticTradingProvider with ChangeNotifier {
                   'action': normalizedAction,
                   'quantity': quantity,
                   'price': currentPrice,
+                  'signalPrice': signalPrice,
+                  if (liveQuotePrice != null) 'liveQuotePrice': liveQuotePrice,
+                  'paperMode': isPaperMode,
                   'instrument': instrument,
                   'status': 'pending',
                   'reason': reason,
@@ -3453,6 +3622,12 @@ class AgenticTradingProvider with ChangeNotifier {
                   'signal': signal,
                   'proposal': proposal,
                   'assessment': assessment,
+                  if (_macroAssessment != null)
+                    'macroAssessment': <String, dynamic>{
+                      'status': _macroAssessment!.status,
+                      'reason': _macroAssessment!.reason,
+                      'score': _macroAssessment!.score,
+                    },
                 };
                 _pendingOrders.add(pendingOrder);
                 if (userDocRef != null) {
@@ -3460,6 +3635,35 @@ class AgenticTradingProvider with ChangeNotifier {
                 }
                 notifyListeners();
                 _log('📝 Order added to pending approval: $symbol');
+                if (_config.notifyOnBuy) {
+                  final bracket = _computeSuggestedBracket(
+                    entryPrice: currentPrice,
+                    proposal: proposal,
+                  );
+                  unawaited(
+                    AgenticApprovalNotificationService
+                        .showPendingApprovalNotification(
+                      pendingOrder: pendingOrder,
+                      stopLossPrice: bracket.stopLossPrice,
+                      takeProfitPrice: bracket.takeProfitPrice,
+                    ),
+                  );
+                  _sendTradeNotification(
+                    userDocRef,
+                    'pending_approval',
+                    symbol: symbol,
+                    quantity: quantity,
+                    price: currentPrice,
+                    proposalId:
+                        (pendingOrder['firestoreId'] ?? pendingOrder['id'])
+                            ?.toString(),
+                    action: normalizedAction,
+                    confidence: (agentConfidence as num?)?.toDouble() ??
+                        (strength as num?)?.toDouble(),
+                    stopLossPrice: bracket.stopLossPrice,
+                    takeProfitPrice: bracket.takeProfitPrice,
+                  );
+                }
                 continue;
               }
 
@@ -3508,19 +3712,45 @@ class AgenticTradingProvider with ChangeNotifier {
                   signal: signal,
                   status: 'completed',
                 );
-                final tradeRecord = {
+                final fillPrice =
+                    _extractFillPrice(orderResponse.body, currentPrice);
+                final slippageBps = TradeLifecycleAudit.calculateSlippageBps(
+                  action: action,
+                  signalPrice: signalPrice,
+                  fillPrice: fillPrice,
+                );
+                final bracket = _computeSuggestedBracket(
+                  entryPrice: fillPrice,
+                  proposal: proposal,
+                );
+                final tradeRecord = <String, dynamic>{
                   'timestamp': DateTime.now().toIso8601String(),
                   'symbol': symbol,
                   'action': action,
                   'quantity': quantity,
-                  'price': currentPrice,
+                  'price': fillPrice,
+                  'signalPrice': signalPrice,
+                  if (liveQuotePrice != null) 'liveQuotePrice': liveQuotePrice,
+                  if (slippageBps != null) 'slippageBps': slippageBps,
+                  if (bracket.stopLossPrice != null)
+                    'stopLossPrice': bracket.stopLossPrice,
+                  if (bracket.takeProfitPrice != null)
+                    'takeProfitPrice': bracket.takeProfitPrice,
                   'paperMode': isPaperMode,
+                  if (_macroAssessment?.status != null)
+                    'macroStatus': _macroAssessment!.status,
+                  'signal': Map<String, dynamic>.from(signal),
                   'proposal': Map<String, dynamic>.from(proposal),
                   'assessment': assessment != null
                       ? Map<String, dynamic>.from(assessment)
                       : null,
                   'orderResponse': orderResponse.body,
                 };
+                tradeRecord['lifecycleEvents'] =
+                    TradeLifecycleAudit.buildLifecycleEventMaps(
+                  trade: tradeRecord,
+                  strategyConfig: _config.strategyConfig,
+                );
 
                 executedTrades.add(tradeRecord);
                 _autoTradeHistory.insert(0, tradeRecord);
@@ -3542,8 +3772,14 @@ class AgenticTradingProvider with ChangeNotifier {
                     'quantity': quantity,
                     'initialQuantity': quantity,
                     'executedStages': <int>[],
-                    'entryPrice': currentPrice,
-                    'highestPrice': currentPrice,
+                    'entryPrice': fillPrice,
+                    'signalPrice': signalPrice,
+                    if (slippageBps != null) 'slippageBps': slippageBps,
+                    if (bracket.stopLossPrice != null)
+                      'stopLossPrice': bracket.stopLossPrice,
+                    if (bracket.takeProfitPrice != null)
+                      'takeProfitPrice': bracket.takeProfitPrice,
+                    'highestPrice': fillPrice,
                     'paperMode': isPaperMode,
                     'timestamp': DateTime.now().toIso8601String(),
                     'enabledIndicators': List<String>.from(
@@ -3552,6 +3788,7 @@ class AgenticTradingProvider with ChangeNotifier {
                           .map((e) => e.key),
                     ),
                     'entryMacroStatus': _macroAssessment?.status,
+                    'proposal': Map<String, dynamic>.from(proposal),
                   });
                   _log(
                       '📝 Added automated BUY trade: $symbol x$quantity @ \$$currentPrice for TP/SL tracking');
@@ -3762,6 +3999,7 @@ class AgenticTradingProvider with ChangeNotifier {
     PaperTradingStore? paperTradingStore,
     double? heldQuantity,
     dynamic quoteStore,
+    RiskCircuitBreakerService? riskCircuitBreakerService,
   }) async {
     final order = _findPendingOrder(staleOrder);
     if (order == null) {
@@ -3769,6 +4007,19 @@ class AgenticTradingProvider with ChangeNotifier {
       return false;
     }
     if (await _shouldHaltForEmergencyStop(userDocRef)) return false;
+
+    if (!_config.paperTradingMode) {
+      final cbService =
+          riskCircuitBreakerService ?? RiskCircuitBreakerService();
+      final cbConfig = riskCircuitBreakerService != null
+          ? cbService.config
+          : await cbService.loadConfig();
+      if (cbConfig.enabled && (cbConfig.isInCoolingOff || cbConfig.isTripped)) {
+        _log(
+            '🛑 Blocked Live order approval for ${order['symbol']}: Risk Circuit Breaker active');
+        return false;
+      }
+    }
 
     if ((order['action'] as String?)?.toUpperCase() == 'BUY' &&
         (heldQuantity ?? 0) > 0) {
@@ -3786,6 +4037,19 @@ class AgenticTradingProvider with ChangeNotifier {
     final action = order['action'] as String;
     final quantity = order['quantity'] as int;
     var price = (order['price'] as num).toDouble();
+    final proposalMap = order['proposal'] is Map
+        ? Map<String, dynamic>.from(order['proposal'] as Map)
+        : null;
+    final signalMap = order['signal'] is Map
+        ? Map<String, dynamic>.from(order['signal'] as Map)
+        : null;
+    final assessmentMap = order['assessment'] is Map
+        ? Map<String, dynamic>.from(order['assessment'] as Map)
+        : null;
+    final signalPrice = (order['signalPrice'] as num?)?.toDouble() ??
+        (proposalMap?['price'] as num?)?.toDouble() ??
+        price;
+    double? liveQuotePrice = (order['liveQuotePrice'] as num?)?.toDouble();
     final instrument = order['instrument'];
 
     // A queued price can be hours old; never fill an entry far from the market.
@@ -3805,6 +4069,7 @@ class AgenticTradingProvider with ChangeNotifier {
         notifyListeners();
         return false;
       }
+      liveQuotePrice = confirmedPrice;
       price = confirmedPrice;
     }
 
@@ -3839,17 +4104,49 @@ class AgenticTradingProvider with ChangeNotifier {
       const httpCreated = 201;
       if (orderResponse.statusCode == httpOk ||
           orderResponse.statusCode == httpCreated) {
+        final fillPrice = _extractFillPrice(orderResponse.body, price);
+        final slippageBps = TradeLifecycleAudit.calculateSlippageBps(
+          action: action,
+          signalPrice: signalPrice,
+          fillPrice: fillPrice,
+        );
+        final bracket = _computeSuggestedBracket(
+          entryPrice: fillPrice,
+          proposal: proposalMap,
+        );
+        final macroStatus = _macroAssessment?.status ??
+            (order['macroAssessment'] is Map
+                ? (order['macroAssessment'] as Map)['status']?.toString()
+                : null);
+
         // Add to history
-        final tradeRecord = {
+        final tradeRecord = <String, dynamic>{
           'timestamp': DateTime.now().toIso8601String(),
           'symbol': symbol,
           'action': action,
           'quantity': quantity,
-          'price': price,
+          'price': fillPrice,
+          'signalPrice': signalPrice,
+          if (liveQuotePrice != null) 'liveQuotePrice': liveQuotePrice,
+          if (slippageBps != null) 'slippageBps': slippageBps,
+          if (bracket.stopLossPrice != null)
+            'stopLossPrice': bracket.stopLossPrice,
+          if (bracket.takeProfitPrice != null)
+            'takeProfitPrice': bracket.takeProfitPrice,
           'paperMode': isPaperMode,
+          if (macroStatus != null) 'macroStatus': macroStatus,
+          if (order['reason'] != null) 'reason': order['reason'],
+          if (signalMap != null) 'signal': signalMap,
+          if (proposalMap != null) 'proposal': proposalMap,
+          if (assessmentMap != null) 'assessment': assessmentMap,
           'orderResponse': orderResponse.body,
           'approved': true,
         };
+        tradeRecord['lifecycleEvents'] =
+            TradeLifecycleAudit.buildLifecycleEventMaps(
+          trade: tradeRecord,
+          strategyConfig: _config.strategyConfig,
+        );
 
         _autoTradeHistory.insert(0, tradeRecord);
         _addTradeToHistoryFirestore(tradeRecord, userDocRef);
@@ -3868,8 +4165,14 @@ class AgenticTradingProvider with ChangeNotifier {
             'quantity': quantity,
             'initialQuantity': quantity,
             'executedStages': <int>[],
-            'entryPrice': price,
-            'highestPrice': price,
+            'entryPrice': fillPrice,
+            'signalPrice': signalPrice,
+            if (slippageBps != null) 'slippageBps': slippageBps,
+            if (bracket.stopLossPrice != null)
+              'stopLossPrice': bracket.stopLossPrice,
+            if (bracket.takeProfitPrice != null)
+              'takeProfitPrice': bracket.takeProfitPrice,
+            'highestPrice': fillPrice,
             'paperMode': isPaperMode,
             'timestamp': DateTime.now().toIso8601String(),
             'enabledIndicators': List<String>.from(
@@ -3877,7 +4180,8 @@ class AgenticTradingProvider with ChangeNotifier {
                   .where((e) => e.value == true)
                   .map((e) => e.key),
             ),
-            'entryMacroStatus': _macroAssessment?.status,
+            'entryMacroStatus': macroStatus,
+            if (proposalMap != null) 'proposal': proposalMap,
           });
           if (userDocRef != null) {
             // Firestore queues the write locally; waiting for the server ack stalls the UI.
@@ -3915,17 +4219,40 @@ class AgenticTradingProvider with ChangeNotifier {
       final price = (order['price'] as num?)?.toDouble() ?? 0.0;
       final isPaperMode = _config.paperTradingMode;
 
-      final rejectRecord = {
+      final proposalMap = order['proposal'] is Map
+          ? Map<String, dynamic>.from(order['proposal'] as Map)
+          : null;
+      final signalMap = order['signal'] is Map
+          ? Map<String, dynamic>.from(order['signal'] as Map)
+          : null;
+      final assessmentMap = order['assessment'] is Map
+          ? Map<String, dynamic>.from(order['assessment'] as Map)
+          : null;
+      final signalPrice = (order['signalPrice'] as num?)?.toDouble() ??
+          (proposalMap?['price'] as num?)?.toDouble() ??
+          price;
+
+      final rejectRecord = <String, dynamic>{
         'timestamp': DateTime.now().toIso8601String(),
         'symbol': symbol,
         'action': action,
         'quantity': quantity,
         'price': price,
+        'signalPrice': signalPrice,
         'paperMode': isPaperMode,
         'status': 'rejected',
         'reason': order['reason'],
+        'rejectionReason': 'Manually rejected by user',
+        if (signalMap != null) 'signal': signalMap,
+        if (proposalMap != null) 'proposal': proposalMap,
+        if (assessmentMap != null) 'assessment': assessmentMap,
         'rejected': true,
       };
+      rejectRecord['lifecycleEvents'] =
+          TradeLifecycleAudit.buildLifecycleEventMaps(
+        trade: rejectRecord,
+        strategyConfig: _config.strategyConfig,
+      );
 
       _autoTradeHistory.insert(0, rejectRecord);
       _addTradeToHistoryFirestore(rejectRecord, userDocRef);
@@ -4897,19 +5224,42 @@ class AgenticTradingProvider with ChangeNotifier {
                   continue;
                 }
 
-                final exitRecord = {
+                final exitFillPrice =
+                    _extractFillPrice(orderResponse.body, currentPrice);
+                final exitSlippageBps =
+                    TradeLifecycleAudit.calculateSlippageBps(
+                  action: 'SELL',
+                  signalPrice: currentPrice,
+                  fillPrice: exitFillPrice,
+                );
+                final exitRecord = <String, dynamic>{
                   'timestamp': DateTime.now().toIso8601String(),
                   'symbol': symbol,
                   'action': 'SELL',
                   'quantity': quantityToSell,
                   'entryPrice': entryPrice,
-                  'exitPrice': currentPrice,
-                  'profitLoss': (currentPrice - entryPrice) * quantityToSell,
+                  'exitPrice': exitFillPrice,
+                  'signalPrice': currentPrice,
+                  'fillPrice': exitFillPrice,
+                  if (exitSlippageBps != null) 'slippageBps': exitSlippageBps,
+                  'paperMode': isPaperMode,
+                  if (buyTrade['highestPrice'] != null)
+                    'highestPrice': buyTrade['highestPrice'],
+                  'executedStages': List<dynamic>.from(executedStages),
+                  if (buyTrade['proposal'] is Map)
+                    'proposal':
+                        Map<String, dynamic>.from(buyTrade['proposal'] as Map),
+                  'profitLoss': (exitFillPrice - entryPrice) * quantityToSell,
                   'profitLossPercent': profitLossPercent,
                   'reason': exitReason,
                   'orderResponse': orderResponse.body,
                   'enabledIndicators': buyTrade['enabledIndicators'] ?? [],
                 };
+                exitRecord['lifecycleEvents'] =
+                    TradeLifecycleAudit.buildLifecycleEventMaps(
+                  trade: exitRecord,
+                  strategyConfig: _config.strategyConfig,
+                );
 
                 executedExits.add(exitRecord);
                 _executedOrderCount++;
@@ -5147,6 +5497,11 @@ class AgenticTradingProvider with ChangeNotifier {
     int? quantity,
     double? price,
     double? profitLoss,
+    String? proposalId,
+    String? action,
+    double? confidence,
+    double? stopLossPrice,
+    double? takeProfitPrice,
     Map<String, dynamic>? dailyStats,
   }) async {
     if (userDocRef == null || !_isFirebaseAuthenticated) return;
@@ -5163,6 +5518,11 @@ class AgenticTradingProvider with ChangeNotifier {
         if (quantity != null) 'quantity': quantity,
         if (price != null) 'price': price,
         if (profitLoss != null) 'profitLoss': profitLoss,
+        if (proposalId != null) 'proposalId': proposalId,
+        if (action != null) 'action': action,
+        if (confidence != null) 'confidence': confidence,
+        if (stopLossPrice != null) 'stopLossPrice': stopLossPrice,
+        if (takeProfitPrice != null) 'takeProfitPrice': takeProfitPrice,
         if (dailyStats != null) 'dailyStats': dailyStats,
       };
 
