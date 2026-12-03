@@ -2444,7 +2444,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
           if (match != null && (match.equity ?? 0) > 0) return match.equity;
         }
         if ((target.totalValue ?? 0) > 0) return target.totalValue;
-        if ((target.portfolioCash ?? 0) > 0) return target.portfolioCash;
       }
       return null;
     }
@@ -3284,8 +3283,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
 
   Future<void> _pullRefresh() async {
     HapticFeedback.mediumImpact();
-    Provider.of<AccountStore>(context, listen: false).removeAll();
-    Provider.of<PortfolioStore>(context, listen: false).removeAll();
     Provider.of<PortfolioHistoricalsStore>(context, listen: false).removeAll();
     Provider.of<ForexHoldingStore>(context, listen: false).removeAll();
     Provider.of<OptionPositionStore>(context, listen: false).removeAll();
@@ -3308,6 +3305,30 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
       futureStockPositions = null;
       _loadData();
     });
+
+    final refreshFutures = <Future<void>>[
+      if (futureAccounts != null) futureAccounts!.then<void>((_) {}),
+      if (futurePortfolios != null) futurePortfolios!.then<void>((_) {}),
+      if (futureNummusHoldings != null)
+        futureNummusHoldings!.then<void>((_) {}),
+      if (futureOptionPositions != null)
+        futureOptionPositions!.then<void>((_) {}),
+      if (futureStockPositions != null)
+        futureStockPositions!.then<void>((_) {}),
+    ];
+
+    try {
+      await Future.wait(refreshFutures);
+    } catch (error) {
+      debugPrint('Error refreshing portfolio data: $error');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Some portfolio data could not be refreshed.'),
+          ),
+        );
+      }
+    }
   }
 
   void showSettings() {
