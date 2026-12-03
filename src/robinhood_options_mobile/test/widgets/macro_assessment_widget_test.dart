@@ -90,4 +90,35 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('stale cached assessment is labeled and refreshed on display',
+      (tester) async {
+    final provider = _SlowRefreshAgenticProvider();
+    provider.macroAssessmentForTesting = MacroAssessment.fromMap({
+      'status': 'NEUTRAL',
+      'score': 50,
+      'confidence': 70,
+      'reason': 'Cached assessment',
+      'timestamp': DateTime.now()
+          .subtract(const Duration(hours: 8))
+          .millisecondsSinceEpoch,
+    });
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider<AgenticTradingProvider>.value(
+        value: provider,
+        child: const MaterialApp(
+          home: Scaffold(body: MacroAssessmentWidget()),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('Stale · showing last available data'), findsOneWidget);
+    expect(provider.refreshCompleter, isNotNull);
+
+    provider.refreshCompleter!.complete();
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
 }

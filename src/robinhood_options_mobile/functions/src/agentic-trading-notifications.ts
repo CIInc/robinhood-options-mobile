@@ -3,6 +3,7 @@
  *
  * Sends push notifications for agentic trading events:
  * - Trade execution (BUY)
+ * - Trade exits (SELL)
  * - Take Profit exits
  * - Stop Loss exits
  * - Emergency stop activation
@@ -24,6 +25,8 @@ interface NotificationRequest {
   userId: string;
   type:
   | "buy"
+  | "sell"
+  | "sell_summary"
   | "take_profit"
   | "stop_loss"
   | "emergency_stop"
@@ -203,6 +206,8 @@ export const sendAgenticTradeNotification = onCall(async (request) => {
     let signalType = "INFO";
     if (data.type === "buy") signalType = "BUY";
     else if (
+      data.type === "sell" ||
+      data.type === "sell_summary" ||
       data.type === "take_profit" ||
       data.type === "stop_loss" ||
       data.type === "missed_exit" ||
@@ -279,6 +284,12 @@ function checkNotificationPreference(
   switch (type) {
   case "buy":
     return config.notifyOnBuy !== false;
+  case "sell":
+    return config.notifyOnTakeProfit !== false ||
+      config.notifyOnStopLoss !== false;
+  case "sell_summary":
+    return config.notifyOnTakeProfit !== false ||
+      config.notifyOnStopLoss !== false;
   case "take_profit":
     return config.notifyOnTakeProfit !== false;
   case "stop_loss":
@@ -342,6 +353,32 @@ function buildNotificationContent(data: NotificationRequest): {
     return {
       title: `${prefix}🤖 Auto-Buy: ${symbol}`,
       body,
+    };
+  }
+
+  case "sell": {
+    const sign = profitLoss === undefined ? "" : profitLoss >= 0 ? "+" : "-";
+    const result = profitLoss === undefined ?
+      "" :
+      `\nResult: ${sign}$${Math.abs(profitLoss).toFixed(2)}`;
+    return {
+      title: `${prefix}🤖 Auto-Sell: ${symbol}`,
+      body: `Exit: $${price?.toFixed(2)} • Qty: ${quantity}${result}`,
+    };
+  }
+
+  case "sell_summary": {
+    const stats = dailyStats;
+    const totalTrades = stats?.totalTrades ?? 0;
+    const wins = stats?.wins ?? 0;
+    const losses = stats?.losses ?? 0;
+    const totalPnL = stats?.totalPnL ?? 0;
+    const sign = totalPnL >= 0 ? "+" : "-";
+    return {
+      title: `${prefix}🤖 Auto-Sell Summary`,
+      body:
+        `${totalTrades} exits | ${wins} wins / ${losses} losses | ` +
+        `${sign}$${Math.abs(totalPnL).toFixed(2)} P/L`,
     };
   }
 
@@ -470,6 +507,9 @@ function getNotificationColor(type: string): string {
   switch (type) {
   case "buy":
     return "#2196F3"; // Blue
+  case "sell":
+  case "sell_summary":
+    return "#F44336"; // Red
   case "take_profit":
     return "#4CAF50"; // Green
   case "stop_loss":

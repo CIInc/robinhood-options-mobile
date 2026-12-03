@@ -1,0 +1,1157 @@
+"""
+Autonomous AI Software Factory Pipeline Script for RealizeAlpha.
+Executed by Antigravity's run_workflow tool (top-level execution)
+or via command-line interface with --dry-run and parameter flags.
+
+Orchestrates the complete closed-loop software factory lifecycle:
+[Phase 1: Ideation & Rubric Scoring] -> [Phase 2: Triage & Partitioning] ->
+[Phase 3: Maker - Verifier - Critic Execution] -> [Phase 4: Docs & Roadmap Reconciliation] ->
+[Phase 5: Git & Release Readiness] -> Loop iteration if autonomous mode and remaining tasks exist.
+
+Features:
+- Simulation & Dry-Run Mode (dry_run=true / --dry-run)
+- Machine-Readable Adversarial Critic Verdict Schema (CriticAuditVerdict)
+- Structured Telemetry & Cycle Ledger (.agents/.factory_metrics.json)
+- Transient run state persistence & crash recovery (.agents/.factory_run_state.json)
+- Impact-based companion test heuristic mapping
+- Repetitive failure circuit breaker (halts after consecutive failures)
+"""
+
+import asyncio
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import time
+from datetime import datetime, timezone
+
+# -----------------------------------------------------------------------------
+# Runtime Fallbacks (supports standalone testing outside Antigravity runtime)
+# -----------------------------------------------------------------------------
+# run_workflow injects `args`, `agent`, `parallel`, ... into globals. When they are
+# absent (CLI or import from tests), agents are stubbed and return empty results.
+_AGENTS_STUBBED = "agent" not in globals()
+try:
+    _INJECTED_ARGS = dict(args)  # noqa: F821 - injected by run_workflow
+except NameError:
+    _INJECTED_ARGS = None
+
+if "log" not in globals():
+    def log(msg):
+        print(f"[FACTORY] {msg}")
+
+if "phase" not in globals():
+    def phase(name):
+        print(f"\n=== PHASE: {name} ===")
+
+if "agent" not in globals():
+    def agent(*args, **kwargs):
+        async def dummy_agent(prompt, schema=None):
+            return {}
+        return dummy_agent
+
+if "parallel" not in globals():
+    async def parallel(items, fn):
+        return await asyncio.gather(*(fn(item) for item in items))
+
+if "pipeline" not in globals():
+    async def pipeline(items, fn):
+        results = []
+        for item in items:
+            results.append(await fn(item))
+        return results
+
+# -----------------------------------------------------------------------------
+# Parameter Ingestion (from injected `args` dict or CLI arguments)
+# -----------------------------------------------------------------------------
+def parse_cli_args(argv):
+    """Parse --key=value CLI flags into a parameter dict."""
+    _args = {}
+    for arg in argv:
+        if arg.startswith("--mode="):
+            _args["mode"] = arg.split("=", 1)[1]
+        elif arg.startswith("--stages="):
+            _args["stages"] = arg.split("=", 1)[1]
+        elif arg.startswith("--max-parallel="):
+            _args["max_parallel"] = int(arg.split("=", 1)[1])
+        elif arg.startswith("--max-iterations="):
+            _args["max_iterations"] = int(arg.split("=", 1)[1])
+        elif arg.startswith("--failure-limit="):
+            _args["failure_limit"] = int(arg.split("=", 1)[1])
+        elif arg.startswith("--focus="):
+            _args["focus"] = arg.split("=", 1)[1]
+        elif arg == "--dry-run" or arg.startswith("--dry-run="):
+            val = arg.split("=", 1)[1] if "=" in arg else "true"
+            _args["dry_run"] = val
+        elif arg.startswith("--auto-ideate="):
+            _args["auto_ideate"] = arg.split("=", 1)[1]
+        elif arg.startswith("--release-cadence="):
+            _args["release_cadence"] = arg.split("=", 1)[1]
+        elif arg.startswith("--release-threshold="):
+            _args["release_threshold"] = int(arg.split("=", 1)[1])
+        elif arg in ("--metrics", "--show-metrics"):
+            _args["show_metrics"] = True
+        elif arg == "--resume" or arg.startswith("--resume="):
+            _args["resume"] = arg.split("=", 1)[1] if "=" in arg else True
+        elif arg in ("--fresh", "--no-resume"):
+            _args["resume"] = False
+        elif arg.startswith("--summary-out="):
+            _args["summary_out"] = arg.split("=", 1)[1]
+    return _args
+
+
+def configure(params):
+    """Set module-level run parameters. Has no side effects beyond globals."""
+    global mode, stages, max_parallel, max_iterations, consecutive_failure_limit
+    global focus, auto_ideate, dry_run, release_cadence, release_threshold
+    global resume_run, summary_out
+    mode = params.get("mode", "autonomous")
+    stages = params.get("stages", "full")
+    release_cadence = params.get("release_cadence", "milestone")
+    if mode not in ("autonomous", "interactive"):
+        raise ValueError("mode must be 'autonomous' or 'interactive'")
+    if stages not in ("full", "ideate", "implement-batch", "single"):
+        raise ValueError(
+            "stages must be 'full', 'ideate', 'implement-batch', or 'single'"
+        )
+    if release_cadence not in ("milestone", "batch_size", "manual"):
+        raise ValueError(
+            "release_cadence must be 'milestone', 'batch_size', or 'manual'"
+        )
+
+    max_parallel = _positive_int(params, "max_parallel", 1, maximum=4)
+    max_iterations = _positive_int(
+        params, "max_iterations", 3 if mode == "autonomous" else 1
+    )
+    consecutive_failure_limit = _positive_int(params, "failure_limit", 2)
+    focus = params.get("focus", "")
+    if not isinstance(focus, str):
+        raise ValueError("focus must be a string")
+    summary_out = params.get("summary_out", "")
+    if not isinstance(summary_out, str):
+        raise ValueError("summary_out must be a string")
+    auto_ideate = _boolean(params.get("auto_ideate", True), "auto_ideate")
+    dry_run = _boolean(params.get("dry_run", False), "dry_run")
+    resume_default = mode == "autonomous"
+    resume_run = _boolean(params.get("resume", resume_default), "resume")
+    release_threshold = _positive_int(params, "release_threshold", 2)
+
+
+def _positive_int(params, key, default, maximum=None):
+    value = params.get(key, default)
+    if isinstance(value, bool) or not isinstance(value, (int, str)):
+        raise ValueError(f"{key} must be a positive integer")
+    try:
+        parsed = int(value)
+    except (TypeError, ValueError) as error:
+        raise ValueError(f"{key} must be a positive integer") from error
+    if parsed < 1 or (maximum is not None and parsed > maximum):
+        constraint = f" between 1 and {maximum}" if maximum else " greater than 0"
+        raise ValueError(f"{key} must be{constraint}")
+    return parsed
+
+
+def _boolean(value, name):
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        normalized = value.lower()
+        if normalized in ("true", "1", "yes"):
+            return True
+        if normalized in ("false", "0", "no"):
+            return False
+    raise ValueError(f"{name} must be a boolean")
+
+
+CRITIC_INVARIANTS = (
+    "zero_plaintext_credentials",
+    "feature_access_precedence",
+    "trading_safeguards",
+    "balance_visibility_privacy",
+    "backend_security_complexity",
+    "accessibility_ui_polish",
+    "visual_validation",
+    "zero_compile_errors_integrity",
+)
+
+
+def task_requires_visual_validation(targets):
+    """Require a running-app visual check for tasks targeting UI surfaces."""
+    ui_directories = {"widgets", "screens", "pages"}
+    for path in targets:
+        normalized = path.replace("\\", "/").strip("/")
+        parts = normalized.split("/")
+        if any(
+            parts[index] == "lib" and parts[index + 1] in ui_directories
+            for index in range(len(parts) - 1)
+        ):
+            return True
+        if any(part in ("ios", "android") for part in parts):
+            return True
+    return False
+
+
+def task_plan_error(items, limit):
+    """Return a validation error for malformed or overlapping triage tasks."""
+    if not isinstance(items, list):
+        return "triage items must be a list"
+    if len(items) > limit:
+        return f"triage returned {len(items)} tasks; limit is {limit}"
+
+    seen_targets = {}
+    seen_titles = set()
+    for index, item in enumerate(items):
+        if not isinstance(item, dict):
+            return f"task {index + 1} must be an object"
+        title = item.get("title")
+        targets = item.get("target_files")
+        criteria = item.get("acceptance_criteria")
+        if not isinstance(title, str) or not title.strip():
+            return f"task {index + 1} must have a non-empty title"
+        normalized_title = title.strip().casefold()
+        if normalized_title in seen_titles:
+            return f"duplicate task title: {title}"
+        seen_titles.add(normalized_title)
+        if not isinstance(targets, list) or not targets:
+            return f"task '{title}' must specify target_files"
+        if any(not isinstance(path, str) or not path.strip() for path in targets):
+            return f"task '{title}' has an invalid target file"
+        if not isinstance(criteria, list) or not criteria:
+            return f"task '{title}' must specify acceptance_criteria"
+        if any(not isinstance(criterion, str) or not criterion.strip()
+               for criterion in criteria):
+            return f"task '{title}' has invalid acceptance_criteria"
+        issue_number = item.get("issue_number")
+        if issue_number is not None and (
+                not isinstance(issue_number, int) or
+                isinstance(issue_number, bool) or issue_number < 1):
+            return f"task '{title}' has an invalid issue_number"
+
+        for path in targets:
+            normalized_path = os.path.normpath(path)
+            if normalized_path in (".", "..") or "\\" in normalized_path or \
+                    os.path.isabs(normalized_path) or \
+                    normalized_path.startswith(f"..{os.sep}"):
+                return f"task '{title}' has a target outside the repository"
+            previous = seen_targets.get(normalized_path)
+            if previous:
+                return (
+                    f"tasks '{previous}' and '{title}' both target "
+                    f"{normalized_path}"
+                )
+            seen_targets[normalized_path] = title
+    return None
+
+
+def task_is_approved(maker_result, critic_result, require_visual_validation=False):
+    """Require successful maker execution and a complete, unblocked critic pass."""
+    if not isinstance(maker_result, dict) or maker_result.get("success") is not True:
+        return False
+    if require_visual_validation:
+        visual = maker_result.get("visual_validation")
+        if not isinstance(visual, dict) or visual.get("app_launched") is not True:
+            return False
+        if not isinstance(visual.get("runtime"), str) or not visual["runtime"].strip():
+            return False
+        screenshots = visual.get("screenshots")
+        if not isinstance(screenshots, list) or not screenshots or any(
+            not isinstance(item, str) or not item.strip() for item in screenshots
+        ):
+            return False
+        if not isinstance(visual.get("ux_review"), str) or not visual["ux_review"].strip():
+            return False
+    if not isinstance(critic_result, dict) or critic_result.get("approved") is not True:
+        return False
+    invariants = critic_result.get("invariants")
+    if not isinstance(invariants, dict) or any(
+        invariants.get(name) is not True for name in CRITIC_INVARIANTS
+    ):
+        return False
+    blocking_issues = critic_result.get("blocking_issues")
+    return isinstance(blocking_issues, list) and not blocking_issues
+
+
+# Safe defaults so helpers are usable on import (e.g. from unit tests).
+configure({})
+
+STATE_FILE = ".agents/.factory_run_state.json"
+METRICS_FILE = ".agents/.factory_metrics.json"
+
+# -----------------------------------------------------------------------------
+# State & Metrics Utilities
+# -----------------------------------------------------------------------------
+def load_run_state():
+    if not os.path.exists(STATE_FILE):
+        return {"iteration": 0, "completed_tasks": [], "failed_tasks": []}
+    try:
+        with open(STATE_FILE, "r", encoding="utf-8") as f:
+            state = json.load(f)
+    except (OSError, json.JSONDecodeError) as error:
+        raise RuntimeError(f"Unable to read factory run state {STATE_FILE}") from error
+    if not isinstance(state, dict):
+        raise RuntimeError(f"Factory run state {STATE_FILE} must contain an object")
+    if not isinstance(state.get("iteration", 0), int) or \
+            isinstance(state.get("iteration", 0), bool) or \
+            state.get("iteration", 0) < 0:
+        raise RuntimeError(f"Factory run state {STATE_FILE} has an invalid iteration")
+    if not isinstance(state.get("consecutive_failures", 0), int) or \
+            isinstance(state.get("consecutive_failures", 0), bool) or \
+            state.get("consecutive_failures", 0) < 0:
+        raise RuntimeError(
+            f"Factory run state {STATE_FILE} has invalid consecutive_failures"
+        )
+    for key in ("completed_tasks", "failed_tasks", "verified_titles"):
+        if not isinstance(state.get(key, []), list):
+            raise RuntimeError(f"Factory run state {STATE_FILE} has invalid {key}")
+    state.setdefault("iteration", 0)
+    state.setdefault("consecutive_failures", 0)
+    state.setdefault("completed_tasks", [])
+    state.setdefault("failed_tasks", [])
+    state.setdefault("verified_titles", [])
+    return state
+
+
+def save_run_state(state):
+    directory = os.path.dirname(STATE_FILE)
+    os.makedirs(directory, exist_ok=True)
+    temporary_path = None
+    try:
+        with tempfile.NamedTemporaryFile(
+                "w", encoding="utf-8", dir=directory, delete=False) as f:
+            temporary_path = f.name
+            json.dump(state, f, indent=2)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(temporary_path, STATE_FILE)
+    finally:
+        if temporary_path and os.path.exists(temporary_path):
+            os.unlink(temporary_path)
+
+
+def record_factory_metrics(summary_entry):
+    try:
+        os.makedirs(os.path.dirname(METRICS_FILE), exist_ok=True)
+        data = {"runs": []}
+        if os.path.exists(METRICS_FILE):
+            with open(METRICS_FILE, "r", encoding="utf-8") as f:
+                data = json.load(f)
+        data.setdefault("runs", []).append(summary_entry)
+        data["last_run_timestamp"] = summary_entry["timestamp"]
+        data["total_runs"] = len(data["runs"])
+        with open(METRICS_FILE, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=2)
+    except Exception as e:
+        log(f"Warning: Unable to record factory metrics: {e}")
+
+
+def compute_token_similarity(title1: str, title2: str) -> float:
+    """Compute Jaccard similarity between two feature titles to guard against duplicate proposals."""
+    tokens1 = set(title1.lower().replace("-", " ").replace("_", " ").split())
+    tokens2 = set(title2.lower().replace("-", " ").replace("_", " ").split())
+    stop_words = {"a", "an", "the", "in", "on", "for", "and", "or", "to", "with", "v0", "support", "add", "new"}
+    tokens1 = {t for t in tokens1 if t not in stop_words and len(t) > 2}
+    tokens2 = {t for t in tokens2 if t not in stop_words and len(t) > 2}
+    if not tokens1 or not tokens2:
+        return 0.0
+    intersection = tokens1.intersection(tokens2)
+    union = tokens1.union(tokens2)
+    return len(intersection) / len(union)
+
+
+def is_duplicate_proposal(candidate_title: str, existing_titles: list) -> tuple[bool, str]:
+    """Check if a candidate feature is a duplicate of existing roadmap/issue titles."""
+    for existing in existing_titles:
+        sim = compute_token_similarity(candidate_title, existing)
+        if sim >= 0.65:
+            return True, existing
+    return False, ""
+
+
+def categorize_release_items(task_titles: list) -> dict:
+    """Categorize task titles into Keep-a-Changelog sections using Conventional Commits."""
+    categories = {
+        "Added": [],
+        "Fixed": [],
+        "Changed": [],
+        "Security": []
+    }
+    for title in task_titles:
+        lower = str(title).strip().lower()
+        if lower.startswith("feat"):
+            categories["Added"].append(title)
+        elif lower.startswith("fix"):
+            categories["Fixed"].append(title)
+        elif lower.startswith("sec") or "security" in lower:
+            categories["Security"].append(title)
+        elif lower.startswith(("perf", "refactor", "docs", "chore", "style")):
+            categories["Changed"].append(title)
+        else:
+            categories["Added"].append(title)
+    return {k: v for k, v in categories.items() if v}
+
+
+def load_external_context():
+    """Load and sanitize staged external context (telemetry, user feedback, chat briefs, market calendar)."""
+    context_dir = ".agents/context"
+    digest = {}
+    if not os.path.isdir(context_dir):
+        return digest
+
+    subprocess.run(
+        [
+            sys.executable,
+            ".agents/context/scripts/validate_context.py",
+            "--check-templates",
+            "--check-staged",
+        ],
+        check=True,
+    )
+
+    mapping = {
+        "telemetry_crashes": ("telemetry_crashes.json", "telemetry_crashes.template.json"),
+        "user_feedback": ("user_feedback.json", "user_feedback.template.json"),
+        "developer_brief": ("developer_brief.json", "developer_brief.template.json"),
+        "market_calendar": ("market_calendar.json", "market_calendar.template.json"),
+    }
+
+    for key, (live_file, template_file) in mapping.items():
+        target = os.path.join(context_dir, live_file)
+        if not os.path.exists(target) and dry_run:
+            target = os.path.join(context_dir, template_file)
+
+        if os.path.exists(target):
+            try:
+                with open(target, "r", encoding="utf-8") as f:
+                    digest[key] = json.load(f)
+            except Exception as e:
+                log(f"Warning: Failed reading context file {target}: {e}")
+
+    return digest
+
+
+def infer_test_files(target_files):
+    """Impact-based test companion mapping heuristic supporting both flat and nested test hierarchies."""
+    inferred = []
+    for f in target_files:
+        if f.startswith("src/robinhood_options_mobile/lib/"):
+            rel_path = f[len("src/robinhood_options_mobile/lib/"):]
+            base, ext = os.path.splitext(rel_path)
+            basename = os.path.basename(base)
+
+            # 1. Check flat test structure: test/<basename>_test.dart (most common)
+            flat_candidate = f"src/robinhood_options_mobile/test/{basename}_test{ext}"
+            if os.path.exists(flat_candidate):
+                inferred.append(flat_candidate)
+                continue
+
+            # 2. Check nested test structure: test/<rel_path>_test.dart
+            nested_candidate = f"src/robinhood_options_mobile/test/{base}_test{ext}"
+            if os.path.exists(nested_candidate):
+                inferred.append(nested_candidate)
+                continue
+
+            log(f"Warning: No companion test found on disk for {f}. Maker agent should author a new companion test.")
+        elif f.startswith("src/robinhood_options_mobile/functions/src/"):
+            rel_path = f[len("src/robinhood_options_mobile/functions/src/"):]
+            base, ext = os.path.splitext(rel_path)
+            basename = os.path.basename(base)
+
+            flat_candidate = f"src/robinhood_options_mobile/functions/tests/{basename}.test{ext}"
+            if os.path.exists(flat_candidate):
+                inferred.append(flat_candidate)
+                continue
+
+            nested_candidate = f"src/robinhood_options_mobile/functions/tests/{base}.test{ext}"
+            if os.path.exists(nested_candidate):
+                inferred.append(nested_candidate)
+                continue
+
+            log(f"Warning: No backend companion test found on disk for {f}. Maker agent should author a test.")
+    return list(dict.fromkeys(inferred))
+
+
+def select_initial_state(loaded_state, resume_enabled, max_iters, failure_limit):
+    """Resume unfinished run state when enabled, or return a fresh state."""
+    fresh = {
+        "iteration": 0,
+        "consecutive_failures": 0,
+        "completed_tasks": [],
+        "failed_tasks": [],
+        "verified_titles": [],
+    }
+    if not resume_enabled or not loaded_state:
+        return fresh
+    prev_iter = loaded_state.get("iteration", 0)
+    prev_failures = loaded_state.get("consecutive_failures", 0)
+    if 0 < prev_iter < max_iters and prev_failures < failure_limit:
+        return loaded_state
+    return fresh
+
+
+def _safe_repo_path(path, repo_root="."):
+    """Resolve path inside repo_root or raise ValueError if it escapes."""
+    root = os.path.realpath(repo_root)
+    norm = os.path.normpath(path)
+    if norm in (".", "..") or "\\" in path or os.path.isabs(path) or \
+            norm.startswith(f"..{os.sep}"):
+        raise ValueError(f"Unsafe task path outside repository: {path}")
+    candidate = os.path.realpath(os.path.join(root, norm))
+    if candidate != root and not candidate.startswith(root + os.sep):
+        raise ValueError(f"Unsafe task path escaping repository via symlink: {path}")
+    return norm, candidate
+
+
+def snapshot_task_files(paths, repo_root="."):
+    """Snapshot pre-task file bytes (or None if absent) for task-scoped files."""
+    snapshot = {}
+    for path in dict.fromkeys(paths):
+        norm, full = _safe_repo_path(path, repo_root)
+        if os.path.isfile(full):
+            with open(full, "rb") as f:
+                snapshot[norm] = f.read()
+        else:
+            snapshot[norm] = None
+    return snapshot
+
+
+def rollback_task_files(snapshot, repo_root="."):
+    """Restore modified task files and remove newly created task files only."""
+    reverted = []
+    for norm, original in snapshot.items():
+        _, full = _safe_repo_path(norm, repo_root)
+        if original is None:
+            if os.path.isfile(full):
+                os.unlink(full)
+                reverted.append(norm)
+        else:
+            current = None
+            if os.path.isfile(full):
+                with open(full, "rb") as f:
+                    current = f.read()
+            if current != original:
+                os.makedirs(os.path.dirname(full), exist_ok=True)
+                with open(full, "wb") as f:
+                    f.write(original)
+                reverted.append(norm)
+    return reverted
+
+
+# -----------------------------------------------------------------------------
+# Main Async Pipeline
+# -----------------------------------------------------------------------------
+async def run_pipeline():
+    start_time = time.time()
+    log(f"Starting Software Factory pipeline: mode={mode}, stages={stages}, max_parallel={max_parallel}, max_iterations={max_iterations}, dry_run={dry_run}, resume={resume_run}, focus='{focus}'")
+
+    loaded = load_run_state() if (resume_run and os.path.exists(STATE_FILE)) else None
+    state = select_initial_state(
+        loaded, resume_run, max_iterations, consecutive_failure_limit
+    )
+    if state.get("iteration", 0) > 0:
+        log(f"Resuming unfinished run state at iteration {state['iteration']}/{max_iterations}.")
+    consecutive_failures = state.get("consecutive_failures", 0)
+    iteration = state.get("iteration", 0)
+    total_items_attempted = 0
+    total_items_completed = 0
+    total_items_failed = 0
+    circuit_breaker_tripped = False
+    if not dry_run:
+        save_run_state(state)
+
+    while iteration < max_iterations:
+        iteration += 1
+        state["iteration"] = iteration
+        if not dry_run:
+            save_run_state(state)
+        log(f"--- Software Factory Cycle Iteration {iteration}/{max_iterations} ---")
+
+        # ==============================================================================
+        # Phase 1: Ideation & Factory Rubric Scoring (If full stages or ideate requested)
+        # ==============================================================================
+        if stages in ("full", "ideate") and auto_ideate:
+            phase(f"Iteration {iteration} - 1. Ideation & Backlog Discovery")
+            ext_context = load_external_context()
+            if ext_context:
+                log(f"Ingested external context signals: {list(ext_context.keys())}")
+
+            ideation_agent = agent(
+                prompt="""
+You are the Software Factory Ideation Specialist for RealizeAlpha.
+Analyze `PRODUCT.md`, `ROADMAP.md`, open GitHub issues (`gh issue list`), and any staged external context.
+Discover candidate features, gaps, hotfixes, or optimizations aligning with the focus area.
+Evaluate candidates strictly against the Software Factory Readiness Rubric (0-2 pts per dimension, >=6/8 required):
+1. Scope & Boundaries (1-3 files preferred)
+2. Testability (hermetic mocks without live credentials)
+3. Safety Invariants (complies with all 7 safety invariants)
+4. Code Ownership (clear existing ChangeNotifier store or widget)
+
+External Context & Horizon Rules:
+- High-velocity production crashes (from telemetry_crashes) take highest priority as accelerated hotfixes.
+- End-user friction clusters (from user_feedback) guide targeted UI/UX candidates.
+- Developer chat consensus (from developer_brief) guides architectural priorities.
+- Guard against semantic duplicates of existing roadmap items or closed issues.
+- Categorize proposals into current release horizon (matching focus or active milestone) vs future horizon (`future_horizon: true`).
+- Record future items to ROADMAP.md under future milestone sections (e.g. v0.63.0+) without queueing them into the current active cycle.
+
+In autonomous mode (unless dry_run is true), record the top scored candidate(s) directly into ROADMAP.md under the appropriate milestone and associate or create a tracking issue (`gh issue create`).
+If dry_run is enabled, output candidates without modifying files or creating issues.
+""",
+                role="Ideation Specialist"
+            )
+
+            context_snippet = json.dumps(ext_context, indent=2)[:2000] if ext_context else "None"
+            ideation_prompt = f"""
+Discover and rank roadmap candidates for focus area: '{focus}'.
+Check if existing unreleased milestones have gaps or if new high-value features/hotfixes are ready for autonomous delivery.
+Mode: {mode}, DryRun: {dry_run}.
+Previously completed tasks in this factory run: {state.get('completed_tasks', [])}.
+Staged External Context Signals:
+{context_snippet}
+
+Return JSON containing:
+- proposed_items: array of objects with title, rationale, suggested_milestone, future_horizon (boolean), readiness_score (0-8)
+- recorded_to_roadmap: boolean indicating whether items were added to ROADMAP.md
+- summary: executive summary
+"""
+            ideation_schema = {
+                "type": "object",
+                "properties": {
+                    "proposed_items": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "title": {"type": "string"},
+                                "rationale": {"type": "string"},
+                                "suggested_milestone": {"type": "string"},
+                                "future_horizon": {"type": "boolean"},
+                                "readiness_score": {"type": "integer"}
+                            },
+                            "required": ["title", "readiness_score"]
+                        }
+                    },
+                    "recorded_to_roadmap": {"type": "boolean"},
+                    "summary": {"type": "string"}
+                },
+                "required": ["proposed_items", "recorded_to_roadmap"]
+            }
+
+            ideation_result = await ideation_agent(ideation_prompt, ideation_schema)
+            del ideation_agent
+            log(f"Ideation Phase complete: {ideation_result.get('summary', 'Items evaluated')}")
+
+            if stages == "ideate":
+                log("Ideate-only stage requested. Ending pipeline.")
+                break
+
+        # ==============================================================================
+        # Phase 2: Triage & Disjoint Task Partitioning
+        # ==============================================================================
+        phase(f"Iteration {iteration} - 2. Triage & Partition")
+
+        triage_prompt = f"""
+You are the Software Factory Triage Coordinator for RealizeAlpha.
+Inspect ROADMAP.md and open GitHub issues (using git/gh tools).
+Identify up to {1 if stages == "single" else max_parallel} actionable, unchecked ('- [ ]') items from ROADMAP.md.
+Focus area: '{focus}' (if specified).
+Exclude completed or failed tasks in this run: {state.get('completed_tasks', []) + state.get('failed_tasks', [])}.
+Never select an issue carrying the GitHub label 'blocked'. Leave it open and
+exclude it from this run until a human resolves the blocker and removes that
+label.
+
+Crucial rule: The tasks must have DISJOINT file ownership (i.e. no two tasks touch the same store, service, or widget file) so they can execute safely in parallel without merge conflicts.
+
+Return your plan as JSON matching the schema with:
+- items: array of objects containing issue_number, title, target_files, acceptance_criteria, safety_invariants
+- rationale: why these items were selected
+"""
+
+        triage_schema = {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "issue_number": {"type": "integer"},
+                            "title": {"type": "string"},
+                            "target_files": {"type": "array", "items": {"type": "string"}},
+                            "acceptance_criteria": {"type": "array", "items": {"type": "string"}},
+                            "safety_invariants": {"type": "array", "items": {"type": "string"}}
+                        },
+                        "required": ["title", "target_files", "acceptance_criteria"]
+                    }
+                },
+                "rationale": {"type": "string"}
+            },
+            "required": ["items", "rationale"]
+        }
+
+        triage_agent = agent(
+            prompt="You are a senior software architect specializing in repository triage and task decomposition.",
+            role="Triage Architect"
+        )
+
+        plan = await triage_agent(triage_prompt, triage_schema)
+        del triage_agent
+
+        if not isinstance(plan, dict):
+            raise RuntimeError("Invalid triage plan: expected an object")
+        items = plan.get("items", [])
+        task_limit = 1 if stages == "single" else max_parallel
+        validation_error = task_plan_error(items, task_limit)
+        if validation_error:
+            raise RuntimeError(f"Invalid triage plan: {validation_error}")
+        log(f"Triage selected {len(items)} task(s): {[item.get('title') for item in items]}")
+        log(f"Triage rationale: {plan.get('rationale')}")
+
+        if not items:
+            log("No further actionable tasks identified in backlog. Concluding autonomous loop.")
+            break
+
+        # In Dry-Run mode, emit execution DAG and bypass file mutation and commits
+        if dry_run:
+            log("=== DRY-RUN SIMULATION EXECUTION DAG ===")
+            for idx, item in enumerate(items, 1):
+                targets = item.get("target_files", [])
+                tests = infer_test_files(targets)
+                log(f"Task {idx}: '{item.get('title')}' (#{item.get('issue_number')})")
+                log(f"  Target Source Files: {targets}")
+                log(f"  Companion Tests: {tests}")
+                log(f"  Applicable Safety Invariants: {item.get('safety_invariants', [])}")
+            log("Dry-run simulation completed. No files modified, no git commits created.")
+            total_items_attempted += len(items)
+            break
+
+        # ==============================================================================
+        # Phase 3: Staged Maker - Verifier - Critic Loop (Parallel or Sequential)
+        # ==============================================================================
+        phase(f"Iteration {iteration} - 3. Maker-Verifier-Critic Execution")
+
+        async def execute_item_loop(task_item):
+            title = task_item.get("title")
+            issue_no = task_item.get("issue_number")
+            targets = task_item.get("target_files", [])
+            criteria = task_item.get("acceptance_criteria", [])
+            invariants = task_item.get("safety_invariants", [])
+            suggested_tests = infer_test_files(targets)
+            require_visual_validation = task_requires_visual_validation(targets)
+
+            log(f"Starting Maker for: {title} (#{issue_no})")
+            if suggested_tests:
+                log(f"Impact-mapped companion test files: {suggested_tests}")
+            if require_visual_validation:
+                log("UI task: running-app test and screenshot evidence are required.")
+
+            # Snapshot only task-scoped files in shared workspace mode so failed/rejected
+            # tasks can roll back cleanly without touching unrelated developer files.
+            use_branch_workspace = max_parallel > 1
+            task_snapshot = None if use_branch_workspace else snapshot_task_files(
+                list(targets) + list(suggested_tests)
+            )
+
+            # Step 3A: Maker Agent
+            maker = agent(
+                prompt=f"""
+You are an expert Flutter/Dart and Firebase Cloud Functions software engineer working on RealizeAlpha.
+Your task: Implement '{title}' (Issue #{issue_no}).
+Target files: {targets}
+Companion test candidates: {suggested_tests}
+Acceptance criteria:
+{json.dumps(criteria, indent=2)}
+
+Safety invariants to uphold:
+{json.dumps(invariants, indent=2)}
+
+Instructions:
+1. Inspect existing code and write the complete, minimal implementation.
+2. Add or update focused unit and widget tests (prioritize companion test files).
+3. For UI or user-visible flow changes, start the actual app on an available
+   simulator/emulator/device, exercise the changed flow, and capture at least
+   one screenshot for each important changed state. Attach or surface the
+   screenshots as run artifacts; do not commit generated evidence. A short
+   video is optional when it communicates an interaction better than screenshots.
+   Review the running UI for usability, accessibility, balance masking, clear
+   loading/empty/error states, and narrow-screen layout. Make small, directly
+   relevant UI/UX improvements when they clearly help; report when no further
+   improvement is warranted. If no app runtime is available, report the visual
+   check as blocked and do not claim the task passed.
+4. Run the self-healing gate:
+   - For Flutter: `dart format --output=none --set-exit-if-changed .`, `dart analyze`, and `flutter test test/<test_file>.dart`
+   - For Functions: `npm run lint`, `npm run build`, `npm test` in `src/robinhood_options_mobile/functions/`
+5. If errors occur, diagnose and repair (up to 3 attempts).
+6. If blocked by a human approval, permission gate, or external prerequisite,
+   do not retry or work around it. If this task has a GitHub issue, check its
+   labels and add the `blocked` label only if missing; keep the issue open,
+   report the blocker for human resolution, and do not claim success. If adding
+   the label is denied, stop and report that escalation is blocked.
+7. Call finish with your implementation summary, verification results, and
+   visual-validation details. For non-UI changes, mark visual validation
+   not applicable and explain why.
+""",
+                role=f"Maker: {title[:24]}",
+                workspace="branch" if use_branch_workspace else "inherit"
+            )
+
+            maker_result = await maker(
+                "Implement the feature and verify all tests pass cleanly.",
+                {
+                    "type": "object",
+                    "properties": {
+                        "success": {"type": "boolean"},
+                        "summary": {"type": "string"},
+                        "visual_validation": {
+                            "type": "object",
+                            "properties": {
+                                "app_launched": {"type": "boolean"},
+                                "runtime": {"type": "string"},
+                                "screenshots": {
+                                    "type": "array",
+                                    "items": {"type": "string"},
+                                },
+                                "video": {"type": "string"},
+                                "ux_review": {"type": "string"},
+                            },
+                            "required": [
+                                "app_launched",
+                                "runtime",
+                                "screenshots",
+                                "video",
+                                "ux_review",
+                            ],
+                        },
+                    },
+                    "required": ["success", "summary", "visual_validation"],
+                }
+            )
+            del maker
+
+            if not isinstance(maker_result, dict) or \
+                    maker_result.get("success") is not True:
+                if task_snapshot is not None:
+                    reverted = rollback_task_files(task_snapshot)
+                    log(f"Maker did not report success for '{title}'; rolled back {len(reverted)} task file(s): {reverted}")
+                else:
+                    log(f"Maker did not report success for '{title}'; critic review skipped.")
+                return {
+                    "title": title,
+                    "issue_number": issue_no,
+                    "maker_result": maker_result,
+                    "critic_result": {
+                        "approved": False,
+                        "invariants": {},
+                        "blocking_issues": ["Maker did not report successful verification."],
+                    },
+                }
+
+            # Step 3B: Independent Adversarial Critic (Machine-Readable Schema)
+            critic = agent(
+                prompt=f"""
+You are an adversarial QA and Security Auditor for RealizeAlpha.
+Inspect the git diff created for task '{title}'.
+Verify against the acceptance criteria:
+{json.dumps(criteria, indent=2)}
+
+Audit strictly against RealizeAlpha's 7 Core Safety Invariants and the
+additional visual-evidence check:
+1. Zero Plaintext Credentials (SecureTokenStorage exclusively)
+2. FeatureAccessService hierarchy respected
+3. Live-quote BUY guard (>3% deviation) and Paper TP/SL exit isolation
+4. Balance masking across charts/widgets
+5. Cloud Functions auth checks and O(1) indicator space
+6. UI accessibility (Semantics labels) and 320px responsive layout
+7. For UI changes, verify the launched app, changed-flow screenshots, and UX
+   review supplied by the Maker; for non-UI changes, confirm this is not applicable.
+8. Clean compile and strict type safety
+
+Output an approval decision, per-invariant boolean verification, and any blocking issues found.
+""",
+                role=f"Critic: {title[:24]}"
+            )
+
+            critic_schema = {
+                "type": "object",
+                "properties": {
+                    "approved": {"type": "boolean"},
+                    "invariants": {
+                        "type": "object",
+                        "properties": {
+                            "zero_plaintext_credentials": {"type": "boolean"},
+                            "feature_access_precedence": {"type": "boolean"},
+                            "trading_safeguards": {"type": "boolean"},
+                            "balance_visibility_privacy": {"type": "boolean"},
+                            "backend_security_complexity": {"type": "boolean"},
+                            "accessibility_ui_polish": {"type": "boolean"},
+                            "visual_validation": {"type": "boolean"},
+                            "zero_compile_errors_integrity": {"type": "boolean"}
+                        },
+                        "required": [
+                            "zero_plaintext_credentials",
+                            "feature_access_precedence",
+                            "trading_safeguards",
+                            "balance_visibility_privacy",
+                            "backend_security_complexity",
+                            "accessibility_ui_polish",
+                            "visual_validation",
+                            "zero_compile_errors_integrity"
+                        ]
+                    },
+                    "blocking_issues": {"type": "array", "items": {"type": "string"}},
+                    "audit_notes": {"type": "string"}
+                },
+                "required": ["approved", "invariants", "blocking_issues"]
+            }
+
+            critic_result = await critic(
+                "Review the changes and return your structured audit verdict.",
+                critic_schema
+            )
+            del critic
+
+            if not task_is_approved(
+                maker_result, critic_result, require_visual_validation
+            ):
+                if task_snapshot is not None:
+                    reverted = rollback_task_files(task_snapshot)
+                    log(
+                        f"Task '{title}' failed verification/critique; "
+                        f"rolled back {len(reverted)} task file(s): {reverted}"
+                    )
+                else:
+                    log(
+                        f"Task '{title}' failed verification/critique "
+                        "(isolated branch workspace discarded)."
+                    )
+
+            return {
+                "title": title,
+                "issue_number": issue_no,
+                "require_visual_validation": require_visual_validation,
+                "maker_result": maker_result,
+                "critic_result": critic_result
+            }
+
+        # Execute tasks concurrently or sequentially
+        total_items_attempted += len(items)
+        if len(items) > 1 and max_parallel > 1:
+            results = await parallel(items, execute_item_loop)
+        else:
+            results = await pipeline(items, execute_item_loop)
+
+        # Check approval results
+        iteration_successes = 0
+        for res in results:
+            approved = task_is_approved(
+                res.get("maker_result"),
+                res.get("critic_result"),
+                res.get("require_visual_validation", False),
+            )
+            issue_id = res.get("issue_number")
+            if approved:
+                iteration_successes += 1
+                total_items_completed += 1
+                if res.get("title") and res["title"] not in state["verified_titles"]:
+                    state["verified_titles"].append(res["title"])
+                if issue_id and issue_id not in state["completed_tasks"]:
+                    state["completed_tasks"].append(issue_id)
+            else:
+                total_items_failed += 1
+                if issue_id and issue_id not in state["failed_tasks"]:
+                    state["failed_tasks"].append(issue_id)
+
+        save_run_state(state)
+
+        # Circuit breaker logic
+        if iteration_successes == 0 and len(results) > 0:
+            consecutive_failures += 1
+            state["consecutive_failures"] = consecutive_failures
+            save_run_state(state)
+            log(f"Warning: All tasks in iteration {iteration} failed critic review ({consecutive_failures}/{consecutive_failure_limit}).")
+            if consecutive_failures >= consecutive_failure_limit:
+                circuit_breaker_tripped = True
+                log(f"Circuit Breaker Tripped: {consecutive_failures} consecutive failed iterations. Halting autonomous loop to protect repository stability.")
+                break
+        else:
+            consecutive_failures = 0
+            state["consecutive_failures"] = 0
+            save_run_state(state)
+
+        # ==============================================================================
+        # Phase 4: Documentation & Roadmap Reconciliation
+        # ==============================================================================
+        approved_results = [
+            r for r in results
+            if task_is_approved(
+                r.get("maker_result"),
+                r.get("critic_result"),
+                r.get("require_visual_validation", False),
+            )
+        ]
+        if approved_results:
+            phase(f"Iteration {iteration} - 4. Reconcile Documentation & Roadmap")
+
+            reconciler = agent(
+                prompt="""
+You are the RealizeAlpha Documentation & Roadmap Reconciler.
+Given the verified implementations, update:
+1. `ROADMAP.md`: Mark items complete ('- [x]'), ensure issue links are present, keep 'Completed Features' bounded, and reconcile Quick Stats.
+2. `CHANGELOG.md`: Add categorized entries ('Added', 'Changed', 'Fixed').
+3. `PRODUCT.md` and `docs/`: Document new capabilities or architecture as needed.
+4. Run `dart format .` and verify formatting.
+""",
+                role="Docs & Roadmap Reconciler"
+            )
+
+            reconcile_result = await reconciler(
+                f"Reconcile documentation and roadmap for completed items: {json.dumps(approved_results, indent=2)}",
+                {"type": "object", "properties": {"reconciled": {"type": "boolean"}, "summary": {"type": "string"}}, "required": ["reconciled"]}
+            )
+            del reconciler
+            log(f"Reconciliation summary: {reconcile_result.get('summary')}")
+
+            # ==============================================================================
+            # Phase 5: Git & Issue Lifecycle (Dual-Mode)
+            # ==============================================================================
+            phase(f"Iteration {iteration} - 5. Git & Release Readiness")
+
+            if mode == "autonomous":
+                lifecycle = agent(
+                    prompt="""
+You handle Git and GitHub Issue lifecycle in autonomous factory mode.
+For each verified item:
+1. Commit changes referencing the issue (e.g. `feat(...): ... (#<num>)`).
+2. Add a verification comment to the GitHub issue with test evidence and close it (`gh issue close <num>`).
+3. Check if release readiness gates are met; do NOT push release commits to main without explicit human confirmation.
+""",
+                    role="Lifecycle Manager"
+                )
+                lifecycle_result = await lifecycle(
+                    f"Finalize git commits and GitHub issue status for: {json.dumps(approved_results, indent=2)}",
+                    {"type": "object", "properties": {"completed": {"type": "boolean"}, "details": {"type": "string"}}, "required": ["completed"]}
+                )
+                del lifecycle
+                log(f"Lifecycle result: {lifecycle_result.get('details')}")
+            else:
+                log("Interactive mode: Git commits, pushes, and issue closures are held for user confirmation.")
+                break
+
+            # ==============================================================================
+            # Phase 6: Release Cadence & Feature Grouping Decision
+            # ==============================================================================
+            # Release cadence and feature grouping are determined inside the workflow rather
+            # than waiting for an empty backlog, preventing infinite loops with ideation.
+            phase(f"Iteration {iteration} - 6. Release Cadence & Grouping Decision")
+
+            cycle_completed_count = len(state["verified_titles"])
+            should_cut_release = False
+            release_rationale = ""
+
+            if release_cadence == "batch_size" and cycle_completed_count >= release_threshold:
+                should_cut_release = True
+                release_rationale = f"Batch size threshold reached: {cycle_completed_count} verified feature(s) >= {release_threshold}."
+            elif release_cadence == "milestone":
+                if cycle_completed_count >= release_threshold:
+                    should_cut_release = True
+                    release_rationale = f"Milestone release package complete with {cycle_completed_count} verified feature(s)."
+
+            if should_cut_release and cycle_completed_count > 0:
+                log(f"Release Packaging Decision Triggered: {release_rationale}")
+                release_agent = agent(
+                    prompt="""
+You are the RealizeAlpha Release Packaging & Audit Specialist.
+Your task: Bundle verified features from this factory cycle into a cohesive semantic release package.
+1. Group verified features into release notes in CHANGELOG.md.
+2. Determine appropriate version bump ('patch' or 'minor').
+3. Bump version in `src/robinhood_options_mobile/pubspec.yaml`.
+4. Audit the 7 Core Safety Invariants and any applicable visual evidence.
+5. In autonomous mode, prepare the release commit. Note: do NOT push release commits/tags to main without explicit human confirmation.
+""",
+                    role="Release Specialist"
+                )
+
+                categorized_notes = categorize_release_items(
+                    state["verified_titles"]
+                )
+                release_prompt = f"""
+Prepare and group release package for verified tasks: {state['verified_titles']}.
+Categorized Keep-a-Changelog sections: {json.dumps(categorized_notes, indent=2)}.
+Mode: {mode}, DryRun: {dry_run}, Focus: '{focus}', Cadence: '{release_cadence}'.
+"""
+                release_schema = {
+                    "type": "object",
+                    "properties": {
+                        "release_cut": {"type": "boolean"},
+                        "version_bumped": {"type": "string"},
+                        "grouped_features": {"type": "array", "items": {"type": "string"}},
+                        "summary": {"type": "string"}
+                    },
+                    "required": ["release_cut", "summary"]
+                }
+
+                release_result = await release_agent(release_prompt, release_schema)
+                del release_agent
+                log(f"Release Packaging Complete: {release_result.get('summary', 'Package staged')}")
+                log("Concluding autonomous factory run: Target release package was successfully grouped and cut.")
+                break
+
+    duration_sec = round(time.time() - start_time, 2)
+    summary_entry = {
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "mode": mode,
+        "stages": stages,
+        "dry_run": dry_run,
+        "focus": focus,
+        "release_cadence": release_cadence,
+        "release_threshold": release_threshold,
+        "duration_seconds": duration_sec,
+        "iterations_completed": iteration,
+        "items_attempted": total_items_attempted,
+        "items_completed": total_items_completed,
+        "items_failed": total_items_failed,
+        "circuit_breaker_tripped": circuit_breaker_tripped
+    }
+    if dry_run:
+        log("Dry-run: metrics ledger not updated.")
+    else:
+        record_factory_metrics(summary_entry)
+
+    if summary_out:
+        try:
+            summary_dir = os.path.dirname(os.path.abspath(summary_out))
+            os.makedirs(summary_dir, exist_ok=True)
+            with open(summary_out, "w", encoding="utf-8") as f:
+                json.dump(summary_entry, f, indent=2)
+        except OSError as e:
+            log(f"Warning: Unable to write summary file {summary_out}: {e}")
+
+    log(f"Software Factory finished in {duration_sec}s. Completed: {state.get('completed_tasks')}, Failed: {state.get('failed_tasks')}, CircuitBreaker: {circuit_breaker_tripped}.")
+
+
+def main(argv=None):
+    """Entry point for CLI and run_workflow execution."""
+    if _INJECTED_ARGS is not None:
+        params = _INJECTED_ARGS
+    else:
+        argv = sys.argv[1:] if argv is None else argv
+        params = parse_cli_args(argv)
+
+    if params.get("show_metrics"):
+        scripts_dir = os.path.dirname(os.path.abspath(__file__))
+        if scripts_dir not in sys.path:
+            sys.path.insert(0, scripts_dir)
+        import metrics_summary
+        metrics_summary.main([a for a in (argv or []) if a not in ("--metrics", "--show-metrics")])
+        return
+
+    configure(params)
+    if _AGENTS_STUBBED:
+        log("Standalone mode: agents are stubbed; ideation, rubric scores and the "
+            "execution DAG are only produced under run_workflow.")
+    asyncio.run(run_pipeline())
+
+
+# Run only when executed (CLI or run_workflow), never on plain import.
+if __name__ == "__main__" or _INJECTED_ARGS is not None:
+    main()

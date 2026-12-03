@@ -1,5 +1,6 @@
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:robinhood_options_mobile/enums.dart';
@@ -281,6 +282,39 @@ void main() {
       // Step 2: Strategy & Capital Budget
       expect(find.textContaining('Step 2 of 4'), findsOneWidget);
       expect(find.text('Conservative Core'), findsOneWidget);
+
+      final hapticEvents = <MethodCall>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'HapticFeedback.vibrate') {
+            hapticEvents.add(call);
+          }
+          return null;
+        },
+      );
+      addTearDown(() {
+        tester.binding.defaultBinaryMessenger
+            .setMockMethodCallHandler(SystemChannels.platform, null);
+      });
+
+      await tester.ensureVisible(find.text('25%'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ChoiceChip, '25%'));
+      await tester.pump();
+
+      expect(hapticEvents, hasLength(1));
+      expect(
+          hapticEvents.single.arguments, 'HapticFeedbackType.selectionClick');
+      expect(
+        tester
+            .widget<ChoiceChip>(
+              find.widgetWithText(ChoiceChip, '25%'),
+            )
+            .selected,
+        isTrue,
+      );
+
       await tester.tap(find.byKey(const ValueKey('safe-start-next-button')));
       await tester.pumpAndSettle();
 

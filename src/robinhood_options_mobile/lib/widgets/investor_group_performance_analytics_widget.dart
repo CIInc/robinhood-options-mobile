@@ -64,13 +64,14 @@ class _GroupPerformanceAnalyticsWidgetState
     _tabController = TabController(length: 3, vsync: this);
     // Defer analytics loading to after the first frame to avoid assertion errors
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _loadAnalytics();
+      unawaited(_loadAnalytics());
     });
   }
 
-  void _loadAnalytics() {
+  Future<void> _loadAnalytics() async {
     final provider = context.read<GroupPerformanceAnalyticsProvider>();
-    provider.loadGroupPerformanceAnalytics(widget.group.id, _selectedPeriod);
+    await provider.loadGroupPerformanceAnalytics(
+        widget.group.id, _selectedPeriod);
   }
 
   Future<void> _syncPortfolio() async {
@@ -190,7 +191,7 @@ class _GroupPerformanceAnalyticsWidgetState
                   }
 
                   return RefreshIndicator(
-                    onRefresh: () async => _loadAnalytics(),
+                    onRefresh: _loadAnalytics,
                     child: TabBarView(
                       controller: _tabController,
                       children: [

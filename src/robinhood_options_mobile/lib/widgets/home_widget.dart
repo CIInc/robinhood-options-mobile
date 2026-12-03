@@ -78,7 +78,6 @@ import 'package:robinhood_options_mobile/widgets/portfolio/portfolio_section_gri
 import 'package:robinhood_options_mobile/services/portfolio_benchmark_service.dart';
 import 'package:robinhood_options_mobile/services/offline_cache_service.dart';
 import 'package:robinhood_options_mobile/services/offline_sync_service.dart';
-import 'package:robinhood_options_mobile/widgets/analytics_style_card.dart';
 import 'package:robinhood_options_mobile/widgets/home/allocation_widget.dart';
 import 'package:robinhood_options_mobile/widgets/offline_status_banner.dart';
 import 'package:robinhood_options_mobile/widgets/portfolio/action_center_widget.dart';
@@ -233,6 +232,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
   Future<InstrumentPositionStore>? futureStockPositions;
   //Stream<StockPositionStore>? positionStoreStream;
   Future<OptionPositionStore>? futureOptionPositions;
+  int _accountLoadGeneration = 0;
   //Stream<OptionPositionStore>? optionPositionStoreStream;
 
   // Future<List<dynamic>>? futureFuturesAccounts;
@@ -893,7 +893,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
     );
   }
 
-  Future<List<Account>> _loadAggregatedData() async {
+  Future<List<Account>> _loadAggregatedData(int generation) async {
+    if (!_isCurrentAggregateLoad(generation)) return [];
+
     final userStore = Provider.of<BrokerageUserStore>(context, listen: false);
     final users = userStore.items;
     if (users.isEmpty) return [];
@@ -917,6 +919,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
     final results = await Future.wait(
         users.map((user) => _fetchAggregateUserData(user, widget.userDoc)));
 
+    if (!_isCurrentAggregateLoad(generation)) return [];
+
     for (final result in results) {
       result.user.accounts = result.accounts;
     }
@@ -924,6 +928,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
     // Added to fix missing accounts in SharedPreferences after refresh. TODO: Confirm if this is necessary.
     // Save accounts to SharedPreferences
     await userStore.save();
+
+    if (!_isCurrentAggregateLoad(generation)) return [];
 
     final breakdownRows = _buildBrokerBreakdown(results);
     if (mounted) {
@@ -1069,7 +1075,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
   }
 
   Future<PortfolioHistoricals> _loadAggregatedPortfolioHistoricals(
-      ChartDateSpan span, Bounds bounds) async {
+      ChartDateSpan span, Bounds bounds,
+      {int? generation}) async {
+    final requestGeneration = generation ?? _accountLoadGeneration;
     final userStore = Provider.of<BrokerageUserStore>(context, listen: false);
     final users = userStore.items;
     if (users.isEmpty) {
@@ -1105,7 +1113,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
 
     final aggregated = _mergePortfolioHistoricals(historials);
     if (aggregated != null) {
-      if (!mounted) return aggregated;
+      if (!_isCurrentAggregateLoad(requestGeneration)) return aggregated;
       Provider.of<PortfolioHistoricalsStore>(context, listen: false)
           .set(aggregated);
       return aggregated;
@@ -1119,7 +1127,229 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
         0, 0, 0, 0, null, rhInterval, rhSpan, rhBounds, 0, [], false);
   }
 
+  bool _isCurrentAggregateLoad(int generation) =>
+      mounted && generation == _accountLoadGeneration && _isAggregateMode();
+
+  bool _isCurrentSingleAccountLoad(
+      BrokerageUser requestedUser, int generation) {
+    if (!mounted ||
+        generation != _accountLoadGeneration ||
+        !identical(widget.brokerageUser, requestedUser)) {
+      return false;
+    }
+
+    final userStore = Provider.of<BrokerageUserStore>(context, listen: false);
+    final currentUser = userStore.currentUser;
+    final isGuestAccount = currentUser == null &&
+        (requestedUser.source == BrokerageSource.demo ||
+            requestedUser.source == BrokerageSource.paper);
+    return !userStore.aggregateAllAccounts &&
+        (_sameBrokerageUser(currentUser, requestedUser) || isGuestAccount);
+  }
+
+  bool _isCurrentSingleAccountRequest(
+      BrokerageUser requestedUser, int generation, String accountNumber) {
+    return _isCurrentSingleAccountLoad(requestedUser, generation) &&
+        account?.accountNumber == accountNumber;
+  }
+
+  bool _sameBrokerageUser(BrokerageUser? first, BrokerageUser second) =>
+      first != null &&
+      first.source == second.source &&
+      first.userName == second.userName;
+
+  Future<List<Portfolio>> _loadScopedPortfolios(
+      BrokerageUser user, int generation) async {
+    final targetStore = Provider.of<PortfolioStore>(context, listen: false);
+    targetStore.setLoading(true);
+    try {
+      final requestStore = PortfolioStore(persistToHomeWidget: false);
+      final portfolios =
+          await widget.service!.getPortfolios(user, requestStore);
+      if (_isCurrentSingleAccountLoad(user, generation)) {
+        targetStore.removeAll();
+        for (final portfolio in portfolios) {
+          targetStore.add(portfolio);
+        }
+      }
+      return portfolios;
+    } finally {
+      if (_isCurrentSingleAccountLoad(user, generation)) {
+        targetStore.setLoading(false);
+      }
+    }
+  }
+
+  Future<List<ForexHolding>> _loadScopedForexHoldings(
+      BrokerageUser user, int generation) async {
+    final targetStore = Provider.of<ForexHoldingStore>(context, listen: false);
+    targetStore.setLoading(true);
+    try {
+      final requestStore = ForexHoldingStore();
+      final holdings = await widget.service!.getNummusHoldings(
+        user,
+        requestStore,
+        nonzero: !hasQuantityFilters[1],
+        userDoc: widget.userDoc,
+      );
+      if (_isCurrentSingleAccountLoad(user, generation)) {
+        targetStore.removeAll();
+        for (final holding in holdings) {
+          targetStore.add(holding);
+        }
+      }
+      return holdings;
+    } finally {
+      if (_isCurrentSingleAccountLoad(user, generation)) {
+        targetStore.setLoading(false);
+      }
+    }
+  }
+
+  Future<InstrumentPositionStore> _loadScopedStockPositions(
+      BrokerageUser user, int generation) async {
+    final targetStore =
+        Provider.of<InstrumentPositionStore>(context, listen: false);
+    final targetInstruments =
+        Provider.of<InstrumentStore>(context, listen: false);
+    final targetQuotes = Provider.of<QuoteStore>(context, listen: false);
+    final requestStore = InstrumentPositionStore();
+    final requestInstruments = InstrumentStore();
+    final requestQuotes = QuoteStore();
+    for (final instrument in targetInstruments.items) {
+      requestInstruments.add(instrument);
+    }
+    for (final quote in targetQuotes.items) {
+      requestQuotes.add(quote);
+    }
+
+    targetStore.setLoading(true);
+    try {
+      final loaded = await widget.service!.getStockPositionStore(
+        user,
+        requestStore,
+        requestInstruments,
+        requestQuotes,
+        nonzero: !hasQuantityFilters[1],
+        userDoc: widget.userDoc,
+      );
+      if (_isCurrentSingleAccountLoad(user, generation)) {
+        targetStore.removeAll();
+        for (final position in loaded.items) {
+          targetStore.add(position);
+        }
+        for (final instrument in requestInstruments.items) {
+          targetInstruments.addOrUpdate(instrument);
+        }
+        for (final quote in requestQuotes.items) {
+          targetQuotes.addOrUpdate(quote);
+        }
+      }
+      return targetStore;
+    } finally {
+      if (_isCurrentSingleAccountLoad(user, generation)) {
+        targetStore.setLoading(false);
+      }
+    }
+  }
+
+  Future<OptionPositionStore> _loadScopedOptionPositions(
+      BrokerageUser user, int generation) async {
+    final targetStore =
+        Provider.of<OptionPositionStore>(context, listen: false);
+    final targetInstruments =
+        Provider.of<InstrumentStore>(context, listen: false);
+    final requestStore = OptionPositionStore();
+    final requestInstruments = InstrumentStore();
+    for (final instrument in targetInstruments.items) {
+      requestInstruments.add(instrument);
+    }
+
+    targetStore.setLoading(true);
+    try {
+      final loaded = await widget.service!.getOptionPositionStore(
+        user,
+        requestStore,
+        requestInstruments,
+        nonzero: !hasQuantityFilters[1],
+        userDoc: widget.userDoc,
+      );
+      if (_isCurrentSingleAccountLoad(user, generation)) {
+        targetStore.removeAll();
+        for (final position in loaded.items) {
+          targetStore.add(position);
+        }
+        for (final instrument in requestInstruments.items) {
+          targetInstruments.addOrUpdate(instrument);
+        }
+      }
+
+      return targetStore;
+    } finally {
+      if (_isCurrentSingleAccountLoad(user, generation)) {
+        targetStore.setLoading(false);
+      }
+    }
+  }
+
+  Future<PortfolioHistoricals> _loadScopedPortfolioPerformance(
+      BrokerageUser user,
+      int generation,
+      String accountNumber,
+      ChartDateSpan span,
+      Bounds bounds) async {
+    final requestStore = PortfolioHistoricalsStore();
+    final targetStore =
+        Provider.of<PortfolioHistoricalsStore>(context, listen: false);
+    final historicals = await widget.service!.getPortfolioPerformance(
+      user,
+      requestStore,
+      accountNumber,
+      chartBoundsFilter: bounds,
+      chartDateSpanFilter: span,
+    );
+    if (_isCurrentSingleAccountRequest(user, generation, accountNumber)) {
+      targetStore.set(historicals);
+    }
+    return historicals;
+  }
+
+  Future<List<dynamic>> _loadScopedDividends(
+      BrokerageUser user, int generation, String accountNumber) async {
+    final requestStore = DividendStore();
+    final targetStore = Provider.of<DividendStore>(context, listen: false);
+    final instrumentStore =
+        Provider.of<InstrumentStore>(context, listen: false);
+    final dividends = await widget.service!.getDividends(
+      user,
+      requestStore,
+      instrumentStore,
+    );
+    if (_isCurrentSingleAccountRequest(user, generation, accountNumber)) {
+      targetStore.removeAll();
+      for (final dividend in dividends) {
+        targetStore.add(dividend);
+      }
+    }
+    return dividends;
+  }
+
+  Future<List<dynamic>> _loadScopedInterests(
+      BrokerageUser user, int generation, String accountNumber) async {
+    final requestStore = InterestStore();
+    final targetStore = Provider.of<InterestStore>(context, listen: false);
+    final interests = await widget.service!.getInterests(user, requestStore);
+    if (_isCurrentSingleAccountRequest(user, generation, accountNumber)) {
+      targetStore.removeAll();
+      for (final interest in interests) {
+        targetStore.add(interest);
+      }
+    }
+    return interests;
+  }
+
   void _loadData() {
+    final generation = ++_accountLoadGeneration;
     if (widget.brokerageUser == null || widget.service == null) return;
 
     final userStore = Provider.of<BrokerageUserStore>(context, listen: false);
@@ -1129,10 +1359,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
       return;
     }
 
-    final requestedUser = widget.brokerageUser;
+    final requestedUser = widget.brokerageUser!;
 
     if (_isAggregateMode()) {
-      final accountsFuture = _loadAggregatedData();
+      final accountsFuture = _loadAggregatedData(generation);
       futureAccounts = accountsFuture;
       futurePortfolios = null;
       futureNummusHoldings = null;
@@ -1141,6 +1371,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
       accountsFuture.then((accounts) {
         if (!mounted ||
             !identical(futureAccounts, accountsFuture) ||
+            !_isCurrentAggregateLoad(generation) ||
             widget.brokerageUser != requestedUser ||
             accounts.isEmpty) {
           return;
@@ -1159,6 +1390,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
         debugPrint('Error loading aggregated accounts: $error');
         if (mounted &&
             identical(futureAccounts, accountsFuture) &&
+            _isCurrentAggregateLoad(generation) &&
             widget.brokerageUser == requestedUser) {
           try {
             Provider.of<OfflineSyncService>(context, listen: false)
@@ -1176,27 +1408,37 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
       });
     }
 
-    final accountsFuture = widget.service!.getAccounts(
-        widget.brokerageUser!,
-        Provider.of<AccountStore>(context, listen: false),
-        Provider.of<PortfolioStore>(context, listen: false),
-        Provider.of<OptionPositionStore>(context, listen: false),
-        instrumentPositionStore:
-            Provider.of<InstrumentPositionStore>(context, listen: false),
-        userDoc: widget.userDoc);
+    final accountStore = Provider.of<AccountStore>(context, listen: false);
+    final accountsFuture = widget.service!
+        .getAccounts(
+      requestedUser,
+      AccountStore(),
+      PortfolioStore(persistToHomeWidget: false),
+      OptionPositionStore(),
+      instrumentPositionStore: InstrumentPositionStore(),
+      userDoc: widget.userDoc,
+    )
+        .then((accounts) {
+      if (_isCurrentSingleAccountLoad(requestedUser, generation)) {
+        accountStore.removeAll();
+        for (final account in accounts) {
+          accountStore.add(account);
+        }
+      }
+      return accounts;
+    });
     futureAccounts = accountsFuture;
 
     accountsFuture.then((accounts) async {
       if (!mounted ||
           !identical(futureAccounts, accountsFuture) ||
+          !_isCurrentSingleAccountLoad(requestedUser, generation) ||
           widget.brokerageUser != requestedUser ||
           accounts.isEmpty) {
         return;
       }
       // Added to fix missing accounts in SharedPreferences after refresh. TODO: Confirm if this is necessary.
-      requestedUser!.accounts = accounts;
-      final userStore = Provider.of<BrokerageUserStore>(context, listen: false);
-      final accountStore = Provider.of<AccountStore>(context, listen: false);
+      requestedUser.accounts = accounts;
 
       if (accountStore.selectedAccountNumber == null) {
         await accountStore.loadSelectedAccountNumber(_selectionStorageKey());
@@ -1204,6 +1446,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
       await userStore.save();
       if (!mounted ||
           !identical(futureAccounts, accountsFuture) ||
+          !_isCurrentSingleAccountLoad(requestedUser, generation) ||
           widget.brokerageUser != requestedUser) {
         return;
       }
@@ -1226,6 +1469,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
       debugPrint('Error loading accounts: $error');
       if (mounted &&
           identical(futureAccounts, accountsFuture) &&
+          _isCurrentSingleAccountLoad(requestedUser, generation) &&
           widget.brokerageUser == requestedUser) {
         try {
           Provider.of<OfflineSyncService>(context, listen: false)
@@ -1238,137 +1482,111 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
     if (widget.brokerageUser!.source == BrokerageSource.robinhood ||
         widget.brokerageUser!.source == BrokerageSource.demo ||
         widget.brokerageUser!.source == BrokerageSource.paper) {
-      futurePortfolios = widget.service!.getPortfolios(widget.brokerageUser!,
-          Provider.of<PortfolioStore>(context, listen: false));
-      futureNummusHoldings = widget.service!.getNummusHoldings(
-          widget.brokerageUser!,
-          Provider.of<ForexHoldingStore>(context, listen: false),
-          nonzero: !hasQuantityFilters[1],
-          userDoc: widget.userDoc);
-
-      futureOptionPositions = widget.service!.getOptionPositionStore(
-          widget.brokerageUser!,
-          Provider.of<OptionPositionStore>(context, listen: false),
-          Provider.of<InstrumentStore>(context, listen: false),
-          nonzero: !hasQuantityFilters[1],
-          userDoc: widget.userDoc);
-      futureOptionPositions?.then((_) => _persistCurrentPortfolioSnapshot());
-
-      futureStockPositions = widget.service!.getStockPositionStore(
-          widget.brokerageUser!,
-          Provider.of<InstrumentPositionStore>(context, listen: false),
-          Provider.of<InstrumentStore>(context, listen: false),
-          Provider.of<QuoteStore>(context, listen: false),
-          nonzero: !hasQuantityFilters[1],
-          userDoc: widget.userDoc);
-      futureStockPositions?.then((_) => _persistCurrentPortfolioSnapshot());
+      futurePortfolios = _loadScopedPortfolios(requestedUser, generation);
+      futureNummusHoldings =
+          _loadScopedForexHoldings(requestedUser, generation);
+      futureOptionPositions =
+          _loadScopedOptionPositions(requestedUser, generation);
+      futureStockPositions =
+          _loadScopedStockPositions(requestedUser, generation);
     } else if (widget.brokerageUser!.source == BrokerageSource.schwab) {
       final instrumentPositionStore =
           Provider.of<InstrumentPositionStore>(context, listen: false);
-      final instrumentStore =
-          Provider.of<InstrumentStore>(context, listen: false);
-      final quoteStore = Provider.of<QuoteStore>(context, listen: false);
       final optionPositionStore =
           Provider.of<OptionPositionStore>(context, listen: false);
 
       futureStockPositions = (futureAccounts ?? Future.value(<Account>[]))
           .catchError((_) => <Account>[])
           .then<InstrumentPositionStore>((accounts) async {
-        if (accounts.isEmpty) {
+        if (accounts.isEmpty ||
+            !_isCurrentSingleAccountLoad(requestedUser, generation)) {
           return instrumentPositionStore;
         }
-        return await widget.service!.getStockPositionStore(
-            widget.brokerageUser!,
-            instrumentPositionStore,
-            instrumentStore,
-            quoteStore,
-            nonzero: !hasQuantityFilters[1],
-            userDoc: widget.userDoc);
+        return _loadScopedStockPositions(requestedUser, generation);
       }).catchError((error) {
         debugPrint('Error loading stock positions: $error');
         return instrumentPositionStore;
       });
-      futureStockPositions?.then((_) => _persistCurrentPortfolioSnapshot());
 
       futureOptionPositions = (futureAccounts ?? Future.value(<Account>[]))
           .catchError((_) => <Account>[])
           .then<OptionPositionStore>((accounts) async {
-        if (accounts.isEmpty) {
+        if (accounts.isEmpty ||
+            !_isCurrentSingleAccountLoad(requestedUser, generation)) {
           return optionPositionStore;
         }
-        return await widget.service!.getOptionPositionStore(
-            widget.brokerageUser!, optionPositionStore, instrumentStore,
-            nonzero: !hasQuantityFilters[1], userDoc: widget.userDoc);
+        return _loadScopedOptionPositions(requestedUser, generation);
       }).catchError((error) {
         debugPrint('Error loading option positions: $error');
         return optionPositionStore;
       });
-      futureOptionPositions?.then((_) => _persistCurrentPortfolioSnapshot());
     } else if (widget.brokerageUser!.source == BrokerageSource.fidelity) {
-      futureStockPositions = widget.service!.getStockPositionStore(
-          widget.brokerageUser!,
-          Provider.of<InstrumentPositionStore>(context, listen: false),
-          Provider.of<InstrumentStore>(context, listen: false),
-          Provider.of<QuoteStore>(context, listen: false),
-          nonzero: !hasQuantityFilters[1],
-          userDoc: widget.userDoc);
-      futureStockPositions?.then((_) => _persistCurrentPortfolioSnapshot());
-
-      futureOptionPositions = widget.service!.getOptionPositionStore(
-          widget.brokerageUser!,
-          Provider.of<OptionPositionStore>(context, listen: false),
-          Provider.of<InstrumentStore>(context, listen: false),
-          nonzero: !hasQuantityFilters[1],
-          userDoc: widget.userDoc);
-      futureOptionPositions?.then((_) => _persistCurrentPortfolioSnapshot());
+      futureStockPositions =
+          _loadScopedStockPositions(requestedUser, generation);
+      futureOptionPositions =
+          _loadScopedOptionPositions(requestedUser, generation);
     }
+
+    futureOptionPositions?.then((_) {
+      if (_isCurrentSingleAccountLoad(requestedUser, generation)) {
+        _persistCurrentPortfolioSnapshot();
+      }
+    });
+    futureStockPositions?.then((_) {
+      if (_isCurrentSingleAccountLoad(requestedUser, generation)) {
+        _persistCurrentPortfolioSnapshot();
+      }
+    });
   }
 
   void _loadPortfolioHistoricals() {
     if (account == null) return;
+    final generation = _accountLoadGeneration;
     if (_isAggregateMode()) {
       futurePortfolioHistoricals = _loadAggregatedPortfolioHistoricals(
-          chartDateSpanFilter, chartBoundsFilter);
+          chartDateSpanFilter, chartBoundsFilter,
+          generation: generation);
       futurePortfolioHistoricalsYear = _loadAggregatedPortfolioHistoricals(
-          benchmarkChartDateSpanFilter, chartBoundsFilter);
+          benchmarkChartDateSpanFilter, chartBoundsFilter,
+          generation: generation);
       futureDividends = Future.value(
           Provider.of<DividendStore>(context, listen: false).items.toList());
       futureInterests = Future.value(
           Provider.of<InterestStore>(context, listen: false).items.toList());
       return;
     }
+    final requestedUser = widget.brokerageUser!;
+    final accountNumber = account!.accountNumber;
     if (widget.brokerageUser!.source == BrokerageSource.robinhood ||
         widget.brokerageUser!.source == BrokerageSource.demo ||
         widget.brokerageUser!.source == BrokerageSource.paper) {
-      futurePortfolioHistoricals = widget.service!.getPortfolioPerformance(
-          widget.brokerageUser!,
-          Provider.of<PortfolioHistoricalsStore>(context, listen: false),
-          account!.accountNumber,
-          chartBoundsFilter: chartBoundsFilter,
-          chartDateSpanFilter: chartDateSpanFilter);
-
-      futurePortfolioHistoricalsYear = widget.service!.getPortfolioPerformance(
-          widget.brokerageUser!,
-          Provider.of<PortfolioHistoricalsStore>(context, listen: false),
-          account!.accountNumber,
-          chartBoundsFilter: chartBoundsFilter,
-          chartDateSpanFilter: benchmarkChartDateSpanFilter);
-
-      futureDividends = widget.service!.getDividends(
-        widget.brokerageUser!,
-        Provider.of<DividendStore>(context, listen: false),
-        Provider.of<InstrumentStore>(context, listen: false),
-      );
-      futureInterests = widget.service!.getInterests(
-        widget.brokerageUser!,
-        Provider.of<InterestStore>(context, listen: false),
-      );
+      futurePortfolioHistoricals = _loadScopedPortfolioPerformance(
+          requestedUser,
+          generation,
+          accountNumber,
+          chartDateSpanFilter,
+          chartBoundsFilter);
+      futurePortfolioHistoricalsYear = _loadScopedPortfolioPerformance(
+          requestedUser,
+          generation,
+          accountNumber,
+          benchmarkChartDateSpanFilter,
+          chartBoundsFilter);
+      futureDividends =
+          _loadScopedDividends(requestedUser, generation, accountNumber);
+      futureInterests =
+          _loadScopedInterests(requestedUser, generation, accountNumber);
 
       if (widget.brokerageUser!.source == BrokerageSource.robinhood &&
           widget.service is RobinhoodService) {
         (widget.service! as RobinhoodService)
             .getFuturesAccounts(widget.brokerageUser!, account!)
-            .then((accounts) => _updateFuturesPositions(accounts));
+            .then((accounts) => _updateFuturesPositions(
+                  accounts: accounts,
+                  generation: generation,
+                  requestedUser: requestedUser,
+                  accountNumber: accountNumber,
+                ));
       }
     } else {
       futurePortfolioHistoricals = null;
@@ -2445,7 +2663,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
           if (match != null && (match.equity ?? 0) > 0) return match.equity;
         }
         if ((target.totalValue ?? 0) > 0) return target.totalValue;
-        if ((target.portfolioCash ?? 0) > 0) return target.portfolioCash;
       }
       return null;
     }
@@ -2633,30 +2850,56 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
     return (changeToday, changePercentToday);
   }
 
-  void _updateFuturesPositions([List<dynamic>? accounts]) async {
+  Future<void> _updateFuturesPositions({
+    List<dynamic>? accounts,
+    int? generation,
+    BrokerageUser? requestedUser,
+    String? accountNumber,
+  }) async {
+    final requestGeneration = generation ?? _accountLoadGeneration;
+    final user = requestedUser ?? widget.brokerageUser;
+    final requestedAccountNumber = accountNumber ?? account?.accountNumber;
+    var requestedFuturesAccountId = futuresAccountId;
     if (accounts != null && accounts.isNotEmpty) {
-      futuresAccountId = null;
+      requestedFuturesAccountId = null;
       var futuresAccount = accounts.firstWhere(
           (f) => f != null && f['accountType'] == 'FUTURES',
           orElse: () => null);
       if (futuresAccount != null) {
-        futuresAccountId = futuresAccount['id'];
+        requestedFuturesAccountId = futuresAccount['id'];
       }
     }
-    if (futuresAccountId != null) {
+    if (requestedFuturesAccountId != null) {
       if (!mounted) return;
       final robinhoodService = widget.service;
       if (robinhoodService is! RobinhoodService ||
-          widget.brokerageUser?.source != BrokerageSource.robinhood) {
+          user == null ||
+          user.source != BrokerageSource.robinhood ||
+          requestedAccountNumber == null) {
         return;
       }
-      var store = Provider.of<FuturesPositionStore>(context, listen: false);
-      if (futuresAccountId == null) {
-        store.removeAll();
+      if (!_isCurrentSingleAccountRequest(
+          user, requestGeneration, requestedAccountNumber)) {
         return;
       }
-      await robinhoodService.getFuturesPositions(
-          widget.brokerageUser!, store, futuresAccountId!);
+      futuresAccountId = requestedFuturesAccountId;
+      final requestStore = FuturesPositionStore();
+      final loaded = await robinhoodService.getFuturesPositions(
+          user, requestStore, requestedFuturesAccountId);
+      if (!_isCurrentSingleAccountRequest(
+              user, requestGeneration, requestedAccountNumber) ||
+          futuresAccountId != requestedFuturesAccountId) {
+        return;
+      }
+      Provider.of<FuturesPositionStore>(context, listen: false)
+          .set(loaded.isNotEmpty ? loaded : requestStore.items.toList());
+    } else if (mounted &&
+        user != null &&
+        requestedAccountNumber != null &&
+        _isCurrentSingleAccountRequest(
+            user, requestGeneration, requestedAccountNumber)) {
+      futuresAccountId = null;
+      Provider.of<FuturesPositionStore>(context, listen: false).removeAll();
     }
   }
 
@@ -3168,7 +3411,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
             if (futuresAccountId == null && account != null) {
               var accounts = await (widget.service! as RobinhoodService)
                   .getFuturesAccounts(widget.brokerageUser!, account!);
-              _updateFuturesPositions(accounts);
+              _updateFuturesPositions(accounts: accounts);
             } else {
               _updateFuturesPositions();
             }
@@ -3263,30 +3506,22 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
     prevChartBoundsFilter = chartBoundsFilter;
     chartBoundsFilter = bounds;
     // futurePortfolioHistoricals = null;
-    var portfolioHistoricalStore =
-        Provider.of<PortfolioHistoricalsStore>(context, listen: false);
     if (_isAggregateMode()) {
       await _loadAggregatedPortfolioHistoricals(
-          chartDateSpanFilter, chartBoundsFilter);
+          chartDateSpanFilter, chartBoundsFilter,
+          generation: _accountLoadGeneration);
     } else {
-      await widget.service!.getPortfolioPerformance(widget.brokerageUser!,
-          portfolioHistoricalStore, account!.accountNumber,
-          chartBoundsFilter: chartBoundsFilter,
-          chartDateSpanFilter: chartDateSpanFilter);
+      await _loadScopedPortfolioPerformance(
+          widget.brokerageUser!,
+          _accountLoadGeneration,
+          account!.accountNumber,
+          chartDateSpanFilter,
+          chartBoundsFilter);
     }
-    // await widget.service!.getPortfolioHistoricals(
-    //     widget.brokerageUser!,
-    //     portfolioHistoricalStore,
-    //     account!.accountNumber,
-    //     chartBoundsFilter,
-    //     chartDateSpanFilter);
-    portfolioHistoricalStore.notify();
   }
 
   Future<void> _pullRefresh() async {
     HapticFeedback.mediumImpact();
-    Provider.of<AccountStore>(context, listen: false).removeAll();
-    Provider.of<PortfolioStore>(context, listen: false).removeAll();
     Provider.of<PortfolioHistoricalsStore>(context, listen: false).removeAll();
     Provider.of<ForexHoldingStore>(context, listen: false).removeAll();
     Provider.of<OptionPositionStore>(context, listen: false).removeAll();
@@ -3309,6 +3544,30 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
       futureStockPositions = null;
       _loadData();
     });
+
+    final refreshFutures = <Future<void>>[
+      if (futureAccounts != null) futureAccounts!.then<void>((_) {}),
+      if (futurePortfolios != null) futurePortfolios!.then<void>((_) {}),
+      if (futureNummusHoldings != null)
+        futureNummusHoldings!.then<void>((_) {}),
+      if (futureOptionPositions != null)
+        futureOptionPositions!.then<void>((_) {}),
+      if (futureStockPositions != null)
+        futureStockPositions!.then<void>((_) {}),
+    ];
+
+    try {
+      await Future.wait(refreshFutures);
+    } catch (error) {
+      debugPrint('Error refreshing portfolio data: $error');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Some portfolio data could not be refreshed.'),
+          ),
+        );
+      }
+    }
   }
 
   void showSettings() {

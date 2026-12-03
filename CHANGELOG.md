@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Added
+- **Autonomous AI Software Factory tooling ([`docs/software-factory.md`](docs/software-factory.md)):** closed-loop `software-factory` skill and `factory_pipeline.py` workflow (ideation → triage → Maker–Verifier–Critic → docs → git → in-workflow release decision), developer CLI [`scripts/factory.sh`](scripts/factory.sh), metrics dashboard & sticky PR/webhook formatters (`metrics_summary.py`), staged external context with Zero-PII validation ([`.agents/context/`](.agents/context/README.md)), `software-factory-verify.yml` / parameterized `software-factory-dispatch.yml` (sticky PR summary comment + Slack/Teams/Discord webhooks), unit tests for the Python tooling, [`CONTRIBUTING.md`](CONTRIBUTING.md), and ADRs in [`docs/adr/`](docs/adr/README.md).
+- **Auto-Sell Trade Notifications:** added individual exit pushes and a grouped Auto-Sell Summary for larger batches; individual notification taps open the instrument Activity section, while summaries open trading performance ([`docs/agentic-trading.md`](docs/agentic-trading.md)).
+- **Paginated Trade Signal Browsing:** added cursor-based 200-document pages, bounded to 1,000 fetched signals, and surfaced proposal failures while limiting retries to transient errors.
+
+### Changed
+- `cd.yml` now treats `flutter analyze` as a blocking gate and builds Cloud Functions TypeScript, with pre-existing analyzer warnings resolved in `option_order.dart`, `home_widget.dart`, and `instrument_widget.dart`.
+- Software Factory pipeline hardening: unfinished healthy runs auto-resume in autonomous mode (`--fresh` starts clean), target-scoped task snapshot rollback reverts only touched task/companion files on failure, fail-closed external context validation before prompts, strict 7-invariant critic gating, and triage plan overlap/bounds validation.
+
+### Removed
+- Legacy per-tool hook configuration (`hooks.disabled.json`), `.agents/archive/`, and no-op hook scripts (`.agents/scripts/auto_format.sh`, `verify_formatting.sh`) retired under ADR-001.
 ## [0.62.10] - 2026-12-01
 
 **Interactive 5-Stage Trade Lifecycle Timeline, Performance UI Modernization & Macro Overflow Fix**
@@ -46,7 +59,6 @@ All notable changes to this project will be documented in this file.
 ### Fixed
 - **Agentic Trading Performance Type Casting ([`lib/widgets/agentic_trading_performance_widget.dart`](src/robinhood_options_mobile/lib/widgets/agentic_trading_performance_widget.dart)):**
   - Hardened dynamic map and numeric type casting when aggregating indicator performance diagnostics.
-
 ## [0.62.8] - 2026-11-25
 
 **Reliable Background Cycle Retry on Lease Contention**

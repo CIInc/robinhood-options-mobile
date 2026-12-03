@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:robinhood_options_mobile/model/brokerage_user.dart';
 import 'package:robinhood_options_mobile/model/notification_item.dart';
@@ -45,7 +47,7 @@ class _NotificationCenterWidgetState extends State<NotificationCenterWidget> {
   @override
   void initState() {
     super.initState();
-    _loadData();
+    unawaited(_loadData());
   }
 
   @override
@@ -54,10 +56,16 @@ class _NotificationCenterWidgetState extends State<NotificationCenterWidget> {
     super.dispose();
   }
 
-  void _loadData() {
+  Future<void> _loadData() async {
+    final future = _fetchCombinedNotifications();
     setState(() {
-      _futureNotifications = _fetchCombinedNotifications();
+      _futureNotifications = future;
     });
+    try {
+      await future;
+    } catch (error) {
+      debugPrint('Error loading notification center data: $error');
+    }
   }
 
   Future<List<NotificationItem>> _fetchCombinedNotifications() async {
@@ -328,7 +336,7 @@ class _NotificationCenterWidgetState extends State<NotificationCenterWidget> {
           final filteredItems = _filterItems(allItems);
 
           return RefreshIndicator(
-            onRefresh: () async => _loadData(),
+            onRefresh: _loadData,
             child: Column(
               children: [
                 _buildSearchBar(),

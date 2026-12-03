@@ -931,30 +931,6 @@ class _InstrumentWidgetState extends State<InstrumentWidget> {
     });
   }
 
-  void _scrollToCategoryHeader() {
-    if (!_scrollController.hasClients) return;
-    final renderObject = _categoryHeaderKey.currentContext?.findRenderObject();
-    if (renderObject is RenderSliver) {
-      final pinnedAppBarHeight =
-          kToolbarHeight + MediaQuery.paddingOf(context).top;
-      final targetOffset = math.max(
-        0.0,
-        renderObject.constraints.precedingScrollExtent - pinnedAppBarHeight,
-      );
-      _scrollController.animateTo(
-        targetOffset.clamp(0.0, _scrollController.position.maxScrollExtent),
-        duration: const Duration(milliseconds: 300),
-        curve: Curves.easeInOutCubic,
-      );
-    } else {
-      _scrollController.animateTo(
-        0.0,
-        duration: const Duration(milliseconds: 300),
-        curve: Curves.easeInOutCubic,
-      );
-    }
-  }
-
   void _scrollToTop() {
     if (!_scrollController.hasClients) return;
     _scrollController.animateTo(
@@ -1053,12 +1029,26 @@ class _InstrumentWidgetState extends State<InstrumentWidget> {
       }
 
       // Generate new signal via initiateTradeProposal
-      await tradeSignalsProvider.initiateTradeProposal(
+      final proposalResult = await tradeSignalsProvider.initiateTradeProposal(
         symbol: widget.instrument.symbol,
         currentPrice: price,
         portfolioState: portfolioState,
         config: agenticTradingProvider.config,
       );
+      final proposalFailure =
+          TradeSignalsProvider.proposalFailureMessage(proposalResult);
+      if (proposalFailure != null) {
+        if (mounted) {
+          messenger.showSnackBar(
+            SnackBar(
+              content: Text('Error generating signal: $proposalFailure'),
+              behavior: SnackBarBehavior.floating,
+              duration: const Duration(seconds: 3),
+            ),
+          );
+        }
+        return;
+      }
 
       // Wait briefly to ensure Firestore write has completed
       await Future.delayed(const Duration(milliseconds: 500));
@@ -2799,12 +2789,6 @@ class _InstrumentWidgetState extends State<InstrumentWidget> {
         }
 
         for (final order in workingOptionOrders) {
-          final firstLeg = order.legs.isNotEmpty ? order.legs.first : null;
-          final sideStr = firstLeg?.side?.toUpperCase() ?? '';
-          final optTypeStr = firstLeg?.optionType?.toUpperCase() ?? '';
-          final strikeStr = firstLeg?.strikePrice != null
-              ? '\$${formatCompactNumber.format(firstLeg!.strikePrice)}'
-              : '';
           final title =
               "${order.direction.isNotEmpty ? '${order.direction[0].toUpperCase()}${order.direction.substring(1)} ' : ''}${order.strategy}";
           final priceStr = order.price != null
@@ -6625,9 +6609,9 @@ class _InstrumentWidgetState extends State<InstrumentWidget> {
                                             fontWeight: FontWeight.bold))),
                             title: Text(
                                 optionOrder.legs.isNotEmpty
-                                    ? "${optionOrder.chainSymbol} \$${formatCompactNumber.format(optionOrder.legs.first.strikePrice)} ${optionOrder.strategy ?? ''} ${optionOrder.legs.first.expirationDate != null ? formatCompactDate.format(optionOrder.legs.first.expirationDate!) : ''}"
+                                    ? "${optionOrder.chainSymbol} \$${formatCompactNumber.format(optionOrder.legs.first.strikePrice)} ${optionOrder.strategy} ${optionOrder.legs.first.expirationDate != null ? formatCompactDate.format(optionOrder.legs.first.expirationDate!) : ''}"
                                         .trim()
-                                    : "${optionOrder.chainSymbol} ${optionOrder.strategy ?? ''}"
+                                    : "${optionOrder.chainSymbol} ${optionOrder.strategy}"
                                         .trim(),
                                 style: const TextStyle(
                                     fontSize: 16.0,

@@ -34,7 +34,7 @@ class _MacroAssessmentWidgetState extends State<MacroAssessmentWidget> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final provider =
           Provider.of<AgenticTradingProvider>(context, listen: false);
-      if (provider.macroAssessment == null) {
+      if (provider.macroAssessment == null || provider.isMacroAssessmentStale) {
         _fetchAssessment();
       }
     });
@@ -102,6 +102,8 @@ class _MacroAssessmentWidgetState extends State<MacroAssessmentWidget> {
         ),
       );
     }
+
+    final isStale = provider.isMacroAssessmentStale;
 
     final statusColor = _getStatusColor(context, assessment.status);
 
@@ -475,25 +477,36 @@ class _MacroAssessmentWidgetState extends State<MacroAssessmentWidget> {
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
                         Text(
-                          'Update: ${_formatDate(assessment.timestamp)}',
+                          'Updated ${_formatDate(assessment.timestamp)}',
                           style:
                               Theme.of(context).textTheme.bodySmall?.copyWith(
-                                    color: colorScheme.onSurface
-                                        .withValues(alpha: 0.4),
+                                    color: isStale
+                                        ? colorScheme.error
+                                        : colorScheme.onSurface
+                                            .withValues(alpha: 0.4),
                                     fontSize: 10,
+                                    fontWeight: isStale
+                                        ? FontWeight.w600
+                                        : FontWeight.normal,
                                   ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
                         Text(
-                          'Next Review: 4:00 PM ET',
-                          style:
-                              Theme.of(context).textTheme.bodySmall?.copyWith(
-                                    color: colorScheme.onSurface
-                                        .withValues(alpha: 0.25),
-                                    fontSize: 8,
-                                    fontWeight: FontWeight.w300,
-                                  ),
+                          isStale
+                              ? 'Stale · showing last available data'
+                              : 'Next refresh ${_formatDate(assessment.timestamp.add(AgenticTradingProvider.macroAssessmentFreshnessWindow))}',
+                          style: Theme.of(context)
+                              .textTheme
+                              .bodySmall
+                              ?.copyWith(
+                                color: isStale
+                                    ? colorScheme.error.withValues(alpha: 0.8)
+                                    : colorScheme.onSurface
+                                        .withValues(alpha: 0.4),
+                                fontSize: 8,
+                                fontWeight: FontWeight.w300,
+                              ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
@@ -654,6 +667,19 @@ class _MacroAssessmentWidgetState extends State<MacroAssessmentWidget> {
   String _formatDate(DateTime date) {
     final now = DateTime.now();
     final difference = now.difference(date);
+
+    if (difference.isNegative) {
+      final until = date.difference(now);
+      if (until.inMinutes < 60) {
+        return 'in ${until.inMinutes}m';
+      } else if (until.inHours < 24) {
+        return 'in ${until.inHours}h';
+      }
+
+      final timeStr =
+          "${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}";
+      return '${date.month}/${date.day} $timeStr';
+    }
 
     if (difference.inMinutes < 1) {
       return 'Just now';

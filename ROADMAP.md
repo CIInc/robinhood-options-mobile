@@ -41,12 +41,12 @@ This document outlines the planned features, enhancements, and delivery mileston
 
 **RealizeAlpha** is a professional-grade mobile trading and analytics platform designed for multi-account investing, quantitative derivatives risk modeling, and safety-first automated execution. This roadmap outlines current development priorities, upcoming release milestones, and completed platform capabilities.
 
-**Last reviewed:** December 1, 2026 · **Current app version:** 0.62.10
+**Last reviewed:** December 3, 2026 · **Current app version:** 0.62.10
 
 ### Quick Stats
-- **Completed checklist items:** 84 high-level capability blocks (81 checked items, 500+ sub-features)
-- **Planned checklist items:** 40 actionable tasks across focused semantic minor releases (`v0.63.0`–`v0.65.0`: 7, `v0.66.0`–`v0.68.0`: 8, `v0.69.0`–`v0.74.0`: 21, `v1.0.0+` Exploratory: 4)
-- **GitHub issues:** 151 total — 58 open and 93 closed (as of December 1, 2026)
+- **Completed checklist items:** 83 checked boxes (78 top-level entries and 5 nested subtasks; 500+ sub-features)
+- **Planned checklist items:** 42 actionable tasks across focused semantic minor releases (`v0.63.0`–`v0.65.0`: 7, `v0.66.0`–`v0.68.0`: 8, `v0.69.0`–`v0.74.0`: 23, `v1.0.0+` Exploratory: 4)
+- **GitHub issues:** 153 total — 51 open and 102 closed (as of December 3, 2026)
 - **Planning focus:** Uphold reliability, client-side credential security, and test coverage over speculative breadth; prioritize execution safety, risk circuit breakers, and institutional derivatives analytics.
 
 ### Key Highlights
@@ -189,6 +189,8 @@ RealizeAlpha follows **Semantic Versioning (`MAJOR.MINOR.PATCH`)** for planned w
 - [ ] **Natural Language AI Strategy Copilot & Instant Mini-Backtest Tuning** ([#346](https://github.com/CIInc/robinhood-options-mobile/issues/346), [Tracking: #84](https://github.com/CIInc/robinhood-options-mobile/issues/84), [#109](https://github.com/CIInc/robinhood-options-mobile/issues/109)):
   - Conversational Gemini-powered strategy designer translating plain-English trader requests into strictly validated `TradeStrategyConfig` schemas with parameter diff cards.
   - Run instant on-device 60-day mini-backtests over cached S&P 500 bars to provide immediate win rate, profit factor, and drawdown feedback before applying.
+- [ ] **Trade Notification Context & Quick Controls** ([#355](https://github.com/CIInc/robinhood-options-mobile/issues/355)): Add fast access to notification preferences and privacy-safe, selected-account exposure context in the in-app notification experience; keep sensitive holdings and balances out of lock-screen payloads.
+- [ ] **Notification Delivery Observability & Content Experiments** ([#354](https://github.com/CIInc/robinhood-options-mobile/issues/354)): Add bounded aggregate delivery outcomes that distinguish provider acceptance from device display, then evaluate privacy-safe, controllable notification-content experiments.
 - [ ] **Mobile UX & Platform-Specific Improvements** ([#117](https://github.com/CIInc/robinhood-options-mobile/issues/117)): Add tablet-optimized layouts, haptic feedback, and voice-assistant integration while retaining the existing landscape and dark-mode support.
 - [ ] **Comprehensive Widget Test Coverage** ([#90](https://github.com/CIInc/robinhood-options-mobile/issues/90)): Expand screen-level interaction, golden, accessibility, and CI-integrated widget testing.
 
@@ -365,9 +367,10 @@ RealizeAlpha follows **Semantic Versioning (`MAJOR.MINOR.PATCH`)** for planned w
 
 ### Notifications & Multi-Channel Alerts
 - [x] **Trade Signal Push Notification Intent & Cold-Start Deep Linking** (v0.61.4, [docs](docs/trade-signal-notifications.md)): Declared `FLUTTER_NOTIFICATION_CLICK` intent filter in Android manifest, captured local notification launch details from terminated state, resolved fallback demo user for unhydrated stores, and routed to Trade Signals tab with `InstrumentWidget` / `TradeInstrumentWidget` on action.
-- [x] **Multi-Channel Alert Routing & Custom Sounds** (v0.59.0, [docs](docs/custom-alerts.md), [#115](https://github.com/CIInc/robinhood-options-mobile/issues/115)): Push, In-App, Email, SMS, and Webhook dispatch with critical-only gating, custom audio, quiet hours, and 5 dedicated Android/APNs priority notification channels.
+- [x] **Multi-Channel Alert Routing & Custom Sounds** (v0.59.0, [docs](docs/custom-alerts.md), [#115](https://github.com/CIInc/robinhood-options-mobile/issues/115)): Push and In-App delivery, with optional Email/SMS/Webhook queue routing, critical-only gating, custom sounds, quiet hours, and 5 dedicated Android/APNs priority channels. End-to-end Email/SMS provider delivery remains open in #115.
 - [x] **Action Center Real-Time Alerts** (`PortfolioAlertService`): Actionable alert engine covering options expiration (0DTE/1DTE/2DTE), early assignment, earnings calendar, dividend reminders, unusual volume, and margin health.
 - [x] **Multi-Condition Alert Builder** (v0.38.0): Combine price, volume, RSI, and GEX levels into dynamic triggered notifications.
+- **Tracked follow-ups:** [Trade notification context & quick controls (#355)](https://github.com/CIInc/robinhood-options-mobile/issues/355) and [delivery observability & content experiments (#354)](https://github.com/CIInc/robinhood-options-mobile/issues/354).
 
 ### Cash Management, Banking & Retirement
 - [x] **Retirement Planning & Gold Match Maximizer** (v0.56.0, [docs](docs/multi-account-and-retirement.md), [#139](https://github.com/CIInc/robinhood-options-mobile/issues/139)): Interactive compounding projection calculator and Robinhood Gold IRA 3% match tracking.
@@ -376,6 +379,7 @@ RealizeAlpha follows **Semantic Versioning (`MAJOR.MINOR.PATCH`)** for planned w
 - [x] **Banking, ACH Transfers & Statements** (v0.45.0): Monitor deposits, withdrawals, clearing status, linked bank accounts, and Form 1099 tax documents.
 
 ### Performance, Battery & Security Architecture
+- [x] **Autonomous AI Software Factory & Continuous Engineering Loops** ([docs](docs/software-factory.md), [PR #353](https://github.com/CIInc/robinhood-options-mobile/pull/353)): Closed-loop Maker–Verifier–Critic architecture, multi-item parallel workflows with run state recovery (`.factory_run_state.json`), repetitive failure circuit breaker, companion test mapping, path-filtered verification gates (`software-factory-verify.yml`), and canonical `software-*` skills.
 - [x] **High-Frequency Stream Throttling & Battery Optimization** (v0.59.0, [docs](docs/streaming-performance-and-battery.md), [#124](https://github.com/CIInc/robinhood-options-mobile/issues/124)): 250ms per-symbol update throttling, viewport-bounded streaming subscriptions, memory optimization, and background stream pausing.
 - [x] **Zero Plaintext Credentials (`SecureTokenStorage`)**: Brokerage OAuth tokens and MCP credentials stored in platform Keychain/Keystore via `flutter_secure_storage`; hardware-backed key enforcement remains an open platform-specific requirement ([#88](https://github.com/CIInc/robinhood-options-mobile/issues/88)).
 - [x] **4-Tier Feature Access & Beta Labs System** (v0.58.0, [docs](docs/feature-access-and-beta-gating.md), [#239](https://github.com/CIInc/robinhood-options-mobile/issues/239)): Dynamic Remote Config kill switches, per-user feature flags, and self-serve Beta Labs opt-in.

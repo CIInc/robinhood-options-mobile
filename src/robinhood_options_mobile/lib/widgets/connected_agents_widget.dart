@@ -1,4 +1,6 @@
 import 'dart:convert';
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:robinhood_options_mobile/model/brokerage_user.dart';
@@ -40,7 +42,7 @@ class _ConnectedAgentsWidgetState extends State<ConnectedAgentsWidget> {
   @override
   void initState() {
     super.initState();
-    _loadData();
+    unawaited(_loadData());
   }
 
   @override
@@ -49,11 +51,16 @@ class _ConnectedAgentsWidgetState extends State<ConnectedAgentsWidget> {
     super.dispose();
   }
 
-  void _loadData() {
+  Future<void> _loadData() async {
+    final future = widget.service.getExternalTokensModel(widget.brokerageUser);
     setState(() {
-      _futureTokens =
-          widget.service.getExternalTokensModel(widget.brokerageUser);
+      _futureTokens = future;
     });
+    try {
+      await future;
+    } catch (error) {
+      debugPrint('Error loading connected agent tokens: $error');
+    }
   }
 
   void _copyToClipboard(String text, String label) {
@@ -845,7 +852,7 @@ class _ConnectedAgentsWidgetState extends State<ConnectedAgentsWidget> {
           });
 
           return RefreshIndicator(
-            onRefresh: () async => _loadData(),
+            onRefresh: _loadData,
             child: ListView(
               padding:
                   const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12.0),

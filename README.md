@@ -36,7 +36,7 @@ For full product context and architectural boundaries, see [PRODUCT.md](PRODUCT.
 
 ### Trade Signals, Backtesting & Agentic Trading
 *   **[On-Device Background Auto-Trading & EOD Exit Status](docs/agentic-trading.md#execution-modes-and-lifecycle-guarantees):** Best-effort Workmanager checks use an automatic Paper quote source (active supported brokerage first, then the first linked Robinhood/Schwab feed), with optional pinning when multiple feeds are linked. On iOS, brokerage OAuth credentials use Keychain `AfterFirstUnlock` so background tasks can access them while locked after the first unlock following reboot. A bounded on-device activity journal records task lifecycle events, and scheduling is reconciled when the app resumes. Live orders use the active account. Paper fills and TP/SL exits stay in a separate per-user ledger; Paper exit monitoring does not require a selected Live account. Live auto-trading requires confirmation before switching the active brokerage; background cadence and EOD execution are not guaranteed.
-*   **[Multi-Indicator Agentic Trading, Sizing Simulator & Progressive Disclosure UI](docs/agentic-trading.md):** Autonomous and semi-autonomous trading featuring a **Progressive Disclosure UI** (streamlined Simplified Mode default with 4 primary controls vs. deep Quant Pro Mode), an exhaustive **[Automated Trading Configuration Handbook](docs/agentic-trading.md#the-complete-automated-trading-configuration-handbook)**, **5-Stage Trade Lifecycle Timeline & Execution Auditor** (signal clusters, Macro/GEX, RiskGuard, `bps` fill slippage, and actionable `requireApproval` sparkline notifications), **Advanced Position Sizing Modes** (`fixedShares`, `targetDollar`, `dynamicRisk`), cumulative concentration limits (`maxShares` vs. `maxPercent`), an interactive **Position Sizing Simulator**, a **[19-Indicator Technical Evaluation System](docs/multi-indicator-trading.md)** across 15m, 1h, and 1d intervals, **Agentic Reasoning Mode**, live-quote BUY price validation, **[Custom Indicators](docs/agentic-trading.md#custom-indicators)**, strategy templates, and a **5-Tier GEX Sequential Stop Queue** with trailing stops and emergency kill switches.
+*   **[Multi-Indicator Agentic Trading, Sizing Simulator & Progressive Disclosure UI](docs/agentic-trading.md):** Autonomous and semi-autonomous trading featuring a **Progressive Disclosure UI** (streamlined Simplified Mode default with 4 primary controls vs. deep Quant Pro Mode), an exhaustive **[Automated Trading Configuration Handbook](docs/agentic-trading.md#the-complete-automated-trading-configuration-handbook)**, **5-Stage Trade Lifecycle Timeline & Execution Auditor** (signal clusters, Macro/GEX, RiskGuard, `bps` fill slippage, and actionable `requireApproval` sparkline notifications), **Auto-Buy/Auto-Sell push notifications** that deep-link to instrument Activity, **Advanced Position Sizing Modes** (`fixedShares`, `targetDollar`, `dynamicRisk`), cumulative concentration limits (`maxShares` vs. `maxPercent`), an interactive **Position Sizing Simulator**, a **[19-Indicator Technical Evaluation System](docs/multi-indicator-trading.md)** across 15m, 1h, and 1d intervals, **Agentic Reasoning Mode**, live-quote BUY price validation, **[Custom Indicators](docs/agentic-trading.md#custom-indicators)**, strategy templates, and a **5-Tier GEX Sequential Stop Queue** with trailing stops and emergency kill switches.
 *   **[Macro Regime Assessment](docs/macro-assessment.md):** 19-indicator institutional macro engine (VIX, MOVE, Yield Curve, Credit Spreads, Market Breadth) classifying global market regimes (`RISK_ON`, `RISK_OFF`, `NEUTRAL`) with weighted 0–100 scoring, plain-English posture explanations, and strategy guidance.
 *   **[Historical Backtesting & Alpha Discovery](docs/backtesting.md):** Test multi-indicator strategies across custom date ranges and intervals with equity curves, Sharpe ratio, profit factor, drawdown analytics, reusable templates, macro-regime attribution and 70/30 walk-forward stability analysis, **[Alpha Factor Discovery](docs/alpha-factor-discovery.md)** (Information Coefficient & ICIR), and **[Event Study Analyzer](docs/event-study.md)**.
 
@@ -59,6 +59,7 @@ For full product context and architectural boundaries, see [PRODUCT.md](PRODUCT.
 ### Platform, Security & Mobile Experience
 *   **[Zero-Plaintext Security & Feature Gating](docs/secure-token-storage.md):** Hardware-backed credential encryption via `flutter_secure_storage` (iOS Keychain / Android Keystore), biometric authentication (FaceID/TouchID), **[Balance Visibility Masking](docs/ui-improvements.md#balance-privacy--navigation-v0370)**, and **[Feature Access & Beta Labs Gating](docs/feature-access-and-beta-gating.md)**.
 *   **[Native Mobile Experience & Offline Resilience](docs/offline-mode-and-resilient-caching.md):** Encrypted **[Offline Mode & Resilient Caching](docs/offline-mode-and-resilient-caching.md)**, **[iOS Live Activities & Dynamic Island](docs/ios-live-activities-and-dynamic-island.md)**, **[Home Screen Widgets](docs/home-widgets.md)**, **[Trade Signal Push Notifications](docs/trade-signal-notifications.md)**, **[Custom Price & Event Alerts](docs/custom-alerts.md)**, **[Universal Deep Linking & Referrals](docs/deep-linking.md)**, and **[Material 3 UI & Accessibility Polish](docs/ui-improvements.md)**.
+*   **[Autonomous AI Software Factory](docs/software-factory.md):** Repository-level engineering automation featuring a closed-loop **Maker–Verifier–Critic** architecture, parallel task fan-out over disjoint files, self-healing quality gates (`dart format`, `dart analyze`, `npm run lint/build`), 7-rule safety invariant audits, and Dual-Mode git/issue lifecycle tooling.
 
 
 ## Architecture Overview
@@ -293,18 +294,12 @@ _You can do this automatically in VS Code by installing the eslint plugin._
 #### Change a user role to admin
 
 - Download Service Account private key from [https://console.firebase.google.com/project/realizealpha/settings/serviceaccounts/adminsdk](https://console.firebase.google.com/project/realizealpha/settings/serviceaccounts/adminsdk)
-- Open `src/robinhood_options_mobile/firebase/firebase-admin.js` Node.js file.
-    - Change the path of the downloaded file at the following line: `var serviceAccount = require("/path/to/service-account-key.json");`
-    - Change the UID of the user that you want to grant the `admin` role to:
-        ```js
-        admin.credential.setCustomUserClaims('<USER_UID>', {
-            role: 'admin'
-        });
-        ```
-- Save and execute the Node.js script from the `firebase` folder.
+- From the `firebase` folder, set the downloaded key's path and the user's Firebase Authentication login email when running the script:
     ```bash
-    node firebase-admin.js
+    GOOGLE_APPLICATION_CREDENTIALS="/path/to/service-account-key.json" \
+    ADMIN_EMAIL="you@example.com" node firebase-admin.js
     ```
+    The script looks up the account by email and sets its `role: 'admin'` custom claim. It also reapplies the claims for the existing user IDs configured in the script. Keep the service-account key private and do not commit it.
 
 ### Seed Agentic Trading Data
 To seed initial data for the [Agentic Trading](docs/agentic-trading.md) feature, run the following command in the `functions` directory:
@@ -455,15 +450,55 @@ flutter test integration_test/app_test.dart
 
 ## Contribute
 
-Before contributing or running coding agents in this repository, review [AGENTS.md](AGENTS.md) for architectural guidelines, security/trading invariants, and verification commands, and [PRODUCT.md](PRODUCT.md) for product principles and scope boundaries.
+Before contributing or running coding agents in this repository, review [CONTRIBUTING.md](CONTRIBUTING.md) for full developer and agent contribution workflows, [AGENTS.md](AGENTS.md) for architectural guidelines, security/trading invariants, and verification commands, and [PRODUCT.md](PRODUCT.md) for product principles and scope boundaries.
 
 ### Agent Skills & Workflows
 
-RealizeAlpha provides structured agent skills for roadmap planning, implementation, and documentation synchronization:
+RealizeAlpha provides structured agent skills for roadmap planning, autonomous software factory execution, release auditing, and documentation synchronization (see [`docs/software-factory.md`](docs/software-factory.md) and its [`Quick-Reference CLI Cheat Sheet`](docs/software-factory.md#11-quick-reference-cli-cheat-sheet) for usage modes, step-by-step interactive prompts, and `./scripts/factory.sh` commands):
 
-- **Roadmap Ideation ([`.github/skills/roadmap-ideation/SKILL.md`](.github/skills/roadmap-ideation/SKILL.md)):** Propose evidence-backed roadmap items and link GitHub issues (`> /roadmap-ideation`).
-- **Roadmap Execution ([`.agents/skills/roadmap/SKILL.md`](.agents/skills/roadmap/SKILL.md)):** Implement the highest-priority actionable feature from [ROADMAP.md](ROADMAP.md) end-to-end with tests and docs (`> /roadmap`).
-- **Automated Documentation Sync ([`.github/skills/update-docs/SKILL.md`](.github/skills/update-docs/SKILL.md)):** Increment the app version and synchronize `CHANGELOG.md`, `ROADMAP.md`, `README.md`, and `.github/copilot-instructions.md` (`> /update-docs [nextversion]`).
+- **Autonomous Software Factory ([`.github/skills/software-factory/SKILL.md`](.github/skills/software-factory/SKILL.md)):** Orchestrate full-cycle autonomous software factory pipelines (`ideate -> implement -> critic -> docs -> release-check`), simulation dry-runs, or parallel multi-item batches via `run_workflow` (`> /software-factory` or `./scripts/factory.sh`).
+- **Software Implementation ([`.github/skills/software-implementation/SKILL.md`](.github/skills/software-implementation/SKILL.md)):** Implement the highest-priority actionable feature from [ROADMAP.md](ROADMAP.md) end-to-end with tests, self-healing quality gates, and invariant audits (`> /software-implementation`).
+- **Software Ideation ([`.github/skills/software-ideation/SKILL.md`](.github/skills/software-ideation/SKILL.md)):** Propose evidence-backed roadmap items, score against the Software Factory Readiness Rubric, and link GitHub issues (`> /software-ideation`).
+- **Software Release ([`.github/skills/software-release/SKILL.md`](.github/skills/software-release/SKILL.md)):** Prepare releases, audit safety invariants and roadmap completion, run quality gates, and verify CI/CD deployment (`> /software-release`).
+- **Automated Documentation Sync ([`.github/skills/update-docs/SKILL.md`](.github/skills/update-docs/SKILL.md)):** Synchronize `CHANGELOG.md`, `ROADMAP.md`, `README.md`, `PRODUCT.md`, `docs/`, and `.github/copilot-instructions.md` with automated drift verification (`> /update-docs [nextversion]`).
+
+#### Running the Software Factory
+
+Choose how much autonomy you want when invoking the factory in chat:
+
+| Goal | Command / Pattern | Behavior |
+|---|---|---|
+| **1 cycle, pause after every step** | `/software-factory mode="interactive" stages="single" max_iterations=1` *(run inline in chat, see below)* | Pauses for approval after Ideation, Triage/Spec, Maker + Tests, Adversarial Critic, and Docs/Git commit. |
+| **1 item, pause only before commit** | `/software-implementation mode="interactive" count=1` | Runs implementation, verification gates, and critic audit, then stops for review before `git commit` or closing issues. |
+| **Preview / Dry-run (zero writes)** | `/software-factory mode="interactive" stages="single" max_iterations=1 dry_run=true` | Previews candidate tasks, target files, companion tests, and safety invariants without modifying files, state, or metrics. |
+| **Continuous autonomous loop** | `/software-factory mode="autonomous" stages="full" max_iterations=3 focus="<area>"` | Loops via `run_workflow` across up to `max_iterations` cycles, auto-resuming unfinished healthy checkpoints (`resume=false` / `--fresh` starts clean). Still asks before pushing release tags to `main`. |
+| **Manual stage-by-stage turns** | `/software-ideation` $\to$ `/software-implementation` $\to$ `/update-docs` $\to$ `/software-release` | Invoke each skill in its own turn for explicit manual boundaries between discovery, coding, docs, and release prep. |
+
+**Step-by-step interactive prompt (copy-paste into chat):**
+
+```text
+/software-factory mode="interactive" stages="single" max_iterations=1
+Run inline in this conversation (not via run_workflow) and pause for my confirmation after each step:
+1. Ideation (or set auto_ideate=false to pick an existing item from ROADMAP.md)
+2. Triage & Spec (selected item, target files, companion tests, safety invariants)
+3. Maker + Self-Healing Quality Gates (code + test output)
+4. Adversarial Critic (7-invariant verdict)
+5. Docs/ROADMAP sync & Git commit
+```
+
+> **Note:** Background `run_workflow` runs of [`factory_pipeline.py`](.github/skills/software-factory/scripts/factory_pipeline.py) with `mode="interactive"` execute 1 cycle through Phases 1–4 automatically and stop before Phase 5 (`git commit`, `git push`, `gh issue close`), because background workflow scripts cannot prompt mid-run. Running inline in chat allows pausing at every step.
+
+**Local Developer CLI (`./scripts/factory.sh`):**
+
+```bash
+./scripts/factory.sh context check             # Validate .agents/context/ schemas & Zero-PII rules
+./scripts/factory.sh context sample telemetry  # Generate mock crash fixture for local simulation
+./scripts/factory.sh dry-run "portfolio"       # Simulate pipeline control flow without writing state/metrics
+./scripts/factory.sh metrics [--ascii]         # Display telemetry summary (Markdown or ASCII)
+./scripts/factory.sh reset                     # Clear .agents/.factory_run_state.json checkpoint
+```
+
+> Standalone terminal runs of [`scripts/factory.sh`](scripts/factory.sh) stub the LLM agents (exercising control flow, context validation, and metrics only); real agent coding and critiques run through your AI chat host or `run_workflow`.
 
 ## Future Enhancements
 

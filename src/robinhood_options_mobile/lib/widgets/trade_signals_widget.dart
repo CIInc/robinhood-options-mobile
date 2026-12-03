@@ -73,6 +73,8 @@ class TradeSignalsWidget extends StatefulWidget {
 }
 
 class TradeSignalsWidgetState extends State<TradeSignalsWidget> {
+  static const String _refreshStatusItem = 'REFRESH_STATUS';
+
   // Filter State
   String? signalStrengthCategory; // 'STRONG' | 'MODERATE' | 'WEAK' | null
   Map<String, String> selectedIndicators = {};
@@ -83,6 +85,7 @@ class TradeSignalsWidgetState extends State<TradeSignalsWidget> {
   int tradeSignalLimit = 50;
   bool useTradingSettings = false;
   final TextEditingController _searchController = TextEditingController();
+  final ScrollController _filterScrollController = ScrollController();
   String _searchQuery = '';
   Timer? _debounce;
   bool _isFirstLoad = true;
@@ -91,6 +94,7 @@ class TradeSignalsWidgetState extends State<TradeSignalsWidget> {
   @override
   void dispose() {
     _searchController.dispose();
+    _filterScrollController.dispose();
     _debounce?.cancel();
     super.dispose();
   }
@@ -109,6 +113,35 @@ class TradeSignalsWidgetState extends State<TradeSignalsWidget> {
 
   void refresh() {
     _fetchTradeSignalsWithFilters();
+  }
+
+  void _loadMoreSignals() {
+    if (tradeSignalLimit >= TradeSignalsProvider.maxSignalQueryResults) return;
+    setState(() {
+      final nextLimit = tradeSignalLimit + 50;
+      tradeSignalLimit = nextLimit > TradeSignalsProvider.maxSignalQueryResults
+          ? TradeSignalsProvider.maxSignalQueryResults
+          : nextLimit;
+    });
+    _fetchTradeSignalsWithFilters();
+  }
+
+  Future<void> refreshAndWait() async {
+    if (!mounted) return;
+    _fetchTradeSignalsWithFilters();
+    try {
+      await Provider.of<TradeSignalsProvider>(context, listen: false)
+          .waitForTradeSignalsReady();
+    } on TimeoutException {
+      if (!mounted) return;
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Trade signals are taking longer than expected and will update when available.',
+          ),
+        ),
+      );
+    }
   }
 
   void _fetchTradeSignalsWithFilters() {
@@ -288,19 +321,30 @@ class TradeSignalsWidgetState extends State<TradeSignalsWidget> {
           // Add Load More button if not searching locally and limit reached
           if (_searchQuery.isEmpty &&
               tradeSignalsProvider.tradeSignals.length >= tradeSignalLimit) {
-            listItems.add("LOAD_MORE");
+            if (tradeSignalLimit < TradeSignalsProvider.maxSignalQueryResults) {
+              listItems.add("LOAD_MORE");
+            } else {
+              listItems.add("SIGNAL_LIMIT_REACHED");
+            }
           }
+        }
+
+        if (statusWidget != null && tradeSignals.isNotEmpty) {
+          listItems.insert(0, _refreshStatusItem);
         }
 
         if (widget.useSlivers) {
           return SliverStickyHeader(
             header: _buildHeader(context, tradeSignalsProvider),
-            sliver: statusWidget != null
+            sliver: statusWidget != null && tradeSignals.isEmpty
                 ? SliverToBoxAdapter(child: statusWidget)
                 : SliverList(
                     delegate: SliverChildBuilderDelegate(
                       (BuildContext context, int index) {
                         final item = listItems[index];
+                        if (item == _refreshStatusItem) {
+                          return statusWidget!;
+                        }
                         if (item == "LOAD_MORE") {
                           return Padding(
                             padding: const EdgeInsets.symmetric(vertical: 20),
@@ -313,14 +357,16 @@ class TradeSignalsWidgetState extends State<TradeSignalsWidget> {
                                           strokeWidth: 2),
                                     )
                                   : OutlinedButton(
-                                      onPressed: () {
-                                        setState(() {
-                                          tradeSignalLimit += 50;
-                                        });
-                                        _fetchTradeSignalsWithFilters();
-                                      },
+                                      onPressed: _loadMoreSignals,
                                       child: const Text("Load More Signals"),
                                     ),
+                            ),
+                          );
+                        } else if (item == "SIGNAL_LIMIT_REACHED") {
+                          return const Padding(
+                            padding: EdgeInsets.symmetric(vertical: 16),
+                            child: Center(
+                              child: Text('Showing up to 1,000 signals.'),
                             ),
                           );
                         } else if (item == "PRO_LOCKED_CARD") {
@@ -344,10 +390,8 @@ class TradeSignalsWidgetState extends State<TradeSignalsWidget> {
               _buildHeader(context, tradeSignalsProvider),
               Expanded(
                 child: RefreshIndicator(
-                  onRefresh: () async {
-                    _fetchTradeSignalsWithFilters();
-                  },
-                  child: statusWidget != null
+                  onRefresh: refreshAndWait,
+                  child: statusWidget != null && tradeSignals.isEmpty
                       ? Stack(
                           children: [
                             ListView(), // Essential for RefreshIndicator to work with empty content
@@ -359,6 +403,9 @@ class TradeSignalsWidgetState extends State<TradeSignalsWidget> {
                           itemCount: listItems.length,
                           itemBuilder: (context, index) {
                             final item = listItems[index];
+                            if (item == _refreshStatusItem) {
+                              return statusWidget!;
+                            }
                             if (item == "LOAD_MORE") {
                               return Padding(
                                 padding:
@@ -372,15 +419,17 @@ class TradeSignalsWidgetState extends State<TradeSignalsWidget> {
                                               strokeWidth: 2),
                                         )
                                       : OutlinedButton(
-                                          onPressed: () {
-                                            setState(() {
-                                              tradeSignalLimit += 50;
-                                            });
-                                            _fetchTradeSignalsWithFilters();
-                                          },
+                                          onPressed: _loadMoreSignals,
                                           child:
                                               const Text("Load More Signals"),
                                         ),
+                                ),
+                              );
+                            } else if (item == "SIGNAL_LIMIT_REACHED") {
+                              return const Padding(
+                                padding: EdgeInsets.symmetric(vertical: 16),
+                                child: Center(
+                                  child: Text('Showing up to 1,000 signals.'),
                                 ),
                               );
                             } else if (item == "PRO_LOCKED_CARD") {
@@ -990,9 +1039,40 @@ class TradeSignalsWidgetState extends State<TradeSignalsWidget> {
   Widget? _buildStatusWidget(BuildContext context,
       TradeSignalsProvider tradeSignalsProvider, bool isEmpty) {
     if (tradeSignalsProvider.isLoading || (_isFirstLoad && isEmpty)) {
-      return _buildShimmerLoading(context);
+      return isEmpty
+          ? _buildShimmerLoading(context)
+          : const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              child: LinearProgressIndicator(),
+            );
     }
     if (tradeSignalsProvider.error != null) {
+      if (!isEmpty) {
+        final theme = Theme.of(context);
+        return Card(
+          margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          color: theme.colorScheme.errorContainer,
+          child: ListTile(
+            dense: true,
+            leading: Icon(
+              Icons.cloud_off_outlined,
+              color: theme.colorScheme.onErrorContainer,
+            ),
+            title: Text(
+              'Could not refresh. Showing previous signals.',
+              style: TextStyle(color: theme.colorScheme.onErrorContainer),
+            ),
+            trailing: IconButton(
+              tooltip: 'Retry',
+              onPressed: _fetchTradeSignalsWithFilters,
+              icon: Icon(
+                Icons.refresh,
+                color: theme.colorScheme.onErrorContainer,
+              ),
+            ),
+          ),
+        );
+      }
       return Padding(
         padding: const EdgeInsets.all(16.0),
         child: Center(
@@ -1225,118 +1305,128 @@ class TradeSignalsWidgetState extends State<TradeSignalsWidget> {
       activeFilterCount++;
     }
 
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        children: [
-          // Active Filter Badge
-          if (activeFilterCount > 0) ...[
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-              decoration: BoxDecoration(
-                color: Theme.of(context)
-                    .colorScheme
-                    .primaryContainer
-                    .withValues(alpha: 0.3),
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(
+    return Scrollbar(
+      controller: _filterScrollController,
+      thumbVisibility: true,
+      thickness: 2,
+      child: SingleChildScrollView(
+        controller: _filterScrollController,
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: [
+            // Active Filter Badge
+            if (activeFilterCount > 0) ...[
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                decoration: BoxDecoration(
                   color: Theme.of(context)
                       .colorScheme
-                      .primary
-                      .withValues(alpha: 0.5),
-                  width: 1,
-                ),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    Icons.filter_list,
-                    size: 14,
-                    color: Theme.of(context).colorScheme.primary,
+                      .primaryContainer
+                      .withValues(alpha: 0.3),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(
+                    color: Theme.of(context)
+                        .colorScheme
+                        .primary
+                        .withValues(alpha: 0.5),
+                    width: 1,
                   ),
-                  const SizedBox(width: 6),
-                  Text(
-                    '$activeFilterCount active',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.filter_list,
+                      size: 14,
                       color: Theme.of(context).colorScheme.primary,
                     ),
-                  ),
-                ],
+                    const SizedBox(width: 6),
+                    Text(
+                      '$activeFilterCount active',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: Theme.of(context).colorScheme.primary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+            ],
+            Tooltip(
+              message:
+                  'Show indicators enabled in your strategy on each signal card',
+              child: FilterChip(
+                label: const Text('My Strategy'),
+                selected: useTradingSettings,
+                showCheckmark: false,
+                onSelected: (bool value) {
+                  setState(() {
+                    useTradingSettings = value;
+                  });
+                },
+                avatar: Icon(
+                  Icons.person_outline,
+                  size: 16,
+                  color: useTradingSettings
+                      ? Theme.of(context).colorScheme.primary
+                      : Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+                side: BorderSide(
+                  color: useTradingSettings
+                      ? Theme.of(context).colorScheme.primary
+                      : Theme.of(context).colorScheme.outlineVariant,
+                ),
               ),
             ),
             const SizedBox(width: 8),
+            Container(
+              height: 24,
+              width: 1,
+              color: Theme.of(context)
+                  .colorScheme
+                  .outlineVariant
+                  .withValues(alpha: 0.5),
+            ),
+            const SizedBox(width: 8),
+            _buildStrengthChip('Strong', 'STRONG', Icons.bolt, Colors.green,
+                Constants.signalStrengthStrongMin, null),
+            const SizedBox(width: 8),
+            _buildStrengthChip(
+                'Moderate',
+                'MODERATE',
+                Icons.speed,
+                Colors.orange,
+                Constants.signalStrengthModerateMin,
+                Constants.signalStrengthModerateMax),
+            const SizedBox(width: 8),
+            _buildStrengthChip('Weak', 'WEAK', Icons.thermostat_auto,
+                Colors.red, 0, Constants.signalStrengthWeakMax),
+            const SizedBox(width: 8),
+            Container(
+              height: 24,
+              width: 1,
+              color: Theme.of(context)
+                  .colorScheme
+                  .outlineVariant
+                  .withValues(alpha: 0.5),
+            ),
+            const SizedBox(width: 8),
+            _buildIntervalSelector(),
+            const SizedBox(width: 8),
+            Container(
+              height: 24,
+              width: 1,
+              color: Theme.of(context)
+                  .colorScheme
+                  .outlineVariant
+                  .withValues(alpha: 0.5),
+            ),
+            const SizedBox(width: 8),
+            ..._buildIndicatorChips(),
           ],
-          FilterChip(
-            label: const Text('My Strategy'),
-            selected: useTradingSettings,
-            showCheckmark: false,
-            onSelected: (bool value) {
-              setState(() {
-                useTradingSettings = value;
-              });
-            },
-            avatar: Icon(
-              Icons.person_outline,
-              size: 16,
-              color: useTradingSettings
-                  ? Theme.of(context).colorScheme.primary
-                  : Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
-            side: BorderSide(
-              color: useTradingSettings
-                  ? Theme.of(context).colorScheme.primary
-                  : Theme.of(context).colorScheme.outlineVariant,
-            ),
-          ),
-          const SizedBox(width: 8),
-          Container(
-            height: 24,
-            width: 1,
-            color: Theme.of(context)
-                .colorScheme
-                .outlineVariant
-                .withValues(alpha: 0.5),
-          ),
-          const SizedBox(width: 8),
-          _buildStrengthChip('Strong', 'STRONG', Icons.bolt, Colors.green,
-              Constants.signalStrengthStrongMin, null),
-          const SizedBox(width: 8),
-          _buildStrengthChip(
-              'Moderate',
-              'MODERATE',
-              Icons.speed,
-              Colors.orange,
-              Constants.signalStrengthModerateMin,
-              Constants.signalStrengthModerateMax),
-          const SizedBox(width: 8),
-          _buildStrengthChip('Weak', 'WEAK', Icons.thermostat_auto, Colors.red,
-              0, Constants.signalStrengthWeakMax),
-          const SizedBox(width: 8),
-          Container(
-            height: 24,
-            width: 1,
-            color: Theme.of(context)
-                .colorScheme
-                .outlineVariant
-                .withValues(alpha: 0.5),
-          ),
-          const SizedBox(width: 8),
-          _buildIntervalSelector(),
-          const SizedBox(width: 8),
-          Container(
-            height: 24,
-            width: 1,
-            color: Theme.of(context)
-                .colorScheme
-                .outlineVariant
-                .withValues(alpha: 0.5),
-          ),
-          const SizedBox(width: 8),
-          ..._buildIndicatorChips(),
-        ],
+        ),
       ),
     );
   }
@@ -2184,36 +2274,50 @@ class _TradeSignalCardState extends State<_TradeSignalCard> {
                                 Row(
                                   children: [
                                     if (_quote != null) ...[
-                                      Text(
-                                        formatCurrency.format(
-                                            _quote!.lastTradePrice ?? 0),
-                                        style: const TextStyle(
-                                          fontSize: 14.0,
-                                          fontWeight: FontWeight.w600,
+                                      Flexible(
+                                        flex: 3,
+                                        child: Wrap(
+                                          spacing: 6,
+                                          children: [
+                                            Text(
+                                              formatCurrency.format(
+                                                  _quote!.lastTradePrice ?? 0),
+                                              style: const TextStyle(
+                                                fontSize: 14.0,
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                            ),
+                                            Text(
+                                              "${_quote!.lastTradePrice! - _quote!.previousClose! > 0 ? "+" : ""}${formatPercentage.format(((_quote!.lastTradePrice! - _quote!.previousClose!) / _quote!.previousClose!))}",
+                                              style: TextStyle(
+                                                fontSize: 12.0,
+                                                fontWeight: FontWeight.w500,
+                                                color: (_quote!.lastTradePrice! -
+                                                            _quote!
+                                                                .previousClose!) >
+                                                        0
+                                                    ? Colors.green
+                                                    : Colors.red,
+                                              ),
+                                            ),
+                                          ],
                                         ),
                                       ),
-                                      const SizedBox(width: 6),
-                                      Text(
-                                        "${_quote!.lastTradePrice! - _quote!.previousClose! > 0 ? "+" : ""}${formatPercentage.format(((_quote!.lastTradePrice! - _quote!.previousClose!) / _quote!.previousClose!))}",
-                                        style: TextStyle(
-                                          fontSize: 12.0,
-                                          fontWeight: FontWeight.w500,
-                                          color: (_quote!.lastTradePrice! -
-                                                      _quote!.previousClose!) >
-                                                  0
-                                              ? Colors.green
-                                              : Colors.red,
-                                        ),
-                                      ),
+                                      const SizedBox(width: 8),
                                     ],
-                                    const Spacer(),
-                                    Text(
-                                      _formatSignalTimestamp(timestamp),
-                                      style: TextStyle(
-                                        fontSize: 11.0,
-                                        color: Theme.of(context)
-                                            .colorScheme
-                                            .onSurfaceVariant,
+                                    Flexible(
+                                      flex: 2,
+                                      child: Text(
+                                        _formatSignalTimestamp(timestamp),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        textAlign: TextAlign.end,
+                                        style: TextStyle(
+                                          fontSize: 11.0,
+                                          color: Theme.of(context)
+                                              .colorScheme
+                                              .onSurfaceVariant,
+                                        ),
                                       ),
                                     ),
                                   ],

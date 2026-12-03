@@ -3,8 +3,19 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:robinhood_options_mobile/enums.dart';
 import 'package:robinhood_options_mobile/model/account.dart';
 import 'package:robinhood_options_mobile/model/brokerage_user.dart';
+import 'package:robinhood_options_mobile/model/tax_document.dart';
 import 'package:robinhood_options_mobile/services/demo_service.dart';
 import 'package:robinhood_options_mobile/widgets/tax_documents_widget.dart';
+
+class _FailingTaxDocumentsService extends DemoService {
+  @override
+  Future<List<AccountDocument>> getAccountDocumentsModel(
+    BrokerageUser user, {
+    String? type,
+  }) async {
+    throw StateError('tax documents unavailable');
+  }
+}
 
 void main() {
   final testUser = BrokerageUser(
@@ -194,5 +205,23 @@ void main() {
     await tester.tap(find.text('Trade Confirms'));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('TaxDocumentsWidget shows an error when refresh data fails',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: TaxDocumentsWidget(
+          brokerageUser: testUser,
+          service: _FailingTaxDocumentsService(),
+          account: testAccount,
+        ),
+      ),
+    );
+
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.textContaining('Failed to load documents'), findsOneWidget);
   });
 }

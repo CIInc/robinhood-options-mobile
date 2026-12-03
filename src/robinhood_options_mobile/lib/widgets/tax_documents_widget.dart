@@ -61,83 +61,69 @@ class _TaxDocumentsWidgetState extends State<TaxDocumentsWidget>
     super.dispose();
   }
 
-  void _loadData() {
+  Future<void> _loadData() async {
+    final futureSummary = _fetchSummary();
     setState(() {
-      _futureSummary = _fetchSummary();
+      _futureSummary = futureSummary;
     });
+    try {
+      await futureSummary;
+    } catch (error) {
+      debugPrint('Error loading tax documents: $error');
+    }
   }
 
   Future<TaxDocumentsSummary> _fetchSummary() async {
-    try {
-      final rhService = widget.service is RobinhoodService
-          ? widget.service as RobinhoodService
-          : widget.service;
+    final rhService = widget.service is RobinhoodService
+        ? widget.service as RobinhoodService
+        : widget.service;
 
-      final docsFuture = rhService
-          .getAccountDocumentsModel(widget.brokerageUser)
-          .catchError((e) {
-        debugPrint('Error fetching account documents: $e');
-        return <AccountDocument>[];
-      });
+    final docsFuture = rhService.getAccountDocumentsModel(widget.brokerageUser);
+    final adrFuture = rhService.getAdrFeesModel(widget.brokerageUser);
 
-      final adrFuture =
-          rhService.getAdrFeesModel(widget.brokerageUser).catchError((e) {
-        debugPrint('Error fetching ADR fees: $e');
-        return <AdrFee>[];
-      });
+    // Preload common foreign securities withholding statuses
+    final symbols = ['BTI', 'ASML', 'BABA', 'TSM'];
+    final withholdingFutures = symbols.map(
+      (sym) => rhService.getTaxWithholdingStatusModel(
+        widget.brokerageUser,
+        sym,
+        symbol: sym,
+      ),
+    );
 
-      // Preload common foreign securities withholding statuses
-      final symbols = ['BTI', 'ASML', 'BABA', 'TSM'];
-      final withholdingFutures = symbols.map(
-        (sym) => rhService
-            .getTaxWithholdingStatusModel(
-          widget.brokerageUser,
-          sym,
-          symbol: sym,
-        )
-            .catchError((e) {
-          debugPrint('Error fetching tax withholding for $sym: $e');
-          return null;
-        }),
-      );
+    final results = await Future.wait([
+      docsFuture,
+      adrFuture,
+      Future.wait(withholdingFutures),
+    ]);
 
-      final results = await Future.wait([
-        docsFuture,
-        adrFuture,
-        Future.wait(withholdingFutures),
-      ]);
+    final docs = results[0] as List<AccountDocument>;
+    final adrFees = results[1] as List<AdrFee>;
+    final withholdingsRaw = results[2] as List<TaxWithholdingStatus?>;
+    var withholdings =
+        withholdingsRaw.whereType<TaxWithholdingStatus>().toList();
 
-      final docs = results[0] as List<AccountDocument>;
-      final adrFees = results[1] as List<AdrFee>;
-      final withholdingsRaw = results[2] as List<TaxWithholdingStatus?>;
-      var withholdings =
-          withholdingsRaw.whereType<TaxWithholdingStatus>().toList();
-
-      // If no per-instrument foreign withholding statuses returned, provide account default certification
-      if (withholdings.isEmpty) {
-        withholdings = [
-          const TaxWithholdingStatus(
-            instrumentId: 'domestic-cert',
-            symbol: 'US-DOMESTIC',
-            country: 'US',
-            countryName: 'United States',
-            status: 'exempt',
-            description:
-                'U.S. Person Taxpayer Identification (W-9 Certified - Exempt from Backup Withholding)',
-            withholdingRate: 0.0,
-          ),
-        ];
-      }
-
-      return TaxDocumentsSummary(
-        documents: docs,
-        adrFees: adrFees,
-        withholdings: withholdings,
-      );
-    } catch (e) {
-      debugPrint('Error loading tax documents: $e');
-      return const TaxDocumentsSummary();
+    // If no per-instrument foreign withholding statuses returned, provide account default certification
+    if (withholdings.isEmpty) {
+      withholdings = [
+        const TaxWithholdingStatus(
+          instrumentId: 'domestic-cert',
+          symbol: 'US-DOMESTIC',
+          country: 'US',
+          countryName: 'United States',
+          status: 'exempt',
+          description:
+              'U.S. Person Taxpayer Identification (W-9 Certified - Exempt from Backup Withholding)',
+          withholdingRate: 0.0,
+        ),
+      ];
     }
+
+    return TaxDocumentsSummary(
+      documents: docs,
+      adrFees: adrFees,
+      withholdings: withholdings,
+    );
   }
 
   Future<void> _downloadDocument(AccountDocument doc) async {
@@ -472,7 +458,9 @@ class _TaxDocumentsWidgetState extends State<TaxDocumentsWidget>
                   SelectableText('Failed to load documents\n${snapshot.error}'),
                   const SizedBox(height: 16),
                   FilledButton(
-                    onPressed: _loadData,
+                    onPressed: () {
+                      _loadData();
+                    },
                     child: const Text('Retry'),
                   ),
                 ],
@@ -517,7 +505,7 @@ class _TaxDocumentsWidgetState extends State<TaxDocumentsWidget>
     }).toList();
 
     return RefreshIndicator(
-      onRefresh: () async => _loadData(),
+      onRefresh: _loadData,
       child: ListView(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         children: [
@@ -707,7 +695,7 @@ class _TaxDocumentsWidgetState extends State<TaxDocumentsWidget>
     }).toList();
 
     return RefreshIndicator(
-      onRefresh: () async => _loadData(),
+      onRefresh: _loadData,
       child: ListView(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         children: [
@@ -819,7 +807,7 @@ class _TaxDocumentsWidgetState extends State<TaxDocumentsWidget>
     final colorScheme = theme.colorScheme;
 
     return RefreshIndicator(
-      onRefresh: () async => _loadData(),
+      onRefresh: _loadData,
       child: ListView(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         children: [

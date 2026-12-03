@@ -53,42 +53,41 @@ class _OptionCollateralWidgetState extends State<OptionCollateralWidget>
     super.dispose();
   }
 
-  void _loadData() {
+  Future<void> _loadData() async {
     final effectiveChainId = widget.chainId ??
         widget.instrument?.tradeableChainId ??
         'demo_chain_${widget.symbol ?? "GOOG"}';
     final accountNumber = widget.account.accountNumber;
+    final collateralFuture = _fetchCollateral(effectiveChainId, accountNumber);
+    final upgradeStatusFuture = _fetchUpgradeStatus(accountNumber);
 
     setState(() {
-      _futureCollateral = _fetchCollateral(effectiveChainId, accountNumber);
-      _futureUpgradeStatus = _fetchUpgradeStatus(accountNumber);
+      _futureCollateral = collateralFuture;
+      _futureUpgradeStatus = upgradeStatusFuture;
     });
+    try {
+      await Future.wait<Object?>([collateralFuture, upgradeStatusFuture]);
+    } catch (error) {
+      debugPrint('Error loading option collateral data: $error');
+    }
   }
 
   Future<OptionChainCollateral?> _fetchCollateral(
       String chainId, String accountNumber) async {
-    try {
-      final json = await widget.service.getOptionChainCollateral(
-          widget.brokerageUser, chainId, accountNumber);
-      if (json != null) {
-        return OptionChainCollateral.fromJson(chainId, accountNumber, json);
-      }
-    } catch (e) {
-      debugPrint('Error loading option chain collateral: $e');
+    final json = await widget.service
+        .getOptionChainCollateral(widget.brokerageUser, chainId, accountNumber);
+    if (json != null) {
+      return OptionChainCollateral.fromJson(chainId, accountNumber, json);
     }
     return null;
   }
 
   Future<OptionUpgradeStatus?> _fetchUpgradeStatus(String accountNumber) async {
-    try {
-      final json = await widget.service
-          .getOptionsUpgradeStatus(widget.brokerageUser, accountNumber);
-      if (json != null) {
-        return OptionUpgradeStatus.fromJson(json,
-            defaultAccountLevel: widget.account.optionLevel);
-      }
-    } catch (e) {
-      debugPrint('Error loading options upgrade status: $e');
+    final json = await widget.service
+        .getOptionsUpgradeStatus(widget.brokerageUser, accountNumber);
+    if (json != null) {
+      return OptionUpgradeStatus.fromJson(json,
+          defaultAccountLevel: widget.account.optionLevel);
     }
     return OptionUpgradeStatus.fromJson(null,
         defaultAccountLevel: widget.account.optionLevel);
@@ -156,6 +155,9 @@ class _OptionCollateralWidgetState extends State<OptionCollateralWidget>
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const Center(child: CircularProgressIndicator());
         }
+        if (snapshot.hasError) {
+          return _buildLoadError('Unable to load collateral data.');
+        }
 
         final collateral = snapshot.data;
         if (collateral == null) {
@@ -163,7 +165,7 @@ class _OptionCollateralWidgetState extends State<OptionCollateralWidget>
         }
 
         return RefreshIndicator(
-          onRefresh: () async => _loadData(),
+          onRefresh: _loadData,
           child: ListView(
             padding: const EdgeInsets.all(16),
             children: [
@@ -547,6 +549,9 @@ class _OptionCollateralWidgetState extends State<OptionCollateralWidget>
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const Center(child: CircularProgressIndicator());
         }
+        if (snapshot.hasError) {
+          return _buildLoadError('Unable to load options tier status.');
+        }
 
         final upgradeStatus = snapshot.data ??
             OptionUpgradeStatus.fromJson(null,
@@ -565,6 +570,28 @@ class _OptionCollateralWidgetState extends State<OptionCollateralWidget>
           ],
         );
       },
+    );
+  }
+
+  Widget _buildLoadError(String message) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.error_outline, size: 48, color: Colors.red),
+            const SizedBox(height: 16),
+            Text(message),
+            const SizedBox(height: 16),
+            FilledButton.tonalIcon(
+              onPressed: _loadData,
+              icon: const Icon(Icons.refresh),
+              label: const Text('Retry'),
+            ),
+          ],
+        ),
+      ),
     );
   }
 

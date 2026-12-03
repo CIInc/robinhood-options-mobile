@@ -2,9 +2,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:robinhood_options_mobile/enums.dart';
 import 'package:robinhood_options_mobile/model/account.dart';
+import 'package:robinhood_options_mobile/model/banking.dart';
 import 'package:robinhood_options_mobile/model/brokerage_user.dart';
 import 'package:robinhood_options_mobile/services/demo_service.dart';
 import 'package:robinhood_options_mobile/widgets/banking_widget.dart';
+
+class _FailingBankingService extends DemoService {
+  @override
+  Future<List<AchTransfer>> getAchTransfersModel(BrokerageUser user) async {
+    throw StateError('banking unavailable');
+  }
+}
 
 void main() {
   final testUser = BrokerageUser(
@@ -149,5 +157,23 @@ void main() {
     // Verify ACH guidelines card
     expect(find.text('ACH Transfer Guidelines'), findsOneWidget);
     expect(find.textContaining('3-5 business days'), findsOneWidget);
+  });
+
+  testWidgets('BankingWidget shows an error when refresh data fails',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: BankingWidget(
+          brokerageUser: testUser,
+          service: _FailingBankingService(),
+          account: testAccount,
+        ),
+      ),
+    );
+
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.text('Failed to load banking data'), findsOneWidget);
   });
 }

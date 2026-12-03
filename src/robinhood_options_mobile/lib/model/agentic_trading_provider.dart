@@ -119,6 +119,7 @@ class DryRunSimulationResult {
 
 class AgenticTradingProvider with ChangeNotifier {
   static const String uiModePrefsKey = 'agentic_trading_ui_mode';
+  static const Duration macroAssessmentFreshnessWindow = Duration(hours: 6);
 
   final FirebaseAnalytics _analytics;
   AgenticTradingUiMode _uiMode = AgenticTradingUiMode.simplified;
@@ -392,6 +393,13 @@ class AgenticTradingProvider with ChangeNotifier {
   // Macro Assessment
   MacroAssessment? _macroAssessment;
   MacroAssessment? get macroAssessment => _macroAssessment;
+  bool get isMacroAssessmentStale {
+    final assessment = _macroAssessment;
+    return assessment != null &&
+        DateTime.now().difference(assessment.timestamp) >
+            macroAssessmentFreshnessWindow;
+  }
+
   @visibleForTesting
   set macroAssessmentForTesting(MacroAssessment? assessment) =>
       _macroAssessment = assessment;
@@ -1191,13 +1199,10 @@ class AgenticTradingProvider with ChangeNotifier {
               ? {activeIndicatorKeys.first: 'BUY'}
               : null,
           sortBy: 'signalStrength',
+          startDate: startDate,
+          symbols: symbols,
           interval: _config.strategyConfig.interval,
         );
-        // fetchSignals reads at most 200 docs, so a full page may hide matching signals.
-        if (tradeSignals.length >= 200) {
-          _log(
-              '\u26a0\ufe0f Signal query hit its 200-document cap; some signals matching the enabled indicators may be missing');
-        }
         final cutoffMs = startDate.millisecondsSinceEpoch;
         tradeSignals = tradeSignals.where((s) {
           final ts = (s['timestamp'] as num?)?.toInt();
@@ -1224,6 +1229,11 @@ class AgenticTradingProvider with ChangeNotifier {
           startDate: startDate,
           interval: _config.strategyConfig.interval,
         );
+      }
+
+      if (tradeSignalsProvider.lastFetchSignalsHasMore) {
+        _log(
+            '⚠️ Signal query reached the 1,000-result limit; some matching signals may be missing');
       }
 
       final fetchError = tradeSignalsProvider.lastFetchSignalsError;
@@ -5401,25 +5411,23 @@ class AgenticTradingProvider with ChangeNotifier {
         }
       }
 
-      // Few stop-loss/take-profit exits get their own push; market-close,
-      // time-based and technical exits, or a large batch, become one summary.
+      // Keep small exit batches symbol-specific; group larger batches to
+      // avoid flooding the user's notification tray.
       const maxIndividualPushes = 3;
       final summaries = exitSummaries.values.toList();
-      final individual = summaries.where((s) => s['type'] != 'other').toList();
-      final sendIndividually = individual.length <= maxIndividualPushes;
-      final grouped = sendIndividually
-          ? summaries.where((s) => s['type'] == 'other')
-          : summaries;
+      final sendIndividually = summaries.length <= maxIndividualPushes;
+      final grouped = sendIndividually ? <Map<String, dynamic>>[] : summaries;
 
       if (sendIndividually) {
-        for (final summary in individual) {
+        for (final summary in summaries) {
           _sendTradeNotification(
             userDocRef,
-            summary['type'] as String,
+            summary['type'] == 'other' ? 'sell' : summary['type'] as String,
             symbol: summary['symbol'] as String,
             quantity: summary['quantity'] as int,
             price: summary['price'] as double,
             profitLoss: summary['profitLoss'] as double,
+            action: 'SELL',
           );
         }
       }
@@ -5432,7 +5440,7 @@ class AgenticTradingProvider with ChangeNotifier {
             0, (total, s) => total + (s['winningLots'] as int));
         _sendTradeNotification(
           userDocRef,
-          'daily_summary',
+          'sell_summary',
           dailyStats: {
             'totalTrades': trades,
             'wins': wins,

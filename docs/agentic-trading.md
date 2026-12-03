@@ -1334,6 +1334,12 @@ The final chapter covers system observability, off-hours session execution, and 
 | **Backtest Initial Capital**| `initialCapital` | `double` ($\ge \$100$)| `\$10,000` | Quant Pro | Starting simulated portfolio equity for historical walk-forward backtests.|
 | **Backtest Date Range** | `startDate`, `endDate` | `DateTime` range | 1 Year | Quant Pro | Historical time window over which candles and indicators are simulated. |
 
+Automatic exits other than Take Profit or Stop Loss (for example technical,
+time-based, and market-close exits) use an **Auto-Sell** push when either exit
+notification setting is enabled. Tapping an individual auto-trade notification
+opens that instrument's Activity section. Batches of more than three exit
+summaries are grouped into an **Auto-Sell Summary** and open trading performance.
+
 ##### Extended Hours Trading Guidance
 - **Liquidity Risks:** Pre-market (4:00 AM – 9:30 AM ET) and After-Hours (4:00 PM – 8:00 PM ET) sessions suffer from significantly lower market liquidity than regular market hours. Bid-ask spreads are frequently much wider, and market orders are not permitted by brokerages (orders must be submitted as Limit Orders).
 - **Pro Tip:** Keep extended hours disabled unless executing earnings announcements on mega-cap equities where high off-hours volume exists.

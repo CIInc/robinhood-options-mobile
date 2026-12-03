@@ -88,6 +88,41 @@ void main() {
     );
   });
 
+  testWidgets('does not show a cash allocation without known account equity',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({'show_balances': true});
+    final accountStore = AccountStore();
+    final account = Account(
+      '',
+      2500,
+      'account-1',
+      'cash',
+      10000,
+      '',
+      0,
+      0,
+      0,
+    );
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: accountStore,
+        child: MaterialApp(
+          home: Scaffold(
+            body: PortfolioHeroStatsWidget(
+              account: account,
+              totalEquity: null,
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('Buying Power'), findsOneWidget);
+    expect(find.text('Cash'), findsNothing);
+    expect(find.text('100.0%'), findsNothing);
+  });
+
   group('ActionCenterWidget', () {
     testWidgets('renders nothing when there is nothing to act on',
         (tester) async {

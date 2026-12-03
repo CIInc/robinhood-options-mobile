@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:robinhood_options_mobile/model/account.dart';
@@ -43,17 +45,23 @@ class _RetirementWidgetState extends State<RetirementWidget> {
         (widget.brokerageUser.accounts.isNotEmpty
             ? widget.brokerageUser.accounts.first
             : null);
-    _loadData();
+    unawaited(_loadData());
   }
 
-  void _loadData() {
+  Future<void> _loadData() async {
+    final future = widget.futureHistory ??
+        widget.service.getRetirementHistoryModel(
+          widget.brokerageUser,
+          accountNumber: _selectedAccount?.accountNumber,
+        );
     setState(() {
-      _futureHistory = widget.futureHistory ??
-          widget.service.getRetirementHistoryModel(
-            widget.brokerageUser,
-            accountNumber: _selectedAccount?.accountNumber,
-          );
+      _futureHistory = future;
     });
+    try {
+      await future;
+    } catch (error) {
+      debugPrint('Error loading retirement data: $error');
+    }
   }
 
   @override
@@ -70,10 +78,8 @@ class _RetirementWidgetState extends State<RetirementWidget> {
               tooltip: 'Switch IRA Account',
               icon: const Icon(Icons.account_balance),
               onSelected: (acc) {
-                setState(() {
-                  _selectedAccount = acc;
-                  _loadData();
-                });
+                setState(() => _selectedAccount = acc);
+                unawaited(_loadData());
               },
               itemBuilder: (context) => retirementAccounts
                   .map((acc) => PopupMenuItem<Account>(
@@ -86,7 +92,7 @@ class _RetirementWidgetState extends State<RetirementWidget> {
           IconButton(
             icon: const Icon(Icons.refresh),
             tooltip: 'Refresh',
-            onPressed: _loadData,
+            onPressed: () => unawaited(_loadData()),
           ),
         ],
       ),
@@ -158,7 +164,7 @@ class _RetirementWidgetState extends State<RetirementWidget> {
               _selectedAccount?.portfolioCash;
 
           return RefreshIndicator(
-            onRefresh: () async => _loadData(),
+            onRefresh: _loadData,
             child: ListView(
               padding: const EdgeInsets.all(16.0),
               children: [

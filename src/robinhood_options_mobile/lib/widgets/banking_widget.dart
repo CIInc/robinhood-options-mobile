@@ -58,37 +58,38 @@ class _BankingWidgetState extends State<BankingWidget>
     super.dispose();
   }
 
-  void _loadData() {
+  Future<void> _loadData() async {
+    final futureData = _fetchData();
     setState(() {
-      _futureData = _fetchData();
+      _futureData = futureData;
     });
+    try {
+      await futureData;
+    } catch (error) {
+      debugPrint('Error loading banking and ACH data: $error');
+    }
   }
 
   Future<(List<AchTransfer>, List<AchRelationship>)> _fetchData() async {
-    try {
-      Future<List<AchTransfer>> transfersFuture;
-      Future<List<AchRelationship>> relationshipsFuture;
+    Future<List<AchTransfer>> transfersFuture;
+    Future<List<AchRelationship>> relationshipsFuture;
 
-      if (widget.service is RobinhoodService) {
-        final rh = widget.service as RobinhoodService;
-        transfersFuture = rh.getAchTransfersModel(widget.brokerageUser);
-        relationshipsFuture = rh.getAchRelationshipsModel(widget.brokerageUser);
-      } else {
-        transfersFuture =
-            widget.service.getAchTransfersModel(widget.brokerageUser);
-        relationshipsFuture =
-            widget.service.getAchRelationshipsModel(widget.brokerageUser);
-      }
-
-      final results = await Future.wait([transfersFuture, relationshipsFuture]);
-      return (
-        results[0] as List<AchTransfer>,
-        results[1] as List<AchRelationship>,
-      );
-    } catch (e) {
-      debugPrint('Error loading banking and ACH data: $e');
-      return (const <AchTransfer>[], const <AchRelationship>[]);
+    if (widget.service is RobinhoodService) {
+      final rh = widget.service as RobinhoodService;
+      transfersFuture = rh.getAchTransfersModel(widget.brokerageUser);
+      relationshipsFuture = rh.getAchRelationshipsModel(widget.brokerageUser);
+    } else {
+      transfersFuture =
+          widget.service.getAchTransfersModel(widget.brokerageUser);
+      relationshipsFuture =
+          widget.service.getAchRelationshipsModel(widget.brokerageUser);
     }
+
+    final results = await Future.wait([transfersFuture, relationshipsFuture]);
+    return (
+      results[0] as List<AchTransfer>,
+      results[1] as List<AchRelationship>,
+    );
   }
 
   Future<void> _cancelTransfer(AchTransfer transfer) async {
@@ -196,7 +197,7 @@ class _BankingWidgetState extends State<BankingWidget>
             AchSummary.fromTransfersAndRelationships(transfers, relationships);
 
         return RefreshIndicator(
-          onRefresh: () async => _loadData(),
+          onRefresh: _loadData,
           child: widget.embedded
               ? _buildTransfersTab(transfers, relationships, summary)
               : TabBarView(
