@@ -26,13 +26,13 @@ Notifications are sent when:
 - A new trade signal document is created in the `agentic_trading` collection with a BUY or SELL signal
 - An existing trade signal is updated and the signal changes to BUY or SELL
 
-### Notification Content (Rich Notifications)
+### Notification Content
 
-Notifications are delivered as Rich Push Notifications containing:
-- **Title**: Symbol and Signal Type (e.g., "AAPL - BUY Signal")
-- **Body**: Price, Confidence Score, and key indicators
-- **Rich Media**: Embedded chart image showing trend context
-- **Actions**: "View Details", "Trade Now" buttons for immediate action
+Notifications include the symbol, direction, price, interval, confidence,
+available indicator summaries, and a static chart image. Foreground Android
+notifications can expose **View** and **Trade** actions; background and
+terminated notification behavior depends on platform notification support,
+while tapping the notification body opens the app's instrument view.
 
 This actionable format allows users to assess opportunities without opening the app fully.
 
@@ -64,7 +64,7 @@ Notifications now support rich media content to provide immediate context withou
 
 *   **Charts**: A mini-chart of the instrument's recent price action is displayed directly in the notification.
 *   **Data Tables**: Key metrics (e.g., Signal Strength, Indicator Summary) are presented in a concise table format.
-*   **Action Buttons**: Quick actions (e.g., "View Chart", "Place Trade") are available directly from the notification.
+*   **Action Buttons**: Foreground Android notifications can provide **View** and **Trade** actions. Do not assume the same action buttons are available on every platform or for background-delivered FCM banners.
 
 ### App Navigation & Deep Linking
 
@@ -94,6 +94,8 @@ Both triggers:
 2. Query all users with notification settings enabled
 3. Filter users based on their notification preferences
 4. Send FCM push notifications to matching users with `click_action: "FLUTTER_NOTIFICATION_CLICK"` and `android.notification.clickAction: "FLUTTER_NOTIFICATION_CLICK"`
+
+The triggers listen on `signals/{documentId}` (not `agentic_trading`). Push slots are rate-limited by user, symbol, interval, and signal direction, with a per-user cap; suppressed pushes can still be recorded in the in-app history when that channel is enabled.
 
 ### Frontend (Flutter)
 
@@ -224,18 +226,11 @@ firebase functions:log --only onTradeSignalCreated,onTradeSignalUpdated
 
 ## Notification Channels (Android)
 
-The Android notification uses the `trade_signals` channel. Ensure this channel is created in your Android app:
-
-```kotlin
-// In MainActivity.kt or similar
-val channel = NotificationChannel(
-    "trade_signals",
-    "Trade Signals",
-    NotificationManager.IMPORTANCE_HIGH
-)
-channel.description = "Notifications for buy and sell trade signals"
-notificationManager.createNotificationChannel(channel)
-```
+The Flutter app registers its Android notification channels at startup in
+`NavigationStatefulWidget`; a separate `MainActivity.kt` channel is not
+required. Trade signal pushes use `trade_signals` by default, with priority
+settings able to route alerts to channels such as `critical_alerts` or
+`silent_digest`.
 
 ## iOS Configuration
 
@@ -247,15 +242,15 @@ Ensure your iOS app is configured for push notifications:
 
 ## Future Enhancements
 
-Potential improvements:
+History, search/filter, chart images, signal-specific sound overrides, and
+symbol/interval/action rate limiting are already implemented. Remaining
+tracked work:
 
-- [ ] Notification history/logs in the app
-- [ ] Rich notifications with charts or graphs
-- [ ] Notification grouping by symbol or interval
-- [ ] In-app notification preferences quick toggle
-- [ ] Notification delivery statistics
-- [ ] Custom notification sounds per signal type
-- [ ] Email notifications in addition to push
-- [ ] SMS notifications for critical signals
-- [ ] Integration with portfolio positions for context
-- [ ] A/B testing of notification content
+- [ ] Complete provider-backed Email/SMS delivery for critical signals
+      ([#115](https://github.com/CIInc/robinhood-options-mobile/issues/115)).
+- [ ] Add quick notification controls and privacy-safe portfolio context to
+      the in-app notification experience
+      ([#355](https://github.com/CIInc/robinhood-options-mobile/issues/355)).
+- [ ] Add privacy-preserving delivery observability and evaluate controlled
+      content experiments
+      ([#354](https://github.com/CIInc/robinhood-options-mobile/issues/354)).

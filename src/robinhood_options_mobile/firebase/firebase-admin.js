@@ -1,37 +1,63 @@
 var admin = require("firebase-admin");
-const os = require('os');
+const fs = require('fs');
 const path = require('path');
 
-// Get the path to the user's home directory
-const homeDirectory = os.homedir();
+const serviceAccountPath = process.env.GOOGLE_APPLICATION_CREDENTIALS;
+if (!serviceAccountPath) {
+    throw new Error(
+        'Set GOOGLE_APPLICATION_CREDENTIALS to the service-account JSON file path.'
+    );
+}
 
-//Download Service Account private key from https://console.firebase.google.com/project/swingsauce-de0da/settings/serviceaccounts/adminsdk
-// Construct the path to the downloads folder
-const downloadsFolderPath = path.join(homeDirectory, 'Downloads/realizealpha-firebase-adminsdk-uzw9z-8cb065ac38.json');
+const resolvedServiceAccountPath = path.resolve(serviceAccountPath);
+if (!fs.existsSync(resolvedServiceAccountPath)) {
+    throw new Error(
+        `Service-account file not found: ${resolvedServiceAccountPath}`
+    );
+}
 
-// Initialize Firebase Admin SDK with service account credentials from google-service.json
-const serviceAccount = require(downloadsFolderPath);
+const serviceAccount = require(resolvedServiceAccountPath);
 
 // Initialize Firebase Admin SDK
 admin.initializeApp({
     credential: admin.credential.cert(serviceAccount)
 });
 
-// Add users doc ids
-var adminUsers = [
+// Existing admin user IDs
+const adminUserIds = [
     'B9Md1AXbK3OFoZxTZqhhpY7a3ik1', // Aymeric's phone
     'LUNvWnggPjYHtfzekOOQyJyLZNl2', // Tom's phone
-    // 'ztBe7nDtmWTX57hRfcq3kmci49H3', // aymeric@grassart.com
-    // 'fsp4dF9K32MJi4rQurb35g4uEm32', // tthavee@gmail.com
-    // 'hfllSwUirfg2SzGuGO1f7ERDdaM2', // jtran29@gmail.com
 ];
-console.log('Assigning admin role to the following users:');
-adminUsers.forEach(async element => {
-    admin.auth().setCustomUserClaims(element, {
+
+async function grantAdminRole(uid) {
+    await admin.auth().setCustomUserClaims(uid, {
         role: 'admin'
     });
-    var user = await admin.auth().getUser(element);
-    console.log(element + ' ' + user.displayName + ' <' + user.email + '>');
+    const user = await admin.auth().getUser(uid);
+    console.log(`${user.uid} ${user.displayName} <${user.email}>`);
+}
+
+async function main() {
+    console.log('Assigning admin role to configured user IDs:');
+    for (const uid of adminUserIds) {
+        await grantAdminRole(uid);
+    }
+
+    if (process.env.ADMIN_EMAIL !== undefined) {
+        const email = process.env.ADMIN_EMAIL.trim();
+        if (!email) {
+            throw new Error('ADMIN_EMAIL must contain a login email address.');
+        }
+
+        const user = await admin.auth().getUserByEmail(email);
+        console.log(`Assigning admin role to ${email}:`);
+        await grantAdminRole(user.uid);
+    }
+}
+
+main().catch(error => {
+    console.error('Failed to assign admin role:', error);
+    process.exitCode = 1;
 });
 
 // // Migrate events

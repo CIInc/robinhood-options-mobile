@@ -575,8 +575,8 @@ For implementation details, see:
 
 - **Notifications & Alerts**
   - [x] Custom price alerts for stocks, options, and crypto.
-  - [ ] Earnings and dividend notifications.
-  - [ ] News alerts for portfolio holdings.
+  - [x] Earnings and dividend Action Center alerts.
+  - [x] News alerts for portfolio holdings.
 
 - **Mobile & Usability Enhancements**
   - [x] Offline mode for portfolio, watchlists, quotes, and AI trade signals with resilient caching and auto-sync.

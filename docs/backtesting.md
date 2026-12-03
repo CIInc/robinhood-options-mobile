@@ -317,11 +317,11 @@ users/{userId}/backtest_templates/{templateId}
 - [x] Export to CSV
 - [x] Share backtest results
 - [ ] Monte Carlo simulation for confidence intervals
-- [ ] Walk-forward analysis for robustness testing
-- [ ] Portfolio backtesting (multiple symbols)
+- [x] Walk-forward analysis for robustness testing
+- [x] Portfolio backtesting (multiple symbols)
 - [ ] Custom commission models
 - [ ] Benchmark comparison metrics
-- [ ] Optimization algorithms for parameter tuning
+- [x] Optimization algorithms for parameter tuning
 
 ### Advanced Analytics
 - [ ] Win/loss distribution analysis
