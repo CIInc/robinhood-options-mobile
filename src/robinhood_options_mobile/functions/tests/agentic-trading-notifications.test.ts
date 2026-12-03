@@ -1,6 +1,15 @@
 import { describe, expect, test, jest } from "@jest/globals";
 import { HttpsError } from "firebase-functions/v2/https";
 
+const mockSendEachForMulticast = jest.fn(async (message: unknown) => {
+  expect(message).toBeDefined();
+  return {
+    successCount: 1,
+    failureCount: 0,
+    responses: [{ success: true }],
+  };
+});
+
 jest.mock("firebase-admin/firestore", () => ({
   getFirestore: () => ({
     collection: () => ({
@@ -28,11 +37,7 @@ jest.mock("firebase-admin/firestore", () => ({
 
 jest.mock("firebase-admin/messaging", () => ({
   getMessaging: () => ({
-    sendEachForMulticast: jest.fn(async () => ({
-      successCount: 1,
-      failureCount: 0,
-      responses: [{ success: true }],
-    })),
+    sendEachForMulticast: mockSendEachForMulticast,
   }),
 }));
 
@@ -130,6 +135,58 @@ describe("sendAgenticTradeNotification Security Checks", () => {
       failureCount: 0,
     });
   });
+
+  test("sends auto-sell notification with SELL history metadata", async () => {
+    mockSendEachForMulticast.mockClear();
+
+    await (sendAgenticTradeNotification as any).run({
+      auth: { uid: "user1", token: {} },
+      data: {
+        userId: "user1",
+        type: "sell",
+        action: "SELL",
+        symbol: "AAPL",
+        quantity: 10,
+        price: 155,
+        profitLoss: 50,
+      },
+    });
+
+    const message = mockSendEachForMulticast.mock.calls[0][0] as {
+      notification: { title: string };
+      data: Record<string, string>;
+    };
+    expect(message.notification.title).toContain("Auto-Sell: AAPL");
+    expect(message.data.eventType).toBe("sell");
+    expect(message.data.action).toBe("SELL");
+  });
+
+  test("sends batched auto-sell summary when exit alerts are enabled",
+    async () => {
+      mockSendEachForMulticast.mockClear();
+
+      await (sendAgenticTradeNotification as any).run({
+        auth: { uid: "user1", token: {} },
+        data: {
+          userId: "user1",
+          type: "sell_summary",
+          dailyStats: {
+            totalTrades: 4,
+            wins: 3,
+            losses: 1,
+            totalPnL: 125,
+          },
+        },
+      });
+
+      const message = mockSendEachForMulticast.mock.calls[0][0] as {
+        notification: { title: string; body: string };
+        data: Record<string, string>;
+      };
+      expect(message.notification.title).toContain("Auto-Sell Summary");
+      expect(message.notification.body).toContain("4 exits");
+      expect(message.data.eventType).toBe("sell_summary");
+    });
 
   test("allows admin to trigger notification for another user", async () => {
     const adminRequest = {

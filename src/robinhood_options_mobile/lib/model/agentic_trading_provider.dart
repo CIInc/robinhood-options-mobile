@@ -5409,25 +5409,23 @@ class AgenticTradingProvider with ChangeNotifier {
         }
       }
 
-      // Few stop-loss/take-profit exits get their own push; market-close,
-      // time-based and technical exits, or a large batch, become one summary.
+      // Keep small exit batches symbol-specific; group larger batches to
+      // avoid flooding the user's notification tray.
       const maxIndividualPushes = 3;
       final summaries = exitSummaries.values.toList();
-      final individual = summaries.where((s) => s['type'] != 'other').toList();
-      final sendIndividually = individual.length <= maxIndividualPushes;
-      final grouped = sendIndividually
-          ? summaries.where((s) => s['type'] == 'other')
-          : summaries;
+      final sendIndividually = summaries.length <= maxIndividualPushes;
+      final grouped = sendIndividually ? <Map<String, dynamic>>[] : summaries;
 
       if (sendIndividually) {
-        for (final summary in individual) {
+        for (final summary in summaries) {
           _sendTradeNotification(
             userDocRef,
-            summary['type'] as String,
+            summary['type'] == 'other' ? 'sell' : summary['type'] as String,
             symbol: summary['symbol'] as String,
             quantity: summary['quantity'] as int,
             price: summary['price'] as double,
             profitLoss: summary['profitLoss'] as double,
+            action: 'SELL',
           );
         }
       }
@@ -5440,7 +5438,7 @@ class AgenticTradingProvider with ChangeNotifier {
             0, (total, s) => total + (s['winningLots'] as int));
         _sendTradeNotification(
           userDocRef,
-          'daily_summary',
+          'sell_summary',
           dailyStats: {
             'totalTrades': trades,
             'wins': wins,

@@ -742,8 +742,10 @@ class _NavigationStatefulWidgetState extends State<NavigationStatefulWidget>
       final symbol = data['symbol'];
 
       if (eventType == 'buy' ||
+          eventType == 'sell' ||
           eventType == 'take_profit' ||
-          eventType == 'stop_loss') {
+          eventType == 'stop_loss' ||
+          eventType == 'missed_exit') {
         if (symbol != null) {
           final userStore =
               Provider.of<BrokerageUserStore>(context, listen: false);
@@ -769,6 +771,7 @@ class _NavigationStatefulWidgetState extends State<NavigationStatefulWidget>
                               generativeService: _generativeService,
                               user: user,
                               userDocRef: userDoc,
+                              initialCategory: 'Activity',
                             )));
               }
             });
@@ -787,7 +790,7 @@ class _NavigationStatefulWidgetState extends State<NavigationStatefulWidget>
             ),
           );
         }
-      } else if (eventType == 'daily_summary') {
+      } else if (eventType == 'daily_summary' || eventType == 'sell_summary') {
         Navigator.push(
           context,
           MaterialPageRoute(
