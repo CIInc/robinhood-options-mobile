@@ -45,7 +45,9 @@ Every implementation task is intended to move through this 5-stage process:
 
 ### Stage 1: Spec, Triage & Invariant Extraction
 - Parse `ROADMAP.md` and open GitHub issues (`gh issue list --state open --limit 1000 --json number,title,body,labels,milestone,updatedAt`).
-- Identify unchecked actionable tasks (`- [ ]`). Filter out speculative or blocked work.
+- Identify unchecked actionable tasks (`- [ ]`). Filter out speculative work and
+  any GitHub issue labeled `blocked`; leave blocked issues open for human
+  resolution and skip them until the blocker is cleared and the label removed.
 - Extract concrete acceptance criteria, files to touch, and the applicable **RealizeAlpha Safety Invariants** from `AGENTS.md`.
 
 ### Stage 2: Maker Implementation
@@ -59,9 +61,10 @@ Every implementation task is intended to move through this 5-stage process:
 - Capture and surface screenshots for the changed states as run artifacts (do not commit generated screenshots); a short video is optional when it demonstrates an interaction better. Record the runtime/device and the evidence locations. UI tasks without a successful app run and screenshot evidence are not approved.
 - Review the running experience for practical UX improvements, including accessibility, clear loading/empty/error states, balance masking, and narrow layouts. Make small, directly relevant improvements when warranted; report what was reviewed and when no change was appropriate. Do not expand feature scope just to redesign unrelated screens.
 - For backend-only or non-visual tasks, explicitly report visual validation as not applicable and why.
+- If an item cannot proceed because it needs human approval, permissions, or an external prerequisite, apply the GitHub `blocked` label to its issue if it is not already present, leave the issue open, and report the blocker for human resolution. Do not retry or work around that blocker; subsequent triage must skip the issue until a human resolves it and removes the label. If the label cannot be applied, stop and report that escalation itself is blocked.
 
 ### Stage 3: Self-Healing Verification Gate
-Execute the narrowest relevant checks with an automated repair loop (up to 3 bounded retries):
+Execute the narrowest relevant checks with an automated repair loop (up to 3 bounded retries). These retries are only for implementation or verification failures; a human approval, permissions, or external-prerequisite blocker must be labeled and stopped, not retried:
 1. **Flutter / Dart Quality Gate:**
    ```bash
    cd src/robinhood_options_mobile && dart format --output=none --set-exit-if-changed .

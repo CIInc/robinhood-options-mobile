@@ -656,6 +656,9 @@ Inspect ROADMAP.md and open GitHub issues (using git/gh tools).
 Identify up to {1 if stages == "single" else max_parallel} actionable, unchecked ('- [ ]') items from ROADMAP.md.
 Focus area: '{focus}' (if specified).
 Exclude completed or failed tasks in this run: {state.get('completed_tasks', []) + state.get('failed_tasks', [])}.
+Never select an issue carrying the GitHub label 'blocked'. Leave it open and
+exclude it from this run until a human resolves the blocker and removes that
+label.
 
 Crucial rule: The tasks must have DISJOINT file ownership (i.e. no two tasks touch the same store, service, or widget file) so they can execute safely in parallel without merge conflicts.
 
@@ -779,7 +782,12 @@ Instructions:
    - For Flutter: `dart format --output=none --set-exit-if-changed .`, `dart analyze`, and `flutter test test/<test_file>.dart`
    - For Functions: `npm run lint`, `npm run build`, `npm test` in `src/robinhood_options_mobile/functions/`
 5. If errors occur, diagnose and repair (up to 3 attempts).
-6. Call finish with your implementation summary, verification results, and
+6. If blocked by a human approval, permission gate, or external prerequisite,
+   do not retry or work around it. If this task has a GitHub issue, check its
+   labels and add the `blocked` label only if missing; keep the issue open,
+   report the blocker for human resolution, and do not claim success. If adding
+   the label is denied, stop and report that escalation is blocked.
+7. Call finish with your implementation summary, verification results, and
    visual-validation details. For non-UI changes, mark visual validation
    not applicable and explain why.
 """,
