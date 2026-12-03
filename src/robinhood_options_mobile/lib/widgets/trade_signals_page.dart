@@ -84,9 +84,8 @@ class _TradeSignalsPageState extends State<TradeSignalsPage> {
     if (widget.user == null) {
       return Scaffold(
         body: RefreshIndicator(
-          onRefresh: () async {
-            _tradeSignalsKey.currentState?.refresh();
-          },
+          onRefresh: () async =>
+              _tradeSignalsKey.currentState?.refreshAndWait(),
           child: CustomScrollView(
             controller: _scrollController,
             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
@@ -184,9 +183,8 @@ class _TradeSignalsPageState extends State<TradeSignalsPage> {
 
         return Scaffold(
           body: RefreshIndicator(
-            onRefresh: () async {
-              _tradeSignalsKey.currentState?.refresh();
-            },
+            onRefresh: () async =>
+                _tradeSignalsKey.currentState?.refreshAndWait(),
             child: CustomScrollView(
               controller: _scrollController,
               keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,

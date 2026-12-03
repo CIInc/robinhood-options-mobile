@@ -1439,7 +1439,7 @@ class _SearchWidgetState extends State<SearchWidget>
       futureSearch = Future.value(null);
     });
     // Refresh trade signals on pull-to-refresh
-    _tradeSignalsKey.currentState?.refresh();
+    await _tradeSignalsKey.currentState?.refreshAndWait();
   }
 
   Widget _buildMoversGridItem(List<MidlandMoversItem> movers, int index) {

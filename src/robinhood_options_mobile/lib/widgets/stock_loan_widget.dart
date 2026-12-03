@@ -90,49 +90,33 @@ class _StockLoanWidgetState extends State<StockLoanWidget>
   }
 
   Future<List<StockLoanPayment>> _fetchPayments(String? accountNumber) async {
-    try {
-      if (widget.service is RobinhoodService) {
-        return await (widget.service as RobinhoodService)
-            .getStockLoanPaymentsModel(widget.brokerageUser,
-                accountNumber: accountNumber);
-      }
-      final raw = await widget.service.getStockLoanPayments(
+    if (widget.service is RobinhoodService) {
+      return (widget.service as RobinhoodService).getStockLoanPaymentsModel(
           widget.brokerageUser,
           accountNumber: accountNumber);
-      return raw.map((item) => StockLoanPayment.fromJson(item)).toList();
-    } catch (e) {
-      debugPrint('Error fetching stock loan payments: $e');
-      return [];
     }
+    final raw = await widget.service.getStockLoanPayments(widget.brokerageUser,
+        accountNumber: accountNumber);
+    return raw.map((item) => StockLoanPayment.fromJson(item)).toList();
   }
 
   Future<SlipEligibility> _fetchEligibility() async {
-    try {
-      if (widget.service is RobinhoodService) {
-        return await (widget.service as RobinhoodService)
-            .getSlipEligibilityModel(widget.brokerageUser);
-      }
-      final raw = await widget.service.getSlipEligibility(widget.brokerageUser);
-      return SlipEligibility.fromJson(raw);
-    } catch (e) {
-      debugPrint('Error fetching SLIP eligibility: $e');
-      return const SlipEligibility();
+    if (widget.service is RobinhoodService) {
+      return (widget.service as RobinhoodService)
+          .getSlipEligibilityModel(widget.brokerageUser);
     }
+    final raw = await widget.service.getSlipEligibility(widget.brokerageUser);
+    return SlipEligibility.fromJson(raw);
   }
 
   Future<SweepsInterest> _fetchSweeps(double uninvestedCash) async {
-    try {
-      if (widget.service is RobinhoodService) {
-        return await (widget.service as RobinhoodService)
-            .getSweepsInterestModel(widget.brokerageUser,
-                uninvestedCash: uninvestedCash);
-      }
-      final raw = await widget.service.getSweepsInterest(widget.brokerageUser);
-      return SweepsInterest.fromJson(raw, uninvestedCash: uninvestedCash);
-    } catch (e) {
-      debugPrint('Error fetching sweeps interest: $e');
-      return SweepsInterest(sweepBalance: uninvestedCash);
+    if (widget.service is RobinhoodService) {
+      return (widget.service as RobinhoodService).getSweepsInterestModel(
+          widget.brokerageUser,
+          uninvestedCash: uninvestedCash);
     }
+    final raw = await widget.service.getSweepsInterest(widget.brokerageUser);
+    return SweepsInterest.fromJson(raw, uninvestedCash: uninvestedCash);
   }
 
   @override
@@ -180,11 +164,15 @@ class _StockLoanWidgetState extends State<StockLoanWidget>
       body: RefreshIndicator(
         onRefresh: () async {
           _loadData();
-          await Future.wait([
-            _futurePayments ?? Future.value([]),
-            _futureEligibility ?? Future.value(const SlipEligibility()),
-            _futureSweeps ?? Future.value(const SweepsInterest()),
-          ]);
+          try {
+            await Future.wait([
+              _futurePayments ?? Future.value([]),
+              _futureEligibility ?? Future.value(const SlipEligibility()),
+              _futureSweeps ?? Future.value(const SweepsInterest()),
+            ]);
+          } catch (error) {
+            debugPrint('Error refreshing stock loan data: $error');
+          }
         },
         child: TabBarView(
           controller: _tabController,
@@ -208,6 +196,9 @@ class _StockLoanWidgetState extends State<StockLoanWidget>
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const Center(child: CircularProgressIndicator());
         }
+        if (snapshot.hasError) {
+          return _buildLoadError('Unable to load securities lending data.');
+        }
 
         final payments = snapshot.data?.$1 ?? [];
         final eligibility = snapshot.data?.$2 ?? const SlipEligibility();
@@ -226,6 +217,27 @@ class _StockLoanWidgetState extends State<StockLoanWidget>
           ],
         );
       },
+    );
+  }
+
+  Widget _buildLoadError(String message) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.error_outline, size: 48, color: Colors.red),
+            const SizedBox(height: 16),
+            Text(message),
+            const SizedBox(height: 16),
+            ElevatedButton(
+              onPressed: _loadData,
+              child: const Text('Retry'),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -840,6 +852,9 @@ class _StockLoanWidgetState extends State<StockLoanWidget>
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const Center(child: CircularProgressIndicator());
+        }
+        if (snapshot.hasError) {
+          return _buildLoadError('Unable to load cash sweep data.');
         }
 
         final sweeps = snapshot.data ?? const SweepsInterest();

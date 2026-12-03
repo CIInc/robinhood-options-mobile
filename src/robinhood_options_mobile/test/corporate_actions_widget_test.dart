@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:robinhood_options_mobile/enums.dart';
 import 'package:robinhood_options_mobile/model/account.dart';
 import 'package:robinhood_options_mobile/model/brokerage_user.dart';
+import 'package:robinhood_options_mobile/model/split.dart';
 import 'package:robinhood_options_mobile/services/demo_service.dart';
 import 'package:robinhood_options_mobile/widgets/corporate_actions_widget.dart';
 
@@ -77,6 +78,24 @@ void main() {
     expect(find.text('1:25 Rev Split'), findsOneWidget);
     expect(find.text('AMZN'), findsOneWidget);
     expect(find.text('20:1 Split'), findsOneWidget);
+  });
+
+  testWidgets('CorporateActionsWidget exposes failed refresh data with retry',
+      (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: CorporateActionsWidget(
+          brokerageUser: testUser,
+          service: _FailingCorporateActionsService(),
+          account: testAccount,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Unable to load corporate action data.'), findsOneWidget);
+    expect(find.text('Retry'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets(
@@ -256,4 +275,14 @@ void main() {
     expect(find.text('split_pay_nvda_2024'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+}
+
+class _FailingCorporateActionsService extends DemoService {
+  @override
+  Future<List<SplitPayment>> getSplitPaymentsModel(
+    BrokerageUser user, {
+    String? instrumentId,
+  }) async {
+    throw StateError('corporate actions unavailable');
+  }
 }

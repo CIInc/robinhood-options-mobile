@@ -119,6 +119,7 @@ class DryRunSimulationResult {
 
 class AgenticTradingProvider with ChangeNotifier {
   static const String uiModePrefsKey = 'agentic_trading_ui_mode';
+  static const Duration macroAssessmentFreshnessWindow = Duration(hours: 6);
 
   final FirebaseAnalytics _analytics;
   AgenticTradingUiMode _uiMode = AgenticTradingUiMode.simplified;
@@ -392,6 +393,13 @@ class AgenticTradingProvider with ChangeNotifier {
   // Macro Assessment
   MacroAssessment? _macroAssessment;
   MacroAssessment? get macroAssessment => _macroAssessment;
+  bool get isMacroAssessmentStale {
+    final assessment = _macroAssessment;
+    return assessment != null &&
+        DateTime.now().difference(assessment.timestamp) >
+            macroAssessmentFreshnessWindow;
+  }
+
   @visibleForTesting
   set macroAssessmentForTesting(MacroAssessment? assessment) =>
       _macroAssessment = assessment;

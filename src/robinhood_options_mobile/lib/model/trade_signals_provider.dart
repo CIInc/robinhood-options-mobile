@@ -603,6 +603,44 @@ class TradeSignalsProvider with ChangeNotifier {
   String? get error => _error;
   bool get isTradeInProgress => _isTradeInProgress;
   bool get isLoading => _isLoading;
+
+  Future<void> waitForTradeSignalsReady({
+    Duration timeout = const Duration(seconds: 15),
+  }) {
+    if (!_isLoading) return Future.value();
+
+    final completer = Completer<void>();
+    late VoidCallback listener;
+    late Timer timer;
+    listener = () {
+      if (!_isLoading && !completer.isCompleted) {
+        timer.cancel();
+        removeListener(listener);
+        completer.complete();
+      }
+    };
+    addListener(listener);
+    timer = Timer(timeout, () {
+      if (completer.isCompleted) return;
+      removeListener(listener);
+      completer.completeError(
+        TimeoutException('Timed out waiting for trade signals.', timeout),
+      );
+    });
+    if (!_isLoading) {
+      timer.cancel();
+      removeListener(listener);
+      completer.complete();
+    }
+    return completer.future;
+  }
+
+  @visibleForTesting
+  void setLoadingForTesting(bool loading) {
+    _isLoading = loading;
+    notifyListeners();
+  }
+
   Map<String, dynamic>? get tradeSignal => _tradeSignal;
   String get selectedInterval {
     final interval = _selectedInterval ?? _getDefaultInterval();

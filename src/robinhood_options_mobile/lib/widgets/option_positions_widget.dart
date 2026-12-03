@@ -1208,6 +1208,7 @@ class _OptionPositionsWidgetState extends State<OptionPositionsWidget> {
     return SynchronizedDetailScrollRow(
       scrollGroup: _scrollGroup,
       padding: const EdgeInsets.symmetric(horizontal: 5),
+      showTrailingFade: !widget.showList,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: tiles,

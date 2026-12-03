@@ -111,6 +111,24 @@ class TradeSignalsWidgetState extends State<TradeSignalsWidget> {
     _fetchTradeSignalsWithFilters();
   }
 
+  Future<void> refreshAndWait() async {
+    if (!mounted) return;
+    _fetchTradeSignalsWithFilters();
+    try {
+      await Provider.of<TradeSignalsProvider>(context, listen: false)
+          .waitForTradeSignalsReady();
+    } on TimeoutException {
+      if (!mounted) return;
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Trade signals are taking longer than expected and will update when available.',
+          ),
+        ),
+      );
+    }
+  }
+
   void _fetchTradeSignalsWithFilters() {
     if (!mounted) return;
     final tradeSignalsProvider =
@@ -344,9 +362,7 @@ class TradeSignalsWidgetState extends State<TradeSignalsWidget> {
               _buildHeader(context, tradeSignalsProvider),
               Expanded(
                 child: RefreshIndicator(
-                  onRefresh: () async {
-                    _fetchTradeSignalsWithFilters();
-                  },
+                  onRefresh: refreshAndWait,
                   child: statusWidget != null
                       ? Stack(
                           children: [

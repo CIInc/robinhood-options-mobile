@@ -89,6 +89,26 @@ void main() {
     expect(find.text('Credit Spreads (Level 3)'), findsOneWidget);
   });
 
+  testWidgets('OptionCollateralWidget exposes collateral request failures',
+      (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: OptionCollateralWidget(
+          brokerageUser: testUser,
+          service: _FailingCollateralService(),
+          account: testAccountL2,
+          chainId: 'chain_goog',
+          symbol: 'GOOG',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Unable to load collateral data.'), findsOneWidget);
+    expect(find.text('Retry'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('OptionCollateralWidget switches to Tier Upgrades tab',
       (WidgetTester tester) async {
     tester.view.physicalSize = const Size(800, 1400);
@@ -227,5 +247,13 @@ class _ZeroCollateralMockService extends DemoService {
         ]
       }
     };
+  }
+}
+
+class _FailingCollateralService extends DemoService {
+  @override
+  Future<dynamic> getOptionChainCollateral(
+      BrokerageUser user, String chainId, String accountNumber) async {
+    throw StateError('collateral unavailable');
   }
 }

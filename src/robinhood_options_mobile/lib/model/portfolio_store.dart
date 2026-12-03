@@ -5,9 +5,14 @@ import 'package:robinhood_options_mobile/model/portfolio.dart';
 import 'package:robinhood_options_mobile/services/home_widget_service.dart';
 
 class PortfolioStore extends ChangeNotifier {
+  final bool _persistToHomeWidget;
+
   /// Internal, private state of the store.
   final List<Portfolio> _items = [];
   bool _isLoading = false;
+
+  PortfolioStore({bool persistToHomeWidget = true})
+      : _persistToHomeWidget = persistToHomeWidget;
 
   /// An unmodifiable view of the items in the store.
   UnmodifiableListView<Portfolio> get items => UnmodifiableListView(_items);
@@ -27,7 +32,9 @@ class PortfolioStore extends ChangeNotifier {
 
   void add(Portfolio item) {
     _items.add(item);
-    HomeWidgetService.updatePortfolio(item);
+    if (_persistToHomeWidget) {
+      HomeWidgetService.updatePortfolio(item);
+    }
     // This call tells the widgets that are listening to this model to rebuild.
     notifyListeners();
   }
@@ -46,7 +53,9 @@ class PortfolioStore extends ChangeNotifier {
       return false;
     }
     _items[index] = item;
-    HomeWidgetService.updatePortfolio(item);
+    if (_persistToHomeWidget) {
+      HomeWidgetService.updatePortfolio(item);
+    }
     notifyListeners();
     return true;
   }

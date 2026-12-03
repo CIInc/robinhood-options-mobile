@@ -299,5 +299,47 @@ void main() {
       expect(group.offset, 0.0);
       expect(tester.getTopLeft(find.byKey(const Key('reset_item_0'))).dx, 0.0);
     });
+
+    testWidgets('trailing fade is shown only while more content can scroll',
+        (tester) async {
+      final group = SynchronizedScrollControllerGroup();
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SizedBox(
+              height: 50,
+              child: SynchronizedDetailScrollRow(
+                scrollGroup: group,
+                showTrailingFade: true,
+                child: Row(
+                  children: List.generate(
+                    20,
+                    (i) => SizedBox(
+                      key: Key('fade_row_item_$i'),
+                      width: 100,
+                      height: 50,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final fade = find.byKey(const Key('synchronized-scroll-trailing-fade'));
+      expect(fade, findsOneWidget);
+
+      await tester.drag(
+        find.byKey(const Key('fade_row_item_0')),
+        const Offset(-3000, 0),
+        warnIfMissed: false,
+      );
+      await tester.pumpAndSettle();
+
+      expect(fade, findsNothing);
+    });
   });
 }

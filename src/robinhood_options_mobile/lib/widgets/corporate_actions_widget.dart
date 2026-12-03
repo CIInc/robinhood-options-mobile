@@ -1,4 +1,6 @@
 import 'package:collection/collection.dart';
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:robinhood_options_mobile/model/account.dart';
@@ -45,7 +47,7 @@ class _CorporateActionsWidgetState extends State<CorporateActionsWidget> {
       _searchQuery = widget.filterSymbol!.toUpperCase();
       _searchController.text = _searchQuery;
     }
-    _loadData();
+    unawaited(_loadData());
   }
 
   @override
@@ -54,21 +56,24 @@ class _CorporateActionsWidgetState extends State<CorporateActionsWidget> {
     super.dispose();
   }
 
-  void _loadData() {
-    setState(() {
-      _futurePayments = widget.service
-          .getSplitPaymentsModel(
-        widget.brokerageUser,
-        instrumentId: widget.filterInstrumentId,
-      )
-          .then((payments) async {
-        _enrichPaymentsWithStore(payments);
-        return payments;
-      }).catchError((e) {
-        debugPrint('Error loading corporate action split payments: $e');
-        return <SplitPayment>[];
-      });
+  Future<void> _loadData() async {
+    final future = widget.service
+        .getSplitPaymentsModel(
+      widget.brokerageUser,
+      instrumentId: widget.filterInstrumentId,
+    )
+        .then((payments) async {
+      await _enrichPaymentsWithStore(payments);
+      return payments;
     });
+    setState(() {
+      _futurePayments = future;
+    });
+    try {
+      await future;
+    } catch (error) {
+      debugPrint('Error loading corporate action split payments: $error');
+    }
   }
 
   Future<void> _enrichPaymentsWithStore(List<SplitPayment> payments) async {
@@ -249,6 +254,27 @@ class _CorporateActionsWidgetState extends State<CorporateActionsWidget> {
           if (snapshot.connectionState == ConnectionState.waiting) {
             return const Center(child: CircularProgressIndicator());
           }
+          if (snapshot.hasError) {
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.error_outline,
+                        size: 48, color: Colors.red),
+                    const SizedBox(height: 16),
+                    const Text('Unable to load corporate action data.'),
+                    const SizedBox(height: 16),
+                    ElevatedButton(
+                      onPressed: _loadData,
+                      child: const Text('Retry'),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }
 
           final allPayments = snapshot.data ?? [];
           final summary =
@@ -283,7 +309,7 @@ class _CorporateActionsWidgetState extends State<CorporateActionsWidget> {
           }).toList();
 
           return RefreshIndicator(
-            onRefresh: () async => _loadData(),
+            onRefresh: _loadData,
             child: CustomScrollView(
               slivers: [
                 SliverToBoxAdapter(

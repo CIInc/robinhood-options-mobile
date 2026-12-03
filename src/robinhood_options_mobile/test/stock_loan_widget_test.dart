@@ -155,4 +155,32 @@ void main() {
     expect(find.textContaining('FDIC'), findsWidgets);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('StockLoanWidget surfaces failed lending data with retry',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: StockLoanWidget(
+          brokerageUser: testUser,
+          service: _FailingStockLoanService(),
+          account: testAccount,
+          initialTabIndex: 0,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+        find.text('Unable to load securities lending data.'), findsOneWidget);
+    expect(find.text('Retry'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+}
+
+class _FailingStockLoanService extends DemoService {
+  @override
+  Future<List<dynamic>> getStockLoanPayments(BrokerageUser user,
+      {String? accountNumber}) async {
+    throw StateError('stock loan data unavailable');
+  }
 }

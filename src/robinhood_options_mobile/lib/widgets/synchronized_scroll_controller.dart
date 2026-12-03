@@ -1,5 +1,5 @@
 import 'package:flutter/gestures.dart';
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 
 /// A group of scroll controllers whose scroll offsets are synchronized.
 ///
@@ -186,6 +186,7 @@ class SynchronizedDetailScrollRow extends StatefulWidget {
   final Widget child;
   final EdgeInsetsGeometry? padding;
   final ScrollPhysics? physics;
+  final bool showTrailingFade;
 
   const SynchronizedDetailScrollRow({
     super.key,
@@ -193,6 +194,7 @@ class SynchronizedDetailScrollRow extends StatefulWidget {
     required this.child,
     this.padding,
     this.physics,
+    this.showTrailingFade = false,
   });
 
   @override
@@ -234,11 +236,65 @@ class _SynchronizedDetailScrollRowState
         child: content,
       );
     }
-    return SingleChildScrollView(
-      controller: _controller,
-      scrollDirection: Axis.horizontal,
-      physics: widget.physics,
-      child: content,
+    return Stack(
+      alignment: Alignment.centerRight,
+      children: [
+        NotificationListener<Notification>(
+          onNotification: (notification) {
+            final ScrollMetrics? metrics;
+            if (notification is ScrollNotification) {
+              metrics = notification.metrics;
+            } else if (notification is ScrollMetricsNotification) {
+              metrics = notification.metrics;
+            } else {
+              metrics = null;
+            }
+            if (metrics != null) {
+              final canScrollMore =
+                  metrics.maxScrollExtent > metrics.pixels + 1;
+              if (_canScrollMore != canScrollMore) {
+                setState(() => _canScrollMore = canScrollMore);
+              }
+            }
+            return false;
+          },
+          child: SingleChildScrollView(
+            controller: _controller,
+            scrollDirection: Axis.horizontal,
+            physics: widget.physics,
+            child: content,
+          ),
+        ),
+        if (widget.showTrailingFade && _canScrollMore)
+          Positioned(
+            top: 0,
+            bottom: 0,
+            right: 0,
+            width: 24,
+            child: IgnorePointer(
+              child: ExcludeSemantics(
+                child: DecoratedBox(
+                  key: const Key('synchronized-scroll-trailing-fade'),
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.centerLeft,
+                      end: Alignment.centerRight,
+                      colors: [
+                        Theme.of(context)
+                            .colorScheme
+                            .surface
+                            .withValues(alpha: 0),
+                        Theme.of(context).colorScheme.surface,
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
     );
   }
+
+  bool _canScrollMore = false;
 }

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -25,17 +27,23 @@ class _NewsIntelligenceWidgetState extends State<NewsIntelligenceWidget> {
   @override
   void initState() {
     super.initState();
-    _loadIntelligence(refresh: false);
+    unawaited(_loadIntelligence(refresh: false));
   }
 
-  void _loadIntelligence({bool refresh = false}) {
+  Future<void> _loadIntelligence({bool refresh = false}) async {
+    final future = _service.getNewsIntelligence(
+      widget.symbol,
+      articles: widget.rawArticles,
+      refresh: refresh,
+    );
     setState(() {
-      _intelligenceFuture = _service.getNewsIntelligence(
-        widget.symbol,
-        articles: widget.rawArticles,
-        refresh: refresh,
-      );
+      _intelligenceFuture = future;
     });
+    try {
+      await future;
+    } catch (error) {
+      debugPrint('Error loading news intelligence: $error');
+    }
   }
 
   @override
@@ -47,7 +55,7 @@ class _NewsIntelligenceWidgetState extends State<NewsIntelligenceWidget> {
           IconButton(
             icon: const Icon(Icons.refresh),
             tooltip: 'Refresh Intelligence',
-            onPressed: () => _loadIntelligence(refresh: true),
+            onPressed: () => unawaited(_loadIntelligence(refresh: true)),
           ),
         ],
       ),
@@ -90,7 +98,7 @@ class _NewsIntelligenceWidgetState extends State<NewsIntelligenceWidget> {
 
           final data = snapshot.data!;
           return RefreshIndicator(
-            onRefresh: () async => _loadIntelligence(refresh: true),
+            onRefresh: () => _loadIntelligence(refresh: true),
             child: ListView(
               padding: const EdgeInsets.all(16.0),
               children: [
