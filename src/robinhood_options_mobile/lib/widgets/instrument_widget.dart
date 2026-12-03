@@ -1029,12 +1029,26 @@ class _InstrumentWidgetState extends State<InstrumentWidget> {
       }
 
       // Generate new signal via initiateTradeProposal
-      await tradeSignalsProvider.initiateTradeProposal(
+      final proposalResult = await tradeSignalsProvider.initiateTradeProposal(
         symbol: widget.instrument.symbol,
         currentPrice: price,
         portfolioState: portfolioState,
         config: agenticTradingProvider.config,
       );
+      final proposalFailure =
+          TradeSignalsProvider.proposalFailureMessage(proposalResult);
+      if (proposalFailure != null) {
+        if (mounted) {
+          messenger.showSnackBar(
+            SnackBar(
+              content: Text('Error generating signal: $proposalFailure'),
+              behavior: SnackBarBehavior.floating,
+              duration: const Duration(seconds: 3),
+            ),
+          );
+        }
+        return;
+      }
 
       // Wait briefly to ensure Firestore write has completed
       await Future.delayed(const Duration(milliseconds: 500));

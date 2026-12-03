@@ -1199,13 +1199,10 @@ class AgenticTradingProvider with ChangeNotifier {
               ? {activeIndicatorKeys.first: 'BUY'}
               : null,
           sortBy: 'signalStrength',
+          startDate: startDate,
+          symbols: symbols,
           interval: _config.strategyConfig.interval,
         );
-        // fetchSignals reads at most 200 docs, so a full page may hide matching signals.
-        if (tradeSignals.length >= 200) {
-          _log(
-              '\u26a0\ufe0f Signal query hit its 200-document cap; some signals matching the enabled indicators may be missing');
-        }
         final cutoffMs = startDate.millisecondsSinceEpoch;
         tradeSignals = tradeSignals.where((s) {
           final ts = (s['timestamp'] as num?)?.toInt();
@@ -1232,6 +1229,11 @@ class AgenticTradingProvider with ChangeNotifier {
           startDate: startDate,
           interval: _config.strategyConfig.interval,
         );
+      }
+
+      if (tradeSignalsProvider.lastFetchSignalsHasMore) {
+        _log(
+            '⚠️ Signal query reached the 1,000-result limit; some matching signals may be missing');
       }
 
       final fetchError = tradeSignalsProvider.lastFetchSignalsError;

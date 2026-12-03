@@ -9,6 +9,9 @@ import 'package:robinhood_options_mobile/services/home_widget_service.dart';
 import 'package:robinhood_options_mobile/services/offline_cache_service.dart';
 
 class TradeSignalsProvider with ChangeNotifier {
+  static const int maxSignalQueryResults = 1000;
+  static const int _signalQueryPageSize = 200;
+
   static bool isRetryableProposalFailure(Object error) {
     if (error is FirebaseFunctionsException) {
       switch (error.code) {
@@ -34,6 +37,15 @@ class TradeSignalsProvider with ChangeNotifier {
       message.contains('timeout') ||
       message.contains('socketexception') ||
       message.contains('network is unreachable');
+
+  static String? proposalFailureMessage(Map<String, dynamic> result) {
+    if (result['status'] != 'error') return null;
+
+    final message = result['message']?.toString().trim();
+    return message == null || message.isEmpty
+        ? 'Trade proposal could not be generated.'
+        : message;
+  }
 
   /// Returns documentation for a given indicator key.
   /// Returns a Map with 'title', 'description', and 'technicalDetails' keys.
@@ -566,6 +578,7 @@ class TradeSignalsProvider with ChangeNotifier {
     }
   }
 
+  final FirebaseFirestore _firestore;
   final FirebaseFunctions _functions = FirebaseFunctions.instance;
   final FirebaseAnalytics _analytics = FirebaseAnalytics.instance;
 
@@ -649,7 +662,8 @@ class TradeSignalsProvider with ChangeNotifier {
     return interval;
   }
 
-  TradeSignalsProvider();
+  TradeSignalsProvider({FirebaseFirestore? firestore})
+      : _firestore = firestore ?? FirebaseFirestore.instance;
 
   String _getDefaultInterval() {
     return MarketHours.isMarketOpen() ? '1h' : '1d';
@@ -675,7 +689,7 @@ class TradeSignalsProvider with ChangeNotifier {
       final docId =
           effectiveInterval == '1d' ? symbol : '${symbol}_$effectiveInterval';
 
-      final doc = await FirebaseFirestore.instance
+      final doc = await _firestore
           .collection('signals')
           .doc(docId)
           .get(const GetOptions(source: Source.server));
@@ -704,9 +718,10 @@ class TradeSignalsProvider with ChangeNotifier {
     String? searchQuery,
     String? interval,
     String sortBy = 'signalStrength',
+    int limit = _signalQueryPageSize,
+    DocumentSnapshot<Map<String, dynamic>>? startAfterDocument,
   }) {
-    Query<Map<String, dynamic>> query =
-        FirebaseFirestore.instance.collection('signals');
+    Query<Map<String, dynamic>> query = _firestore.collection('signals');
 
     final effectiveInterval = interval ?? selectedInterval;
 
@@ -741,10 +756,8 @@ class TradeSignalsProvider with ChangeNotifier {
 
     query = query.where('interval', isEqualTo: effectiveInterval);
 
-    final queryLimit = 200;
-
     debugPrint(
-        '⏰ Query will fetch up to $queryLimit docs, client-side filter for market hours');
+        '⏰ Query will fetch up to $limit docs, client-side filter for market hours');
 
     if (startDate != null) {
       query = query.where('timestamp',
@@ -786,12 +799,16 @@ class TradeSignalsProvider with ChangeNotifier {
       query = query.orderBy('multiIndicatorResult.signalStrength',
           descending: true);
     }
-    query = query.limit(queryLimit);
+    if (startAfterDocument != null) {
+      query = query.startAfterDocument(startAfterDocument);
+    }
+    query = query.limit(limit);
     return query;
   }
 
   /// Error from the most recent [fetchSignals] call, or null if it succeeded.
   String? lastFetchSignalsError;
+  bool lastFetchSignalsHasMore = false;
 
   Future<List<Map<String, dynamic>>> fetchSignals({
     String? signalType,
@@ -805,32 +822,57 @@ class TradeSignalsProvider with ChangeNotifier {
     String? searchQuery,
     String? interval,
     String sortBy = 'signalStrength',
-    int limit = 200,
+    int limit = maxSignalQueryResults,
   }) async {
+    if (limit < 1 || limit > maxSignalQueryResults) {
+      throw RangeError.range(limit, 1, maxSignalQueryResults, 'limit');
+    }
     lastFetchSignalsError = null;
+    lastFetchSignalsHasMore = false;
     try {
       final effectiveInterval = interval ?? selectedInterval;
-      final query = _buildQuery(
-        signalType: signalType,
-        indicators: indicators,
-        indicatorFilters: indicatorFilters,
-        minSignalStrength: minSignalStrength,
-        maxSignalStrength: maxSignalStrength,
-        startDate: startDate,
-        endDate: endDate,
-        symbols: symbols,
-        searchQuery: searchQuery,
-        interval: effectiveInterval,
-        sortBy: sortBy,
-      );
+      Query<Map<String, dynamic>> buildPageQuery(
+        int pageLimit, {
+        DocumentSnapshot<Map<String, dynamic>>? startAfterDocument,
+      }) =>
+          _buildQuery(
+            signalType: signalType,
+            indicators: indicators,
+            indicatorFilters: indicatorFilters,
+            minSignalStrength: minSignalStrength,
+            maxSignalStrength: maxSignalStrength,
+            startDate: startDate,
+            endDate: endDate,
+            symbols: symbols,
+            searchQuery: searchQuery,
+            interval: effectiveInterval,
+            sortBy: sortBy,
+            limit: pageLimit,
+            startAfterDocument: startAfterDocument,
+          );
 
-      // Note: _buildQuery applies a limit of 200.
-      // If we want to support custom limit, we might need to modify _buildQuery or apply it here if _buildQuery didn't.
-      // _buildQuery applies .limit(200).
+      final signals = <Map<String, dynamic>>[];
+      DocumentSnapshot<Map<String, dynamic>>? lastDocument;
+      while (signals.length < limit) {
+        final remaining = limit - signals.length;
+        final pageLimit =
+            remaining < _signalQueryPageSize ? remaining : _signalQueryPageSize;
+        final snapshot = await buildPageQuery(
+          pageLimit,
+          startAfterDocument: lastDocument,
+        ).get();
+        signals.addAll(snapshot.docs.map((doc) => doc.data()));
+        if (snapshot.docs.length < pageLimit) break;
+        lastDocument = snapshot.docs.last;
+      }
 
-      final snapshot = await query.get();
-
-      final signals = snapshot.docs.map((doc) => doc.data()).toList();
+      if (signals.length == limit && lastDocument != null) {
+        final nextPage = await buildPageQuery(
+          1,
+          startAfterDocument: lastDocument,
+        ).get();
+        lastFetchSignalsHasMore = nextPage.docs.isNotEmpty;
+      }
 
       // Apply client-side sort if DB sort was compromised by inequality constraints
       if (sortBy == 'signalStrength' &&
@@ -852,6 +894,7 @@ class TradeSignalsProvider with ChangeNotifier {
     } catch (e) {
       debugPrint('Error fetching signals: $e');
       lastFetchSignalsError = e.toString();
+      lastFetchSignalsHasMore = false;
       return [];
     }
   }
@@ -912,6 +955,7 @@ class TradeSignalsProvider with ChangeNotifier {
         searchQuery: searchQuery,
         interval: effectiveInterval,
         sortBy: sortBy,
+        limit: _currentLimit,
       );
 
       _tradeSignalsSubscription = query.snapshots().listen((snapshot) {
@@ -1160,16 +1204,10 @@ class TradeSignalsProvider with ChangeNotifier {
       notifyListeners();
       return data;
     } catch (e) {
-      await Future.delayed(const Duration(seconds: 1));
-      final simulatedTradeProposal = {
-        'symbol': symbol,
-        'action': 'BUY',
-        'quantity': config.strategyConfig.tradeQuantity,
-        'price': currentPrice,
-      };
       _analytics.logEvent(
-          name: 'trade_signals_trade_approved_simulated',
-          parameters: {'error': e.toString()});
+        name: 'trade_signals_trade_proposal_failed',
+        parameters: {'retryable': isRetryableProposalFailure(e)},
+      );
 
       _isTradeInProgress = false;
       notifyListeners();
@@ -1177,7 +1215,6 @@ class TradeSignalsProvider with ChangeNotifier {
         'status': 'error',
         'message': e.toString(),
         'retryable': isRetryableProposalFailure(e),
-        'proposal': simulatedTradeProposal
       };
     }
   }

@@ -246,7 +246,6 @@ class _TradeSignalsPageState extends State<TradeSignalsPage> {
       {required bool isGuest, required VoidCallback onUnlock}) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
-
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
       decoration: BoxDecoration(
@@ -292,21 +291,17 @@ class _TradeSignalsPageState extends State<TradeSignalsPage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Flexible(
-                      child: Text(
-                        'RealizeAlpha Pro Preview',
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.bold,
-                        ),
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final title = Text(
+                      'RealizeAlpha Pro Preview',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.bold,
                       ),
-                    ),
-                    const SizedBox(width: 6),
-                    Container(
+                    );
+                    final previewBadge = Container(
                       padding: const EdgeInsets.symmetric(
                           horizontal: 6, vertical: 2),
                       decoration: BoxDecoration(
@@ -322,8 +317,25 @@ class _TradeSignalsPageState extends State<TradeSignalsPage> {
                           letterSpacing: 0.5,
                         ),
                       ),
-                    ),
-                  ],
+                    );
+
+                    if (constraints.maxWidth < 120) {
+                      return Wrap(
+                        spacing: 6,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [title, previewBadge],
+                      );
+                    }
+
+                    return Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Flexible(child: title),
+                        const SizedBox(width: 6),
+                        previewBadge,
+                      ],
+                    );
+                  },
                 ),
                 const SizedBox(height: 4),
                 Text(
