@@ -1,4 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart' as firebase_auth;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:robinhood_options_mobile/model/instrument.dart';
 import 'package:robinhood_options_mobile/model/option_instrument.dart';
@@ -7,6 +9,11 @@ import 'package:robinhood_options_mobile/model/paper_trading_store.dart';
 /// With no bound user the store never touches Firestore (_load/_save
 /// early-return), so a throwing Fake proves persistence stays untouched.
 class _UnusedFirestore extends Fake implements FirebaseFirestore {}
+
+class _FakeUser extends Fake implements firebase_auth.User {
+  @override
+  final String uid = 'paper-order-id-user';
+}
 
 /// Engine-level tests for the paper trading resting-order engine.
 ///
@@ -508,6 +515,9 @@ void main() {
           now: DateTime.now().add(const Duration(days: 1)));
       expect(store.pendingOrders, isEmpty);
       expect(store.history.first['state'], 'cancelled');
+      expect(store.history.first['orderId'], isNotEmpty);
+      expect(
+          store.history.first['id'], 'fill_${store.history.first['orderId']}');
     });
 
     test('queued market order fills at the first open-session price', () async {
@@ -528,6 +538,47 @@ void main() {
       expect(store.positions.single.quantity, 10);
       expect(store.positions.single.averageBuyPrice, 152.0);
       expect(store.cashBalance, 100000.0 - 1520.0);
+    });
+
+    test('same pending order id produces one durable fill document', () async {
+      final firestore = FakeFirebaseFirestore();
+      final user = _FakeUser();
+      final first = PaperTradingStore(
+        firestore: firestore,
+        isMarketOpen: () => false,
+      );
+      await first.ensureLoaded(user);
+      final result = await first.submitStockOrder(
+        instrument: makeInstrument(),
+        quantity: 10,
+        side: 'buy',
+        orderType: 'market',
+        marketPrice: 150.0,
+      );
+
+      final second = PaperTradingStore(
+        firestore: firestore,
+        isMarketOpen: () => false,
+      );
+      await second.ensureLoaded(user);
+
+      await first.evaluatePendingOrders(
+        stockPrices: {'AAPL': 152.0},
+        marketOpen: true,
+      );
+      await second.evaluatePendingOrders(
+        stockPrices: {'AAPL': 152.0},
+        marketOpen: true,
+      );
+
+      final fills = await firestore
+          .collection('user')
+          .doc(user.uid)
+          .collection('paper_orders')
+          .where('orderId', isEqualTo: result.id)
+          .get();
+      expect(fills.docs, hasLength(1));
+      expect(fills.docs.single.id, 'fill_${result.id}');
     });
 
     test('margin sweep is skipped while the market is closed', () async {

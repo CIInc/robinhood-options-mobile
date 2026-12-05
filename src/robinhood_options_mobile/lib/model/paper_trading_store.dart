@@ -1403,6 +1403,7 @@ class PaperTradingStore extends ChangeNotifier {
         price: price,
         side: order.side,
         orderType: label,
+        orderId: order.id,
       );
     } else {
       await executeOptionOrder(
@@ -1413,6 +1414,7 @@ class PaperTradingStore extends ChangeNotifier {
         side: order.side,
         orderType: label,
         positionEffect: order.positionEffect,
+        orderId: order.id,
       );
     }
   }
@@ -1499,6 +1501,7 @@ class PaperTradingStore extends ChangeNotifier {
             order.reservePrice,
             detail: 'GFD order expired unfilled',
             orderType: order.orderType,
+            orderId: order.id,
             state: 'cancelled');
         changed = true;
         continue;
@@ -1525,6 +1528,7 @@ class PaperTradingStore extends ChangeNotifier {
             order.reservePrice,
             detail: 'Order rejected on trigger: $e',
             orderType: order.orderType,
+            orderId: order.id,
             state: 'rejected');
         changed = true;
         continue;
@@ -1645,6 +1649,7 @@ class PaperTradingStore extends ChangeNotifier {
     required double price,
     required String side,
     String? orderType,
+    String? orderId,
   }) async {
     double executionPrice = price;
     double amount = 0;
@@ -1676,7 +1681,8 @@ class PaperTradingStore extends ChangeNotifier {
             detail: "Buy to cover${orderType != null ? " | $orderType" : ""}",
             orderType: orderType,
             instrumentUrl: instrument.url,
-            profitLoss: profitLoss);
+            profitLoss: profitLoss,
+            orderId: orderId);
       } else {
         _cashBalance -= amount;
         _updateStockPosition(instrument, quantity, executionPrice, 1);
@@ -1684,7 +1690,8 @@ class PaperTradingStore extends ChangeNotifier {
             "stock", side, instrument.symbol, quantity, executionPrice,
             detail: orderType != null ? "Type: $orderType" : null,
             orderType: orderType,
-            instrumentUrl: instrument.url);
+            instrumentUrl: instrument.url,
+            orderId: orderId);
       }
     } else {
       executionPrice -= _slippage;
@@ -1714,7 +1721,8 @@ class PaperTradingStore extends ChangeNotifier {
             detail: orderType != null ? "Type: $orderType" : null,
             orderType: orderType,
             instrumentUrl: instrument.url,
-            profitLoss: profitLoss);
+            profitLoss: profitLoss,
+            orderId: orderId);
       } else {
         // Sell-to-open (or extend) a short position, 150% collateralized:
         // proceeds are credited but the position holds 1.5x entry value.
@@ -1730,7 +1738,8 @@ class PaperTradingStore extends ChangeNotifier {
             "stock", side, instrument.symbol, quantity, executionPrice,
             detail: "Sell short${orderType != null ? " | $orderType" : ""}",
             orderType: orderType,
-            instrumentUrl: instrument.url);
+            instrumentUrl: instrument.url,
+            orderId: orderId);
       }
     }
     await _save();
@@ -1851,6 +1860,7 @@ class PaperTradingStore extends ChangeNotifier {
     required String side,
     String? orderType,
     String positionEffect = 'auto',
+    String? orderId,
   }) async {
     double multiplier = 100.0;
     double executionPrice = price;
@@ -1890,7 +1900,8 @@ class PaperTradingStore extends ChangeNotifier {
             executionPrice,
             detail: "Buy to close | $detail",
             orderType: orderType,
-            profitLoss: profitLoss);
+            profitLoss: profitLoss,
+            orderId: orderId);
       } else {
         if (existing?.direction == 'credit') {
           throw Exception(
@@ -1900,7 +1911,7 @@ class PaperTradingStore extends ChangeNotifier {
         _updateOptionPosition(optionInstrument, quantity, executionPrice, 1);
         _addToHistory("option", side, optionInstrument.chainSymbol, quantity,
             executionPrice,
-            detail: detail, orderType: orderType);
+            detail: detail, orderType: orderType, orderId: orderId);
       }
     } else {
       executionPrice -= _slippage;
@@ -1923,7 +1934,10 @@ class PaperTradingStore extends ChangeNotifier {
 
         _addToHistory("option", side, optionInstrument.chainSymbol, quantity,
             executionPrice,
-            detail: detail, orderType: orderType, profitLoss: profitLoss);
+            detail: detail,
+            orderType: orderType,
+            profitLoss: profitLoss,
+            orderId: orderId);
       } else {
         if (existing != null && existing.direction != 'credit') {
           throw Exception(
@@ -1959,7 +1973,9 @@ class PaperTradingStore extends ChangeNotifier {
             direction: 'credit');
         _addToHistory("option", side, optionInstrument.chainSymbol, quantity,
             executionPrice,
-            detail: "Sell to open | $detail", orderType: orderType);
+            detail: "Sell to open | $detail",
+            orderType: orderType,
+            orderId: orderId);
       }
     }
     await _save();
@@ -2255,11 +2271,14 @@ class PaperTradingStore extends ChangeNotifier {
       double? multiplier,
       String? orderType,
       String? instrumentUrl,
+      String? orderId,
       String state = 'filled'}) {
     final now = DateTime.now();
     final nowIso = now.toIso8601String();
     _history.insert(0, {
-      'id': 'paper_${now.millisecondsSinceEpoch}',
+      'id': orderId == null
+          ? 'paper_${now.microsecondsSinceEpoch}'
+          : 'fill_$orderId',
       'timestamp': nowIso,
       'created_at': nowIso,
       'updated_at': nowIso,
@@ -2274,6 +2293,7 @@ class PaperTradingStore extends ChangeNotifier {
       'paperMode': true,
       if (orderType != null) 'order_type': orderType.toLowerCase(),
       if (instrumentUrl != null) 'instrument': instrumentUrl,
+      if (orderId != null) 'orderId': orderId,
       if (profitLoss != null) 'profitLoss': profitLoss,
       if (multiplier != null) 'multiplier': multiplier,
     });

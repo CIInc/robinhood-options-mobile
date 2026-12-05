@@ -43,8 +43,9 @@ const num = (v: any): number => Number(v) || 0;
  */
 function historyEntry(fields: Record<string, any>): Record<string, any> {
   const nowIso = new Date().toISOString();
+  const orderId = fields.orderId;
   return {
-    id: `paper_${Date.now()}`,
+    id: orderId ? `fill_${orderId}` : `paper_${Date.now()}`,
     timestamp: nowIso,
     created_at: nowIso,
     updated_at: nowIso,
@@ -308,6 +309,7 @@ export function evaluateStockPendingOrders(
     const label = String(order.orderType ?? "").replace(/_/g, " ");
 
     const base = {
+      orderId: order.id,
       symbol,
       quantity: qty,
       order_type: order.orderType,
@@ -414,6 +416,7 @@ export function evaluateStockPendingOrders(
         action: String(order.side ?? "").toUpperCase(),
         side: order.side,
         state: "cancelled",
+        orderId: order.id,
         order_type: order.orderType,
         detail: "GFD order expired unfilled (server)",
       });
@@ -496,6 +499,7 @@ export function evaluateStockPendingOrders(
         action: String(order.side ?? "").toUpperCase(),
         side: order.side,
         state: "rejected",
+        orderId: order.id,
         order_type: order.orderType,
         detail: `Order rejected on trigger (server): ${
           e instanceof Error ? e.message : e

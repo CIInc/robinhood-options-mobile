@@ -168,6 +168,7 @@ class FakePaperTradingStore extends ChangeNotifier
     required double price,
     required String side,
     String? orderType,
+    String? orderId,
   }) async {
     print("EXECUTED STOCK ORDER IN FAKE STORE - Side: $side, Qty: $quantity");
     executedStock = true;
@@ -182,6 +183,7 @@ class FakePaperTradingStore extends ChangeNotifier
     required String side,
     String? orderType,
     String positionEffect = 'auto',
+    String? orderId,
   }) async {
     print("EXECUTED OPTION ORDER IN FAKE STORE");
     executedOption = true;
