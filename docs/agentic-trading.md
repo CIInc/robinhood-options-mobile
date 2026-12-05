@@ -276,7 +276,7 @@ The system includes a fully functional **Paper Trading Mode** for risk-free stra
 
 **Paper Quote Source:** The default **Automatic** setting prefers the active Robinhood or Schwab account and falls back to the first linked supported account when the active account cannot supply quotes. If multiple supported brokerages are linked, users can optionally pin Paper quotes to Robinhood or Schwab; pinning does not switch the active account. Live execution remains tied to the active account. The setting is saved in `AgenticTradingConfig.paperQuoteSource`; older configurations keep their saved source, and missing values use Automatic.
 
-**Paper TP/SL Exits:** Exit monitoring reads simulated positions from `PaperTradingStore` and routes triggered exits through the Paper execution path. If an exit is triggered while the market is closed, the simulated sell is retained as a pending Paper order rather than recorded as an immediate fill. A later eligible cycle evaluates pending Paper orders and reconciles completed exits into automated trade history and staged-exit tracking. Paper mode intentionally has no selected Live account, so exit monitoring requires the Paper ledger and configured quote source but not a brokerage account object. Live exit monitoring continues to require the selected account; Paper exits never reach the brokerage.
+**Paper TP/SL Exits:** Exit monitoring reads simulated positions from `PaperTradingStore` and routes triggered exits through the Paper execution path. If an exit is triggered while the market is closed, the simulated sell is retained as a pending Paper order rather than recorded as an immediate fill. A later eligible cycle evaluates pending Paper orders and reconciles completed exits into automated trade history and staged-exit tracking. Terminal client and server outcomes use a stable `fill_<orderId>` history ID, so repeated evaluation of the same pending order updates one fill, rejection, or expiration record rather than creating duplicate History rows. Paper mode intentionally has no selected Live account, so exit monitoring requires the Paper ledger and configured quote source but not a brokerage account object. Live exit monitoring continues to require the selected account; Paper exits never reach the brokerage.
 
 **Key Features:**
 - **Risk-Free Simulation:** Execute trades without using real capital or making broker API calls.
@@ -1339,6 +1339,10 @@ time-based, and market-close exits) use an **Auto-Sell** push when either exit
 notification setting is enabled. Tapping an individual auto-trade notification
 opens that instrument's Activity section. Batches of more than three exit
 summaries are grouped into an **Auto-Sell Summary** and open trading performance.
+Successful exit state and tracked-trade persistence complete before these
+bounded notification calls; missed-exit alerts are dispatched after their
+status records persist. Notification callables use a 5-second client timeout so
+a slow push service cannot block the trading cycle indefinitely.
 
 ##### Extended Hours Trading Guidance
 - **Liquidity Risks:** Pre-market (4:00 AM – 9:30 AM ET) and After-Hours (4:00 PM – 8:00 PM ET) sessions suffer from significantly lower market liquidity than regular market hours. Bid-ask spreads are frequently much wider, and market orders are not permitted by brokerages (orders must be submitted as Limit Orders).
