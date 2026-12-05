@@ -1985,12 +1985,12 @@ class AgenticTradingProvider with ChangeNotifier {
       };
       notifyListeners();
       if (_config.notifyOnMissedExit) {
-        _sendTradeNotification(
+        unawaited(_sendTradeNotification(
           userDocRef,
           'missed_exit',
           symbol: trade['symbol'] as String?,
           quantity: (trade['quantity'] as num?)?.toInt(),
-        );
+        ));
       }
       return true;
     } catch (error) {
@@ -5418,9 +5418,19 @@ class AgenticTradingProvider with ChangeNotifier {
       final sendIndividually = summaries.length <= maxIndividualPushes;
       final grouped = sendIndividually ? <Map<String, dynamic>>[] : summaries;
 
+      if (tradesToRemove.isNotEmpty) {
+        _automatedBuyTrades
+            .removeWhere((trade) => tradesToRemove.contains(trade));
+        _log(
+            '📝 Removed ${tradesToRemove.length} automated buy trade(s) from tracking');
+
+        // Save updated list to Firestore
+        await _saveAutomatedBuyTradesToFirestore(userDocRef);
+      }
+
       if (sendIndividually) {
         for (final summary in summaries) {
-          _sendTradeNotification(
+          await _sendTradeNotification(
             userDocRef,
             summary['type'] == 'other' ? 'sell' : summary['type'] as String,
             symbol: summary['symbol'] as String,
@@ -5438,7 +5448,7 @@ class AgenticTradingProvider with ChangeNotifier {
             grouped.fold<int>(0, (total, s) => total + (s['lots'] as int));
         final wins = grouped.fold<int>(
             0, (total, s) => total + (s['winningLots'] as int));
-        _sendTradeNotification(
+        await _sendTradeNotification(
           userDocRef,
           'sell_summary',
           dailyStats: {
@@ -5448,16 +5458,6 @@ class AgenticTradingProvider with ChangeNotifier {
             'totalPnL': pnl,
           },
         );
-      }
-
-      if (tradesToRemove.isNotEmpty) {
-        _automatedBuyTrades
-            .removeWhere((trade) => tradesToRemove.contains(trade));
-        _log(
-            '📝 Removed ${tradesToRemove.length} automated buy trade(s) from tracking');
-
-        // Save updated list to Firestore
-        await _saveAutomatedBuyTradesToFirestore(userDocRef);
       }
 
       final message = executedExits.isEmpty
@@ -5516,7 +5516,12 @@ class AgenticTradingProvider with ChangeNotifier {
 
     try {
       final functions = FirebaseFunctions.instance;
-      final callable = functions.httpsCallable('sendAgenticTradeNotification');
+      final callable = functions.httpsCallable(
+        'sendAgenticTradeNotification',
+        options: HttpsCallableOptions(
+          timeout: const Duration(seconds: 5),
+        ),
+      );
 
       final data = {
         'userId': userDocRef.id,
