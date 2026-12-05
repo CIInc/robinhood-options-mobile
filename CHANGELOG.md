@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.62.11] - 2026-12-05
+
+**Auto-Exit Reliability & Paper History Integrity**
+
 ### Added
 - **Autonomous AI Software Factory tooling ([`docs/software-factory.md`](docs/software-factory.md)):** closed-loop `software-factory` skill and `factory_pipeline.py` workflow (ideation → triage → Maker–Verifier–Critic → docs → git → in-workflow release decision), developer CLI [`scripts/factory.sh`](scripts/factory.sh), metrics dashboard & sticky PR/webhook formatters (`metrics_summary.py`), staged external context with Zero-PII validation ([`.agents/context/`](.agents/context/README.md)), `software-factory-verify.yml` / parameterized `software-factory-dispatch.yml` (sticky PR summary comment + Slack/Teams/Discord webhooks), unit tests for the Python tooling, [`CONTRIBUTING.md`](CONTRIBUTING.md), and ADRs in [`docs/adr/`](docs/adr/README.md).
 - **Auto-Sell Trade Notifications:** added individual exit pushes and a grouped Auto-Sell Summary for larger batches; individual notification taps open the instrument Activity section, while summaries open trading performance ([`docs/agentic-trading.md`](docs/agentic-trading.md)).
