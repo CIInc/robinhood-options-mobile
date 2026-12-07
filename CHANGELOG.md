@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.62.12] - 2026-12-07
+
+**Duplicate Push Notification Prevention**
+
+### Fixed
+- **FCM Device Deduplication:** auto-trade notification delivery now deduplicates registered `user.devices` tokens before multicast, preventing the same SELL notification from being delivered multiple times to one device.
+
 ## [0.62.11] - 2026-12-05
 
 **Auto-Exit Reliability & Paper History Integrity**

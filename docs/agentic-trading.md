@@ -1342,7 +1342,10 @@ summaries are grouped into an **Auto-Sell Summary** and open trading performance
 Successful exit state and tracked-trade persistence complete before these
 bounded notification calls; missed-exit alerts are dispatched after their
 status records persist. Notification callables use a 5-second client timeout so
-a slow push service cannot block the trading cycle indefinitely.
+a slow push service cannot block the trading cycle indefinitely. Before
+multicast, the backend deduplicates identical FCM tokens stored in the user's
+device list so a repeated registration cannot deliver the same SELL alert twice
+to one device.
 
 ##### Extended Hours Trading Guidance
 - **Liquidity Risks:** Pre-market (4:00 AM – 9:30 AM ET) and After-Hours (4:00 PM – 8:00 PM ET) sessions suffer from significantly lower market liquidity than regular market hours. Bid-ask spreads are frequently much wider, and market orders are not permitted by brokerages (orders must be submitted as Limit Orders).
