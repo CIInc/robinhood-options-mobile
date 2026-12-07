@@ -21,7 +21,10 @@ jest.mock("firebase-admin/firestore", () => ({
               notifyOnBuy: true,
               notifyOnMissedExit: true,
             },
-            devices: [{ fcmToken: "fcm_token_123" }],
+            devices: [
+              { fcmToken: "fcm_token_123" },
+              { fcmToken: "fcm_token_123" },
+            ],
           }),
         })),
         collection: () => ({
@@ -96,6 +99,7 @@ describe("sendAgenticTradeNotification Security Checks", () => {
   });
 
   test("allows user to trigger notification for own account", async () => {
+    mockSendEachForMulticast.mockClear();
     const validRequest = {
       auth: { uid: "user1", token: {} },
       data: {
@@ -116,6 +120,10 @@ describe("sendAgenticTradeNotification Security Checks", () => {
       successCount: 1,
       failureCount: 0,
     });
+    const message = mockSendEachForMulticast.mock.calls[0][0] as {
+      tokens: string[];
+    };
+    expect(message.tokens).toEqual(["fcm_token_123"]);
   });
 
   test("sends a missed market-close exit notification", async () => {

@@ -121,9 +121,11 @@ export const sendAgenticTradeNotification = onCall(async (request) => {
 
     // Get user's FCM tokens from devices field on user document
     const devices = (userData?.devices as Array<Record<string, unknown>>) || [];
-    const fcmTokens = devices
-      .map((d) => (d?.fcmToken as string | undefined) || null)
-      .filter((t): t is string => t != null);
+    const fcmTokens = Array.from(new Set(
+      devices
+        .map((d) => (d?.fcmToken as string | undefined) || null)
+        .filter((t): t is string => t != null)
+    ));
 
     if (fcmTokens.length === 0) {
       logger.info("No valid FCM tokens on user.devices", { userId });
