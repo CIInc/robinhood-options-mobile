@@ -34,16 +34,16 @@ flowchart TD
         K -- "Blocking Issues Found" --> G
     end
 
-    subgraph ReconcilePhase["5. Reconciler & Dual-Mode Git Lifecycle"]
+    subgraph ReconcilePhase["5. Reconciler & Pull Request Lifecycle"]
         K -- "Passed" --> L["Docs, CHANGELOG & ROADMAP.md Sync"]
-        L --> M["Dual-Mode Git Commit & Issue Close"]
+        L --> M["Feature Branch, Verification & Pull Request"]
         M --> N["software-factory-verify.yml / cd.yml CI Gate"]
     end
 
     subgraph ReleaseDecisionPhase["6. In-Workflow Release Cadence & Feature Grouping Decision"]
         N --> O{"Release Cadence Evaluation: Milestone Target or Batch Threshold Met?"}
         O -- "Yes" --> P["Stage 6: Group Verified Features & Cut Semantic Release (pubspec/CHANGELOG)"]
-        P --> Q["Conclude Release Cycle (Await Human Push Confirmation)"]
+        P --> Q["Open Release PR (Explicit Human Approval; Merge Separately)"]
         O -- "No (Batch Incomplete & Circuit Breaker Clear)" --> R{"Max Iterations Reached?"}
         R -- "No" --> A
         R -- "Yes" --> P
@@ -59,16 +59,16 @@ Use these copy-pasteable slash command invocations or the `./scripts/factory.sh`
 | Developer Scenario | Slash Command Invocation | Developer CLI (`scripts/factory.sh`) | Description |
 |---|---|---|---|
 | **Agent-Runtime Autonomous Loop** | `/software-factory mode="autonomous" stages="full" max_iterations=3` | — | Runs the agent-backed loop only in a host that injects the `agent` runtime. |
-| **Local CLI Smoke Run** | — | `./scripts/factory.sh run "<focus>" 3` | Standalone CLI uses stub agents; it does not ideate, implement, critique, commit, or close issues. |
-| **Release Packaging Threshold** | `/software-factory release_cadence="milestone" release_threshold=3` | — | Packages when the current run's approved-task count reaches the threshold; GitHub milestone completion is not evaluated. |
+| **Local CLI Smoke Run** | — | `./scripts/factory.sh run "<focus>" 3` | Standalone CLI uses stub agents; it does not ideate, implement, critique, commit, create PRs, or close issues. |
+| **Release Readiness Threshold** | `/software-factory release_cadence="milestone" release_threshold=3` | — | Recommends release preparation after verified feature PRs merge and the threshold is met; GitHub milestone completion is not evaluated. |
 | **Simulation / Dry-Run** | `/software-factory dry_run=true stages="full"` | `./scripts/factory.sh dry-run "<focus>"` | Simulates a cycle without writing files, state, metrics, or commits (full output requires `run_workflow`). |
-| **Step-by-Step Interactive (Pause Each Phase)** | `/software-factory mode="interactive" stages="single" max_iterations=1` (inline in chat) | — | Runs 1 cycle inline in chat, pausing for confirmation after Ideation, Triage/Spec, Maker + Tests, Critic, and Docs/Commit. |
+| **Step-by-Step Interactive (Pause Each Phase)** | `/software-factory mode="interactive" stages="single" max_iterations=1` (inline in chat) | — | Runs 1 cycle inline in chat, pausing for confirmation after Ideation, Triage/Spec, Maker + Tests, Critic, and Docs/PR preparation. |
 | **Single-Item Interactive** | `/software-implementation mode="interactive" focus="<title>"` | `./scripts/factory.sh interactive "<title>"` | The skill guides a focused interactive implementation; standalone CLI remains stubbed and does not provide an agent approval UI. |
 | **Ideation & Backlog Discovery** | `/software-ideation focus="agentic trading"` | `./scripts/factory.sh dry-run "agentic trading"` | Evaluates backlog candidates against the 8-point Readiness Rubric and records qualified proposals. |
 | **Context Schema Validation** | — | `./scripts/factory.sh context check` | Validates templates and live context for schemas and Zero-PII compliance. |
 | **Mock Context Generation** | — | `./scripts/factory.sh context sample telemetry` | Scaffolds mock telemetry or user feedback fixtures for offline testing. |
 | **Telemetry Dashboard** | — | `./scripts/factory.sh metrics [--ascii]` | Displays execution performance dashboard, pass rates, and cycle latency. |
-| **Release Preparation & Audit** | `/software-release bump="patch"` | — | Prepares semantic version bump, syncs release notes, audits safety invariants, requiring manual push confirmation. |
+| **Release Preparation & Audit** | `/software-release bump="patch"` | — | Prepares a release branch and PR after verification; the human merge is the approval gate, with no separate pre-publication approval. |
 | **Documentation Synchronization** | `/update-docs` | — | Reconciles `ROADMAP.md` Quick Stats, bounds Key Highlights ($\le 5$), and updates `CHANGELOG.md`. |
 | **Disaster Recovery (Resume)** | `/software-factory resume=true` | `./scripts/factory.sh run "<focus>" 3` (auto) / `--fresh` (reset) | Unfinished healthy runs resume automatically in `autonomous` mode; pass `--fresh` to start clean. |
 | **Reset Saved Run State** | — | `./scripts/factory.sh reset` | Removes the persisted checkpoint so the next run starts from iteration 1. |
@@ -160,18 +160,18 @@ sequenceDiagram
 
         SF->>State: Update completed/failed tasks (Circuit Breaker check)
 
-        Note over SF,Git: Phase 4 & 5: Reconciliation & Git Lifecycle
+        Note over SF,Git: Phase 4 & 5: Reconciliation & Pull Request Lifecycle
         SF->>Sync: Reconcile ROADMAP.md, CHANGELOG.md, PRODUCT.md & docs/
-        Sync-->>SF: Documentation synchronized & Quick Stats verified
-        SF->>Git: Stage files, commit with feat(#num), close GitHub issue
-        Git-->>SF: Iteration complete (commit hash, issue closed)
+        Sync-->>SF: Docs reconciled; roadmap remains pending merge
+        SF->>Git: Commit and push feature branch; open PR with "Closes #num"
+        Git-->>SF: Pause with PR URL; human merge is the approval gate
 
         Note over SF,Dev: Phase 6: Release Cadence & Grouping Decision
-        SF->>SF: Evaluate release cadence (milestone goal or batch threshold met?)
-        alt Release Decision Triggered
-            SF->>Sync: Group verified features into release notes & bump pubspec.yaml
-            Sync-->>SF: Release bundle prepared (vX.Y.Z)
-            SF-->>Dev: Conclude Release Cycle (Await human confirmation before push)
+        SF->>SF: Evaluate release readiness after feature PRs merge
+        alt Release Threshold Met After Merge
+            SF->>Sync: Prepare version and release notes on release branch
+            Sync-->>Git: Open verified release PR
+            Git-->>Dev: Release PR ready; human reviews and merges
         end
     end
     
@@ -184,8 +184,8 @@ When invoked through an agent host that injects the `agent` runtime with `stages
 2. **Triage & Disjoint Partitioning**: Evaluates unchecked tasks in the active horizon and selects up to `max_parallel` items with mutually disjoint file boundaries.
 3. **Implementation & Verification**: Asks the Maker agent to implement and run focused checks. The pipeline does not itself execute or independently verify those shell commands; the returned Maker result must report success.
 4. **Adversarial Critique**: Asks a critic agent to audit the task and return a structured verdict. The pipeline accepts a task only when Maker success is true, the critic approves, all seven invariant fields are true, and no blockers are listed.
-5. **Reconciliation & Git Lifecycle**: Reconciles documentation, updates `ROADMAP.md` Quick Stats, creates conventional commits (`feat(...): ... (#<num>)`), and closes verified issues (`gh issue close <num>`).
-6. **Release Cadence & Grouping Decision**: Evaluates milestone/batch completion criteria. If satisfied, groups completed features, bumps semantic version in `pubspec.yaml`, generates release notes in `CHANGELOG.md`, and concludes the cycle.
+5. **Reconciliation & Pull Request Lifecycle**: Updates documentation in the feature branch, keeps its roadmap item unchecked until merge, creates a conventional commit, pushes a dedicated feature branch, and opens a PR with verification evidence and `Closes #<num>`. The issue remains open and the factory pauses. A human reviews and merges the PR; that merge is the sole approval gate. The next autonomous invocation verifies that every pending PR is merged before continuing; no separate post-merge approval flag is required.
+6. **Release Cadence & Grouping Decision**: Release preparation happens only after feature PRs merge and is invoked separately through `software-release`. After verification, that workflow publishes a release PR without a separate pre-publication approval; a human reviews and merges it to trigger CI/CD. The factory runner does not create or merge release PRs.
 
 ### 2.2 Disjoint Ownership Partitioning Rule
 When running multiple tasks in parallel (`max_parallel > 1` via `workspace="branch"` or `workspace="share"`):
@@ -195,7 +195,7 @@ When running multiple tasks in parallel (`max_parallel > 1` via `workspace="bran
 ---
 
 ### 2.3 Release Cadence
-Release packaging is checked after an approved batch. `milestone` and `batch_size` currently both use the current run's approved-task count and `release_threshold`; the pipeline does not query whether a GitHub milestone is complete. `manual` skips automatic packaging. Release tags pushed to `main` remain subject to the separate human confirmation gate. Future-milestone proposals should be tagged `future_horizon`. Rationale: [ADR-003](adr/0003-in-workflow-release-cadence.md).
+Release readiness is checked after feature PRs merge. `milestone` and `batch_size` use the verified-task count and `release_threshold`; the workflow does not query whether a GitHub milestone is complete. `manual` skips the readiness evaluation. Release preparation uses a separate PR; publishing it needs no separate approval, but a human must merge it. Neither the factory nor the release workflow pushes release commits or tags directly to `main` or merges a PR. No automated merge-approval rules exist today; they may be designed in the future. Future-milestone proposals should be tagged `future_horizon`. Rationale: [ADR-003](adr/0003-in-workflow-release-cadence.md).
 
 ### Run State and Workspace Safety
 
@@ -271,12 +271,14 @@ Before concluding any implementation task, the changes are audited against Reali
 | **6** | **UI Polish & Accessibility** | Financial rows consolidate spoken screen-reader text via `Semantics(label: ...)`; layouts do not overflow down to `320px` viewports. |
 | **7** | **Zero Compile Errors & Strict Types** | Verification with `dart analyze` and `npm run build` shows zero warnings treated as errors or type mismatches. |
 
-### Stage 5: Reconciler & Dual-Mode Git Lifecycle
+### Stage 5: Reconciler & Pull Request Lifecycle
 - Synchronizes documentation across `docs/`, `PRODUCT.md`, `CHANGELOG.md`, and `ROADMAP.md`.
-- Maintains `ROADMAP.md` invariants: bounded `Key Highlights` ($\le 5$ items), bounded `Completed Features ✅` focused on recent minor releases, and verified `Quick Stats`.
+- Maintains `ROADMAP.md` invariants: bounded `Key Highlights` ($\le 5$ items), bounded `Completed Features ✅` focused on recent minor releases, and verified `Quick Stats`. Feature items remain unchecked until their PRs merge; do not count open PRs as completed.
 - **Dual-Mode Execution**:
-  - **Interactive Mode**: Presents all diffs, tests, and documentation updates to the developer. Does not commit, push, or close GitHub issues unless requested.
-  - **Autonomous / Factory Mode (`mode=autonomous`)**: Creates conventional commits (`feat(<scope>): <summary> (#<issue-num>)`), adds test evidence to the GitHub issue, and closes the issue with `gh issue close <num>`. Continues to the next iteration of the loop until `max_iterations`, backlog exhaustion, or circuit breaker trip.
+  - **Interactive Mode**: Presents all diffs, tests, and documentation updates to the developer. Does not commit, push a branch, create/merge a PR, or close GitHub issues unless requested.
+  - **Autonomous / Factory Mode (`mode=autonomous`)**: Creates a conventional commit on a dedicated feature branch, pushes that branch, opens a PR against the repository's default base, includes verification evidence and `Closes #<issue-num>`, and comments on the issue with the PR link. The issue stays open until GitHub closes it on merge. The factory pauses here; the human reviews and merges the PR, which is the sole approval gate. On its next autonomous invocation, the runner verifies every pending PR has merged before continuing.
+
+> The standalone CLI remains stubbed and does not create PRs. Agent-backed runs persist pending PR numbers and pause. The next autonomous invocation resumes by default and uses `gh pr view` to verify every pending PR has merged; if any PR is still open, the runner stops. The merge itself is the human approval signal. Automated merge-approval rules are not implemented.
 
 ---
 
@@ -446,7 +448,7 @@ RealizeAlpha organizes its software factory capabilities into modular skills loc
 ### 1. `software-factory`
 - **Location**: [`.github/skills/software-factory/SKILL.md`](../.github/skills/software-factory/SKILL.md)
 - **Workflow Script**: [`.github/skills/software-factory/scripts/factory_pipeline.py`](../.github/skills/software-factory/scripts/factory_pipeline.py)
-- **Role**: Top-level autonomous closed-loop factory orchestrator. Runs the closed loop: Ideate $\to$ Triage $\to$ Parallel Maker/Critic Implementation $\to$ Docs Sync $\to$ Git Lifecycle across multiple iterations.
+- **Role**: Top-level autonomous closed-loop factory orchestrator. Runs the closed loop: Ideate $\to$ Triage $\to$ Parallel Maker/Critic Implementation $\to$ Docs Sync $\to$ Feature PR Lifecycle across multiple iterations.
 
 ### 2. `software-implementation`
 - **Location**: [`.github/skills/software-implementation/SKILL.md`](../.github/skills/software-implementation/SKILL.md)
@@ -462,7 +464,7 @@ RealizeAlpha organizes its software factory capabilities into modular skills loc
 
 ### 5. `software-release`
 - **Location**: [`.github/skills/software-release/SKILL.md`](../.github/skills/software-release/SKILL.md)
-- **Role**: Prepares semantic releases (`pubspec.yaml`, `CHANGELOG.md`, `ROADMAP.md`), verifies all claimed `[x]` items have tests, runs quality gates, and handles release tagging while strictly preserving human confirmation before pushing release commits to `main`.
+- **Role**: Prepares semantic releases (`pubspec.yaml`, `CHANGELOG.md`, `ROADMAP.md`) from merged feature work, verifies all claimed `[x]` items have tests, then pushes a release branch and opens a PR against `main`. A human must review and merge the PR to trigger CI/CD; there is no separate pre-publication approval, and the workflow never pushes release commits/tags directly to `main` or merges the PR.
 
 ---
 
@@ -516,8 +518,8 @@ The following concrete case study illustrates how a candidate feature (*"Option 
 ### Phase 4: Reconciliation
 - The Reconciler agent updates `ROADMAP.md` marking the checklist item complete (`- [x] ... (#354)`), increments `Quick Stats` completed count, appends an entry to `CHANGELOG.md` under `### Added`, and updates `docs/custom-alerts.md`.
 
-### Phase 5: Git Lifecycle
-- In autonomous mode, the Lifecycle agent commits the changes (`feat(alerts): add option volatility skew real-time notifications (#354)`), posts the verification summary and test logs as a comment on GitHub issue `#354`, and closes the issue (`gh issue close 354`).
+### Phase 5: Pull Request Lifecycle
+- In autonomous mode, the Lifecycle agent commits the changes (`feat(alerts): add option volatility skew real-time notifications (#354)`) on a feature branch, pushes that branch, and opens a PR containing the verification summary and test logs with `Closes #354`. It comments on issue `#354` with the PR URL and leaves the issue open until the PR is merged; GitHub then closes it automatically. The factory pauses here. The human reviews and merges the PR as the sole approval gate. On the next autonomous invocation, the runner verifies the merge before starting another iteration.
 - Cycle metrics are saved to `.agents/.factory_metrics.json`, and the loop iterates to the next backlog item.
 
 ---

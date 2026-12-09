@@ -7,16 +7,18 @@ description: "Orchestrate autonomous AI software factory cycles for RealizeAlpha
 
 Orchestrate end-to-end or multi-item autonomous software factory cycles across
 the RealizeAlpha codebase. In autonomous mode, the software factory operates as a
-continuous closed loop: **Ideate & Discover $\to$ Triage & Partition $\to$ Maker Implementation $\to$
-Self-Healing Quality Gate $\to$ Adversarial Critic $\to$ Docs & Roadmap Reconciliation $\to$ Git & Issue Lifecycle**,
-repeating iteratively across backlog slices until the target horizon is completed or maximum iterations are reached.
+closed loop that pauses at every feature PR for human review and merge:
+**Ideate & Discover $\to$ Triage & Partition $\to$ Maker Implementation $\to$
+Self-Healing Quality Gate $\to$ Adversarial Critic $\to$ Docs & Roadmap Reconciliation $\to$ Pull Request Lifecycle**,
+resuming only after a human merges the PR. The merge is the sole human approval
+gate; the next autonomous invocation verifies that pending PRs are merged.
 
 ## Arguments
 
 Optional parameters passed as text or key-value pairs:
 - `mode`: `autonomous` (default) or `interactive`
-  - In `autonomous` mode, the factory runs continuously as a closed loop: high-confidence ideation items are discovered, scored against the Factory Readiness Rubric, and recorded in `ROADMAP.md`; implementation tasks run through Maker-Verifier-Critic loops; commits are created automatically referencing `#<issue-num>`; and verified issues are closed. Production release deployment (`software-release` pushing to `main` / `promote.yml`) preserves an explicit confirmation gate unless `confirm_release_push=true` is set.
-  - In `interactive` mode, automated commits and issue closures are held. Actual user prompts depend on the host agent runtime; the standalone CLI does not provide an approval UI.
+  - In `autonomous` mode, high-confidence ideation items are discovered, scored against the Factory Readiness Rubric, and recorded in `ROADMAP.md`; implementation tasks run through Maker-Verifier-Critic loops; verified changes are committed to a feature branch and submitted as pull requests. The run pauses after PR creation. A human reviews and merges the PR; that merge is the sole approval gate. On the next autonomous invocation, the runner verifies that every pending PR is merged before continuing. Issues remain open until merge; use a closing keyword in the PR body.
+  - In `interactive` mode, commits, branch pushes, PR creation, and issue closures are held unless explicitly requested. Actual user prompts depend on the host agent runtime; the standalone CLI does not provide an approval UI.
 - `stages`: `full`, `ideate`, `implement-batch`, or `single`. `single` limits triage to one task; `implement-batch` uses `max_parallel`. The pipeline defaults to `full`.
 - `max_parallel`: `1..4` concurrent worker items (default: `1`); values outside that range are rejected.
   - **Disjoint Ownership Partitioning Rule**: The coordinator validates the task count and target-file overlap before execution. Shared repository files (`ROADMAP.md`, `CHANGELOG.md`, `PRODUCT.md`) should be reconciled once by the coordinator.
@@ -26,8 +28,8 @@ Optional parameters passed as text or key-value pairs:
 - `auto_ideate`: `true` (default) or `false`. When enabled, the factory automatically discovers and ranks candidate features from open issues and backlog gaps prior to implementation.
 - `dry_run`: `true` or `false` (default: `false`). Simulates a cycle without writing files, run state, metrics, issues, or commits. Under `run_workflow` the dry-run logs candidate tasks, target files, companion tests, and applicable invariants; standalone CLI runs use stub agents and cannot implement work.
 - `resume`: `true` or `false`. In `autonomous` mode, unfinished healthy run state (`0 < iteration < max_iterations` and circuit breaker clear) resumes by default (`--fresh` / `--no-resume` starts clean); `interactive` defaults to starting fresh (`--resume` opts in).
-- `release_cadence`: `milestone` (default), `batch_size`, or `manual`. `batch_size` and `milestone` currently trigger packaging when the current run's verified-task count reaches `release_threshold`; active GitHub milestone completion is not queried. `manual` skips automatic packaging.
-- `release_threshold`: Number of verified features required to trigger a release packaging decision (default: `2`).
+- `release_cadence`: `milestone` (default), `batch_size`, or `manual`. Release preparation is a separate `software-release` invocation after feature work is merged. Once verified, it publishes a release PR without a separate pre-publication approval; a human must merge it. The factory runner does not create or merge release PRs.
+- `release_threshold`: Release-planning input (default: `2`); it does not automatically start release preparation in the factory runner.
 
 ---
 
@@ -120,17 +122,20 @@ discard their isolated `workspace="branch"` clone.
 
 ### Stage 5: Reconciler, Documentation & Git Lifecycle
 - Update dedicated feature documentation in `docs/` and `PRODUCT.md` for new architectural capabilities or services.
-- Record completed features (`[x]`) in `ROADMAP.md` with issue links, keeping `## Completed Features ✅` bounded to recent minor releases and `### Key Highlights` capped at 3–5 items. Reconcile `Quick Stats`.
+- Reconcile documentation in the PR, but keep the roadmap item unchecked until its PR is merged. After merge, record completed features (`[x]`) in `ROADMAP.md` with issue links, keeping `## Completed Features ✅` bounded to recent minor releases and `### Key Highlights` capped at 3–5 items; reconcile `Quick Stats`.
 - Update `CHANGELOG.md` with categorized bullet points (`Added`, `Changed`, `Fixed`, `Performance`).
 - In `autonomous` mode:
-  - Create a clean git commit: `git commit -m "feat(<scope>): <summary> (#<issue-num>)"`.
-  - Add verification notes to the GitHub issue and close it with `gh issue close <num>`.
+  - Commit the verified changes on a dedicated feature branch using the repository's conventional commit style and issue reference.
+  - Push that branch and create a pull request against the repository's default base branch. Include a summary, acceptance criteria, verification evidence (and visual evidence for UI work), and `Closes #<issue-num>` in the PR body when linked to an issue.
+  - Add a verification note and PR link to the issue, but do not close it or merge the PR. GitHub closes the issue when the PR with its closing keyword is merged.
+  - Save the PR numbers as pending run state, report the PR URLs, and stop the loop. Leave the roadmap item unchecked until merge. If branch publication or PR creation is blocked, apply the `blocked` label and leave the issue open.
+  - After a human merges all pending PRs, the next autonomous invocation resumes by default. The runner checks each PR's `mergedAt` status via `gh pr view`; it refuses to continue if any PR is still open or the status cannot be verified. No separate post-merge approval flag is required.
 
 ### Stage 6: Release Cadence & Feature Grouping Decision
-To break the infinite loop where ongoing ideation continuously adds new backlog items, the workflow evaluates release packaging inside the cycle:
-- **Feature Grouping**: Groups verified features from the current cycle into a coherent release package.
-- **Cadence Evaluation**: Checks whether the current run's approved task count reaches `release_threshold`. Active GitHub milestone completion is not currently evaluated.
-- **Release Packaging**: Runs `software-release` to bump `pubspec.yaml`, audit safety invariants, generate release notes, and conclude the release cycle (requiring manual push confirmation before pushing tags to `main`).
+Release work is not performed as part of the feature loop:
+- **Eligibility**: Consider release preparation only after the relevant feature PRs have merged.
+- **Release Packaging**: Invoke the separate `software-release` workflow to prepare and publish a release branch and PR after verification. A human must review and merge the PR to trigger CI/CD; no separate pre-publication approval or automated merge is used. The factory does not push release commits/tags directly to `main` or merge PRs. Automated merge-approval rules may be considered in the future but are not implemented today.
+- **Continue the Factory**: After a release PR is merged, start or resume the factory as appropriate. Feature PR merges are verified by the runner; release PR merge confirmation remains part of the separate release workflow.
 
 ---
 

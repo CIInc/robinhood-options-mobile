@@ -13,8 +13,6 @@ compliance information aligned with the implementation.
 
 Optional parameters:
 - Version string and build number (e.g., `0.63.0 207`). If omitted, inspects recent commits and tags to recommend the next semantic version.
-- `confirm_release_push`: `true` or `false` (default: `false`).
-  - To protect production stores (Google Play and Apple TestFlight), pushing the release commit to `main` requires explicit human approval unless `confirm_release_push=true` is explicitly provided.
 
 ## Workflow
 
@@ -72,18 +70,23 @@ Optional parameters:
      ```
    - Do not build signed platform release binaries locally during routine release preparation; canonical Android/iOS release artifacts are built by `.github/workflows/cd.yml`, and validated Internal/TestFlight builds are promoted to production tracks via `.github/workflows/promote.yml`.
 
-8. **Human Confirmation & Deployment Trigger.**
+8. **Release Pull Request & Human Merge Gate.**
    - Present the complete release package (version, changelog notes, quality check output).
-   - If `confirm_release_push` is `false`, pause and ask whether the user wants you
-     to commit and push to `main`.
-   - If approved:
-     - Stage only release-prepared changes.
-     - Commit and push to `main`. Pushing a new version in `pubspec.yaml` triggers
-       `.github/workflows/cd.yml`, building signed Android (`.aab`/`.apk`) and iOS (`.ipa`)
-       artifacts and deploying Firebase resources.
-     - Monitor workflow execution with `gh run list --workflow=cd.yml` and report progress.
+   - Stage only release-prepared changes on a dedicated release branch.
+   - Commit and push that branch, then open a PR against `main` with the
+     version, release notes, verification evidence, and deployment impact.
+     No separate human approval is required before publishing the PR.
+   - Do not merge the PR or push release commits/tags directly to `main`.
+     A human must review and merge the PR; that merge is the sole approval
+     gate and triggers `.github/workflows/cd.yml`, building signed Android
+     (`.aab`/`.apk`) and iOS (`.ipa`) artifacts and deploying Firebase resources.
+     Automated merge-approval rules are not implemented today.
+   - Report the PR URL and monitor its required checks. After a human merges it,
+     monitor workflow execution with `gh run list --workflow=cd.yml`.
 
 ## Completion Report
 
 Summarize the version decision, `CHANGELOG.md` notes, `ROADMAP.md` reconciliation,
-quality gates output, user confirmation status, and CI/CD workflow status.
+quality gates output, release PR URL/checks, user confirmation status, and CI/CD
+workflow status. Do not report the release as deployed before the PR is merged
+and its deployment workflow succeeds.

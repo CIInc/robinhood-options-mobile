@@ -23,6 +23,7 @@ All notable changes to this project will be documented in this file.
 ### Changed
 - `cd.yml` now treats `flutter analyze` as a blocking gate and builds Cloud Functions TypeScript, with pre-existing analyzer warnings resolved in `option_order.dart`, `home_widget.dart`, and `instrument_widget.dart`.
 - Software Factory pipeline hardening: unfinished healthy runs auto-resume in autonomous mode (`--fresh` starts clean), target-scoped task snapshot rollback reverts only touched task/companion files on failure, fail-closed external context validation before prompts, strict 7-invariant critic gating, and triage plan overlap/bounds validation.
+- Software Factory now pauses at each feature PR and requires explicit human continuation after merge; the runner verifies pending PR merge status with `gh`. Release preparation is a separate, human-approved release PR workflow.
 
 ### Fixed
 - **Auto-Exit Notification Delivery:** bounded callable notification latency to 5 seconds, persists tracked-trade cleanup before successful exit pushes, and keeps missed-exit pushes off the trading-critical reconciliation path.

@@ -89,6 +89,26 @@ class FactoryCliTest(unittest.TestCase):
         self.assertIn("--resume", resume_only)
         self.assertIn("--max-iterations=3", resume_only)
 
+        resume_after_merge = self._run_and_capture([
+            "portfolio", "2", "--resume",
+        ])
+        self.assertIn("--resume", resume_after_merge)
+        self.assertNotIn("--approve-merged-prs", resume_after_merge)
+
+    def test_removed_merge_approval_switch_is_rejected(self):
+        result = subprocess.run(
+            [
+                str(REPO_ROOT / "scripts/factory.sh"),
+                "run",
+                "--approve-merged-prs",
+            ],
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("human PR merge is the approval gate", result.stderr)
+
 
 class FactoryConfigurationTest(unittest.TestCase):
     def setUp(self):
@@ -128,6 +148,11 @@ class FactoryConfigurationTest(unittest.TestCase):
         fp.configure(explicit_resume)
         self.assertTrue(fp.resume_run)
 
+        with self.assertRaisesRegex(ValueError, "human PR merge is the approval gate"):
+            fp.parse_cli_args(["--approve-merged-prs"])
+        with self.assertRaisesRegex(ValueError, "human PR merge is the approval gate"):
+            fp.configure({"approve_merged_prs": True})
+
     def test_select_initial_state_resumes_only_unfinished_healthy_runs(self):
         unfinished = {
             "iteration": 1,
@@ -142,6 +167,36 @@ class FactoryConfigurationTest(unittest.TestCase):
         self.assertEqual(fp.select_initial_state(finished, True, 3, 2)["iteration"], 0)
         tripped = {**unfinished, "consecutive_failures": 2}
         self.assertEqual(fp.select_initial_state(tripped, True, 3, 2)["iteration"], 0)
+
+    def test_resume_uses_human_merge_as_the_only_approval_gate(self):
+        merged = subprocess.CompletedProcess(
+            args=["gh"], returncode=0, stdout="2026-12-01T10:00:00Z\n", stderr=""
+        )
+        with patch.object(fp.subprocess, "run", return_value=merged) as run:
+            fp.verify_merged_pull_requests([42])
+        run.assert_called_once()
+
+        unmerged = subprocess.CompletedProcess(
+            args=["gh"], returncode=0, stdout="null\n", stderr=""
+        )
+        with patch.object(fp.subprocess, "run", return_value=unmerged):
+            with self.assertRaisesRegex(RuntimeError, "PR #42 is not merged"):
+                fp.verify_merged_pull_requests([42])
+
+        state = {"pending_prs": [42]}
+        with patch.object(fp, "verify_merged_pull_requests") as verify, \
+                patch.object(fp, "save_run_state") as save:
+            fp.resume_pending_pull_requests(state, resume_enabled=True)
+        verify.assert_called_once_with([42])
+        save.assert_called_once_with(state)
+        self.assertEqual(state["pending_prs"], [])
+
+        with patch.object(fp, "verify_merged_pull_requests") as verify:
+            with self.assertRaisesRegex(RuntimeError, "use --resume instead of --fresh"):
+                fp.resume_pending_pull_requests(
+                    {"pending_prs": [42]}, resume_enabled=False
+                )
+        verify.assert_not_called()
 
 
 class TaskPlanValidationTest(unittest.TestCase):
@@ -262,6 +317,7 @@ class RunStatePersistenceTest(unittest.TestCase):
                     "completed_tasks": [17],
                     "failed_tasks": [],
                     "verified_titles": [],
+                    "pending_prs": [42],
                 }
                 fp.save_run_state(expected)
                 self.assertEqual(fp.load_run_state(), expected)

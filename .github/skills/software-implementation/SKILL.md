@@ -14,7 +14,7 @@ to work on the next roadmap item, pick the next feature, or continue planned pro
 
 Optional parameters:
 - Constraints or a roadmap area to prioritize (e.g., "focus on portfolio analytics", "options flow", or "pick the smallest safe item").
-- `mode`: `interactive` (default) or `autonomous` (enables automated conventional commits, issue notes, and issue closure upon green verification).
+- `mode`: `interactive` (default) or `autonomous` (creates a verified feature-branch pull request after green verification; issues close only when the PR is merged).
 - `count`: number of items to implement in sequence or parallel (defaults to 1; for multi-item concurrent fan-out, also consider the `software-factory` skill).
 
 ## Workflow
@@ -133,7 +133,8 @@ Optional parameters:
      are registered in `src/robinhood_options_mobile/firebase/firestore.indexes.json`.
    - **Update ROADMAP.md & Limit Completed Features Size**: Update `ROADMAP.md` only
      when the selected work corresponds to an entry and its completion is verified.
-     Mark the task complete (`[x]`) and ensure the GitHub issue link
+     Keep it unchecked while its PR is open; after merge, mark the task complete
+     (`[x]`) and ensure the GitHub issue link
      (`[#<num>](https://github.com/CIInc/robinhood-options-mobile/issues/<num>)`)
      is included. Do not mark a parent item complete while child tasks remain.
      Keep `## Completed Features ✅` bounded in size: maintain focus on high-level
@@ -142,16 +143,33 @@ Optional parameters:
      deferring exhaustive chronological version notes to `CHANGELOG.md`. Reconcile
      `Quick Stats` (completed vs planned counts) accordingly.
 
-9. **Stage 5: Dual-Mode Git & Issue Lifecycle.**
+9. **Stage 5: Dual-Mode Git & Pull Request Lifecycle.**
    - **Interactive Mode (Default)**:
      - Review the final diff for accidental generated files, secrets, unrelated
        formatting, and incomplete references.
-     - Present the completed work to the user. Do not commit, push, or close GitHub
-       issues unless explicitly requested.
+     - Present the completed work to the user. Do not commit, push, create a PR,
+       or close GitHub issues unless explicitly requested.
    - **Autonomous / Factory Mode (`mode=autonomous`)**:
      - Stage only the touched source, test, and documentation files.
-     - Create a conventional commit referencing the issue (e.g., `feat(<scope>): <summary> (#<issue-num>)`).
-     - Comment on the GitHub issue with verification output and close it with `gh issue close <num>`.
+     - Create or use a dedicated feature branch, commit the verified changes
+       using the repository's conventional commit style and issue reference, and
+       push only that branch.
+     - Open a pull request against the repository's default base branch. Include
+       a concise summary, acceptance criteria, test/analyzer evidence, and visual
+       evidence for UI work. Add `Closes #<issue-num>` to the PR body when there
+       is a linked issue.
+     - Comment on the issue with verification output and the PR link, but leave
+       the issue open and do not merge the PR. GitHub closes the issue
+       automatically after the PR is merged. Keep the roadmap item unchecked
+       until merge.
+     - When invoked as part of `software-factory`, stop after creating the PR.
+       A human reviews and merges it; that merge is the sole approval gate. The
+       next autonomous invocation resumes by default and verifies the pending
+       PRs are merged before continuing.
+     - If publishing the branch or creating the PR is blocked by permissions or
+       another external prerequisite, apply the `blocked` label if missing,
+       leave the issue open, report the blocker, and stop without retrying or
+       working around it.
 
 ## Completion Report
 
@@ -162,5 +180,6 @@ Report:
 - Tests and validation commands run, including self-healing retry counts (if any)
 - Adversarial critic invariant checklist status
 - Documentation updates made in `docs/`, `PRODUCT.md`, `README.md`, `.github/copilot-instructions.md`, and `ROADMAP.md` status/reconciliation
-- Git commit hash and GitHub issue update or closure status
+- Feature branch and pull request URL/status; linked issue remains open until PR merge
+- For factory runs, whether the human merge gate passed and the next iteration resumed
 - Any remaining dependency, credential, or follow-up that prevents the item from being fully complete

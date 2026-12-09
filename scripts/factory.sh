@@ -27,8 +27,9 @@ Usage: ./scripts/factory.sh <command> [options]
 Commands:
     dry-run [focus]              Simulate a cycle without writing files, state, or metrics.
     run [focus] [iterations] [--fresh|--resume]
-                                 Run the autonomous loop (default: 3 iterations; resumes
-                                 unfinished run state automatically unless --fresh is passed).
+                                 Run the autonomous loop (default: 3 iterations);
+                                 resumes unfinished state automatically. Stops at each
+                                 feature PR and continues on the next run after it is merged.
     interactive [focus]          Run one interactive iteration with user checkpoints.
     context check                Validate context templates and staged files (schema + PII).
     context sample [stream]      Generate a mock context file (telemetry|feedback|brief|calendar|all).
@@ -69,6 +70,10 @@ case "${CMD}" in
                     ;;
                 --resume)
                     RUN_MODE_ARGS+=(--resume)
+                    ;;
+                --approve-merged-prs)
+                    echo "--approve-merged-prs is no longer supported; the human PR merge is the approval gate." >&2
+                    exit 2
                     ;;
                 *)
                     POSITIONAL_ARGS+=("${arg}")

@@ -6,7 +6,7 @@ or via command-line interface with --dry-run and parameter flags.
 Orchestrates the complete closed-loop software factory lifecycle:
 [Phase 1: Ideation & Rubric Scoring] -> [Phase 2: Triage & Partitioning] ->
 [Phase 3: Maker - Verifier - Critic Execution] -> [Phase 4: Docs & Roadmap Reconciliation] ->
-[Phase 5: Git & Release Readiness] -> Loop iteration if autonomous mode and remaining tasks exist.
+[Phase 5: Feature Pull Request] -> Pause until human merge approval, then resume.
 
 Features:
 - Simulation & Dry-Run Mode (dry_run=true / --dry-run)
@@ -94,6 +94,11 @@ def parse_cli_args(argv):
             _args["show_metrics"] = True
         elif arg == "--resume" or arg.startswith("--resume="):
             _args["resume"] = arg.split("=", 1)[1] if "=" in arg else True
+        elif arg == "--approve-merged-prs":
+            raise ValueError(
+                "--approve-merged-prs is no longer supported; the human PR "
+                "merge is the approval gate."
+            )
         elif arg in ("--fresh", "--no-resume"):
             _args["resume"] = False
         elif arg.startswith("--summary-out="):
@@ -135,6 +140,11 @@ def configure(params):
     dry_run = _boolean(params.get("dry_run", False), "dry_run")
     resume_default = mode == "autonomous"
     resume_run = _boolean(params.get("resume", resume_default), "resume")
+    if "approve_merged_prs" in params:
+        raise ValueError(
+            "approve_merged_prs is no longer supported; the human PR merge "
+            "is the approval gate."
+        )
     release_threshold = _positive_int(params, "release_threshold", 2)
 
 
@@ -283,7 +293,12 @@ METRICS_FILE = ".agents/.factory_metrics.json"
 # -----------------------------------------------------------------------------
 def load_run_state():
     if not os.path.exists(STATE_FILE):
-        return {"iteration": 0, "completed_tasks": [], "failed_tasks": []}
+        return {
+            "iteration": 0,
+            "completed_tasks": [],
+            "failed_tasks": [],
+            "pending_prs": [],
+        }
     try:
         with open(STATE_FILE, "r", encoding="utf-8") as f:
             state = json.load(f)
@@ -301,14 +316,22 @@ def load_run_state():
         raise RuntimeError(
             f"Factory run state {STATE_FILE} has invalid consecutive_failures"
         )
-    for key in ("completed_tasks", "failed_tasks", "verified_titles"):
+    for key in (
+            "completed_tasks", "failed_tasks", "verified_titles", "pending_prs"):
         if not isinstance(state.get(key, []), list):
             raise RuntimeError(f"Factory run state {STATE_FILE} has invalid {key}")
+    if any(
+            isinstance(number, bool) or not isinstance(number, int) or number < 1
+            for number in state.get("pending_prs", [])):
+        raise RuntimeError(
+            f"Factory run state {STATE_FILE} has invalid pending_prs"
+        )
     state.setdefault("iteration", 0)
     state.setdefault("consecutive_failures", 0)
     state.setdefault("completed_tasks", [])
     state.setdefault("failed_tasks", [])
     state.setdefault("verified_titles", [])
+    state.setdefault("pending_prs", [])
     return state
 
 
@@ -479,6 +502,7 @@ def select_initial_state(loaded_state, resume_enabled, max_iters, failure_limit)
         "completed_tasks": [],
         "failed_tasks": [],
         "verified_titles": [],
+        "pending_prs": [],
     }
     if not resume_enabled or not loaded_state:
         return fresh
@@ -487,6 +511,48 @@ def select_initial_state(loaded_state, resume_enabled, max_iters, failure_limit)
     if 0 < prev_iter < max_iters and prev_failures < failure_limit:
         return loaded_state
     return fresh
+
+
+def verify_merged_pull_requests(pull_request_numbers):
+    """Require every pending feature PR to be merged before continuing."""
+    for number in pull_request_numbers:
+        try:
+            result = subprocess.run(
+                [
+                    "gh", "pr", "view", str(number), "--json", "mergedAt",
+                    "--jq", ".mergedAt",
+                ],
+                check=True,
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+        except (FileNotFoundError, subprocess.CalledProcessError,
+                subprocess.TimeoutExpired) as error:
+            raise RuntimeError(
+                f"Unable to verify merge status for PR #{number}; "
+                "install/authenticate gh and retry."
+            ) from error
+        if not result.stdout.strip() or result.stdout.strip() == "null":
+            raise RuntimeError(
+                f"PR #{number} is not merged. Merge it before continuing."
+            )
+
+
+def resume_pending_pull_requests(state, resume_enabled):
+    """Resume only after every pending PR has passed the human merge gate."""
+    pending_prs = state.get("pending_prs", [])
+    if not pending_prs:
+        return
+    if not resume_enabled:
+        raise RuntimeError(
+            "Pending PRs require resuming the factory run; use --resume "
+            "instead of --fresh."
+        )
+    verify_merged_pull_requests(pending_prs)
+    state["pending_prs"] = []
+    save_run_state(state)
+    log(f"Human merge gate passed for PR(s) {pending_prs}.")
 
 
 def _safe_repo_path(path, repo_root="."):
@@ -544,7 +610,11 @@ async def run_pipeline():
     start_time = time.time()
     log(f"Starting Software Factory pipeline: mode={mode}, stages={stages}, max_parallel={max_parallel}, max_iterations={max_iterations}, dry_run={dry_run}, resume={resume_run}, focus='{focus}'")
 
-    loaded = load_run_state() if (resume_run and os.path.exists(STATE_FILE)) else None
+    persisted = load_run_state() if os.path.exists(STATE_FILE) else None
+    if persisted:
+        resume_pending_pull_requests(persisted, resume_run)
+
+    loaded = persisted if resume_run else None
     state = select_initial_state(
         loaded, resume_run, max_iterations, consecutive_failure_limit
     )
@@ -1012,88 +1082,75 @@ Given the verified implementations, update:
             log(f"Reconciliation summary: {reconcile_result.get('summary')}")
 
             # ==============================================================================
-            # Phase 5: Git & Issue Lifecycle (Dual-Mode)
+            # Phase 5: Feature Pull Request & Human Approval Gate
             # ==============================================================================
             phase(f"Iteration {iteration} - 5. Git & Release Readiness")
 
             if mode == "autonomous":
                 lifecycle = agent(
                     prompt="""
-You handle Git and GitHub Issue lifecycle in autonomous factory mode.
+You handle feature branch and pull request lifecycle in autonomous factory mode.
 For each verified item:
-1. Commit changes referencing the issue (e.g. `feat(...): ... (#<num>)`).
-2. Add a verification comment to the GitHub issue with test evidence and close it (`gh issue close <num>`).
-3. Check if release readiness gates are met; do NOT push release commits to main without explicit human confirmation.
+1. Commit changes on a dedicated feature branch and push only that branch.
+2. Open a PR against the default branch with acceptance and verification evidence.
+   Include `Closes #<issue-num>` when applicable, but leave the issue open.
+3. Add a verification comment and PR link to the issue. Never merge the PR or
+   close the issue.
+4. Return every created pull request number in `pull_request_numbers`.
+The human reviews and merges the PR. That merge is the sole approval gate. The
+factory pauses here and verifies that all pending PRs are merged before
+continuing on its next autonomous invocation.
 """,
                     role="Lifecycle Manager"
                 )
                 lifecycle_result = await lifecycle(
-                    f"Finalize git commits and GitHub issue status for: {json.dumps(approved_results, indent=2)}",
-                    {"type": "object", "properties": {"completed": {"type": "boolean"}, "details": {"type": "string"}}, "required": ["completed"]}
+                    f"Create feature PRs for verified items: {json.dumps(approved_results, indent=2)}",
+                    {
+                        "type": "object",
+                        "properties": {
+                            "completed": {"type": "boolean"},
+                            "details": {"type": "string"},
+                            "pull_request_numbers": {
+                                "type": "array",
+                                "items": {"type": "integer"},
+                            },
+                        },
+                        "required": [
+                            "completed", "details", "pull_request_numbers"
+                        ],
+                    }
                 )
                 del lifecycle
                 log(f"Lifecycle result: {lifecycle_result.get('details')}")
-            else:
-                log("Interactive mode: Git commits, pushes, and issue closures are held for user confirmation.")
+                pull_request_numbers = lifecycle_result.get(
+                    "pull_request_numbers"
+                )
+                if not lifecycle_result.get("completed") or not isinstance(
+                        pull_request_numbers, list) or not pull_request_numbers:
+                    raise RuntimeError(
+                        "Feature PR creation was not confirmed; stopping before "
+                        "the next factory iteration."
+                    )
+                if any(
+                        isinstance(number, bool) or not isinstance(number, int)
+                        or number < 1
+                        for number in pull_request_numbers):
+                    raise RuntimeError(
+                        "Lifecycle returned invalid pull request numbers."
+                    )
+                state["pending_prs"] = sorted(set(pull_request_numbers))
+                save_run_state(state)
+                log(
+                    "Factory paused for human review and merge of PR(s) "
+                    f"{state['pending_prs']}. The next autonomous invocation "
+                    "will verify that they are merged before continuing."
+                )
                 break
-
-            # ==============================================================================
-            # Phase 6: Release Cadence & Feature Grouping Decision
-            # ==============================================================================
-            # Release cadence and feature grouping are determined inside the workflow rather
-            # than waiting for an empty backlog, preventing infinite loops with ideation.
-            phase(f"Iteration {iteration} - 6. Release Cadence & Grouping Decision")
-
-            cycle_completed_count = len(state["verified_titles"])
-            should_cut_release = False
-            release_rationale = ""
-
-            if release_cadence == "batch_size" and cycle_completed_count >= release_threshold:
-                should_cut_release = True
-                release_rationale = f"Batch size threshold reached: {cycle_completed_count} verified feature(s) >= {release_threshold}."
-            elif release_cadence == "milestone":
-                if cycle_completed_count >= release_threshold:
-                    should_cut_release = True
-                    release_rationale = f"Milestone release package complete with {cycle_completed_count} verified feature(s)."
-
-            if should_cut_release and cycle_completed_count > 0:
-                log(f"Release Packaging Decision Triggered: {release_rationale}")
-                release_agent = agent(
-                    prompt="""
-You are the RealizeAlpha Release Packaging & Audit Specialist.
-Your task: Bundle verified features from this factory cycle into a cohesive semantic release package.
-1. Group verified features into release notes in CHANGELOG.md.
-2. Determine appropriate version bump ('patch' or 'minor').
-3. Bump version in `src/robinhood_options_mobile/pubspec.yaml`.
-4. Audit the 7 Core Safety Invariants and any applicable visual evidence.
-5. In autonomous mode, prepare the release commit. Note: do NOT push release commits/tags to main without explicit human confirmation.
-""",
-                    role="Release Specialist"
+            else:
+                log(
+                    "Interactive mode: branch publication and PR creation are "
+                    "held for explicit user confirmation."
                 )
-
-                categorized_notes = categorize_release_items(
-                    state["verified_titles"]
-                )
-                release_prompt = f"""
-Prepare and group release package for verified tasks: {state['verified_titles']}.
-Categorized Keep-a-Changelog sections: {json.dumps(categorized_notes, indent=2)}.
-Mode: {mode}, DryRun: {dry_run}, Focus: '{focus}', Cadence: '{release_cadence}'.
-"""
-                release_schema = {
-                    "type": "object",
-                    "properties": {
-                        "release_cut": {"type": "boolean"},
-                        "version_bumped": {"type": "string"},
-                        "grouped_features": {"type": "array", "items": {"type": "string"}},
-                        "summary": {"type": "string"}
-                    },
-                    "required": ["release_cut", "summary"]
-                }
-
-                release_result = await release_agent(release_prompt, release_schema)
-                del release_agent
-                log(f"Release Packaging Complete: {release_result.get('summary', 'Package staged')}")
-                log("Concluding autonomous factory run: Target release package was successfully grouped and cut.")
                 break
 
     duration_sec = round(time.time() - start_time, 2)
