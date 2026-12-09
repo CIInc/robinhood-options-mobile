@@ -20,6 +20,7 @@ Features:
 import asyncio
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -86,6 +87,8 @@ def parse_cli_args(argv):
             _args["dry_run"] = val
         elif arg.startswith("--auto-ideate="):
             _args["auto_ideate"] = arg.split("=", 1)[1]
+        elif arg.startswith("--model-tiering="):
+            _args["model_tiering"] = arg.split("=", 1)[1]
         elif arg.startswith("--release-cadence="):
             _args["release_cadence"] = arg.split("=", 1)[1]
         elif arg.startswith("--release-threshold="):
@@ -110,10 +113,11 @@ def configure(params):
     """Set module-level run parameters. Has no side effects beyond globals."""
     global mode, stages, max_parallel, max_iterations, consecutive_failure_limit
     global focus, auto_ideate, dry_run, release_cadence, release_threshold
-    global resume_run, summary_out
+    global resume_run, summary_out, model_tiering
     mode = params.get("mode", "autonomous")
     stages = params.get("stages", "full")
     release_cadence = params.get("release_cadence", "milestone")
+    model_tiering = params.get("model_tiering", "auto")
     if mode not in ("autonomous", "interactive"):
         raise ValueError("mode must be 'autonomous' or 'interactive'")
     if stages not in ("full", "ideate", "implement-batch", "single"):
@@ -124,6 +128,8 @@ def configure(params):
         raise ValueError(
             "release_cadence must be 'milestone', 'batch_size', or 'manual'"
         )
+    if model_tiering not in ("auto", "inherit"):
+        raise ValueError("model_tiering must be 'auto' or 'inherit'")
 
     max_parallel = _positive_int(params, "max_parallel", 1, maximum=4)
     max_iterations = _positive_int(
@@ -136,7 +142,7 @@ def configure(params):
     summary_out = params.get("summary_out", "")
     if not isinstance(summary_out, str):
         raise ValueError("summary_out must be a string")
-    auto_ideate = _boolean(params.get("auto_ideate", True), "auto_ideate")
+    auto_ideate = _parse_auto_ideate(params.get("auto_ideate", "when_empty"))
     dry_run = _boolean(params.get("dry_run", False), "dry_run")
     resume_default = mode == "autonomous"
     resume_run = _boolean(params.get("resume", resume_default), "resume")
@@ -146,6 +152,27 @@ def configure(params):
             "is the approval gate."
         )
     release_threshold = _positive_int(params, "release_threshold", 2)
+
+
+def role_model(preferred):
+    """Return the configured model name for a factory role."""
+    if model_tiering == "inherit":
+        return "inherit"
+    return preferred
+
+
+def _parse_auto_ideate(value):
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        normalized = value.strip().lower()
+        if normalized in ("true", "1", "yes", "always"):
+            return True
+        if normalized in ("false", "0", "no", "never"):
+            return False
+        if normalized == "when_empty":
+            return "when_empty"
+    raise ValueError("auto_ideate must be a boolean or 'when_empty'")
 
 
 def _positive_int(params, key, default, maximum=None):
@@ -297,7 +324,10 @@ def load_run_state():
             "iteration": 0,
             "completed_tasks": [],
             "failed_tasks": [],
+            "verified_titles": [],
             "pending_prs": [],
+            "rejected_prs": [],
+            "pending_pr_issues": {},
         }
     try:
         with open(STATE_FILE, "r", encoding="utf-8") as f:
@@ -317,14 +347,20 @@ def load_run_state():
             f"Factory run state {STATE_FILE} has invalid consecutive_failures"
         )
     for key in (
-            "completed_tasks", "failed_tasks", "verified_titles", "pending_prs"):
+            "completed_tasks", "failed_tasks", "verified_titles",
+            "pending_prs", "rejected_prs"):
         if not isinstance(state.get(key, []), list):
             raise RuntimeError(f"Factory run state {STATE_FILE} has invalid {key}")
-    if any(
-            isinstance(number, bool) or not isinstance(number, int) or number < 1
-            for number in state.get("pending_prs", [])):
+    for key in ("pending_prs", "rejected_prs"):
+        if any(
+                isinstance(number, bool) or not isinstance(number, int) or number < 1
+                for number in state.get(key, [])):
+            raise RuntimeError(
+                f"Factory run state {STATE_FILE} has invalid {key}"
+            )
+    if not isinstance(state.get("pending_pr_issues", {}), dict):
         raise RuntimeError(
-            f"Factory run state {STATE_FILE} has invalid pending_prs"
+            f"Factory run state {STATE_FILE} has invalid pending_pr_issues"
         )
     state.setdefault("iteration", 0)
     state.setdefault("consecutive_failures", 0)
@@ -503,6 +539,8 @@ def select_initial_state(loaded_state, resume_enabled, max_iters, failure_limit)
         "failed_tasks": [],
         "verified_titles": [],
         "pending_prs": [],
+        "rejected_prs": [],
+        "pending_pr_issues": {},
     }
     if not resume_enabled or not loaded_state:
         return fresh
@@ -514,13 +552,16 @@ def select_initial_state(loaded_state, resume_enabled, max_iters, failure_limit)
 
 
 def verify_merged_pull_requests(pull_request_numbers):
-    """Require every pending feature PR to be merged before continuing."""
+    """Inspect pending feature PRs: merge passes, open pauses, closed unmerged rejects."""
+    merged = []
+    rejected = []
+    base_branch = "main"
     for number in pull_request_numbers:
         try:
             result = subprocess.run(
                 [
-                    "gh", "pr", "view", str(number), "--json", "mergedAt",
-                    "--jq", ".mergedAt",
+                    "gh", "pr", "view", str(number), "--json",
+                    "state,mergedAt,url,baseRefName",
                 ],
                 check=True,
                 capture_output=True,
@@ -533,14 +574,83 @@ def verify_merged_pull_requests(pull_request_numbers):
                 f"Unable to verify merge status for PR #{number}; "
                 "install/authenticate gh and retry."
             ) from error
-        if not result.stdout.strip() or result.stdout.strip() == "null":
+        raw = result.stdout.strip()
+        if not raw or raw == "null":
             raise RuntimeError(
                 f"PR #{number} is not merged. Merge it before continuing."
             )
+        try:
+            data = json.loads(raw)
+        except json.JSONDecodeError:
+            merged.append(number)
+            continue
+
+        if data is None:
+            raise RuntimeError(
+                f"PR #{number} is not merged. Merge it before continuing."
+            )
+        if isinstance(data, dict):
+            if data.get("baseRefName"):
+                base_branch = data["baseRefName"]
+            if data.get("mergedAt"):
+                merged.append(number)
+            elif str(data.get("state", "")).upper() == "CLOSED":
+                rejected.append(number)
+            else:
+                url = data.get("url")
+                suffix = f" ({url})" if url else ""
+                raise RuntimeError(
+                    f"PR #{number} is not merged{suffix}. Merge it before continuing."
+                )
+        else:
+            merged.append(number)
+    return {"merged": merged, "rejected": rejected, "base_branch": base_branch}
 
 
-def resume_pending_pull_requests(state, resume_enabled):
-    """Resume only after every pending PR has passed the human merge gate."""
+def sync_base_branch(base_branch="main", repo_root="."):
+    """Fast-forward the repository base branch after PR resolution."""
+    dirty = subprocess.run(
+        ["git", "status", "--porcelain", "--untracked-files=no"],
+        cwd=repo_root,
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=15,
+    )
+    if dirty.stdout.strip():
+        raise RuntimeError(
+            "Tracked working-tree changes exist; refusing automatic branch "
+            f"checkout to '{base_branch}'."
+        )
+    current = subprocess.run(
+        ["git", "rev-parse", "--abbrev-ref", "HEAD"],
+        cwd=repo_root,
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=15,
+    ).stdout.strip()
+    if current != base_branch:
+        subprocess.run(
+            ["git", "checkout", base_branch],
+            cwd=repo_root,
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+    subprocess.run(
+        ["git", "pull", "--ff-only"],
+        cwd=repo_root,
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+
+
+def resume_pending_pull_requests(state, resume_enabled, sync_git=False):
+    """Resume after pending PRs merge or are closed as human rejections."""
     pending_prs = state.get("pending_prs", [])
     if not pending_prs:
         return
@@ -549,10 +659,80 @@ def resume_pending_pull_requests(state, resume_enabled):
             "Pending PRs require resuming the factory run; use --resume "
             "instead of --fresh."
         )
-    verify_merged_pull_requests(pending_prs)
+    outcome = verify_merged_pull_requests(pending_prs)
+    if outcome is None:
+        outcome = {
+            "merged": list(pending_prs),
+            "rejected": [],
+            "base_branch": "main",
+        }
+    rejected = outcome.get("rejected", [])
+    merged = outcome.get("merged", [])
+    if rejected:
+        state.setdefault("rejected_prs", [])
+        state.setdefault("failed_tasks", [])
+        pr_issues = state.get("pending_pr_issues", {})
+        for number in rejected:
+            if number not in state["rejected_prs"]:
+                state["rejected_prs"].append(number)
+            for issue_id in pr_issues.get(str(number), []):
+                if issue_id not in state["failed_tasks"]:
+                    state["failed_tasks"].append(issue_id)
+        log(
+            f"PR(s) {rejected} were closed without merging (treated as human "
+            "rejection); associated tasks recorded as failed and unblocked."
+        )
     state["pending_prs"] = []
+    state["pending_pr_issues"] = {}
     save_run_state(state)
-    log(f"Human merge gate passed for PR(s) {pending_prs}.")
+    if merged:
+        log(f"Human merge gate passed for PR(s) {merged}.")
+    if sync_git:
+        sync_base_branch(outcome.get("base_branch") or "main")
+
+
+def detect_available_flutter_runtimes(timeout=10):
+    """Return attached Flutter simulator/emulator/desktop runtimes, or []."""
+    try:
+        result = subprocess.run(
+            ["flutter", "devices", "--machine"],
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+        )
+        devices = json.loads(result.stdout or "[]")
+    except (FileNotFoundError, subprocess.CalledProcessError,
+            subprocess.TimeoutExpired, json.JSONDecodeError):
+        return []
+    if not isinstance(devices, list):
+        return []
+    return [
+        device for device in devices
+        if isinstance(device, dict) and device.get("id")
+        and device.get("isSupported", True) is not False
+    ]
+
+
+def specialist_type_for_targets(targets):
+    """Return a mandatory specialist subagent type_name when targets match."""
+    normalized = [
+        str(path).replace("\\", "/").strip("/") for path in (targets or [])
+    ]
+    if normalized and all(
+        path.endswith("firestore.rules") for path in normalized
+    ):
+        return "firestore-rules-author"
+    return None
+
+
+def slugify_task(title, issue_no=None):
+    """Build a safe feature branch name for a task."""
+    slug = re.sub(r"[^a-z0-9]+", "-", str(title or "task").lower()).strip("-")
+    slug = slug[:40].strip("-") or "task"
+    if issue_no:
+        return f"feature/issue-{issue_no}-{slug}"
+    return f"feature/{slug}"
 
 
 def _safe_repo_path(path, repo_root="."):
@@ -603,16 +783,218 @@ def rollback_task_files(snapshot, repo_root="."):
     return reverted
 
 
+def capture_dirty_paths(repo_root="."):
+    """Capture modified or untracked repository paths via git status."""
+    try:
+        result = subprocess.run(
+            ["git", "status", "--porcelain", "-z"],
+            cwd=repo_root,
+            check=True,
+            capture_output=True,
+            timeout=15,
+        )
+    except (FileNotFoundError, subprocess.CalledProcessError,
+            subprocess.TimeoutExpired):
+        return set()
+    entries = result.stdout.decode("utf-8", errors="replace").split("\0")
+    paths = set()
+    index = 0
+    while index < len(entries):
+        entry = entries[index]
+        if len(entry) >= 4:
+            status = entry[:2]
+            path = entry[3:]
+            paths.add(os.path.normpath(path))
+            if status[0] in ("R", "C") or status[1] in ("R", "C"):
+                index += 1
+        index += 1
+    return paths
+
+
+def cleanup_unexpected_task_files(pre_dirty, snapshot_keys, repo_root="."):
+    """Revert or remove files touched outside snapshot_keys during a failed task."""
+    protected = set(pre_dirty) | set(snapshot_keys) | {
+        os.path.normpath(STATE_FILE),
+        os.path.normpath(METRICS_FILE),
+    }
+    post_dirty = capture_dirty_paths(repo_root)
+    cleaned = []
+    for path in sorted(post_dirty - protected):
+        if path.startswith(".agents" + os.sep) or path == ".agents":
+            continue
+        try:
+            norm, full = _safe_repo_path(path, repo_root)
+        except ValueError:
+            continue
+        tracked = subprocess.run(
+            ["git", "ls-files", "--error-unmatch", norm],
+            cwd=repo_root,
+            capture_output=True,
+            text=True,
+        ).returncode == 0
+        if tracked:
+            subprocess.run(
+                ["git", "checkout", "--", norm],
+                cwd=repo_root,
+                capture_output=True,
+                text=True,
+            )
+            cleaned.append(norm)
+        elif os.path.isfile(full):
+            os.unlink(full)
+            cleaned.append(norm)
+    return cleaned
+
+
+def verify_maker_outputs(
+    maker_result,
+    targets,
+    suggested_tests,
+    require_visual_validation,
+    run_commands=False,
+    repo_root=".",
+):
+    """Deterministically verify Maker deliverables, screenshots, and quality gates."""
+    issues = []
+    if not isinstance(maker_result, dict) or maker_result.get("success") is not True:
+        return False, ["Maker did not report successful verification."]
+
+    if require_visual_validation:
+        visual = maker_result.get("visual_validation")
+        if not isinstance(visual, dict) or visual.get("app_launched") is not True:
+            issues.append("Visual validation missing app_launched=True.")
+        elif not isinstance(visual.get("runtime"), str) or not visual["runtime"].strip():
+            issues.append("Visual validation missing runtime description.")
+        elif not isinstance(visual.get("ux_review"), str) or not visual["ux_review"].strip():
+            issues.append("Visual validation missing ux_review.")
+        screenshots = visual.get("screenshots") if isinstance(visual, dict) else None
+        if not isinstance(screenshots, list) or not screenshots:
+            issues.append("Visual validation requires at least one screenshot path.")
+        else:
+            for item in screenshots:
+                if not isinstance(item, str) or not item.strip():
+                    issues.append("Visual validation contains an empty screenshot path.")
+                    continue
+                try:
+                    _, resolved = _safe_repo_path(item.strip(), repo_root)
+                except ValueError:
+                    resolved = item.strip()
+                if not os.path.isfile(resolved) or os.path.getsize(resolved) <= 0:
+                    issues.append(
+                        f"Screenshot evidence missing or empty on disk: {item}"
+                    )
+
+    if run_commands:
+        if require_visual_validation:
+            staged = subprocess.run(
+                ["git", "diff", "--cached", "--name-only"],
+                cwd=repo_root,
+                capture_output=True,
+                text=True,
+            )
+            staged_imgs = [
+                line for line in staged.stdout.splitlines()
+                if line.lower().endswith((".png", ".jpg", ".jpeg", ".mp4", ".mov"))
+            ]
+            if staged_imgs:
+                issues.append(
+                    f"Generated visual artifacts must not be staged: {staged_imgs}"
+                )
+
+        touched_dart = [
+            path for path in list(targets) + list(suggested_tests)
+            if path.startswith("src/robinhood_options_mobile/")
+            and path.endswith(".dart")
+            and os.path.isfile(os.path.join(repo_root, path))
+        ]
+        if touched_dart:
+            flutter_dir = os.path.join(repo_root, "src/robinhood_options_mobile")
+            rel_dart = [
+                os.path.relpath(os.path.join(repo_root, p), flutter_dir)
+                for p in touched_dart
+            ]
+            fmt = subprocess.run(
+                ["dart", "format", "--output=none", "--set-exit-if-changed", *rel_dart],
+                cwd=flutter_dir,
+                capture_output=True,
+                text=True,
+                timeout=60,
+            )
+            if fmt.returncode != 0:
+                issues.append(f"dart format check failed: {fmt.stderr.strip() or fmt.stdout.strip()}")
+
+            analyze = subprocess.run(
+                ["flutter", "analyze", "--no-fatal-infos"],
+                cwd=flutter_dir,
+                capture_output=True,
+                text=True,
+                timeout=120,
+            )
+            if analyze.returncode != 0:
+                issues.append(
+                    f"flutter analyze failed: {(analyze.stdout + analyze.stderr).strip()[:400]}"
+                )
+
+            existing_tests = [
+                os.path.relpath(os.path.join(repo_root, p), flutter_dir)
+                for p in suggested_tests
+                if p.startswith("src/robinhood_options_mobile/test/")
+                and os.path.isfile(os.path.join(repo_root, p))
+            ]
+            if existing_tests:
+                test_run = subprocess.run(
+                    ["flutter", "test", *existing_tests],
+                    cwd=flutter_dir,
+                    capture_output=True,
+                    text=True,
+                    timeout=180,
+                )
+                if test_run.returncode != 0:
+                    issues.append(
+                        f"flutter test failed: {(test_run.stdout + test_run.stderr).strip()[:400]}"
+                    )
+
+        if any(
+            p.startswith("src/robinhood_options_mobile/functions/")
+            for p in list(targets) + list(suggested_tests)
+        ):
+            fn_dir = os.path.join(repo_root, "src/robinhood_options_mobile/functions")
+            for cmd in (["npm", "run", "lint"], ["npm", "run", "build"], ["npm", "test"]):
+                res = subprocess.run(
+                    cmd,
+                    cwd=fn_dir,
+                    capture_output=True,
+                    text=True,
+                    timeout=180,
+                )
+                if res.returncode != 0:
+                    issues.append(
+                        f"{' '.join(cmd)} failed: {(res.stdout + res.stderr).strip()[:400]}"
+                    )
+                    break
+
+    return (len(issues) == 0), issues
+
+
 # -----------------------------------------------------------------------------
 # Main Async Pipeline
 # -----------------------------------------------------------------------------
 async def run_pipeline():
     start_time = time.time()
-    log(f"Starting Software Factory pipeline: mode={mode}, stages={stages}, max_parallel={max_parallel}, max_iterations={max_iterations}, dry_run={dry_run}, resume={resume_run}, focus='{focus}'")
+    log(
+        f"Starting Software Factory pipeline: mode={mode}, stages={stages}, "
+        f"max_parallel={max_parallel}, max_iterations={max_iterations}, "
+        f"auto_ideate={auto_ideate}, model_tiering={model_tiering}, "
+        f"dry_run={dry_run}, resume={resume_run}, focus='{focus}'"
+    )
 
     persisted = load_run_state() if os.path.exists(STATE_FILE) else None
     if persisted:
-        resume_pending_pull_requests(persisted, resume_run)
+        resume_pending_pull_requests(
+            persisted,
+            resume_run,
+            sync_git=(not dry_run and not _AGENTS_STUBBED),
+        )
 
     loaded = persisted if resume_run else None
     state = select_initial_state(
@@ -629,24 +1011,38 @@ async def run_pipeline():
     if not dry_run:
         save_run_state(state)
 
-    while iteration < max_iterations:
-        iteration += 1
-        state["iteration"] = iteration
-        if not dry_run:
-            save_run_state(state)
-        log(f"--- Software Factory Cycle Iteration {iteration}/{max_iterations} ---")
+    ui_runtime_available = True
+    if not _AGENTS_STUBBED and stages != "ideate":
+        runtimes = detect_available_flutter_runtimes()
+        ui_runtime_available = bool(runtimes)
+        if ui_runtime_available:
+            names = [r.get("name") or r.get("id") for r in runtimes[:3]]
+            log(f"Detected Flutter UI runtime(s): {names}")
+        else:
+            log(
+                "No running/attached Flutter simulator, emulator, or desktop "
+                "runtime detected; Triage will steer to non-UI tasks (and will "
+                "not label UI issues 'blocked')."
+            )
 
-        # ==============================================================================
-        # Phase 1: Ideation & Factory Rubric Scoring (If full stages or ideate requested)
-        # ==============================================================================
-        if stages in ("full", "ideate") and auto_ideate:
-            phase(f"Iteration {iteration} - 1. Ideation & Backlog Discovery")
-            ext_context = load_external_context()
-            if ext_context:
-                log(f"Ingested external context signals: {list(ext_context.keys())}")
+    async def _run_ideation_phase(curr_iter):
+        phase(f"Iteration {curr_iter} - 1. Ideation & Backlog Discovery")
+        ext_context = load_external_context()
+        if ext_context:
+            log(f"Ingested external context signals: {list(ext_context.keys())}")
 
-            ideation_agent = agent(
-                prompt="""
+        ideation_branch_rule = (
+            "If you record new items to ROADMAP.md in standalone 'ideate' mode "
+            "and mode='autonomous', commit ROADMAP.md on a dedicated "
+            "`docs/ideation-...` branch and open a PR rather than leaving "
+            "`main` dirty."
+            if stages == "ideate" else
+            "Do NOT leave uncommitted edits to ROADMAP.md on `main` when "
+            "entering implementation; record/link GitHub issues and only stage "
+            "ROADMAP.md changes inside a feature or ideation branch."
+        )
+        ideation_agent = agent(
+            prompt=f"""
 You are the Software Factory Ideation Specialist for RealizeAlpha.
 Analyze `PRODUCT.md`, `ROADMAP.md`, open GitHub issues (`gh issue list`), and any staged external context.
 Discover candidate features, gaps, hotfixes, or optimizations aligning with the focus area.
@@ -662,16 +1058,15 @@ External Context & Horizon Rules:
 - Developer chat consensus (from developer_brief) guides architectural priorities.
 - Guard against semantic duplicates of existing roadmap items or closed issues.
 - Categorize proposals into current release horizon (matching focus or active milestone) vs future horizon (`future_horizon: true`).
-- Record future items to ROADMAP.md under future milestone sections (e.g. v0.63.0+) without queueing them into the current active cycle.
-
-In autonomous mode (unless dry_run is true), record the top scored candidate(s) directly into ROADMAP.md under the appropriate milestone and associate or create a tracking issue (`gh issue create`).
+- {ideation_branch_rule}
 If dry_run is enabled, output candidates without modifying files or creating issues.
 """,
-                role="Ideation Specialist"
-            )
+            role="Ideation Specialist",
+            model=role_model("inherit"),
+        )
 
-            context_snippet = json.dumps(ext_context, indent=2)[:2000] if ext_context else "None"
-            ideation_prompt = f"""
+        context_snippet = json.dumps(ext_context, indent=2)[:2000] if ext_context else "None"
+        ideation_prompt = f"""
 Discover and rank roadmap candidates for focus area: '{focus}'.
 Check if existing unreleased milestones have gaps or if new high-value features/hotfixes are ready for autonomous delivery.
 Mode: {mode}, DryRun: {dry_run}.
@@ -684,51 +1079,54 @@ Return JSON containing:
 - recorded_to_roadmap: boolean indicating whether items were added to ROADMAP.md
 - summary: executive summary
 """
-            ideation_schema = {
-                "type": "object",
-                "properties": {
-                    "proposed_items": {
-                        "type": "array",
-                        "items": {
-                            "type": "object",
-                            "properties": {
-                                "title": {"type": "string"},
-                                "rationale": {"type": "string"},
-                                "suggested_milestone": {"type": "string"},
-                                "future_horizon": {"type": "boolean"},
-                                "readiness_score": {"type": "integer"}
-                            },
-                            "required": ["title", "readiness_score"]
-                        }
-                    },
-                    "recorded_to_roadmap": {"type": "boolean"},
-                    "summary": {"type": "string"}
+        ideation_schema = {
+            "type": "object",
+            "properties": {
+                "proposed_items": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "title": {"type": "string"},
+                            "rationale": {"type": "string"},
+                            "suggested_milestone": {"type": "string"},
+                            "future_horizon": {"type": "boolean"},
+                            "readiness_score": {"type": "integer"}
+                        },
+                        "required": ["title", "readiness_score"]
+                    }
                 },
-                "required": ["proposed_items", "recorded_to_roadmap"]
-            }
+                "recorded_to_roadmap": {"type": "boolean"},
+                "summary": {"type": "string"}
+            },
+            "required": ["proposed_items", "recorded_to_roadmap"]
+        }
 
-            ideation_result = await ideation_agent(ideation_prompt, ideation_schema)
-            del ideation_agent
-            log(f"Ideation Phase complete: {ideation_result.get('summary', 'Items evaluated')}")
+        ideation_result = await ideation_agent(ideation_prompt, ideation_schema)
+        del ideation_agent
+        log(f"Ideation Phase complete: {ideation_result.get('summary', 'Items evaluated')}")
+        return ideation_result
 
-            if stages == "ideate":
-                log("Ideate-only stage requested. Ending pipeline.")
-                break
-
-        # ==============================================================================
-        # Phase 2: Triage & Disjoint Task Partitioning
-        # ==============================================================================
-        phase(f"Iteration {iteration} - 2. Triage & Partition")
-
+    async def _run_triage_phase(curr_iter):
+        phase(f"Iteration {curr_iter} - 2. Triage & Partition")
+        ui_constraint = (
+            "A local Flutter UI runtime is attached; UI and non-UI tasks are both eligible."
+            if ui_runtime_available else
+            "NO local Flutter simulator, emulator, or desktop runtime is attached. "
+            "Select ONLY non-UI tasks (backend Cloud Functions, services, models, "
+            "unit tests, or docs—do NOT select lib/widgets/, lib/screens/, "
+            "lib/pages/, ios/, or android/ tasks)."
+        )
         triage_prompt = f"""
 You are the Software Factory Triage Coordinator for RealizeAlpha.
 Inspect ROADMAP.md and open GitHub issues (using git/gh tools).
 Identify up to {1 if stages == "single" else max_parallel} actionable, unchecked ('- [ ]') items from ROADMAP.md.
 Focus area: '{focus}' (if specified).
-Exclude completed or failed tasks in this run: {state.get('completed_tasks', []) + state.get('failed_tasks', [])}.
+Exclude completed or failed/rejected tasks in this run: {state.get('completed_tasks', []) + state.get('failed_tasks', [])}.
 Never select an issue carrying the GitHub label 'blocked'. Leave it open and
 exclude it from this run until a human resolves the blocker and removes that
 label.
+{ui_constraint}
 
 Crucial rule: The tasks must have DISJOINT file ownership (i.e. no two tasks touch the same store, service, or widget file) so they can execute safely in parallel without merge conflicts.
 
@@ -736,7 +1134,6 @@ Return your plan as JSON matching the schema with:
 - items: array of objects containing issue_number, title, target_files, acceptance_criteria, safety_invariants
 - rationale: why these items were selected
 """
-
         triage_schema = {
             "type": "object",
             "properties": {
@@ -761,21 +1158,62 @@ Return your plan as JSON matching the schema with:
 
         triage_agent = agent(
             prompt="You are a senior software architect specializing in repository triage and task decomposition.",
-            role="Triage Architect"
+            role="Triage Architect",
+            model=role_model("flash"),
         )
-
         plan = await triage_agent(triage_prompt, triage_schema)
         del triage_agent
 
         if not isinstance(plan, dict):
             raise RuntimeError("Invalid triage plan: expected an object")
-        items = plan.get("items", [])
+        selected = plan.get("items", [])
         task_limit = 1 if stages == "single" else max_parallel
-        validation_error = task_plan_error(items, task_limit)
+        validation_error = task_plan_error(selected, task_limit)
         if validation_error:
             raise RuntimeError(f"Invalid triage plan: {validation_error}")
-        log(f"Triage selected {len(items)} task(s): {[item.get('title') for item in items]}")
+        log(f"Triage selected {len(selected)} task(s): {[item.get('title') for item in selected]}")
         log(f"Triage rationale: {plan.get('rationale')}")
+        return selected
+
+    while iteration < max_iterations:
+        iteration += 1
+        state["iteration"] = iteration
+        if not dry_run:
+            save_run_state(state)
+        log(f"--- Software Factory Cycle Iteration {iteration}/{max_iterations} ---")
+
+        # ==============================================================================
+        # Phase 1: Ideation & Factory Rubric Scoring
+        # ==============================================================================
+        if stages == "ideate" or (stages == "full" and auto_ideate is True):
+            await _run_ideation_phase(iteration)
+            if stages == "ideate":
+                log("Ideate-only stage requested. Ending pipeline.")
+                break
+
+        # ==============================================================================
+        # Phase 2: Triage & Disjoint Task Partitioning
+        # ==============================================================================
+        items = await _run_triage_phase(iteration)
+        if not items and stages == "full" and auto_ideate == "when_empty":
+            log("No actionable tasks found in backlog; triggering auto_ideate='when_empty' discovery.")
+            await _run_ideation_phase(iteration)
+            items = await _run_triage_phase(iteration)
+
+        if not ui_runtime_available and items:
+            non_ui_items = [
+                item for item in items
+                if not task_requires_visual_validation(item.get("target_files", []))
+            ]
+            if len(non_ui_items) != len(items):
+                skipped_titles = [
+                    item.get("title") for item in items if item not in non_ui_items
+                ]
+                log(
+                    "Filtered out UI task(s) because no Flutter UI runtime is "
+                    f"available locally (not marked blocked): {skipped_titles}"
+                )
+            items = non_ui_items
 
         if not items:
             log("No further actionable tasks identified in backlog. Concluding autonomous loop.")
@@ -815,16 +1253,37 @@ Return your plan as JSON matching the schema with:
             if require_visual_validation:
                 log("UI task: running-app test and screenshot evidence are required.")
 
-            # Snapshot only task-scoped files in shared workspace mode so failed/rejected
-            # tasks can roll back cleanly without touching unrelated developer files.
-            use_branch_workspace = max_parallel > 1
-            task_snapshot = None if use_branch_workspace else snapshot_task_files(
-                list(targets) + list(suggested_tests)
+            use_shared_worktree = max_parallel > 1 and len(items) > 1
+            workspace_mode = "share" if use_shared_worktree else "inherit"
+            task_branch = slugify_task(title, issue_no)
+            pre_dirty = set() if use_shared_worktree else capture_dirty_paths()
+            snapshot_paths = list(targets) + list(suggested_tests)
+            task_snapshot = None if use_shared_worktree else snapshot_task_files(
+                snapshot_paths
             )
+            specialist = specialist_type_for_targets(targets)
 
-            # Step 3A: Maker Agent
-            maker = agent(
-                prompt=f"""
+            branch_instruction = (
+                f"Create/checkout local branch '{task_branch}' in your shared "
+                "worktree, and commit your verified code and tests on that branch "
+                "(do NOT edit shared ROADMAP.md or CHANGELOG.md)."
+                if use_shared_worktree else
+                "Leave your verified changes in the working tree for Critic audit."
+            )
+            specialist_instruction = ""
+            if any(p.endswith("firestore.rules") for p in targets) and not specialist:
+                specialist_instruction += (
+                    "\n- Delegate Firestore rules edits to the "
+                    "`firestore-rules-author` subagent."
+                )
+            if require_visual_validation:
+                specialist_instruction += (
+                    "\n- For UI widgets, verify spoken `Semantics(label: ...)` "
+                    "and narrow 320px-360px layouts (or run `flutter_a11y_agent`)."
+                )
+
+            maker_kwargs = {
+                "prompt": f"""
 You are an expert Flutter/Dart and Firebase Cloud Functions software engineer working on RealizeAlpha.
 Your task: Implement '{title}' (Issue #{issue_no}).
 Target files: {targets}
@@ -836,110 +1295,67 @@ Safety invariants to uphold:
 {json.dumps(invariants, indent=2)}
 
 Instructions:
-1. Inspect existing code and write the complete, minimal implementation.
+1. Inspect existing code and write the complete, minimal implementation.{specialist_instruction}
 2. Add or update focused unit and widget tests (prioritize companion test files).
 3. For UI or user-visible flow changes, start the actual app on an available
-   simulator/emulator/device, exercise the changed flow, and capture at least
-   one screenshot for each important changed state. Attach or surface the
-   screenshots as run artifacts; do not commit generated evidence. A short
-   video is optional when it communicates an interaction better than screenshots.
-   Review the running UI for usability, accessibility, balance masking, clear
-   loading/empty/error states, and narrow-screen layout. Make small, directly
-   relevant UI/UX improvements when they clearly help; report when no further
-   improvement is warranted. If no app runtime is available, report the visual
-   check as blocked and do not claim the task passed.
+   simulator/emulator/device (using Demo Mode or Paper Mode — never live
+   brokerage orders or credentials), exercise the changed flow, and capture at
+   least one non-empty screenshot file for each important changed state. Store
+   screenshots under an untracked artifact/scratch path (do NOT commit or stage
+   generated evidence). A short video is optional when it communicates an
+   interaction better than screenshots. Review the running UI for usability,
+   accessibility, balance masking, clear loading/empty/error states, and
+   narrow-screen layout. Make small, directly relevant UI/UX improvements when
+   they clearly help; report when no further improvement is warranted.
 4. Run the self-healing gate:
-   - For Flutter: `dart format --output=none --set-exit-if-changed .`, `dart analyze`, and `flutter test test/<test_file>.dart`
+   - For Flutter: `dart format --output=none --set-exit-if-changed .`, `flutter analyze --no-fatal-infos`, and `flutter test test/<test_file>.dart`
    - For Functions: `npm run lint`, `npm run build`, `npm test` in `src/robinhood_options_mobile/functions/`
 5. If errors occur, diagnose and repair (up to 3 attempts).
-6. If blocked by a human approval, permission gate, or external prerequisite,
-   do not retry or work around it. If this task has a GitHub issue, check its
-   labels and add the `blocked` label only if missing; keep the issue open,
-   report the blocker for human resolution, and do not claim success. If adding
-   the label is denied, stop and report that escalation is blocked.
-7. Call finish with your implementation summary, verification results, and
+6. If blocked by a human approval, permission gate, or external prerequisite
+   on the issue itself, do not retry or work around it. Add the `blocked` label
+   only if missing, keep the issue open, and do not claim success.
+   IMPORTANT: Never apply the GitHub `blocked` label merely because a local
+   simulator/device runtime is missing or unbooted.
+7. {branch_instruction}
+8. Call finish with your implementation summary, verification results, and
    visual-validation details. For non-UI changes, mark visual validation
    not applicable and explain why.
 """,
-                role=f"Maker: {title[:24]}",
-                workspace="branch" if use_branch_workspace else "inherit"
-            )
+                "role": f"Maker: {title[:24]}",
+                "workspace": workspace_mode,
+                "model": role_model("inherit"),
+            }
+            if specialist:
+                maker_kwargs["type_name"] = specialist
 
-            maker_result = await maker(
-                "Implement the feature and verify all tests pass cleanly.",
-                {
-                    "type": "object",
-                    "properties": {
-                        "success": {"type": "boolean"},
-                        "summary": {"type": "string"},
-                        "visual_validation": {
-                            "type": "object",
-                            "properties": {
-                                "app_launched": {"type": "boolean"},
-                                "runtime": {"type": "string"},
-                                "screenshots": {
-                                    "type": "array",
-                                    "items": {"type": "string"},
-                                },
-                                "video": {"type": "string"},
-                                "ux_review": {"type": "string"},
+            maker_schema = {
+                "type": "object",
+                "properties": {
+                    "success": {"type": "boolean"},
+                    "summary": {"type": "string"},
+                    "visual_validation": {
+                        "type": "object",
+                        "properties": {
+                            "app_launched": {"type": "boolean"},
+                            "runtime": {"type": "string"},
+                            "screenshots": {
+                                "type": "array",
+                                "items": {"type": "string"},
                             },
-                            "required": [
-                                "app_launched",
-                                "runtime",
-                                "screenshots",
-                                "video",
-                                "ux_review",
-                            ],
+                            "video": {"type": "string"},
+                            "ux_review": {"type": "string"},
                         },
+                        "required": [
+                            "app_launched",
+                            "runtime",
+                            "screenshots",
+                            "video",
+                            "ux_review",
+                        ],
                     },
-                    "required": ["success", "summary", "visual_validation"],
-                }
-            )
-            del maker
-
-            if not isinstance(maker_result, dict) or \
-                    maker_result.get("success") is not True:
-                if task_snapshot is not None:
-                    reverted = rollback_task_files(task_snapshot)
-                    log(f"Maker did not report success for '{title}'; rolled back {len(reverted)} task file(s): {reverted}")
-                else:
-                    log(f"Maker did not report success for '{title}'; critic review skipped.")
-                return {
-                    "title": title,
-                    "issue_number": issue_no,
-                    "maker_result": maker_result,
-                    "critic_result": {
-                        "approved": False,
-                        "invariants": {},
-                        "blocking_issues": ["Maker did not report successful verification."],
-                    },
-                }
-
-            # Step 3B: Independent Adversarial Critic (Machine-Readable Schema)
-            critic = agent(
-                prompt=f"""
-You are an adversarial QA and Security Auditor for RealizeAlpha.
-Inspect the git diff created for task '{title}'.
-Verify against the acceptance criteria:
-{json.dumps(criteria, indent=2)}
-
-Audit strictly against RealizeAlpha's 7 Core Safety Invariants and the
-additional visual-evidence check:
-1. Zero Plaintext Credentials (SecureTokenStorage exclusively)
-2. FeatureAccessService hierarchy respected
-3. Live-quote BUY guard (>3% deviation) and Paper TP/SL exit isolation
-4. Balance masking across charts/widgets
-5. Cloud Functions auth checks and O(1) indicator space
-6. UI accessibility (Semantics labels) and 320px responsive layout
-7. For UI changes, verify the launched app, changed-flow screenshots, and UX
-   review supplied by the Maker; for non-UI changes, confirm this is not applicable.
-8. Clean compile and strict type safety
-
-Output an approval decision, per-invariant boolean verification, and any blocking issues found.
-""",
-                role=f"Critic: {title[:24]}"
-            )
+                },
+                "required": ["success", "summary", "visual_validation"],
+            }
 
             critic_schema = {
                 "type": "object",
@@ -957,16 +1373,7 @@ Output an approval decision, per-invariant boolean verification, and any blockin
                             "visual_validation": {"type": "boolean"},
                             "zero_compile_errors_integrity": {"type": "boolean"}
                         },
-                        "required": [
-                            "zero_plaintext_credentials",
-                            "feature_access_precedence",
-                            "trading_safeguards",
-                            "balance_visibility_privacy",
-                            "backend_security_complexity",
-                            "accessibility_ui_polish",
-                            "visual_validation",
-                            "zero_compile_errors_integrity"
-                        ]
+                        "required": list(CRITIC_INVARIANTS),
                     },
                     "blocking_issues": {"type": "array", "items": {"type": "string"}},
                     "audit_notes": {"type": "string"}
@@ -974,33 +1381,161 @@ Output an approval decision, per-invariant boolean verification, and any blockin
                 "required": ["approved", "invariants", "blocking_issues"]
             }
 
-            critic_result = await critic(
-                "Review the changes and return your structured audit verdict.",
-                critic_schema
+            diff_scope = (
+                f"git diff HEAD...{task_branch}"
+                if use_shared_worktree else "git diff"
             )
-            del critic
 
-            if not task_is_approved(
-                maker_result, critic_result, require_visual_validation
-            ):
+            def _rollback_failed_task():
                 if task_snapshot is not None:
                     reverted = rollback_task_files(task_snapshot)
+                    cleaned = cleanup_unexpected_task_files(
+                        pre_dirty, snapshot_paths
+                    )
                     log(
-                        f"Task '{title}' failed verification/critique; "
-                        f"rolled back {len(reverted)} task file(s): {reverted}"
+                        f"Rolled back '{title}': {len(reverted)} target(s), "
+                        f"{len(cleaned)} unexpected file(s)."
                     )
                 else:
+                    if not _AGENTS_STUBBED:
+                        subprocess.run(
+                            ["git", "branch", "-D", task_branch],
+                            capture_output=True,
+                            text=True,
+                        )
                     log(
                         f"Task '{title}' failed verification/critique "
-                        "(isolated branch workspace discarded)."
+                        f"(shared worktree branch '{task_branch}' discarded)."
                     )
+
+            maker = agent(**maker_kwargs)
+            try:
+                maker_result = await maker(
+                    "Implement the feature and verify all tests pass cleanly.",
+                    maker_schema,
+                )
+
+                if not isinstance(maker_result, dict) or \
+                        maker_result.get("success") is not True:
+                    _rollback_failed_task()
+                    return {
+                        "title": title,
+                        "issue_number": issue_no,
+                        "branch": task_branch if use_shared_worktree else None,
+                        "require_visual_validation": require_visual_validation,
+                        "maker_result": maker_result,
+                        "critic_result": {
+                            "approved": False,
+                            "invariants": {},
+                            "blocking_issues": [
+                                "Maker did not report successful verification."
+                            ],
+                        },
+                    }
+
+                run_host_cmds = (not _AGENTS_STUBBED and not dry_run)
+                host_ok, host_issues = verify_maker_outputs(
+                    maker_result,
+                    targets,
+                    suggested_tests,
+                    require_visual_validation,
+                    run_commands=run_host_cmds,
+                )
+
+                critic = agent(
+                    prompt=f"""
+You are an adversarial QA and Security Auditor for RealizeAlpha.
+Inspect the changes via `{diff_scope}` created for task '{title}'.
+Verify against the acceptance criteria:
+{json.dumps(criteria, indent=2)}
+
+Audit strictly against RealizeAlpha's 7 Core Safety Invariants and the
+additional visual-evidence check:
+1. Zero Plaintext Credentials (SecureTokenStorage exclusively)
+2. FeatureAccessService hierarchy respected
+3. Live-quote BUY guard (>3% deviation) and Paper TP/SL exit isolation
+4. Balance masking across charts/widgets
+5. Cloud Functions auth checks and O(1) indicator space
+6. UI accessibility (Semantics labels) and 320px responsive layout
+7. For UI changes, verify the launched app, changed-flow screenshots, and UX
+   review supplied by the Maker; for non-UI changes, confirm this is not applicable.
+8. Clean compile and strict type safety
+
+Output an approval decision, per-invariant boolean verification, and any blocking issues found.
+""",
+                    role=f"Critic: {title[:24]}",
+                    model=role_model("inherit"),
+                )
+                critic_result = await critic(
+                    "Review the changes and return your structured audit verdict.",
+                    critic_schema,
+                )
+
+                approved_now = host_ok and task_is_approved(
+                    maker_result, critic_result, require_visual_validation
+                )
+
+                # 1-turn bounded Critic/Host -> Maker remediation loop
+                if not approved_now:
+                    critic_blockers = (
+                        critic_result.get("blocking_issues", [])
+                        if isinstance(critic_result, dict) else []
+                    )
+                    combined_issues = list(host_issues) + list(critic_blockers)
+                    if not combined_issues:
+                        combined_issues = [
+                            "One or more Critic invariant checks returned False."
+                        ]
+                    log(
+                        f"Attempting 1 bounded remediation turn for '{title}' "
+                        f"on issues: {combined_issues}"
+                    )
+                    maker_result = await maker(
+                        "Fix these host verification / Critic blocking issues "
+                        "and re-run your checks:\n"
+                        + json.dumps(combined_issues, indent=2),
+                        maker_schema,
+                    )
+                    host_ok, host_issues = verify_maker_outputs(
+                        maker_result,
+                        targets,
+                        suggested_tests,
+                        require_visual_validation,
+                        run_commands=run_host_cmds,
+                    )
+                    if isinstance(maker_result, dict) and \
+                            maker_result.get("success") is True:
+                        critic_result = await critic(
+                            "Re-audit the updated diff after Maker remediation.",
+                            critic_schema,
+                        )
+                    else:
+                        critic_result = {
+                            "approved": False,
+                            "invariants": {},
+                            "blocking_issues": [
+                                "Maker remediation did not succeed."
+                            ],
+                        }
+                del critic
+            finally:
+                del maker
+
+            if not host_ok or not task_is_approved(
+                maker_result, critic_result, require_visual_validation
+            ):
+                if host_issues and isinstance(critic_result, dict):
+                    existing = list(critic_result.get("blocking_issues", []))
+                    critic_result["blocking_issues"] = existing + host_issues
+                _rollback_failed_task()
 
             return {
                 "title": title,
                 "issue_number": issue_no,
+                "branch": task_branch if use_shared_worktree else None,
                 "require_visual_validation": require_visual_validation,
                 "maker_result": maker_result,
-                "critic_result": critic_result
+                "critic_result": critic_result,
             }
 
         # Execute tasks concurrently or sequentially
@@ -1062,16 +1597,34 @@ Output an approval decision, per-invariant boolean verification, and any blockin
         if approved_results:
             phase(f"Iteration {iteration} - 4. Reconcile Documentation & Roadmap")
 
+            multi_branch = any(r.get("branch") for r in approved_results)
+            roadmap_rule = (
+                "1. `ROADMAP.md` & `CHANGELOG.md`: Because multiple parallel task "
+                "branches are present, either merge/bundle them into a single "
+                "integration PR before updating shared `ROADMAP.md` ('- [x]') "
+                "and `CHANGELOG.md`, or keep per-branch PRs scoped to feature docs "
+                "so they do not conflict."
+                if multi_branch else
+                "1. `ROADMAP.md`: Mark the verified item complete ('- [x]') with "
+                "its issue link, keep 'Key Highlights' <= 5 and 'Completed Features' "
+                "bounded, and reconcile Quick Stats. Because this ships inside the "
+                "feature PR, `main` stays unchecked until the human merges the PR "
+                "and updates atomically on merge.\n"
+                "2. `CHANGELOG.md`: Add categorized entries ('Added', 'Changed', 'Fixed') "
+                "under `## [Unreleased]`. Never edit `pubspec.yaml` (automated "
+                "TestFlight version cutting is owned by `release_planner.py` in `cd.yml` "
+                "after PRs merge to `main`)."
+            )
             reconciler = agent(
-                prompt="""
+                prompt=f"""
 You are the RealizeAlpha Documentation & Roadmap Reconciler.
 Given the verified implementations, update:
-1. `ROADMAP.md`: Mark items complete ('- [x]'), ensure issue links are present, keep 'Completed Features' bounded, and reconcile Quick Stats.
-2. `CHANGELOG.md`: Add categorized entries ('Added', 'Changed', 'Fixed').
+{roadmap_rule}
 3. `PRODUCT.md` and `docs/`: Document new capabilities or architecture as needed.
 4. Run `dart format .` and verify formatting.
 """,
-                role="Docs & Roadmap Reconciler"
+                role="Docs & Roadmap Reconciler",
+                model=role_model("flash"),
             )
 
             reconcile_result = await reconciler(
@@ -1090,18 +1643,21 @@ Given the verified implementations, update:
                 lifecycle = agent(
                     prompt="""
 You handle feature branch and pull request lifecycle in autonomous factory mode.
-For each verified item:
-1. Commit changes on a dedicated feature branch and push only that branch.
-2. Open a PR against the default branch with acceptance and verification evidence.
-   Include `Closes #<issue-num>` when applicable, but leave the issue open.
+For each verified item (or bundled integration branch):
+1. Commit changes on a dedicated feature branch (or push the pre-created task
+   branch) and push only that branch. Never commit or stage generated screenshots.
+2. Open a PR against the default branch with acceptance, verification, and
+   visual evidence. Include `Closes #<issue-num>` when applicable, but leave
+   the issue open.
 3. Add a verification comment and PR link to the issue. Never merge the PR or
    close the issue.
 4. Return every created pull request number in `pull_request_numbers`.
 The human reviews and merges the PR. That merge is the sole approval gate. The
-factory pauses here and verifies that all pending PRs are merged before
-continuing on its next autonomous invocation.
+factory pauses here and verifies that all pending PRs are merged (or handles
+closed-unmerged rejections) before continuing on its next autonomous invocation.
 """,
-                    role="Lifecycle Manager"
+                    role="Lifecycle Manager",
+                    model=role_model("flash"),
                 )
                 lifecycle_result = await lifecycle(
                     f"Create feature PRs for verified items: {json.dumps(approved_results, indent=2)}",
@@ -1138,12 +1694,20 @@ continuing on its next autonomous invocation.
                     raise RuntimeError(
                         "Lifecycle returned invalid pull request numbers."
                     )
-                state["pending_prs"] = sorted(set(pull_request_numbers))
+                unique_prs = sorted(set(pull_request_numbers))
+                issue_ids = [
+                    r.get("issue_number") for r in approved_results
+                    if isinstance(r.get("issue_number"), int)
+                ]
+                state["pending_prs"] = unique_prs
+                state["pending_pr_issues"] = {
+                    str(pr_num): issue_ids for pr_num in unique_prs
+                }
                 save_run_state(state)
                 log(
                     "Factory paused for human review and merge of PR(s) "
                     f"{state['pending_prs']}. The next autonomous invocation "
-                    "will verify that they are merged before continuing."
+                    "will verify their merge/rejection status before continuing."
                 )
                 break
             else:

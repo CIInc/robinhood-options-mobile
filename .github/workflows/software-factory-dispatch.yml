@@ -82,7 +82,10 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Execute Software Factory Pipeline
+      - name: Execute Software Factory Pipeline (CI Simulation / Reporting Harness)
+        # Note: GitHub-hosted runners run factory_pipeline.py with stubbed agents
+        # (_AGENTS_STUBBED = True) to validate configuration, context, and summaries.
+        # Full agent-backed PR creation requires an Antigravity host with run_workflow.
         id: factory
         env:
           FACTORY_MODE: ${{ inputs.mode }}

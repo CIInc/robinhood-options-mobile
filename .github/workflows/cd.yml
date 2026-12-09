@@ -7,6 +7,21 @@ name: CD
 
 on:
   workflow_dispatch:
+    inputs:
+      force_release:
+        description: "Force an immediate TestFlight & Play Internal release cut"
+        required: false
+        default: false
+        type: boolean
+      bump:
+        description: "Version bump level when cutting a release"
+        required: false
+        default: "auto"
+        type: choice
+        options:
+          - auto
+          - patch
+          - minor
   push:
     branches:
       - main
@@ -27,8 +42,13 @@ on:
   pull_request:
     # branches: [ main ]
 
+concurrency:
+  group: cd-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: write
+  pull-requests: read
 
 jobs:
   analyze_and_test:
@@ -111,69 +131,85 @@ jobs:
         run: npm test
         working-directory: src/robinhood_options_mobile/functions
 
-  check_version:
-    name: Check Version Change
+  plan_release:
+    name: Plan & Cut TestFlight Release Cohort
+    needs: [analyze_and_test]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     outputs:
-      new_version: ${{ steps.check.outputs.new_version }}
-      tag_name: ${{ steps.check.outputs.tag_name }}
-      release_notes: ${{ steps.check.outputs.release_notes }}
+      new_version: ${{ steps.plan.outputs.new_version }}
+      tag_name: ${{ steps.plan.outputs.tag_name }}
+      release_notes: ${{ steps.plan.outputs.release_notes }}
+      release_sha: ${{ steps.plan.outputs.release_sha }}
+      decision: ${{ steps.plan.outputs.decision }}
     steps:
-      - name: Checkout source
+      - name: Checkout main
         uses: actions/checkout@v5
+        with:
+          ref: refs/heads/main
+          fetch-depth: 0
 
-      - name: Check and Create Tag
-        id: check
-        working-directory: src/robinhood_options_mobile
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Evaluate PR Cohort & Prepare Release
+        id: plan
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          FORCE_RELEASE: ${{ inputs.force_release || 'false' }}
+          BUMP_INPUT: ${{ inputs.bump || 'auto' }}
         run: |
-          VERSION=$(grep 'version: ' pubspec.yaml | sed 's/version: //' | sed 's/+.*//')
-          TAG_NAME="v$VERSION"
+          git pull --ff-only origin main
 
-          echo "Checking tag: $TAG_NAME"
+          ARGS=(
+            "--bump=${BUMP_INPUT}"
+            "--plan-out=/tmp/release_plan.json"
+            "--summary-out=/tmp/release_plan.md"
+          )
+          if [ "${FORCE_RELEASE}" = "true" ]; then
+            ARGS+=("--force")
+          fi
+          python3 .github/skills/software-factory/scripts/release_planner.py "${ARGS[@]}"
+          cat /tmp/release_plan.md >> "$GITHUB_STEP_SUMMARY"
 
-          # Extract release notes from the matching CHANGELOG.md section.
-          CHANGELOG_PATH="../../CHANGELOG.md"
+          SHOULD_RELEASE=$(python3 -c 'import json; print("true" if json.load(open("/tmp/release_plan.json")).get("should_release") else "false")')
+          NEEDS_UPDATE=$(python3 -c 'import json; print("true" if json.load(open("/tmp/release_plan.json")).get("needs_file_update") else "false")')
+          DECISION=$(python3 -c 'import json; print(json.load(open("/tmp/release_plan.json")).get("decision", ""))')
+          TAG_NAME=$(python3 -c 'import json; print(json.load(open("/tmp/release_plan.json")).get("tag_name", ""))')
+          TARGET_BUILD=$(python3 -c 'import json; print(json.load(open("/tmp/release_plan.json")).get("target_build", ""))')
 
-          if [ -f "$CHANGELOG_PATH" ]; then
-            RELEASE_NOTES=$(awk -v version="$VERSION" '
-              index($0, "## [" version "]") == 1 { found=1; next }
-              found && /^## \[/ { exit }
-              found { print }
-            ' "$CHANGELOG_PATH")
-            
-            # If empty, default to something
-            if [ -z "$RELEASE_NOTES" ]; then
-              RELEASE_NOTES="Release $TAG_NAME"
-              echo "Warning: No release notes found in CHANGELOG.md for v$VERSION"
+          if [ "${SHOULD_RELEASE}" = "true" ]; then
+            python3 .github/skills/software-factory/scripts/release_planner.py \
+              --apply \
+              --plan-in=/tmp/release_plan.json \
+              --plan-out=/tmp/release_plan.json
+
+            if [ "${NEEDS_UPDATE}" = "true" ] && [ -n "$(git status --porcelain src/robinhood_options_mobile/pubspec.yaml CHANGELOG.md)" ]; then
+              git config user.name "github-actions[bot]"
+              git config user.email "github-actions[bot]@users.noreply.github.com"
+              git add src/robinhood_options_mobile/pubspec.yaml CHANGELOG.md
+              git commit -m "chore(release): cut ${TAG_NAME}+${TARGET_BUILD} for TestFlight [skip ci]"
+              git push origin HEAD:main || (git pull --rebase origin main && git push origin HEAD:main)
             fi
-            
-            echo "Extracted Release Notes:"
-            echo "$RELEASE_NOTES"
-            
-            # Output multiline string
-            echo "release_notes<<EOF" >> $GITHUB_OUTPUT
-            echo "$RELEASE_NOTES" >> $GITHUB_OUTPUT
-            echo "EOF" >> $GITHUB_OUTPUT
-          else
-             echo "CHANGELOG.md not found at $CHANGELOG_PATH"
-             echo "release_notes=Release $TAG_NAME" >> $GITHUB_OUTPUT
           fi
 
-          # Check if tag exists on remote
-          if git ls-remote --exit-code --tags origin "refs/tags/$TAG_NAME" >/dev/null 2>&1; then
-            echo "Tag $TAG_NAME already exists."
-            echo "new_version=false" >> $GITHUB_OUTPUT
-            echo "tag_name=$TAG_NAME" >> $GITHUB_OUTPUT
-          else
-            echo "Tag $TAG_NAME does not exist. Will be created after successful builds."
-            echo "new_version=true" >> $GITHUB_OUTPUT
-            echo "tag_name=$TAG_NAME" >> $GITHUB_OUTPUT
-          fi
+          RELEASE_SHA=$(git rev-parse HEAD)
+          {
+            echo "new_version=${SHOULD_RELEASE}"
+            echo "tag_name=${TAG_NAME}"
+            echo "release_sha=${RELEASE_SHA}"
+            echo "decision=${DECISION}"
+            echo "release_notes<<EOF"
+            python3 -c 'import json; print(json.load(open("/tmp/release_plan.json")).get("release_notes", ""))'
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
 
   build_android:
     name: Build Android
-    needs: [analyze_and_test, check_version]
-    if: needs.check_version.outputs.new_version == 'true'
+    needs: [analyze_and_test, plan_release]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.plan_release.outputs.new_version == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     defaults:
@@ -182,6 +218,8 @@ jobs:
     steps:
       - name: Checkout source
         uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.plan_release.outputs.release_sha }}
 
       - name: Free disk space
         run: |
@@ -248,7 +286,7 @@ jobs:
 
       - name: Prepare Google Play Release Notes
         env:
-          RELEASE_NOTES: ${{ needs.check_version.outputs.release_notes }}
+          RELEASE_NOTES: ${{ needs.plan_release.outputs.release_notes }}
         run: |
           mkdir -p distribution/whatsnew
           python3 -c '
@@ -294,8 +332,8 @@ jobs:
 
   build_ios:
     name: Build iOS
-    needs: [analyze_and_test, check_version]
-    if: needs.check_version.outputs.new_version == 'true'
+    needs: [analyze_and_test, plan_release]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.plan_release.outputs.new_version == 'true'
     runs-on: xcode-27 # Uses Xcode 27+ runner with iOS 27 SDK for App Store submission (ITMS-90725)
     timeout-minutes: 60
     env:
@@ -307,6 +345,8 @@ jobs:
     steps:
       - name: Checkout source
         uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.plan_release.outputs.release_sha }}
 
       - name: Setup Xcode
         uses: maxim-lobanov/setup-xcode@v1
@@ -363,7 +403,7 @@ jobs:
 
       - name: Prepare TestFlight Test Details
         env:
-          RELEASE_NOTES: ${{ needs.check_version.outputs.release_notes }}
+          RELEASE_NOTES: ${{ needs.plan_release.outputs.release_notes }}
         run: |
           mkdir -p ios/TestFlight TestFlight
           python3 -c '
@@ -448,7 +488,7 @@ jobs:
           issuer-id: ${{ secrets.APP_STORE_CONNECT_API_ISSUER_ID }}
           api-key-id: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
           api-private-key: ${{ secrets.APP_STORE_CONNECT_API_PRIVATE_KEY }}
-          release-notes: ${{ needs.check_version.outputs.release_notes }}
+          release-notes: ${{ needs.plan_release.outputs.release_notes }}
           groups-file: .github/testflight-groups.txt
 
       - name: Upload to App Store (Legacy Username/Password fallback)
@@ -503,21 +543,23 @@ jobs:
 
   create_release:
     name: Create GitHub Release
-    needs: [check_version, build_android, build_ios]
-    if: needs.check_version.outputs.new_version == 'true'
+    needs: [plan_release, build_android, build_ios]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.plan_release.outputs.new_version == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - name: Checkout source
         uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.plan_release.outputs.release_sha }}
 
       - name: Create Tag
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git tag ${{ needs.check_version.outputs.tag_name }}
-          git push origin ${{ needs.check_version.outputs.tag_name }}
+          git tag ${{ needs.plan_release.outputs.tag_name }}
+          git push origin ${{ needs.plan_release.outputs.tag_name }}
 
       - name: Download Android Artifacts
         uses: actions/download-artifact@v7
@@ -534,8 +576,8 @@ jobs:
       - name: Create Release
         uses: softprops/action-gh-release@v3
         with:
-          tag_name: ${{ needs.check_version.outputs.tag_name }}
-          body: ${{ needs.check_version.outputs.release_notes }}
+          tag_name: ${{ needs.plan_release.outputs.tag_name }}
+          body: ${{ needs.plan_release.outputs.release_notes }}
           generate_release_notes: true
           files: |
             release-artifacts/android/*.apk

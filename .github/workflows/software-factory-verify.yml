@@ -82,8 +82,9 @@ jobs:
       - name: Validate Python workflow script syntax
         run: |
           python3 -m py_compile .github/skills/software-factory/scripts/factory_pipeline.py
+          python3 -m py_compile .github/skills/software-factory/scripts/release_planner.py
           python3 -m py_compile .agents/context/scripts/validate_context.py
-          echo "Factory pipeline and context validator python scripts compile cleanly"
+          echo "Factory pipeline, release planner, and context validator python scripts compile cleanly"
 
       - name: Audit External Context Templates & Zero PII Guardrails
         run: |

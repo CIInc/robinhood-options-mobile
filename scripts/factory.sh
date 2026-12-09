@@ -34,6 +34,8 @@ Commands:
     context check                Validate context templates and staged files (schema + PII).
     context sample [stream]      Generate a mock context file (telemetry|feedback|brief|calendar|all).
     metrics [--ascii] [--limit N] Show the metrics dashboard (Markdown by default).
+    release-plan [--force] [--bump=auto|patch|minor]
+                                 Preview TestFlight PR cohort grouping & version plan.
     reset [--force-unlock]       Clear .agents/.factory_run_state.json. With --force-unlock,
                                  also remove a stale .git/index.lock if no git process is running.
     help                         Show this help.
@@ -74,6 +76,9 @@ case "${CMD}" in
                 --approve-merged-prs)
                     echo "--approve-merged-prs is no longer supported; the human PR merge is the approval gate." >&2
                     exit 2
+                    ;;
+                --auto-ideate=*|--model-tiering=*)
+                    RUN_MODE_ARGS+=("${arg}")
                     ;;
                 *)
                     POSITIONAL_ARGS+=("${arg}")
@@ -132,6 +137,10 @@ case "${CMD}" in
             fi
         done
         python3 "${FACTORY_PY}" --metrics ${MARGS[@]+"${MARGS[@]}"}
+        ;;
+
+    release-plan)
+        python3 "${SCRIPT_DIR}/../.github/skills/software-factory/scripts/release_planner.py" "$@"
         ;;
 
     reset)

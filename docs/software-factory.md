@@ -22,31 +22,29 @@ flowchart TD
     end
 
     subgraph MakerLoop["3. Maker - Self-Healing Verifier Loop"]
-        F --> G["Maker Agent (workspace=branch)"]
-        G --> H["Self-Healing Quality Gate (format, analyze, test, lint)"]
+        F --> G["Maker Agent (workspace=inherit or share)"]
+        G --> H["Self-Healing + Host Deterministic Verifier"]
         H -- "Failures detected" --> I["Automated Repair Turn (<= 3 retries)"]
         I --> H
     end
 
     subgraph CriticPhase["4. Independent Adversarial Critic"]
         H -- "Green Gates" --> J["Adversarial Critic Subagent"]
-        J -- "Audit 7 Core Safety Invariants" --> K{"Approved?"}
-        K -- "Blocking Issues Found" --> G
+        J -- "Audit 7 Invariants + Visual Check" --> K{"Approved?"}
+        K -- "1 Bounded Repair Turn" --> G
     end
 
     subgraph ReconcilePhase["5. Reconciler & Pull Request Lifecycle"]
-        K -- "Passed" --> L["Docs, CHANGELOG & ROADMAP.md Sync"]
-        L --> M["Feature Branch, Verification & Pull Request"]
-        M --> N["software-factory-verify.yml / cd.yml CI Gate"]
+        K -- "Passed" --> L["Docs, CHANGELOG & ROADMAP.md [x] on Feature Branch"]
+        L --> M["Push Feature Branch & Open PR (Closes #num)"]
+        M --> N["Pause for Human Review & Merge (Sole Approval Gate)"]
     end
 
-    subgraph ReleaseDecisionPhase["6. In-Workflow Release Cadence & Feature Grouping Decision"]
-        N --> O{"Release Cadence Evaluation: Milestone Target or Batch Threshold Met?"}
-        O -- "Yes" --> P["Stage 6: Group Verified Features & Cut Semantic Release (pubspec/CHANGELOG)"]
-        P --> Q["Open Release PR (Explicit Human Approval; Merge Separately)"]
-        O -- "No (Batch Incomplete & Circuit Breaker Clear)" --> R{"Max Iterations Reached?"}
-        R -- "No" --> A
-        R -- "Yes" --> P
+    subgraph ReleaseDecisionPhase["6. Resume Gate & Separate Release PR"]
+        N -- "Next Run: gh pr view" --> O{"PR Merged or Closed?"}
+        O -- "Merged" --> P["Sync & Fast-Forward main; Continue Loop"]
+        O -- "Closed Unmerged" --> Q["Record Rejection & Unblock Next Run"]
+        P --> R["Invoke /software-release Separately When Ready -> Release PR"]
     end
 ```
 
@@ -68,7 +66,8 @@ Use these copy-pasteable slash command invocations or the `./scripts/factory.sh`
 | **Context Schema Validation** | — | `./scripts/factory.sh context check` | Validates templates and live context for schemas and Zero-PII compliance. |
 | **Mock Context Generation** | — | `./scripts/factory.sh context sample telemetry` | Scaffolds mock telemetry or user feedback fixtures for offline testing. |
 | **Telemetry Dashboard** | — | `./scripts/factory.sh metrics [--ascii]` | Displays execution performance dashboard, pass rates, and cycle latency. |
-| **Release Preparation & Audit** | `/software-release bump="patch"` | — | Prepares a release branch and PR after verification; the human merge is the approval gate, with no separate pre-publication approval. |
+| **Release Plan Preview** | `/software-release plan` | `./scripts/factory.sh release-plan` | Previews `release_planner.py` PR cohort grouping & TestFlight version plan. |
+| **Release & Promotion** | `/software-release` | `gh workflow run cd.yml -f force_release=true` | Automated TestFlight & Play Internal CD runs on `main` via `cd.yml`; Production promotion (`promote.yml`) is a separate human decision. |
 | **Documentation Synchronization** | `/update-docs` | — | Reconciles `ROADMAP.md` Quick Stats, bounds Key Highlights ($\le 5$), and updates `CHANGELOG.md`. |
 | **Disaster Recovery (Resume)** | `/software-factory resume=true` | `./scripts/factory.sh run "<focus>" 3` (auto) / `--fresh` (reset) | Unfinished healthy runs resume automatically in `autonomous` mode; pass `--fresh` to start clean. |
 | **Reset Saved Run State** | — | `./scripts/factory.sh reset` | Removes the persisted checkpoint so the next run starts from iteration 1. |
@@ -100,10 +99,10 @@ call_tool("run_workflow",
 
 | Capability | Enforcement |
 |---|---|
-| Companion-test path heuristic, task-plan shape/count/path-overlap validation, config validation, unfinished-run auto-resume (`--fresh` override), target-scoped task snapshot rollback, run-state atomic persistence, metrics summary, sticky PR comment / webhook payload formatting, changelog prefix categorization | **Deterministic code** (`factory_pipeline.py`, `metrics_summary.py`), helper-tested |
+| Companion-test path heuristic, task-plan shape/count/path-overlap validation, config validation (`auto_ideate="when_empty"`, `model_tiering`), unfinished-run auto-resume (`--fresh` override), PR merge/rejection gate + `main` fast-forward sync, pre-flight Flutter runtime detection, host-side `verify_maker_outputs` (screenshot existence, format/analyze/tests), unexpected-file rollback, run-state atomic persistence, metrics summary, sticky PR comment / webhook formatting, changelog prefix categorization | **Deterministic code** (`factory_pipeline.py`, `metrics_summary.py`), helper-tested |
 | Context schema/PII validation at ingestion and in CI, Python syntax, roadmap bounds, plaintext-token scan, no committed live context | **Deterministic code + CI** (`factory_pipeline.py`, `validate_context.py`, `software-factory-verify.yml`) |
 | Dart formatting/analyzer and impacted Flutter tests (or full suite on manual opt-in); Cloud Functions lint/build/tests | **CI** (`software-factory-verify.yml`) |
-| Ideation, rubric scoring, deduplication judgment, file selection, actual command execution, release grouping & version bump | **Agent-guided** under an injected `run_workflow` host; output claims are not independently executed by the standalone script |
+| Ideation, rubric scoring, deduplication judgment, file selection, running-app Demo/Paper screenshots, release grouping & version bump | **Agent-guided** under an injected `run_workflow` host |
 | Model fallback on quota exhaustion, release blackout around macro events | **Manual / planned** — not automated today |
 
 ---
@@ -161,31 +160,28 @@ sequenceDiagram
         SF->>State: Update completed/failed tasks (Circuit Breaker check)
 
         Note over SF,Git: Phase 4 & 5: Reconciliation & Pull Request Lifecycle
-        SF->>Sync: Reconcile ROADMAP.md, CHANGELOG.md, PRODUCT.md & docs/
-        Sync-->>SF: Docs reconciled; roadmap remains pending merge
+        SF->>Sync: Reconcile docs/, CHANGELOG.md & ROADMAP.md [x] on feature branch
+        Sync-->>SF: Branch ready (main stays unchecked until PR merge)
         SF->>Git: Commit and push feature branch; open PR with "Closes #num"
-        Git-->>SF: Pause with PR URL; human merge is the approval gate
+        Git-->>Dev: Pause with PR URL; human review & merge is the sole approval gate
 
-        Note over SF,Dev: Phase 6: Release Cadence & Grouping Decision
-        SF->>SF: Evaluate release readiness after feature PRs merge
-        alt Release Threshold Met After Merge
-            SF->>Sync: Prepare version and release notes on release branch
-            Sync-->>Git: Open verified release PR
-            Git-->>Dev: Release PR ready; human reviews and merges
-        end
+        Note over SF,Dev: Phase 6: Resume Sync & Separate Release Workflow
+        Dev-->>SF: Next autonomous invocation (after PR merged or closed)
+        SF->>Git: gh pr view -> fast-forward main (or record closed-unmerged rejection)
+        Note right of Dev: /software-release is invoked separately to open a release PR
     end
     
     SF-->>Dev: Autonomous Loop Completed (Summary report & PR ready)
 ```
 
 ### 2.1 Full-Cycle Phases
-When invoked through an agent host that injects the `agent` runtime with `stages="full"`, each loop iteration attempts these phases (Phase 3 uses the Maker/Verifier/Critic sequence in §4):
-1. **Ideation & Backlog Discovery**: Scans `PRODUCT.md`, `ROADMAP.md`, and open GitHub issues. Scores candidate proposals against the **Software Factory Readiness Rubric** (bounded scope, testable without external live credentials, compliant with the 7 safety invariants) and automatically records qualified items in `ROADMAP.md` under their appropriate milestone horizon.
-2. **Triage & Disjoint Partitioning**: Evaluates unchecked tasks in the active horizon and selects up to `max_parallel` items with mutually disjoint file boundaries.
-3. **Implementation & Verification**: Asks the Maker agent to implement and run focused checks. The pipeline does not itself execute or independently verify those shell commands; the returned Maker result must report success.
-4. **Adversarial Critique**: Asks a critic agent to audit the task and return a structured verdict. The pipeline accepts a task only when Maker success is true, the critic approves, all seven invariant fields are true, and no blockers are listed.
-5. **Reconciliation & Pull Request Lifecycle**: Updates documentation in the feature branch, keeps its roadmap item unchecked until merge, creates a conventional commit, pushes a dedicated feature branch, and opens a PR with verification evidence and `Closes #<num>`. The issue remains open and the factory pauses. A human reviews and merges the PR; that merge is the sole approval gate. The next autonomous invocation verifies that every pending PR is merged before continuing; no separate post-merge approval flag is required.
-6. **Release Cadence & Grouping Decision**: Release preparation happens only after feature PRs merge and is invoked separately through `software-release`. After verification, that workflow publishes a release PR without a separate pre-publication approval; a human reviews and merges it to trigger CI/CD. The factory runner does not create or merge release PRs.
+When invoked through an agent host that injects the `agent` runtime with `stages="full"`, each loop iteration executes these phases (Phase 3 uses the Maker/Verifier/Critic sequence in §4):
+1. **Conditional Ideation & Backlog Discovery (`auto_ideate="when_empty"`)**: By default, skips upfront ideation when `ROADMAP.md` already has actionable items and runs Ideation automatically only when Triage finds 0 matching tasks (or when `stages="ideate"` / `auto_ideate=true`). Scores proposals against the **Software Factory Readiness Rubric**.
+2. **Pre-Flight Runtime Check & Triage Partitioning**: Probes `flutter devices --machine` before Triage (steering to non-UI tasks when headless without marking issues `blocked`), then selects up to `max_parallel` unchecked tasks with mutually disjoint file boundaries.
+3. **Implementation, Host Verification & Bounded Repair**: Maker implements code and tests (using `workspace="share"` on `feature/issue-<num>-<slug>` when `max_parallel > 1`, Demo/Paper mode for UI screenshots, and `firestore-rules-author` / `flutter_a11y_agent` specialists where applicable). Host-side `verify_maker_outputs` deterministically validates formatting, analyzer, tests, and non-empty untracked screenshot files on disk.
+4. **Adversarial Critique & 1-Turn Remediation**: Critic audits the diff against the 8 invariant checks (`7` safety invariants + `visual_validation`). If host verification or Critic finds fixable issues, Maker gets **1 bounded remediation turn** before rolling back target + unexpected dirtied files.
+5. **Reconciliation & Pull Request Lifecycle**: Single-PR runs update `docs/`, `CHANGELOG.md`, and `ROADMAP.md` (`[x]` + `Quick Stats`) **inside the feature branch** so `main` stays unchecked while open and updates atomically on merge. Lifecycle pushes the branch, opens a PR with `Closes #<num>`, records `pending_prs`, and pauses. The next autonomous run checks `gh pr view`: `MERGED` fast-forwards `main`, `OPEN` pauses, and `CLOSED` unmerged records a human rejection in `rejected_prs` / `failed_tasks`.
+6. **Automated TestFlight CD & Human Production Promotion**: Automated TestFlight & Google Play `internal` releases are driven on `main` by `.github/workflows/cd.yml` and `.github/skills/software-factory/scripts/release_planner.py` (grouping merged PRs, holding for coupled open cohort PRs, bumping `pubspec.yaml`, and promoting `CHANGELOG.md` `[Unreleased]`). Production App Store / Google Play promotion via `.github/workflows/promote.yml` (`environment: production`) remains strictly a separate human decision.
 
 ### 2.2 Disjoint Ownership Partitioning Rule
 When running multiple tasks in parallel (`max_parallel > 1` via `workspace="branch"` or `workspace="share"`):
@@ -194,8 +190,12 @@ When running multiple tasks in parallel (`max_parallel > 1` via `workspace="bran
 
 ---
 
-### 2.3 Release Cadence
-Release readiness is checked after feature PRs merge. `milestone` and `batch_size` use the verified-task count and `release_threshold`; the workflow does not query whether a GitHub milestone is complete. `manual` skips the readiness evaluation. Release preparation uses a separate PR; publishing it needs no separate approval, but a human must merge it. Neither the factory nor the release workflow pushes release commits or tags directly to `main` or merges a PR. No automated merge-approval rules exist today; they may be designed in the future. Future-milestone proposals should be tagged `future_horizon`. Rationale: [ADR-003](adr/0003-in-workflow-release-cadence.md).
+### 2.3 Release Cadence & TestFlight Cohort Grouping
+Automated TestFlight & Google Play `internal` CD runs on `main` in `.github/workflows/cd.yml` via `release_planner.py`:
+- **Queue-Drained CD:** Cuts a TestFlight build automatically when $\ge 1$ mobile-runtime PR has landed and zero coupled active open mobile PRs are in flight.
+- **Related Cohort Hold:** Holds (up to `5` merged mobile PRs / `24h` freshness) when an active non-draft, non-`blocked` open mobile PR shares the same milestone, conventional scope, or topic, or is labeled `release-next`.
+- **Hotfix Fast-Track & Non-Mobile Skip:** `hotfix`/`security` PRs bypass holds and cut immediately; docs/CI/Functions-only commits skip binary builds while `deploy_firebase` still runs.
+- **Production Promotion:** App Store / Google Play Production rollout via `.github/workflows/promote.yml` is strictly a separate human decision (`workflow_dispatch` under `environment: production`). Rationale: [ADR-003](adr/0003-in-workflow-release-cadence.md).
 
 ### Run State and Workspace Safety
 
@@ -273,12 +273,12 @@ Before concluding any implementation task, the changes are audited against Reali
 
 ### Stage 5: Reconciler & Pull Request Lifecycle
 - Synchronizes documentation across `docs/`, `PRODUCT.md`, `CHANGELOG.md`, and `ROADMAP.md`.
-- Maintains `ROADMAP.md` invariants: bounded `Key Highlights` ($\le 5$ items), bounded `Completed Features ✅` focused on recent minor releases, and verified `Quick Stats`. Feature items remain unchecked until their PRs merge; do not count open PRs as completed.
+- Maintains `ROADMAP.md` invariants: bounded `Key Highlights` ($\le 5$ items), bounded `Completed Features ✅` focused on recent minor releases, and verified `Quick Stats`. Single-PR runs commit the `- [x]` update inside the feature PR so `main` remains unchecked until the human merges the PR and updates atomically on merge; do not count open PRs on `main` as completed.
 - **Dual-Mode Execution**:
-  - **Interactive Mode**: Presents all diffs, tests, and documentation updates to the developer. Does not commit, push a branch, create/merge a PR, or close GitHub issues unless requested.
-  - **Autonomous / Factory Mode (`mode=autonomous`)**: Creates a conventional commit on a dedicated feature branch, pushes that branch, opens a PR against the repository's default base, includes verification evidence and `Closes #<issue-num>`, and comments on the issue with the PR link. The issue stays open until GitHub closes it on merge. The factory pauses here; the human reviews and merges the PR, which is the sole approval gate. On its next autonomous invocation, the runner verifies every pending PR has merged before continuing.
+  - **Interactive Mode**: Executes inline in the main chat conversation with step checkpoints and presents all diffs, tests, and documentation updates to the developer. Does not commit, push a branch, create/merge a PR, or close GitHub issues unless requested.
+  - **Autonomous / Factory Mode (`mode=autonomous`)**: Creates a conventional commit on a dedicated feature branch, pushes that branch, opens a PR against the repository's default base, includes verification evidence and `Closes #<issue-num>`, and comments on the issue with the PR link. The issue stays open until GitHub closes it on merge. The factory pauses here; the human reviews and merges the PR, which is the sole approval gate. On its next autonomous invocation, the runner verifies pending PR status via `gh pr view` (`MERGED` fast-forwards `main`, `OPEN` pauses, and `CLOSED` unmerged records a human rejection in `rejected_prs` / `failed_tasks`).
 
-> The standalone CLI remains stubbed and does not create PRs. Agent-backed runs persist pending PR numbers and pause. The next autonomous invocation resumes by default and uses `gh pr view` to verify every pending PR has merged; if any PR is still open, the runner stops. The merge itself is the human approval signal. Automated merge-approval rules are not implemented.
+> The standalone CLI remains stubbed and does not create PRs. Agent-backed runs persist pending PR numbers and pause. The next autonomous invocation resumes by default and uses `gh pr view` to verify pending PR status; if any PR is still open or cannot be verified, the runner stops. The merge itself is the human approval signal. Automated merge-approval rules are not implemented.
 
 ---
 
@@ -288,12 +288,12 @@ To balance reasoning capability, latency, and token efficiency, the Software Fac
 
 | Agent Role | Model Recommendation | Tooling Mode | Primary Focus |
 |---|---|---|---|
-| **Ideation Specialist** | Pro / High-Reasoning | Read-only + GitHub CLI | Backlog discovery, product principle alignment, rubric scoring |
-| **Triage Coordinator** | Flash / Balanced | Read-only | Disjoint file partitioning, dependency resolution, acceptance spec |
-| **Maker Agent** | Pro / High-Reasoning | Read-Write (`workspace="branch"`) | Minimal complete implementation, unit/widget test authoring |
-| **Adversarial Critic** | Pro (Isolated Context) | Read-only | Diff inspection, 7-invariant checklist enforcement, edge-case probing |
-| **Docs Reconciler** | Flash / Balanced | Read-Write | Documentation sync, `ROADMAP.md` formatting, Quick Stats arithmetic |
-| **Lifecycle Manager** | Flash_Lite / Fast | Read-Write | Conventional commits, GitHub issue closing comments |
+| **Ideation Specialist** | `inherit` / Pro | Read-only + GitHub CLI | Backlog discovery, product principle alignment, rubric scoring |
+| **Triage Coordinator** | `flash` (`model_tiering="auto"`) | Read-only | Disjoint file partitioning, dependency resolution, acceptance spec |
+| **Maker Agent** | `inherit` / Pro (`workspace="share"` when parallel) | Read-Write (or `firestore-rules-author` / `flutter_a11y_agent`) | Minimal complete implementation, unit/widget tests, Demo/Paper screenshots |
+| **Adversarial Critic** | `inherit` / Pro (Isolated Context) | Read-only | Diff inspection, 8-field `CriticAuditVerdict`, edge-case probing |
+| **Docs Reconciler** | `flash` (`model_tiering="auto"`) | Read-Write | Documentation sync, `ROADMAP.md` formatting, Quick Stats arithmetic |
+| **Lifecycle Manager** | `flash` (`model_tiering="auto"`) | Read-Write | Conventional commits, feature branch push, PR creation & issue link |
 
 ### Machine-Readable Critic Audit Verdict Schema (`CriticAuditVerdict`)
 
@@ -309,10 +309,11 @@ To ensure deterministic gating without natural language ambiguity, the Adversari
     "balance_visibility_privacy": true,
     "backend_security_complexity": true,
     "accessibility_ui_polish": true,
+    "visual_validation": true,
     "zero_compile_errors_integrity": true
   },
   "blocking_issues": [],
-  "audit_notes": "All 7 core trading safety invariants confirmed clean. Live-quote BUY guard verified."
+  "audit_notes": "All 7 core trading safety invariants and visual validation confirmed clean."
 }
 ```
 
@@ -366,7 +367,7 @@ When a task fails verification 3 times consecutively:
 4. The task is preserved in `ROADMAP.md` as unchecked (`- [ ]`) and the GitHub issue remains open with failure details.
 
 ### Cleaning Up Temporary Parallel Workspaces
-Parallel agents run in isolated clones (`workspace="branch"`). Antigravity automatically manages these workspaces. To manually inspect or clean up stale worktrees:
+Parallel agents run in shared worktrees (`workspace="share"`) on per-task `feature/...` branches. Failed parallel tasks delete their temporary branch; to manually inspect or clean up stale worktrees:
 ```bash
 git worktree list
 git worktree prune
@@ -516,7 +517,7 @@ The following concrete case study illustrates how a candidate feature (*"Option 
 - **Adversarial Critic Subagent**: An independent fresh-context agent reviews `git diff`, confirms zero credential leakage, validates alert throttling, and outputs `approved: true` with all 7 invariant checks marked `true`.
 
 ### Phase 4: Reconciliation
-- The Reconciler agent updates `ROADMAP.md` marking the checklist item complete (`- [x] ... (#354)`), increments `Quick Stats` completed count, appends an entry to `CHANGELOG.md` under `### Added`, and updates `docs/custom-alerts.md`.
+- On the feature branch, the Reconciler agent updates `ROADMAP.md` marking the checklist item complete (`- [x] ... (#354)`), increments `Quick Stats` completed count, appends an entry to `CHANGELOG.md` under `### Added`, and updates `docs/custom-alerts.md` (`main` stays unchecked until the PR is merged).
 
 ### Phase 5: Pull Request Lifecycle
 - In autonomous mode, the Lifecycle agent commits the changes (`feat(alerts): add option volatility skew real-time notifications (#354)`) on a feature branch, pushes that branch, and opens a PR containing the verification summary and test logs with `Closes #354`. It comments on issue `#354` with the PR URL and leaves the issue open until the PR is merged; GitHub then closes it automatically. The factory pauses here. The human reviews and merges the PR as the sole approval gate. On the next autonomous invocation, the runner verifies the merge before starting another iteration.

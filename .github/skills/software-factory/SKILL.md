@@ -17,15 +17,16 @@ gate; the next autonomous invocation verifies that pending PRs are merged.
 
 Optional parameters passed as text or key-value pairs:
 - `mode`: `autonomous` (default) or `interactive`
-  - In `autonomous` mode, high-confidence ideation items are discovered, scored against the Factory Readiness Rubric, and recorded in `ROADMAP.md`; implementation tasks run through Maker-Verifier-Critic loops; verified changes are committed to a feature branch and submitted as pull requests. The run pauses after PR creation. A human reviews and merges the PR; that merge is the sole approval gate. On the next autonomous invocation, the runner verifies that every pending PR is merged before continuing. Issues remain open until merge; use a closing keyword in the PR body.
-  - In `interactive` mode, commits, branch pushes, PR creation, and issue closures are held unless explicitly requested. Actual user prompts depend on the host agent runtime; the standalone CLI does not provide an approval UI.
+  - In `autonomous` mode (`run_workflow` via `factory_pipeline.py`), high-confidence ideation items are discovered when needed, scored against the Factory Readiness Rubric, and implemented through Maker-Verifier-Critic loops; verified changes are committed to a feature branch and submitted as pull requests. The run pauses after PR creation. A human reviews and merges the PR; that merge is the sole approval gate. On the next autonomous invocation, the runner verifies pending PRs (`MERGED` fast-forwards `main`, `OPEN` pauses, `CLOSED` unmerged is recorded as a human rejection so runs never deadlock). Issues remain open until merge; use a closing keyword in the PR body.
+  - In `interactive` mode, run **inline in the main chat conversation** (not via `run_workflow`, which cannot prompt mid-script), pausing for explicit user checkpoints after Ideation, Triage/Spec, Maker + Tests, Critic, and Docs/PR preparation. Commits, branch pushes, PR creation, and issue closures are held unless explicitly requested. The standalone CLI uses stub agents and does not provide an approval UI.
 - `stages`: `full`, `ideate`, `implement-batch`, or `single`. `single` limits triage to one task; `implement-batch` uses `max_parallel`. The pipeline defaults to `full`.
 - `max_parallel`: `1..4` concurrent worker items (default: `1`); values outside that range are rejected.
-  - **Disjoint Ownership Partitioning Rule**: The coordinator validates the task count and target-file overlap before execution. Shared repository files (`ROADMAP.md`, `CHANGELOG.md`, `PRODUCT.md`) should be reconciled once by the coordinator.
+  - **Disjoint Ownership Partitioning Rule**: The coordinator validates the task count and target-file overlap before execution. Parallel workers execute in `workspace="share"` on dedicated local branches (`feature/issue-<num>-<slug>`). Shared repository files (`ROADMAP.md`, `CHANGELOG.md`, `PRODUCT.md`) are reconciled once by the coordinator.
 - `max_iterations`: Maximum continuous loop iterations in autonomous mode (default: `3` in `autonomous`, `1` in `interactive`).
 - `failure_limit`: Number of consecutive failed iterations before the Repetitive Failure Circuit Breaker trips and halts the loop (default: `2`).
 - `focus`: Optional product or architectural area (e.g., `"agentic trading"`, `"portfolio greeks"`, `"v0.62.x"`).
-- `auto_ideate`: `true` (default) or `false`. When enabled, the factory automatically discovers and ranks candidate features from open issues and backlog gaps prior to implementation.
+- `auto_ideate`: `"when_empty"` (default), `true`, or `false`. `"when_empty"` skips upfront ideation when `ROADMAP.md` already has actionable items and runs Ideation automatically only when Triage finds 0 actionable tasks matching `focus` (or when `stages="ideate"`).
+- `model_tiering`: `"auto"` (default) or `"inherit"`. `"auto"` routes `Triage`, `Reconciler`, and `Lifecycle` to `"flash"` while keeping `Ideation`, `Maker`, and `Critic` on `"inherit"`.
 - `dry_run`: `true` or `false` (default: `false`). Simulates a cycle without writing files, run state, metrics, issues, or commits. Under `run_workflow` the dry-run logs candidate tasks, target files, companion tests, and applicable invariants; standalone CLI runs use stub agents and cannot implement work.
 - `resume`: `true` or `false`. In `autonomous` mode, unfinished healthy run state (`0 < iteration < max_iterations` and circuit breaker clear) resumes by default (`--fresh` / `--no-resume` starts clean); `interactive` defaults to starting fresh (`--resume` opts in).
 - `release_cadence`: `milestone` (default), `batch_size`, or `manual`. Release preparation is a separate `software-release` invocation after feature work is merged. Once verified, it publishes a release PR without a separate pre-publication approval; a human must merge it. The factory runner does not create or merge release PRs.
@@ -46,11 +47,12 @@ Every implementation task is intended to move through this 5-stage process:
 ```
 
 ### Stage 1: Spec, Triage & Invariant Extraction
+- Pre-flight UI runtime check: `factory_pipeline.py` probes `flutter devices --machine` before Triage. When no simulator, emulator, or desktop runtime is attached, Triage steers to non-UI tasks (without marking UI issues `blocked`).
 - Parse `ROADMAP.md` and open GitHub issues (`gh issue list --state open --limit 1000 --json number,title,body,labels,milestone,updatedAt`).
 - Identify unchecked actionable tasks (`- [ ]`). Filter out speculative work and
   any GitHub issue labeled `blocked`; leave blocked issues open for human
   resolution and skip them until the blocker is cleared and the label removed.
-- Extract concrete acceptance criteria, files to touch, and the applicable **RealizeAlpha Safety Invariants** from `AGENTS.md`.
+- Extract concrete acceptance criteria, files to touch, and the applicable **RealizeAlpha Safety Invariants** from `AGENTS.md`. Route `firestore.rules` tasks to `firestore-rules-author` and UI accessibility checks to `flutter_a11y_agent`.
 
 ### Stage 2: Maker Implementation
 - Implement the minimal, complete change satisfying the criteria.
@@ -59,11 +61,11 @@ Every implementation task is intended to move through this 5-stage process:
   - Cloud Functions: `src/robinhood_options_mobile/functions/src/`
   - Firestore rules: `src/robinhood_options_mobile/firebase/firestore.rules`
 - Add or update focused unit and widget tests covering positive behavior, edge cases, and regression boundaries.
-- For UI or other user-visible changes, run the actual app on an available simulator, emulator, or device and exercise the changed flow; widget tests alone do not count as a running-app check. Use a guest/demo/paper or read-only path—never place live brokerage orders or expose credentials while testing.
-- Capture and surface screenshots for the changed states as run artifacts (do not commit generated screenshots); a short video is optional when it demonstrates an interaction better. Record the runtime/device and the evidence locations. UI tasks without a successful app run and screenshot evidence are not approved.
+- For UI or other user-visible changes, run the actual app on an available simulator, emulator, or device and exercise the changed flow; widget tests alone do not count as a running-app check. Use Demo Mode or Paper Mode (never place live brokerage orders or expose credentials while testing).
+- Capture and surface non-empty screenshots for the changed states as untracked run artifacts (do not commit or stage generated screenshots); a short video is optional when it demonstrates an interaction better. Record the runtime/device and the evidence locations. UI tasks without a successful app run and screenshot evidence are not approved.
 - Review the running experience for practical UX improvements, including accessibility, clear loading/empty/error states, balance masking, and narrow layouts. Make small, directly relevant improvements when warranted; report what was reviewed and when no change was appropriate. Do not expand feature scope just to redesign unrelated screens.
 - For backend-only or non-visual tasks, explicitly report visual validation as not applicable and why.
-- If an item cannot proceed because it needs human approval, permissions, or an external prerequisite, apply the GitHub `blocked` label to its issue if it is not already present, leave the issue open, and report the blocker for human resolution. Do not retry or work around that blocker; subsequent triage must skip the issue until a human resolves it and removes the label. If the label cannot be applied, stop and report that escalation itself is blocked.
+- If an item cannot proceed because it needs human approval, permissions, or an external prerequisite on the issue itself, apply the GitHub `blocked` label to its issue if it is not already present, leave the issue open, and report the blocker for human resolution. Never apply `blocked` merely because a local simulator/device runtime is missing or unbooted. If the label cannot be applied, stop and report that escalation itself is blocked.
 
 ### Stage 3: Self-Healing Verification Gate
 Execute the narrowest relevant checks with an automated repair loop (up to 3 bounded retries). These retries are only for implementation or verification failures; a human approval, permissions, or external-prerequisite blocker must be labeled and stopped, not retried:
@@ -113,29 +115,33 @@ The critic returns a machine-readable `CriticAuditVerdict` JSON payload:
 }
 ```
 
-The coordinator accepts an item only when the Maker reports success, the critic
+The coordinator accepts an item only when the Maker reports success, host-side
+deterministic verification passes (`verify_maker_outputs` checks formatting,
+analyzer, tests, and non-empty untracked screenshot files on disk), the critic
 approves, all eight audit fields are explicitly `true`, and the blocker list is
-empty. In sequential mode (`workspace="inherit"`), failed or rejected tasks
-roll back **only** their pre-snapshotted `target_files` and companion test files
-(never running `git clean -fd` or touching unrelated user files); parallel workers
-discard their isolated `workspace="branch"` clone.
+empty. If host verification or Critic finds fixable issues, the coordinator
+gives the Maker **1 bounded remediation turn** and re-audits before rolling back.
+In sequential mode (`workspace="inherit"`), failed or rejected tasks roll back
+their pre-snapshotted `target_files`, companion test files, and any newly dirtied
+unexpected files (never running `git clean -fd` or touching unrelated developer
+changes); parallel workers run in `workspace="share"` and discard their temporary
+local `feature/...` branch.
 
 ### Stage 5: Reconciler, Documentation & Git Lifecycle
 - Update dedicated feature documentation in `docs/` and `PRODUCT.md` for new architectural capabilities or services.
-- Reconcile documentation in the PR, but keep the roadmap item unchecked until its PR is merged. After merge, record completed features (`[x]`) in `ROADMAP.md` with issue links, keeping `## Completed Features ✅` bounded to recent minor releases and `### Key Highlights` capped at 3–5 items; reconcile `Quick Stats`.
-- Update `CHANGELOG.md` with categorized bullet points (`Added`, `Changed`, `Fixed`, `Performance`).
+- For single-item / single-PR runs, record completed features (`[x]`) in `ROADMAP.md` with issue links (keeping `## Completed Features ✅` bounded to recent minor releases, `### Key Highlights` capped at 3–5 items, and `Quick Stats` reconciled) and add `CHANGELOG.md` entries **inside the feature PR** so `main` stays unchecked while open and updates atomically on merge. For multi-branch parallel runs, bundle into one integration PR or defer shared `ROADMAP.md` updates to avoid conflicts.
 - In `autonomous` mode:
   - Commit the verified changes on a dedicated feature branch using the repository's conventional commit style and issue reference.
   - Push that branch and create a pull request against the repository's default base branch. Include a summary, acceptance criteria, verification evidence (and visual evidence for UI work), and `Closes #<issue-num>` in the PR body when linked to an issue.
   - Add a verification note and PR link to the issue, but do not close it or merge the PR. GitHub closes the issue when the PR with its closing keyword is merged.
-  - Save the PR numbers as pending run state, report the PR URLs, and stop the loop. Leave the roadmap item unchecked until merge. If branch publication or PR creation is blocked, apply the `blocked` label and leave the issue open.
-  - After a human merges all pending PRs, the next autonomous invocation resumes by default. The runner checks each PR's `mergedAt` status via `gh pr view`; it refuses to continue if any PR is still open or the status cannot be verified. No separate post-merge approval flag is required.
+  - Save the PR numbers and linked issue IDs as pending run state, report the PR URLs, and stop the loop. If branch publication or PR creation is blocked, apply the `blocked` label and leave the issue open.
+  - After a human merges all pending PRs, the next autonomous invocation resumes by default, verifies `mergedAt` via `gh pr view`, fast-forwards the local base branch (`main`), and continues. If a PR was closed without merging, it is recorded as a human rejection in `rejected_prs` / `failed_tasks`, clearing the queue without deadlocking. No separate post-merge approval flag is required.
 
-### Stage 6: Release Cadence & Feature Grouping Decision
-Release work is not performed as part of the feature loop:
-- **Eligibility**: Consider release preparation only after the relevant feature PRs have merged.
-- **Release Packaging**: Invoke the separate `software-release` workflow to prepare and publish a release branch and PR after verification. A human must review and merge the PR to trigger CI/CD; no separate pre-publication approval or automated merge is used. The factory does not push release commits/tags directly to `main` or merge PRs. Automated merge-approval rules may be considered in the future but are not implemented today.
-- **Continue the Factory**: After a release PR is merged, start or resume the factory as appropriate. Feature PR merges are verified by the runner; release PR merge confirmation remains part of the separate release workflow.
+### Stage 6: Automated TestFlight CD & Human Production Promotion
+Release cutting to TestFlight is automated in CD after feature PRs merge:
+- **Feature PRs Stay Unversioned**: Feature PRs record notes under `## [Unreleased]` in `CHANGELOG.md` and do not bump `pubspec.yaml`.
+- **Automated TestFlight Cohort Cut (`cd.yml` + `release_planner.py`)**: After `main` passes `analyze_and_test`, `cd.yml` evaluates merged PRs since the latest `v*` tag alongside active open PRs. Coupled open sibling PRs hold the cohort (up to 5 merged PRs / 24h) so related work ships together; `hotfix` fast-tracks immediately, non-mobile changes skip binary builds, and queue-drained mobile changes automatically bump `pubspec.yaml`, promote `CHANGELOG.md`, build, upload to **TestFlight** and **Google Play `internal`**, and tag `vX.Y.Z`.
+- **Production Promotion (Separate Human Decision)**: Production App Store / Google Play promotion via `.github/workflows/promote.yml` (`environment: production`) is strictly a separate human decision and is never triggered automatically.
 
 ---
 

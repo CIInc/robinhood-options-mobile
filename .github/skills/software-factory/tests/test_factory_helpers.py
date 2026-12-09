@@ -5,6 +5,7 @@ Run from anywhere:
 """
 
 import contextlib
+from datetime import datetime, timezone
 import io
 import json
 import os
@@ -34,6 +35,7 @@ with contextlib.redirect_stdout(io.StringIO()) as _import_out:
 _after = (_snapshot(STATE_FILE), _snapshot(METRICS_FILE))
 
 import metrics_summary  # noqa: E402
+import release_planner as rp  # noqa: E402
 import validate_context  # noqa: E402
 
 
@@ -567,6 +569,392 @@ class RunSummaryAndWebhookTest(unittest.TestCase):
         )
         self.assertIn("content", discord)
         self.assertNotIn("text", discord)
+
+
+class WorkflowHardeningImprovementsTest(unittest.TestCase):
+    def setUp(self):
+        fp.configure({})
+
+    def tearDown(self):
+        fp.configure({})
+
+    def test_auto_ideate_and_model_tiering_defaults_and_validation(self):
+        self.assertEqual(fp.auto_ideate, "when_empty")
+        self.assertEqual(fp.model_tiering, "auto")
+        self.assertEqual(fp.role_model("flash"), "flash")
+        self.assertEqual(fp.role_model("inherit"), "inherit")
+
+        fp.configure({"auto_ideate": "when_empty", "model_tiering": "inherit"})
+        self.assertEqual(fp.auto_ideate, "when_empty")
+        self.assertEqual(fp.role_model("flash"), "inherit")
+
+        with self.assertRaisesRegex(ValueError, "auto_ideate"):
+            fp.configure({"auto_ideate": "sometimes"})
+        with self.assertRaisesRegex(ValueError, "model_tiering"):
+            fp.configure({"model_tiering": "turbo"})
+
+    def test_pr_json_states_merged_open_and_closed_rejection(self):
+        merged_proc = subprocess.CompletedProcess(
+            args=["gh"],
+            returncode=0,
+            stdout=json.dumps({
+                "state": "MERGED",
+                "mergedAt": "2026-12-08T12:00:00Z",
+                "url": "https://github.com/org/repo/pull/42",
+                "baseRefName": "main",
+            }),
+            stderr="",
+        )
+        with patch.object(fp.subprocess, "run", return_value=merged_proc):
+            outcome = fp.verify_merged_pull_requests([42])
+        self.assertEqual(outcome["merged"], [42])
+        self.assertEqual(outcome["rejected"], [])
+        self.assertEqual(outcome["base_branch"], "main")
+
+        open_proc = subprocess.CompletedProcess(
+            args=["gh"],
+            returncode=0,
+            stdout=json.dumps({
+                "state": "OPEN",
+                "mergedAt": None,
+                "url": "https://github.com/org/repo/pull/43",
+                "baseRefName": "main",
+            }),
+            stderr="",
+        )
+        with patch.object(fp.subprocess, "run", return_value=open_proc):
+            with self.assertRaisesRegex(RuntimeError, "PR #43 is not merged"):
+                fp.verify_merged_pull_requests([43])
+
+        closed_proc = subprocess.CompletedProcess(
+            args=["gh"],
+            returncode=0,
+            stdout=json.dumps({
+                "state": "CLOSED",
+                "mergedAt": None,
+                "url": "https://github.com/org/repo/pull/44",
+                "baseRefName": "main",
+            }),
+            stderr="",
+        )
+        state = {
+            "pending_prs": [44],
+            "pending_pr_issues": {"44": [355]},
+            "failed_tasks": [],
+            "rejected_prs": [],
+        }
+        with patch.object(fp.subprocess, "run", return_value=closed_proc), \
+                patch.object(fp, "save_run_state") as save, \
+                patch.object(fp, "sync_base_branch") as sync:
+            fp.resume_pending_pull_requests(state, resume_enabled=True, sync_git=True)
+        self.assertEqual(state["pending_prs"], [])
+        self.assertEqual(state["pending_pr_issues"], {})
+        self.assertEqual(state["rejected_prs"], [44])
+        self.assertEqual(state["failed_tasks"], [355])
+        save.assert_called_once_with(state)
+        sync.assert_called_once_with("main")
+
+    def test_sync_base_branch_checks_clean_tree_and_fast_forwards(self):
+        dirty_proc = subprocess.CompletedProcess(
+            args=["git"], returncode=0, stdout=" M lib/main.dart\n", stderr=""
+        )
+        with patch.object(fp.subprocess, "run", return_value=dirty_proc):
+            with self.assertRaisesRegex(RuntimeError, "Tracked working-tree changes"):
+                fp.sync_base_branch("main")
+
+        clean = subprocess.CompletedProcess(args=["git"], returncode=0, stdout="", stderr="")
+        on_feature = subprocess.CompletedProcess(
+            args=["git"], returncode=0, stdout="feature/issue-42\n", stderr=""
+        )
+        with patch.object(
+            fp.subprocess, "run", side_effect=[clean, on_feature, clean, clean]
+        ) as run:
+            fp.sync_base_branch("main", repo_root=".")
+        self.assertEqual(run.call_count, 4)
+
+    def test_verify_maker_outputs_validates_screenshot_files_on_disk(self):
+        with tempfile.TemporaryDirectory() as directory:
+            shot = Path(directory) / "artifacts" / "screen.png"
+            shot.parent.mkdir(parents=True)
+            shot.write_bytes(b"png-bytes")
+
+            maker_ok = {
+                "success": True,
+                "visual_validation": {
+                    "app_launched": True,
+                    "runtime": "macOS desktop",
+                    "screenshots": ["artifacts/screen.png"],
+                    "ux_review": "Checked layout.",
+                },
+            }
+            ok, issues = fp.verify_maker_outputs(
+                maker_ok,
+                ["src/robinhood_options_mobile/lib/widgets/home_widget.dart"],
+                [],
+                require_visual_validation=True,
+                run_commands=False,
+                repo_root=directory,
+            )
+            self.assertTrue(ok)
+            self.assertEqual(issues, [])
+
+            maker_missing = {
+                "success": True,
+                "visual_validation": {
+                    "app_launched": True,
+                    "runtime": "macOS desktop",
+                    "screenshots": ["artifacts/missing.png"],
+                    "ux_review": "Checked layout.",
+                },
+            }
+            ok_missing, issues_missing = fp.verify_maker_outputs(
+                maker_missing,
+                ["src/robinhood_options_mobile/lib/widgets/home_widget.dart"],
+                [],
+                require_visual_validation=True,
+                run_commands=False,
+                repo_root=directory,
+            )
+            self.assertFalse(ok_missing)
+            self.assertTrue(any("missing or empty" in msg for msg in issues_missing))
+
+    def test_detect_flutter_runtimes_and_specialist_routing(self):
+        devices_proc = subprocess.CompletedProcess(
+            args=["flutter"],
+            returncode=0,
+            stdout=json.dumps([
+                {"id": "macos", "name": "macOS", "isSupported": True},
+                {"id": "bad", "name": "Unsupported", "isSupported": False},
+            ]),
+            stderr="",
+        )
+        with patch.object(fp.subprocess, "run", return_value=devices_proc):
+            runtimes = fp.detect_available_flutter_runtimes()
+        self.assertEqual([r["id"] for r in runtimes], ["macos"])
+
+        self.assertEqual(
+            fp.specialist_type_for_targets([
+                "src/robinhood_options_mobile/firebase/firestore.rules"
+            ]),
+            "firestore-rules-author",
+        )
+        self.assertIsNone(
+            fp.specialist_type_for_targets([
+                "src/robinhood_options_mobile/lib/services/account_service.dart"
+            ])
+        )
+
+
+class ReleasePlannerCohortTest(unittest.TestCase):
+    def test_pubspec_parsing_bump_and_update(self):
+        sample = "name: app\nversion: 0.62.12+219\nenvironment:\n"
+        ver, ver_tuple, build = rp.parse_pubspec_version(sample)
+        self.assertEqual(ver, "0.62.12")
+        self.assertEqual(ver_tuple, (0, 62, 12))
+        self.assertEqual(build, 219)
+
+        next_patch, next_build = rp.compute_next_version(ver_tuple, build, "patch")
+        self.assertEqual((next_patch, next_build), ("0.62.13", 220))
+
+        next_minor, minor_build = rp.compute_next_version(ver_tuple, build, "minor")
+        self.assertEqual((next_minor, minor_build), ("0.63.0", 220))
+
+        updated = rp.update_pubspec_version(sample, next_patch, next_build)
+        self.assertIn("version: 0.62.13+220\n", updated)
+
+    def test_existing_untagged_bump_and_non_mobile_skip(self):
+        existing_plan = rp.evaluate_release_plan(
+            current_version="0.62.13",
+            version_tuple=(0, 62, 13),
+            current_build=220,
+            latest_tag="v0.62.12",
+            tag_exists_for_current=False,
+            changed_files=["src/robinhood_options_mobile/pubspec.yaml"],
+            commit_subjects=["chore: bump version"],
+            merged_prs=[],
+            open_prs=[],
+        )
+        self.assertTrue(existing_plan["should_release"])
+        self.assertFalse(existing_plan["needs_file_update"])
+        self.assertEqual(existing_plan["decision"], "release_existing_bump")
+        self.assertEqual(existing_plan["target_version"], "0.62.13")
+
+        skip_plan = rp.evaluate_release_plan(
+            current_version="0.62.12",
+            version_tuple=(0, 62, 12),
+            current_build=219,
+            latest_tag="v0.62.12",
+            tag_exists_for_current=True,
+            changed_files=["docs/software-factory.md", "src/robinhood_options_mobile/functions/src/index.ts"],
+            commit_subjects=["docs: update factory guide"],
+            merged_prs=[],
+            open_prs=[],
+        )
+        self.assertFalse(skip_plan["should_release"])
+        self.assertEqual(skip_plan["decision"], "skip_no_mobile_changes")
+
+    def test_coupled_open_pr_holds_while_unrelated_or_draft_or_stale_does_not(self):
+        now = datetime(2026, 12, 9, 12, 0, 0, tzinfo=timezone.utc)
+        merged = [{
+            "number": 401,
+            "title": "feat(trading): add spread guard",
+            "labels": [],
+            "milestone": {"title": "v0.63"},
+            "files": [{"path": "src/robinhood_options_mobile/lib/widgets/trade.dart"}],
+        }]
+
+        # Coupled by scope within 24h -> holds
+        held_plan = rp.evaluate_release_plan(
+            current_version="0.62.12",
+            version_tuple=(0, 62, 12),
+            current_build=219,
+            latest_tag="v0.62.12",
+            tag_exists_for_current=True,
+            changed_files=["src/robinhood_options_mobile/lib/widgets/trade.dart"],
+            commit_subjects=["feat(trading): add spread guard"],
+            merged_prs=merged,
+            open_prs=[{
+                "number": 402,
+                "title": "fix(trading): align spread guard tooltip",
+                "isDraft": False,
+                "labels": [],
+                "milestone": None,
+                "updatedAt": "2026-12-09T10:00:00Z",
+                "files": [{"path": "src/robinhood_options_mobile/lib/widgets/trade_sheet.dart"}],
+            }],
+            now_utc=now,
+        )
+        self.assertFalse(held_plan["should_release"])
+        self.assertEqual(held_plan["decision"], "hold_for_open_cohort")
+        self.assertEqual(held_plan["holding_open_prs"][0]["number"], 402)
+
+        # Unrelated scope, draft, or stale (>24h) -> releases immediately
+        ready_plan = rp.evaluate_release_plan(
+            current_version="0.62.12",
+            version_tuple=(0, 62, 12),
+            current_build=219,
+            latest_tag="v0.62.12",
+            tag_exists_for_current=True,
+            changed_files=["src/robinhood_options_mobile/lib/widgets/trade.dart"],
+            commit_subjects=["feat(trading): add spread guard"],
+            merged_prs=merged,
+            open_prs=[
+                {
+                    "number": 403,
+                    "title": "feat(settings): dark theme",
+                    "isDraft": False,
+                    "labels": [],
+                    "milestone": None,
+                    "updatedAt": "2026-12-09T11:00:00Z",
+                    "files": [{"path": "src/robinhood_options_mobile/lib/widgets/settings.dart"}],
+                },
+                {
+                    "number": 404,
+                    "title": "feat(trading): draft follow-up",
+                    "isDraft": True,
+                    "labels": [],
+                    "milestone": {"title": "v0.63"},
+                    "updatedAt": "2026-12-09T11:30:00Z",
+                    "files": [{"path": "src/robinhood_options_mobile/lib/widgets/trade.dart"}],
+                },
+                {
+                    "number": 405,
+                    "title": "fix(trading): stale pr",
+                    "isDraft": False,
+                    "labels": [],
+                    "milestone": None,
+                    "updatedAt": "2026-12-07T08:00:00Z",
+                    "files": [{"path": "src/robinhood_options_mobile/lib/widgets/trade.dart"}],
+                },
+            ],
+            now_utc=now,
+        )
+        self.assertTrue(ready_plan["should_release"])
+        self.assertEqual(ready_plan["decision"], "release_cohort_ready")
+        self.assertEqual(ready_plan["target_version"], "0.62.13")
+        self.assertEqual(ready_plan["target_build"], 220)
+
+    def test_hotfix_and_anti_starvation_cap_and_minor_override(self):
+        now = datetime(2026, 12, 9, 12, 0, 0, tzinfo=timezone.utc)
+        coupled_open = [{
+            "number": 410,
+            "title": "feat(trading): follow-up",
+            "isDraft": False,
+            "labels": [],
+            "milestone": None,
+            "updatedAt": "2026-12-09T11:00:00Z",
+            "files": [{"path": "src/robinhood_options_mobile/lib/widgets/trade.dart"}],
+        }]
+
+        hotfix_plan = rp.evaluate_release_plan(
+            current_version="0.62.12",
+            version_tuple=(0, 62, 12),
+            current_build=219,
+            latest_tag="v0.62.12",
+            tag_exists_for_current=True,
+            changed_files=["src/robinhood_options_mobile/lib/widgets/trade.dart"],
+            commit_subjects=["fix(trading): urgent crash"],
+            merged_prs=[{
+                "number": 409,
+                "title": "fix(trading): urgent crash",
+                "labels": [{"name": "hotfix"}],
+                "files": [{"path": "src/robinhood_options_mobile/lib/widgets/trade.dart"}],
+            }],
+            open_prs=coupled_open,
+            now_utc=now,
+        )
+        self.assertTrue(hotfix_plan["should_release"])
+        self.assertEqual(hotfix_plan["decision"], "release_hotfix")
+
+        many_merged = [
+            {
+                "number": 411 + i,
+                "title": f"feat(trading): item {i}",
+                "labels": [{"name": "minor-release"}] if i == 0 else [],
+                "files": [{"path": "src/robinhood_options_mobile/lib/widgets/trade.dart"}],
+            }
+            for i in range(5)
+        ]
+        capped_plan = rp.evaluate_release_plan(
+            current_version="0.62.12",
+            version_tuple=(0, 62, 12),
+            current_build=219,
+            latest_tag="v0.62.12",
+            tag_exists_for_current=True,
+            changed_files=["src/robinhood_options_mobile/lib/widgets/trade.dart"],
+            commit_subjects=["feat(trading): batch"],
+            merged_prs=many_merged,
+            open_prs=coupled_open,
+            max_batch_size=5,
+            now_utc=now,
+        )
+        self.assertTrue(capped_plan["should_release"])
+        self.assertEqual(capped_plan["target_version"], "0.63.0")
+        self.assertEqual(capped_plan["target_build"], 220)
+
+    def test_promote_changelog_unreleased_and_backfills_missing_prs(self):
+        sample = (
+            "# Changelog\n\n"
+            "## [Unreleased]\n\n"
+            "### Added\n"
+            "- Spread guard (#401)\n\n"
+            "## [0.62.12] - 2026-12-07\n\n"
+            "### Fixed\n"
+            "- Previous fix\n"
+        )
+        updated, notes = rp.promote_changelog_unreleased(
+            sample,
+            "0.62.13",
+            "2026-12-09",
+            [
+                {"number": 401, "title": "feat(trading): spread guard", "url": "https://github.com/org/repo/pull/401"},
+                {"number": 402, "title": "fix(trading): tooltip alignment", "url": "https://github.com/org/repo/pull/402"},
+            ],
+        )
+        self.assertIn("## [Unreleased]\n\n## [0.62.13] - 2026-12-09", updated)
+        self.assertIn("Spread guard (#401)", notes)
+        self.assertIn("fix(trading): tooltip alignment ([#402](https://github.com/org/repo/pull/402))", notes)
+        self.assertEqual(notes.count("#401"), 1)
 
 
 if __name__ == "__main__":

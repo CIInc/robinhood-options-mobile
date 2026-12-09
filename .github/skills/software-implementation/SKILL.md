@@ -133,15 +133,15 @@ Optional parameters:
      are registered in `src/robinhood_options_mobile/firebase/firestore.indexes.json`.
    - **Update ROADMAP.md & Limit Completed Features Size**: Update `ROADMAP.md` only
      when the selected work corresponds to an entry and its completion is verified.
-     Keep it unchecked while its PR is open; after merge, mark the task complete
-     (`[x]`) and ensure the GitHub issue link
+     Commit the `[x]` checkbox update and GitHub issue link
      (`[#<num>](https://github.com/CIInc/robinhood-options-mobile/issues/<num>)`)
-     is included. Do not mark a parent item complete while child tasks remain.
-     Keep `## Completed Features ✅` bounded in size: maintain focus on high-level
-     capability blocks for recent minor releases, and consolidate or summarize older
-     granular historical items so the roadmap remains readable and executive-focused,
-     deferring exhaustive chronological version notes to `CHANGELOG.md`. Reconcile
-     `Quick Stats` (completed vs planned counts) accordingly.
+     **inside the feature branch PR** so `main` stays unchecked while the PR is
+     open and updates atomically when merged. Do not mark a parent item complete
+     while child tasks remain. Keep `## Completed Features ✅` bounded in size:
+     maintain focus on high-level capability blocks for recent minor releases,
+     and consolidate or summarize older granular historical items so the roadmap
+     remains readable and executive-focused, deferring exhaustive chronological
+     version notes to `CHANGELOG.md`. Reconcile `Quick Stats` accordingly.
 
 9. **Stage 5: Dual-Mode Git & Pull Request Lifecycle.**
    - **Interactive Mode (Default)**:
@@ -150,7 +150,8 @@ Optional parameters:
      - Present the completed work to the user. Do not commit, push, create a PR,
        or close GitHub issues unless explicitly requested.
    - **Autonomous / Factory Mode (`mode=autonomous`)**:
-     - Stage only the touched source, test, and documentation files.
+     - Stage only the touched source, test, and documentation files (never stage
+       generated screenshots or videos).
      - Create or use a dedicated feature branch, commit the verified changes
        using the repository's conventional commit style and issue reference, and
        push only that branch.
@@ -160,16 +161,17 @@ Optional parameters:
        is a linked issue.
      - Comment on the issue with verification output and the PR link, but leave
        the issue open and do not merge the PR. GitHub closes the issue
-       automatically after the PR is merged. Keep the roadmap item unchecked
-       until merge.
+       automatically after the PR is merged, and `ROADMAP.md` on `main` updates
+       atomically on merge.
      - When invoked as part of `software-factory`, stop after creating the PR.
        A human reviews and merges it; that merge is the sole approval gate. The
-       next autonomous invocation resumes by default and verifies the pending
-       PRs are merged before continuing.
+       next autonomous invocation resumes by default, fast-forwards `main` after
+       merge (or records closed-unmerged rejections), and continues.
      - If publishing the branch or creating the PR is blocked by permissions or
        another external prerequisite, apply the `blocked` label if missing,
        leave the issue open, report the blocker, and stop without retrying or
-       working around it.
+       working around it. (Never apply `blocked` solely because a local
+       simulator/device runtime is missing or unbooted.)
 
 ## Completion Report
 

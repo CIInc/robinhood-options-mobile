@@ -33,8 +33,8 @@ flowchart TD
     Staging --> ValidateContext["2. Validate: python3 .agents/context/scripts/validate_context.py"]
     ValidateContext --> FactoryRun["3. Trigger /software-factory or software-factory-dispatch.yml"]
 
-    Choice -- "Release Audit / Promotion" --> Release["1. Run /software-release bump='<patch|minor>'"]
-    Release --> HumanConfirm["2. Review diff, changelog, and confirm tag push"]
+    Choice -- "Release Audit / Production" --> Release["1. TestFlight/Internal CD is automated on main (cd.yml)"]
+    Release --> HumanConfirm["2. Production Promotion: Human dispatches promote.yml"]
 
     Implement --> LocalGate["Local Gate: dart format, flutter analyze, companion test"]
     LocalGate --> CriticReview["Adversarial Critic Audit (7 Safety Invariants)"]
@@ -46,7 +46,7 @@ flowchart TD
 | `/software-implementation` | Single Item | Focused Maker–Verifier–Critic loop for an individual feature or bug fix with self-healing gates. |
 | `/software-factory` | Multi-Item / Loop | Continuous closed-loop orchestrator chaining ideation, disjoint partitioning, parallel implementation, reconciliation, and release decisions. |
 | `/software-ideation` | Discovery | Scans product needs and open issues, scoring proposals against the 8-point Factory Readiness Rubric. |
-| `/software-release` | Release Prep | Bumps semantic versions, audits safety invariants, updates release notes, and stages release tags (requiring explicit human confirmation before push). |
+| `/software-release` | Release & Promotion | Inspects `release_planner.py` PR cohort, dispatches/monitors automated TestFlight CD (`cd.yml`), and documents human-gated `promote.yml`. |
 | `/update-docs` | Doc Hygiene | Reconciles roadmap progress, bounds Key Highlights ($\le 5$), and synchronizes `CHANGELOG.md`. |
 
 For the complete architectural specification, state machine flowchart, and operational runbook, consult the [Autonomous Software Factory Architecture Guide](docs/software-factory.md).

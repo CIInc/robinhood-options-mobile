@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- **Automated TestFlight CD & PR Cohort Release Planner ([`release_planner.py`](.github/skills/software-factory/scripts/release_planner.py)):** `.github/workflows/cd.yml` now evaluates merged PRs alongside active coupled open PRs on `main` (holding for related milestone/scope/topic PRs up to 5 PRs / 24h, fast-tracking `hotfix` builds, and skipping non-mobile changes), automatically bumps `pubspec.yaml`, promotes `## [Unreleased]` in `CHANGELOG.md`, uploads to TestFlight & Google Play `internal`, and tags `vX.Y.Z`—keeping Production promotion via [`promote.yml`](.github/workflows/promote.yml) strictly a separate human decision.
+
 ## [0.62.12] - 2026-12-07
 
 **Duplicate Push Notification Prevention**
@@ -22,8 +25,8 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 - `cd.yml` now treats `flutter analyze` as a blocking gate and builds Cloud Functions TypeScript, with pre-existing analyzer warnings resolved in `option_order.dart`, `home_widget.dart`, and `instrument_widget.dart`.
-- Software Factory pipeline hardening: unfinished healthy runs auto-resume in autonomous mode (`--fresh` starts clean), target-scoped task snapshot rollback reverts only touched task/companion files on failure, fail-closed external context validation before prompts, strict 7-invariant critic gating, and triage plan overlap/bounds validation.
-- Software Factory now pauses at each feature PR and requires explicit human continuation after merge; the runner verifies pending PR merge status with `gh`. Release preparation is a separate, human-approved release PR workflow.
+- Software Factory pipeline hardening: unfinished healthy runs auto-resume in autonomous mode (`--fresh` starts clean), target-scoped task snapshot rollback reverts only touched task/companion files (plus unexpected dirtied files) on failure, fail-closed external context validation before prompts, strict 8-invariant critic gating (including running-app visual validation), `auto_ideate="when_empty"` default, pre-flight Flutter runtime detection, `workspace="share"` parallel branches, 1-turn Critic-to-Maker remediation, host-side deterministic verification, and triage plan overlap/bounds validation.
+- Software Factory now pauses at each feature PR and requires human merge (fast-forwarding `main` on resume or recording closed-unmerged rejections); `ROADMAP.md` `[x]` and `CHANGELOG.md` updates ship inside the feature PR, and release preparation is a separate human-merged release PR workflow.
 
 ### Fixed
 - **Auto-Exit Notification Delivery:** bounded callable notification latency to 5 seconds, persists tracked-trade cleanup before successful exit pushes, and keeps missed-exit pushes off the trading-critical reconciliation path.
