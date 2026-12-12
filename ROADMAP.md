@@ -7,19 +7,20 @@ This document outlines the planned features, enhancements, and delivery mileston
 - [Summary](#summary)
 - [Release Cadence & Milestone Overview](#release-cadence--milestone-overview)
 - [Planned Enhancements 🚀](#planned-enhancements-)
-  - [v0.63.0: Production Gate, App Check & Auth Hardening (Target: Jan 2027)](#v0630-production-gate-app-check--auth-hardening-target-jan-2027)
-  - [v0.64.0: Auto-Trade Capital Protection & Live Account Pinning (Target: Feb 2027)](#v0640-auto-trade-capital-protection--live-account-pinning-target-feb-2027)
-  - [v0.65.0: Earnings Risk & Volatility Intelligence (Target: Mar 2027)](#v0650-earnings-risk--volatility-intelligence-target-mar-2027)
-  - [v0.66.0: Schwab Parity & Multi-Account Rebalancing (Target: Q2 2027)](#v0660-schwab-parity--multi-account-rebalancing-target-q2-2027)
-  - [v0.67.0: Signal Quality & Macro Intelligence (Target: Q2 2027)](#v0670-signal-quality--macro-intelligence-target-q2-2027)
-  - [v0.68.0: Options Yield & 0DTE Analytics (Target: Q2 2027)](#v0680-options-yield--0dte-analytics-target-q2-2027)
-  - [v0.69.0: AI Strategy Copilot & UX Polish (Target: Q3 2027)](#v0690-ai-strategy-copilot--ux-polish-target-q3-2027)
-  - [v0.70.0: Portfolio Hedging & Smart Order Routing (Target: Q3 2027)](#v0700-portfolio-hedging--smart-order-routing-target-q3-2027)
-  - [v0.71.0: Futures, Crypto & Forex Expansion (Target: Q3/Q4 2027)](#v0710-futures-crypto--forex-expansion-target-q3q4-2027)
-  - [v0.72.0: Multi-Broker Integrations & Real-Time Data (Target: Q4 2027)](#v0720-multi-broker-integrations--real-time-data-target-q4-2027)
-  - [v0.73.0: Quant Platform, StatArb & Security Audit (Target: Q4 2027)](#v0730-quant-platform-statarb--security-audit-target-q4-2027)
-  - [v0.74.0: Multi-Platform Workspace & Education (Target: Q4 2027)](#v0740-multi-platform-workspace--education-target-q4-2027)
-  - [v1.0.0+ Exploratory Horizon: Advisory & Frontier Research](#v100-exploratory-horizon-advisory--frontier-research)
+  - [v0.63.0: Production Gate, App Check & Security Hardening (Target: Jan 2027)](#v0630-production-gate-app-check--security-hardening-target-jan-2027)
+  - [v0.64.0: Public.com Brokerage API Integration (Target: Feb 2027)](#v0640-publiccom-brokerage-api-integration-target-feb-2027)
+  - [v0.65.0: Auto-Trade Capital Protection & Live Account Pinning (Target: Mar 2027)](#v0650-auto-trade-capital-protection--live-account-pinning-target-mar-2027)
+  - [v0.66.0: Earnings Risk & Volatility Intelligence (Target: Q2 2027)](#v0660-earnings-risk--volatility-intelligence-target-q2-2027)
+  - [v0.67.0: Schwab Parity & Multi-Account Rebalancing (Target: Q2 2027)](#v0670-schwab-parity--multi-account-rebalancing-target-q2-2027)
+  - [v0.68.0: Signal Quality & Macro Intelligence (Target: Q2 2027)](#v0680-signal-quality--macro-intelligence-target-q2-2027)
+  - [v0.69.0: Options Yield & 0DTE Analytics (Target: Q2 2027)](#v0690-options-yield--0dte-analytics-target-q2-2027)
+  - [v0.70.0: AI Strategy Copilot & UX Polish (Target: Q3 2027)](#v0700-ai-strategy-copilot--ux-polish-target-q3-2027)
+  - [v0.71.0: Portfolio Hedging & Smart Order Routing (Target: Q3 2027)](#v0710-portfolio-hedging--smart-order-routing-target-q3-2027)
+  - [v0.72.0: Futures, Crypto & Forex Expansion (Target: Q3/Q4 2027)](#v0720-futures-crypto--forex-expansion-target-q3q4-2027)
+  - [v0.73.0: Multi-Broker Integrations & Real-Time Data (Target: Q4 2027)](#v0730-multi-broker-integrations--real-time-data-target-q4-2027)
+  - [v0.74.0: Quant Platform, StatArb & Security Audit (Target: Q4 2027)](#v0740-quant-platform-statarb--security-audit-target-q4-2027)
+  - [v0.75.0: Multi-Platform Workspace & Education (Target: Q4 2027)](#v0750-multi-platform-workspace--education-target-q4-2027)
+  - [v1.0.0+ Exploratory Horizon: Advisory, Deferred Brokerages & Frontier Research](#v100-exploratory-horizon-advisory-deferred-brokerages--frontier-research)
   - [Active Risk Register & Safeguards](#active-risk-register--safeguards)
 - [Completed Features ✅](#completed-features-)
   - [Portfolio Intelligence, Greeks & Tax Optimization](#portfolio-intelligence-greeks--tax-optimization)
@@ -45,8 +46,8 @@ This document outlines the planned features, enhancements, and delivery mileston
 
 ### Quick Stats
 - **Completed checklist items:** 83 checked boxes (78 top-level entries and 5 nested subtasks; 500+ sub-features)
-- **Planned checklist items:** 42 actionable tasks across focused semantic minor releases (`v0.63.0`–`v0.65.0`: 7, `v0.66.0`–`v0.68.0`: 8, `v0.69.0`–`v0.74.0`: 23, `v1.0.0+` Exploratory: 4)
-- **GitHub issues:** 153 total — 51 open and 102 closed (as of December 3, 2026)
+- **Planned checklist items:** 44 actionable tasks across focused semantic minor releases (`v0.63.0`–`v0.66.0`: 9, `v0.67.0`–`v0.69.0`: 8, `v0.70.0`–`v0.75.0`: 21, `v1.0.0+` Exploratory: 6)
+- **GitHub issues:** 154 total — 47 open and 107 closed (as of December 9, 2026)
 - **Planning focus:** Uphold reliability, client-side credential security, and test coverage over speculative breadth; prioritize execution safety, risk circuit breakers, and institutional derivatives analytics.
 
 ### Key Highlights
@@ -80,11 +81,11 @@ RealizeAlpha follows semantic versioning with focused minor releases and automat
 | **v0.62.4** | Ready for device testing 🧪 | **Market Data Bar Alignment:** Cached and provider OHLCV bars stay paired with timestamps; incomplete price bars are dropped as a row to prevent shifted dates in technical indicators and Event Study | [`docs/event-study.md`](docs/event-study.md) |
 | **v0.62.1** | Shipped ✅ | **iOS Background Brokerage OAuth Availability:** Brokerage Keychain credentials use `AfterFirstUnlock` for background access after the first unlock following reboot; MCP retains its default accessibility. Broader hardware-backed key enforcement remains open under `#88` | [`docs/secure-token-storage.md`](docs/secure-token-storage.md), [#88](https://github.com/CIInc/robinhood-options-mobile/issues/88) |
 | **v0.62.0** | Shipped ✅ | **1-Tap Strategy Archetypes, Strategy Style Controls, Macro Economic Radar & Beta Labs Demos:** 1-Tap Curated Strategy Archetypes with Walk-Forward Performance Badges (`#343`), Strategy Style & Seamless Auto-Trading Controls, Macro Assessment Economic Cycle Radar (Expansion, Late-Cycle, Recession Watch), Inflation YoY & Yield Curve Spreads (`#137`, `#351`), Beta Labs Interactive Demos & Deep Feature Navigation | [`docs/agentic-trading.md`](docs/agentic-trading.md), [#343](https://github.com/CIInc/robinhood-options-mobile/issues/343), [#351](https://github.com/CIInc/robinhood-options-mobile/issues/351) |
-| **v0.63.0** | Planned 🚀 (Target: Jan 2027) | **Production Gate, App Check & Auth Hardening:** Firebase App Check Production Attestation (`#350`), Complete Two-Factor Authentication (`#89`), Code Quality & 0-Warning Gate (`#125`) | [#89](https://github.com/CIInc/robinhood-options-mobile/issues/89), [#125](https://github.com/CIInc/robinhood-options-mobile/issues/125), [#350](https://github.com/CIInc/robinhood-options-mobile/issues/350) |
-| **v0.64.0** | Planned 🚀 (Target: Feb 2027) | **Auto-Trade Capital Protection & Live Account Pinning:** Broker-Native Bracket (OTOCO) & OCO Exits & Live Account Pin (`#108`, `#282`), Strategy Drift Monitor & Promotion Gate (`#337`) | [#108](https://github.com/CIInc/robinhood-options-mobile/issues/108), [#282](https://github.com/CIInc/robinhood-options-mobile/issues/282), [#337](https://github.com/CIInc/robinhood-options-mobile/issues/337) |
-| **v0.65.0** | Planned 🚀 (Target: Mar 2027) | **Earnings Risk & Volatility Intelligence:** Automated Earnings Implied Move vs. Realized Move Analyzer (`#301`), Automated Earnings Blackout Gate & IV Harvester (`#340`) | [#137](https://github.com/CIInc/robinhood-options-mobile/issues/137), [#301](https://github.com/CIInc/robinhood-options-mobile/issues/301), [#340](https://github.com/CIInc/robinhood-options-mobile/issues/340) |
-| **v0.66.0–v0.68.0** | Planned 🚀 (Target: Q2 2027) | **Schwab Rebalancing, Signal Quality & Options Yield:** Schwab Parity (`#138`), Batch Rebalancing (`#302`), Official CPI/PCE via FRED (`#351`), Sector Velocity (`#348`), VIF Heatmap (`#305`), Smart Money vs. Retail (`#336`), Options Yield Harvesting (`#338`), 0DTE GEX & Pin Radar (`#304`) | [#138](https://github.com/CIInc/robinhood-options-mobile/issues/138), [#302](https://github.com/CIInc/robinhood-options-mobile/issues/302), [#304](https://github.com/CIInc/robinhood-options-mobile/issues/304), [#305](https://github.com/CIInc/robinhood-options-mobile/issues/305), [#336](https://github.com/CIInc/robinhood-options-mobile/issues/336), [#338](https://github.com/CIInc/robinhood-options-mobile/issues/338), [#348](https://github.com/CIInc/robinhood-options-mobile/issues/348), [#351](https://github.com/CIInc/robinhood-options-mobile/issues/351) |
-| **v0.69.0–v0.74.0** | Planned 🚀 (Target: Q3/Q4 2027) | **AI Copilot, Hedging, Multi-Broker & Platform Expansion:** NL AI Strategy Copilot (`#346`), Mobile UX (`#117`), Widget Tests (`#90`), Delta Hedging (`#341`), Gamma Scalping (`#349`), SOR (`#108`), Futures Term Structure & SPAN Margin (`#103`–`#111`), Crypto/Forex Templates (`#116`), Plaid/Fidelity/IBKR (`#15`, `#33`, `#30`, `#121`), Pairs StatArb (`#342`), OpenAPI (`#137`), Security Audit (`#135`), Desktop/Wearables/Docs | [#15](https://github.com/CIInc/robinhood-options-mobile/issues/15), [#30](https://github.com/CIInc/robinhood-options-mobile/issues/30), [#33](https://github.com/CIInc/robinhood-options-mobile/issues/33), [#90](https://github.com/CIInc/robinhood-options-mobile/issues/90), [#103](https://github.com/CIInc/robinhood-options-mobile/issues/103), [#116](https://github.com/CIInc/robinhood-options-mobile/issues/116), [#117](https://github.com/CIInc/robinhood-options-mobile/issues/117), [#135](https://github.com/CIInc/robinhood-options-mobile/issues/135), [#341](https://github.com/CIInc/robinhood-options-mobile/issues/341), [#342](https://github.com/CIInc/robinhood-options-mobile/issues/342), [#346](https://github.com/CIInc/robinhood-options-mobile/issues/346), [#349](https://github.com/CIInc/robinhood-options-mobile/issues/349) |
+| **v0.63.0** | Planned 🚀 (Target: Jan 2027) | **Production Gate, App Check & Security Hardening:** Firebase App Check Production Attestation (`#350`), Complete Two-Factor Authentication (`#89`), Hardware-Backed Secure Token Storage (`#88`), Code Quality & 0-Warning Gate (`#125`) | [#88](https://github.com/CIInc/robinhood-options-mobile/issues/88), [#89](https://github.com/CIInc/robinhood-options-mobile/issues/89), [#125](https://github.com/CIInc/robinhood-options-mobile/issues/125), [#350](https://github.com/CIInc/robinhood-options-mobile/issues/350) |
+| **v0.64.0** | Planned 🚀 (Target: Feb 2027) | **Public.com Brokerage API Integration:** `PublicService` (`IBrokerageService`), Partner OAuth, 2–6 leg & `SPX` index options, and preflight buying-power/fee checks feeding `RiskGuard` (`#356`) | [#356](https://github.com/CIInc/robinhood-options-mobile/issues/356) |
+| **v0.65.0–v0.66.0** | Planned 🚀 (Target: Mar/Q2 2027) | **Capital Protection & Earnings Intelligence:** Broker-Native Bracket (OTOCO) & OCO Exits & Live Account Pin (`#108`, `#282`), Strategy Drift Monitor & Promotion Gate (`#337`), Automated Earnings Implied vs. Realized Move (`#301`), Earnings Blackout Gate & IV Harvester (`#340`) | [#108](https://github.com/CIInc/robinhood-options-mobile/issues/108), [#282](https://github.com/CIInc/robinhood-options-mobile/issues/282), [#301](https://github.com/CIInc/robinhood-options-mobile/issues/301), [#337](https://github.com/CIInc/robinhood-options-mobile/issues/337), [#340](https://github.com/CIInc/robinhood-options-mobile/issues/340) |
+| **v0.67.0–v0.69.0** | Planned 🚀 (Target: Q2 2027) | **Schwab Rebalancing, Signal Quality & Options Yield:** Schwab Parity (`#138`), Batch Rebalancing (`#302`), Official CPI/PCE via FRED (`#351`), Sector Velocity (`#348`), VIF Heatmap (`#305`), Smart Money vs. Retail (`#336`), Options Yield Harvesting (`#338`), 0DTE GEX & Pin Radar (`#304`) | [#138](https://github.com/CIInc/robinhood-options-mobile/issues/138), [#302](https://github.com/CIInc/robinhood-options-mobile/issues/302), [#304](https://github.com/CIInc/robinhood-options-mobile/issues/304), [#305](https://github.com/CIInc/robinhood-options-mobile/issues/305), [#336](https://github.com/CIInc/robinhood-options-mobile/issues/336), [#338](https://github.com/CIInc/robinhood-options-mobile/issues/338), [#348](https://github.com/CIInc/robinhood-options-mobile/issues/348), [#351](https://github.com/CIInc/robinhood-options-mobile/issues/351) |
+| **v0.70.0–v0.75.0** | Planned 🚀 (Target: Q3/Q4 2027) | **AI Copilot, Hedging, Futures, Data & Platform Expansion:** NL AI Strategy Copilot (`#346`), Notifications (`#354`, `#355`), Mobile UX (`#117`), Widget Tests (`#90`), Delta Hedging (`#341`), Gamma Scalping (`#349`), SOR (`#108`), Futures Margin/Term Structure (`#67`, `#103`–`#111`), Crypto/Forex Templates (`#116`), Plaid & Market Data (`#15`, `#123`, `#121`), Pairs StatArb (`#342`), OpenAPI (`#137`), Security Audit (`#135`), Desktop/Wearables/Docs | [#15](https://github.com/CIInc/robinhood-options-mobile/issues/15), [#67](https://github.com/CIInc/robinhood-options-mobile/issues/67), [#90](https://github.com/CIInc/robinhood-options-mobile/issues/90), [#103](https://github.com/CIInc/robinhood-options-mobile/issues/103), [#116](https://github.com/CIInc/robinhood-options-mobile/issues/116), [#117](https://github.com/CIInc/robinhood-options-mobile/issues/117), [#121](https://github.com/CIInc/robinhood-options-mobile/issues/121), [#135](https://github.com/CIInc/robinhood-options-mobile/issues/135), [#341](https://github.com/CIInc/robinhood-options-mobile/issues/341), [#342](https://github.com/CIInc/robinhood-options-mobile/issues/342), [#346](https://github.com/CIInc/robinhood-options-mobile/issues/346), [#349](https://github.com/CIInc/robinhood-options-mobile/issues/349), [#354](https://github.com/CIInc/robinhood-options-mobile/issues/354), [#355](https://github.com/CIInc/robinhood-options-mobile/issues/355) |
 
 ---
 
@@ -99,7 +100,7 @@ RealizeAlpha follows **Semantic Versioning (`MAJOR.MINOR.PATCH`)** for planned w
 
 ---
 
-### v0.63.0: Production Gate, App Check & Auth Hardening (Target: Jan 2027)
+### v0.63.0: Production Gate, App Check & Security Hardening (Target: Jan 2027)
 
 - [ ] **Firebase App Check Production Attestation & Enforcement Transition (Target Due Date: January 21, 2027)** ([#350](https://github.com/CIInc/robinhood-options-mobile/issues/350)):
   - Transition Firebase Vertex AI / Agent Platform (`firebase_ai`) from temporary monitoring to full hardware-backed device attestation prior to the January 21, 2027 enforcement deadline.
@@ -108,12 +109,21 @@ RealizeAlpha follows **Semantic Versioning (`MAJOR.MINOR.PATCH`)** for planned w
   - Establish friction-free local developer/simulator workflows using Xcode Scheme launch arguments (`-FIRDebugTestingToken <DEBUG_TOKEN>`) and registered debug tokens.
   - Track verified vs. unverified request ratios in Firebase App Check API metrics until reaching $\ge 99\%$ verified traffic before toggling production enforcement.
 - [ ] **Complete Two-Factor Authentication** ([#89](https://github.com/CIInc/robinhood-options-mobile/issues/89)): Complete TOTP setup, SMS backup and recovery codes, and trusted-device flows.
+- [ ] **Hardware-Backed Secure Token Storage** ([#88](https://github.com/CIInc/robinhood-options-mobile/issues/88)): Enforce platform hardware-backed key / Secure Enclave guarantees and verification checks beyond baseline `flutter_secure_storage` Keychain/Keystore storage.
 - [ ] **Code Quality & Maintenance** ([#125](https://github.com/CIInc/robinhood-options-mobile/issues/125)):
   - Complete Dart 3 migration, resolve remaining deprecated member uses, and enforce zero warnings in static analysis.
 
 ---
 
-### v0.64.0: Auto-Trade Capital Protection & Live Account Pinning (Target: Feb 2027)
+### v0.64.0: Public.com Brokerage API Integration (Target: Feb 2027)
+
+- [ ] **Public.com Brokerage API Integration** ([#356](https://github.com/CIInc/robinhood-options-mobile/issues/356)):
+  - Integrate the [Public.com Trading API](https://public.com/api/docs/quickstart) (`PublicService` implementing `IBrokerageService` and `BrokerageSource.public`) using Partner OAuth (with secret-key-to-JWT exchange fallback) stored exclusively in `SecureTokenStorage`.
+  - Sync accounts, buying power, multi-asset positions, market data quotes, 2–6 leg & index (`SPX`) option chains/Greeks, and preflight buying-power/fee checks feeding `RiskGuard` before order execution.
+
+---
+
+### v0.65.0: Auto-Trade Capital Protection & Live Account Pinning (Target: Mar 2027)
 
 - [ ] **Broker-Native Bracket (OTOCO) & One-Cancels-Other (OCO) Exit Protection Orders & Authoritative Account Pinning** ([#108](https://github.com/CIInc/robinhood-options-mobile/issues/108), [Tracking: #282](https://github.com/CIInc/robinhood-options-mobile/issues/282)):
   - Attach simultaneous Take-Profit Limit and Stop-Loss exit brackets at order entry or pair existing position exits as OCO orders with live Risk:Reward preview and native Schwab conditional order routing.
@@ -127,7 +137,7 @@ RealizeAlpha follows **Semantic Versioning (`MAJOR.MINOR.PATCH`)** for planned w
 
 ---
 
-### v0.65.0: Earnings Risk & Volatility Intelligence (Target: Mar 2027)
+### v0.66.0: Earnings Risk & Volatility Intelligence (Target: Q2 2027)
 
 - [ ] **Automated Earnings Implied Move vs. Historical Realized Move & Straddle Mispricing Analyzer** ([#301](https://github.com/CIInc/robinhood-options-mobile/issues/301), [Tracking: #118](https://github.com/CIInc/robinhood-options-mobile/issues/118), [#137](https://github.com/CIInc/robinhood-options-mobile/issues/137)):
   - Display ATM straddle implied move ($0.84 \times \text{straddle price}$) and expected price range for equities with earnings dates within 30 days.
@@ -139,7 +149,7 @@ RealizeAlpha follows **Semantic Versioning (`MAJOR.MINOR.PATCH`)** for planned w
 
 ---
 
-### v0.66.0: Schwab Parity & Multi-Account Rebalancing (Target: Q2 2027)
+### v0.67.0: Schwab Parity & Multi-Account Rebalancing (Target: Q2 2027)
 
 - [ ] **Schwab Market-Data & Order-Lifecycle Parity** ([#138](https://github.com/CIInc/robinhood-options-mobile/issues/138)): Complete the remaining quote, OHLCV, fundamentals, movers, order-preview, margin-check, and in-flight replacement coverage.
 - [ ] **Multi-Account Batch Rebalancing Order Pad & Cross-Broker Allocation Executor** ([#302](https://github.com/CIInc/robinhood-options-mobile/issues/302), [Tracking: #108](https://github.com/CIInc/robinhood-options-mobile/issues/108), [#277](https://github.com/CIInc/robinhood-options-mobile/issues/277)):
@@ -149,7 +159,7 @@ RealizeAlpha follows **Semantic Versioning (`MAJOR.MINOR.PATCH`)** for planned w
 
 ---
 
-### v0.67.0: Signal Quality & Macro Intelligence (Target: Q2 2027)
+### v0.68.0: Signal Quality & Macro Intelligence (Target: Q2 2027)
 
 - [ ] **Official Macroeconomic Ingestion: Government CPI & PCE via FRED API / Gemini Macro Callable** ([#351](https://github.com/CIInc/robinhood-options-mobile/issues/351), [Tracking: #137](https://github.com/CIInc/robinhood-options-mobile/issues/137)):
   - Ingest official headline CPI YoY (`CPIAUCSL`), Core CPI YoY (`CPILFESL`), and Core PCE (`PCEPILFE`) directly from St. Louis Fed FRED or a dedicated Gemini Macro Callable.
@@ -171,7 +181,7 @@ RealizeAlpha follows **Semantic Versioning (`MAJOR.MINOR.PATCH`)** for planned w
 
 ---
 
-### v0.68.0: Options Yield & 0DTE Analytics (Target: Q2 2027)
+### v0.69.0: Options Yield & 0DTE Analytics (Target: Q2 2027)
 
 - [ ] **Automated Systematic Options Yield Harvesting (Covered Calls & Cash-Secured Puts)** ([#338](https://github.com/CIInc/robinhood-options-mobile/issues/338), [Tracking: #109](https://github.com/CIInc/robinhood-options-mobile/issues/109), [#137](https://github.com/CIInc/robinhood-options-mobile/issues/137)):
   - Scan held equity inventory ($\ge 100$ shares) for technical overbought extremes ($RSI > 70$) to automatically write delta $0.20-0.30$ covered calls ($21-45$ DTE, annualized yield $\ge 12\%$).
@@ -184,7 +194,7 @@ RealizeAlpha follows **Semantic Versioning (`MAJOR.MINOR.PATCH`)** for planned w
 
 ---
 
-### v0.69.0: AI Strategy Copilot & UX Polish (Target: Q3 2027)
+### v0.70.0: AI Strategy Copilot & UX Polish (Target: Q3 2027)
 
 - [ ] **Natural Language AI Strategy Copilot & Instant Mini-Backtest Tuning** ([#346](https://github.com/CIInc/robinhood-options-mobile/issues/346), [Tracking: #84](https://github.com/CIInc/robinhood-options-mobile/issues/84), [#109](https://github.com/CIInc/robinhood-options-mobile/issues/109)):
   - Conversational Gemini-powered strategy designer translating plain-English trader requests into strictly validated `TradeStrategyConfig` schemas with parameter diff cards.
@@ -196,7 +206,7 @@ RealizeAlpha follows **Semantic Versioning (`MAJOR.MINOR.PATCH`)** for planned w
 
 ---
 
-### v0.70.0: Portfolio Hedging & Smart Order Routing (Target: Q3 2027)
+### v0.71.0: Portfolio Hedging & Smart Order Routing (Target: Q3 2027)
 
 - [ ] **Autonomous Portfolio Delta-Neutral Hedging & Tail-Risk Armor** ([#341](https://github.com/CIInc/robinhood-options-mobile/issues/341), [Tracking: #303](https://github.com/CIInc/robinhood-options-mobile/issues/303), [#335](https://github.com/CIInc/robinhood-options-mobile/issues/335), [#158](https://github.com/CIInc/robinhood-options-mobile/issues/158)):
   - Calculate real-time portfolio Beta-Weighted Net Delta ($\Delta_{\text{SPY}}$) and Monte Carlo path-dependent 95% CVaR across all held stock and options positions.
@@ -210,7 +220,7 @@ RealizeAlpha follows **Semantic Versioning (`MAJOR.MINOR.PATCH`)** for planned w
 
 ---
 
-### v0.71.0: Futures, Crypto & Forex Expansion (Target: Q3/Q4 2027)
+### v0.72.0: Futures, Crypto & Forex Expansion (Target: Q3/Q4 2027)
 
 - [ ] **Futures Contract Roll Assistant, Term Structure & Contango/Backwardation Analyzer** ([#103](https://github.com/CIInc/robinhood-options-mobile/issues/103), [#104](https://github.com/CIInc/robinhood-options-mobile/issues/104), [#105](https://github.com/CIInc/robinhood-options-mobile/issues/105)):
   - Expiration and First Notice countdown alerts, front-to-back contract term-structure curve (contango/backwardation roll yield), contract specifications, and guided calendar roll assistant.
@@ -220,18 +230,15 @@ RealizeAlpha follows **Semantic Versioning (`MAJOR.MINOR.PATCH`)** for planned w
 
 ---
 
-### v0.72.0: Multi-Broker Integrations & Real-Time Data (Target: Q4 2027)
+### v0.73.0: Multi-Broker Integrations & Real-Time Data (Target: Q4 2027)
 
-- [ ] **Plaid Account Linking & Unified Transaction Sync** ([#15](https://github.com/CIInc/robinhood-options-mobile/issues/15), [#92](https://github.com/CIInc/robinhood-options-mobile/issues/92), [#121](https://github.com/CIInc/robinhood-options-mobile/issues/121), [#123](https://github.com/CIInc/robinhood-options-mobile/issues/123)):
+- [ ] **Plaid Account Linking & Unified Transaction Sync** ([#15](https://github.com/CIInc/robinhood-options-mobile/issues/15), [#121](https://github.com/CIInc/robinhood-options-mobile/issues/121), [#123](https://github.com/CIInc/robinhood-options-mobile/issues/123)):
   - Secure institutional account linking via Plaid Link for read-only aggregation across external banks, brokerages, and retirement plans.
-- [ ] **Direct Fidelity Brokerage API Integration** ([#33](https://github.com/CIInc/robinhood-options-mobile/issues/33)): Add API authentication and direct position streaming beyond the existing Fidelity CSV import/export workflow.
 - [ ] **Real-Time Market-Data Subscription Expansion** ([#121](https://github.com/CIInc/robinhood-options-mobile/issues/121)): Extend current Yahoo preset and basic-data support with reliable real-time market-data subscriptions.
-- [ ] **Interactive Brokers (IBKR) Integration** ([#30](https://github.com/CIInc/robinhood-options-mobile/issues/30)):
-  - Client portal API integration for global multi-currency portfolios and direct routing.
 
 ---
 
-### v0.73.0: Quant Platform, StatArb & Security Audit (Target: Q4 2027)
+### v0.74.0: Quant Platform, StatArb & Security Audit (Target: Q4 2027)
 
 - [ ] **Cointegrated Sector Pairs & Market-Neutral Statistical Arbitrage Engine** ([#342](https://github.com/CIInc/robinhood-options-mobile/issues/342), [Tracking: #305](https://github.com/CIInc/robinhood-options-mobile/issues/305), [#137](https://github.com/CIInc/robinhood-options-mobile/issues/137)):
   - Compute rolling Engle-Granger cointegration tests and Augmented Dickey-Fuller (ADF) statistics across liquid sector equity and ETF pairs.
@@ -245,7 +252,7 @@ RealizeAlpha follows **Semantic Versioning (`MAJOR.MINOR.PATCH`)** for planned w
 
 ---
 
-### v0.74.0: Multi-Platform Workspace & Education (Target: Q4 2027)
+### v0.75.0: Multi-Platform Workspace & Education (Target: Q4 2027)
 
 - [ ] **Desktop & iPad Multi-Pane Floating Workspace**:
   - Native Flutter Desktop (macOS/Windows) and iPad split-view workspace with floating order pads, live depth, and detachable charts.
@@ -257,7 +264,10 @@ RealizeAlpha follows **Semantic Versioning (`MAJOR.MINOR.PATCH`)** for planned w
 
 ---
 
-### v1.0.0+ Exploratory Horizon: Advisory & Frontier Research
+### v1.0.0+ Exploratory Horizon: Advisory, Deferred Brokerages & Frontier Research
+
+- [ ] **Direct Fidelity Brokerage API Integration** ([#33](https://github.com/CIInc/robinhood-options-mobile/issues/33)): Add API authentication and direct position streaming beyond the existing Fidelity CSV import/export workflow (deferred pending official API access).
+- [ ] **Interactive Brokers (IBKR) Integration** ([#30](https://github.com/CIInc/robinhood-options-mobile/issues/30)): Client portal API integration for global multi-currency portfolios and direct routing (deferred).
 
 - [ ] **Server-Side Auto-Execute**: Evaluated only if secure cloud key storage (Cloud KMS) and sub-second broker relay can be achieved without compromising client-side token sovereignty.
 - [ ] **Live & Social Sentiment Agent** ([Tracking: #118](https://github.com/CIInc/robinhood-options-mobile/issues/118)): Expand sentiment beyond cached news into low-latency earnings-call transcripts and public Fed speeches with strict confidence bounds and non-advisory advisory guardrails.
