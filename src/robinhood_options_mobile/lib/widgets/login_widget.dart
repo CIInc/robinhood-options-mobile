@@ -14,6 +14,7 @@ import 'package:robinhood_options_mobile/enums.dart';
 import 'package:robinhood_options_mobile/model/brokerage_user.dart';
 import 'package:robinhood_options_mobile/model/brokerage_user_store.dart';
 import 'package:robinhood_options_mobile/services/demo_service.dart';
+import 'package:robinhood_options_mobile/services/public_service.dart';
 import 'package:robinhood_options_mobile/services/resource_owner_password_grant.dart';
 import 'package:robinhood_options_mobile/services/robinhood_service.dart';
 import 'package:robinhood_options_mobile/services/schwab_service.dart';
@@ -54,6 +55,7 @@ class _LoginWidgetState extends State<LoginWidget> with WidgetsBindingObserver {
   var passCtl = TextEditingController();
   var smsCtl = TextEditingController();
   var mfaCtl = TextEditingController();
+  final _publicSecretCtl = TextEditingController();
 
   final clipboardContentStream = StreamController<String>.broadcast();
   Timer? clipboardTriggerTime;
@@ -101,6 +103,13 @@ class _LoginWidgetState extends State<LoginWidget> with WidgetsBindingObserver {
       'subtitle': 'Brokerage',
       'icon': Icons.account_balance_rounded,
       'accent': Color(0xFF00A3E0),
+    },
+    {
+      'source': BrokerageSource.public,
+      'label': 'Public.com',
+      'subtitle': 'Stocks & Options',
+      'icon': Icons.public_rounded,
+      'accent': Color(0xFF0052FF),
     },
     {
       'source': BrokerageSource.fidelity,
@@ -207,6 +216,7 @@ class _LoginWidgetState extends State<LoginWidget> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     // Clean up the focus node when the Form is disposed.
     myFocusNode.dispose();
+    _publicSecretCtl.dispose();
 
     _carouselController.removeListener(_onCarouselScroll);
     _carouselController.dispose();
@@ -1005,6 +1015,74 @@ class _LoginWidgetState extends State<LoginWidget> with WidgetsBindingObserver {
                           onPressed: _login,
                         ),
                       ),
+                    ] else if (source == BrokerageSource.public) ...[
+                      Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF0052FF)
+                                  .withValues(alpha: 0.1),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: const Icon(Icons.public_rounded,
+                                color: Color(0xFF0052FF), size: 26),
+                          ),
+                          const SizedBox(width: 14),
+                          const Expanded(
+                            child: Text('Public.com Brokerage',
+                                style: TextStyle(
+                                    fontSize: 22, fontWeight: FontWeight.w700)),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      Text(
+                        'Generate a Personal Secret Key in Public.com (Settings → Security → API) and paste it below. Stored exclusively in hardware-backed SecureTokenStorage.',
+                        style: TextStyle(
+                            fontSize: 15,
+                            color:
+                                Theme.of(context).colorScheme.onSurfaceVariant,
+                            height: 1.4),
+                      ),
+                      const SizedBox(height: 16),
+                      TextField(
+                        controller: _publicSecretCtl,
+                        obscureText: true,
+                        decoration: InputDecoration(
+                          labelText: 'Personal Secret Key',
+                          hintText: 'Paste your Public.com API secret key',
+                          prefixIcon: const Icon(Icons.vpn_key_outlined),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 20),
+                      SizedBox(
+                        width: 340.0,
+                        height: 58,
+                        child: ElevatedButton.icon(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFF0052FF),
+                            foregroundColor: Colors.white,
+                            elevation: 3,
+                            shadowColor:
+                                const Color(0xFF0052FF).withValues(alpha: 0.3),
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(16)),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 24, vertical: 16),
+                          ),
+                          label: const Text(
+                            "Connect Public.com",
+                            style: TextStyle(
+                                fontSize: 18.0, fontWeight: FontWeight.w600),
+                          ),
+                          icon: const Icon(Icons.public_rounded, size: 24),
+                          onPressed: loading ? null : _login,
+                        ),
+                      ),
                     ] /* else if (source == BrokerageSource.plaid) ...[
                       Row(
                         children: [
@@ -1145,6 +1223,39 @@ class _LoginWidgetState extends State<LoginWidget> with WidgetsBindingObserver {
       }
       if (mounted) {
         Navigator.pop(context, user);
+      }
+    } else if (source == BrokerageSource.public) {
+      final secret = _publicSecretCtl.text.trim();
+      if (secret.isEmpty) {
+        _showErrorSnackBar(
+          'Please enter your Public.com Personal Secret Key (Settings → Security → API).',
+        );
+        return;
+      }
+      setState(() => loading = true);
+      try {
+        final publicService = PublicService();
+        final publicUser = await publicService.loginWithSecretKey(secret);
+        _publicSecretCtl.clear();
+        if (mounted) {
+          var userStore =
+              Provider.of<BrokerageUserStore>(context, listen: false);
+          userStore.addOrUpdate(publicUser);
+          userStore.setCurrentUserIndex(userStore.items.indexOf(publicUser));
+          await userStore.save();
+        }
+        if (mounted) {
+          Navigator.pop(context, publicUser);
+        }
+      } catch (e) {
+        debugPrint('Error during Public.com login: $e');
+        if (mounted) {
+          _showErrorSnackBar('Public.com connection failed: $e');
+        }
+      } finally {
+        if (mounted) {
+          setState(() => loading = false);
+        }
       }
     } else if (source == BrokerageSource.robinhood) {
       setState(() {

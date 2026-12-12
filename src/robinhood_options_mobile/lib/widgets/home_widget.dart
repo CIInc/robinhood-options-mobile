@@ -1070,6 +1070,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
         return 'Demo';
       case BrokerageSource.paper:
         return 'Paper';
+      case BrokerageSource.public:
+        return 'Public.com';
     }
   }
 

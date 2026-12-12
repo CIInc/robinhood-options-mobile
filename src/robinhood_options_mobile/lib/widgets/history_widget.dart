@@ -734,8 +734,9 @@ class _HistoryPageState extends State<HistoryPage>
                                 stream: dividendStream,
                                 builder: (context6, dividendSnapshot) {
                                   if (dividendSnapshot.hasData) {
-                                    dividends =
-                                        dividendSnapshot.data as List<dynamic>;
+                                    dividends = List<dynamic>.from(
+                                      dividendSnapshot.data as List<dynamic>,
+                                    );
                                     dividends!.sort((a, b) => DateTime.parse(
                                             b["payable_date"])
                                         .compareTo(
@@ -757,8 +758,10 @@ class _HistoryPageState extends State<HistoryPage>
                                         stream: interestStream,
                                         builder: (context7, interestSnapshot) {
                                           if (interestSnapshot.hasData) {
-                                            interests = interestSnapshot.data
-                                                as List<dynamic>;
+                                            interests = List<dynamic>.from(
+                                              interestSnapshot.data
+                                                  as List<dynamic>,
+                                            );
                                             interests!.sort((a, b) =>
                                                 DateTime.parse(b["pay_date"])
                                                     .compareTo(DateTime.parse(

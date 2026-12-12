@@ -2910,6 +2910,8 @@ class _UserWidgetState extends State<UserWidget> {
         return 'Demo Account';
       case BrokerageSource.paper:
         return 'Paper Trading';
+      case BrokerageSource.public:
+        return 'Public.com';
     }
   }
 

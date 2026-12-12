@@ -74,6 +74,7 @@ import 'package:robinhood_options_mobile/widgets/group_watchlist_detail_widget.d
 import 'package:robinhood_options_mobile/widgets/agentic_trading_settings_widget.dart';
 import 'package:robinhood_options_mobile/widgets/automated_trading_approvals_widget.dart';
 import 'package:robinhood_options_mobile/services/paper_service.dart';
+import 'package:robinhood_options_mobile/services/public_service.dart';
 import 'package:robinhood_options_mobile/widgets/tab_navigation.dart';
 import 'package:app_badge_plus/app_badge_plus.dart';
 
@@ -161,7 +162,9 @@ class _NavigationStatefulWidgetState extends State<NavigationStatefulWidget>
                     ? PlaidService()
                     : user.source == BrokerageSource.paper
                         ? PaperService()
-                        : DemoService();
+                        : user.source == BrokerageSource.public
+                            ? PublicService()
+                            : DemoService();
   }
 
   Future<List<dynamic>> _loadData(BrokerageUserStore userStore) async {

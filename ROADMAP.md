@@ -117,7 +117,7 @@ RealizeAlpha follows **Semantic Versioning (`MAJOR.MINOR.PATCH`)** for planned w
 
 ### v0.64.0: Public.com Brokerage API Integration (Target: Feb 2027)
 
-- [ ] **Public.com Brokerage API Integration** ([#356](https://github.com/CIInc/robinhood-options-mobile/issues/356)):
+- [x] **Public.com Brokerage API Integration** ([#356](https://github.com/CIInc/robinhood-options-mobile/issues/356)):
   - Integrate the [Public.com Trading API](https://public.com/api/docs/quickstart) (`PublicService` implementing `IBrokerageService` and `BrokerageSource.public`) using Partner OAuth (with secret-key-to-JWT exchange fallback) stored exclusively in `SecureTokenStorage`.
   - Sync accounts, buying power, multi-asset positions, market data quotes, 2–6 leg & index (`SPX`) option chains/Greeks, and preflight buying-power/fee checks feeding `RiskGuard` before order execution.
 

@@ -100,6 +100,8 @@ class BrokerageUser {
           return BrokerageSource.demo;
         case 'paper':
           return BrokerageSource.paper;
+        case 'public':
+          return BrokerageSource.public;
       }
     }
     if (raw is int) {
@@ -174,7 +176,9 @@ class BrokerageUser {
       _handleCredentialsRefreshed(refreshedCredentials);
 
   void ensureOAuth2Client() {
-    if (oauth2Client != null || credentials == null) {
+    if (source == BrokerageSource.public ||
+        oauth2Client != null ||
+        credentials == null) {
       return;
     }
     final raw = credentials;
