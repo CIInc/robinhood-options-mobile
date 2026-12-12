@@ -33,7 +33,9 @@ void main() {
     await tester.pumpAndSettle();
 
     final carousel = tester.widget<CarouselView>(find.byType(CarouselView));
-    expect(carousel.children, hasLength(6));
+    expect(carousel.children, hasLength(7));
+    await tester.drag(find.byType(CarouselView), const Offset(-300, 0));
+    await tester.pumpAndSettle();
     expect(find.text('Fidelity'), findsOneWidget);
   });
 
