@@ -17,6 +17,7 @@ import io.flutter.embedding.engine.renderer.FlutterUiDisplayListener
 import io.flutter.plugin.common.MethodChannel
 import java.security.KeyStore
 import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
 import javax.crypto.SecretKeyFactory
 
 class MainActivity: FlutterFragmentActivity() {
@@ -142,7 +143,7 @@ class MainActivity: FlutterFragmentActivity() {
                     keyGenerator.generateKey()
                 }
 
-                val secretKey = keyStore.getKey(HW_PROBE_ALIAS, null)
+                val secretKey = keyStore.getKey(HW_PROBE_ALIAS, null) as? SecretKey
                 if (secretKey != null) {
                     val factory = SecretKeyFactory.getInstance(
                         secretKey.algorithm,
