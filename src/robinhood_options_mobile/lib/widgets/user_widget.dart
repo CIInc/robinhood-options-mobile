@@ -1472,77 +1472,6 @@ class _UserWidgetState extends State<UserWidget> {
                                                     fontWeight:
                                                         FontWeight.bold),
                                           )),
-                                      if (isCurrentUserProfileView &&
-                                          auth.currentUser != null &&
-                                          !auth.currentUser!.isAnonymous) ...[
-                                        ListTile(
-                                          leading: CircleAvatar(
-                                            backgroundColor: Theme.of(context)
-                                                .colorScheme
-                                                .surfaceContainerHighest,
-                                            foregroundColor: Theme.of(context)
-                                                .colorScheme
-                                                .onSurfaceVariant,
-                                            child: const Icon(
-                                                Icons.verified_user_outlined),
-                                          ),
-                                          title: const Text(
-                                              'Two-Factor Authentication'),
-                                          subtitle: const Text(
-                                              'TOTP, SMS backup, recovery codes & trusted devices'),
-                                          trailing:
-                                              const Icon(Icons.chevron_right),
-                                          onTap: () {
-                                            Navigator.push(
-                                              context,
-                                              MaterialPageRoute(
-                                                builder: (context) =>
-                                                    const TwoFactorAuthWidget(),
-                                              ),
-                                            );
-                                          },
-                                        ),
-                                      ],
-                                      if (isCurrentUserProfileView &&
-                                          _biometricAvailable) ...[
-                                        SwitchListTile(
-                                          secondary: CircleAvatar(
-                                            backgroundColor: Theme.of(context)
-                                                .colorScheme
-                                                .surfaceContainerHighest,
-                                            foregroundColor: Theme.of(context)
-                                                .colorScheme
-                                                .onSurfaceVariant,
-                                            child:
-                                                const Icon(Icons.fingerprint),
-                                          ),
-                                          title: const Text(
-                                              'Biometric Authentication'),
-                                          subtitle: const Text(
-                                              'Use FaceID/TouchID to access app'),
-                                          value: _biometricEnabled,
-                                          onChanged: (value) async {
-                                            if (value) {
-                                              final authenticated =
-                                                  await _biometricService
-                                                      .authenticate();
-                                              if (authenticated) {
-                                                await _biometricService
-                                                    .setBiometricEnabled(true);
-                                                setState(() {
-                                                  _biometricEnabled = true;
-                                                });
-                                              }
-                                            } else {
-                                              await _biometricService
-                                                  .setBiometricEnabled(false);
-                                              setState(() {
-                                                _biometricEnabled = false;
-                                              });
-                                            }
-                                          },
-                                        ),
-                                      ],
                                       if (user != null &&
                                           widget.brokerageUser != null) ...[
                                         SwitchListTile(
@@ -2333,6 +2262,174 @@ class _UserWidgetState extends State<UserWidget> {
                                 ),
                               )
                             ],
+                          ],
+                          if (isCurrentUserProfileView) ...[
+                            SliverToBoxAdapter(
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 12.0, vertical: 8.0),
+                                child: Card(
+                                  elevation: 2,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(16),
+                                  ),
+                                  child: Column(
+                                    children: [
+                                      ListTile(
+                                        contentPadding:
+                                            const EdgeInsets.symmetric(
+                                                horizontal: 20, vertical: 8),
+                                        leading: const Icon(Icons.security),
+                                        title: Text(
+                                          'Security',
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .titleMedium
+                                              ?.copyWith(
+                                                  fontWeight: FontWeight.bold),
+                                        ),
+                                        subtitle: const Text(
+                                          '2FA, hardware key storage & biometrics',
+                                        ),
+                                      ),
+                                      if (auth.currentUser != null &&
+                                          !auth.currentUser!.isAnonymous)
+                                        ListTile(
+                                          leading: CircleAvatar(
+                                            backgroundColor: Theme.of(context)
+                                                .colorScheme
+                                                .surfaceContainerHighest,
+                                            foregroundColor: Theme.of(context)
+                                                .colorScheme
+                                                .onSurfaceVariant,
+                                            child: const Icon(
+                                                Icons.verified_user_outlined),
+                                          ),
+                                          title: const Text(
+                                              'Two-Factor Authentication'),
+                                          subtitle: const Text(
+                                              'TOTP, SMS backup, recovery codes & trusted devices'),
+                                          trailing:
+                                              const Icon(Icons.chevron_right),
+                                          onTap: () {
+                                            Navigator.push(
+                                              context,
+                                              MaterialPageRoute(
+                                                builder: (context) =>
+                                                    const TwoFactorAuthWidget(),
+                                              ),
+                                            );
+                                          },
+                                        ),
+                                      ListTile(
+                                        leading: CircleAvatar(
+                                          backgroundColor: Theme.of(context)
+                                              .colorScheme
+                                              .surfaceContainerHighest,
+                                          foregroundColor: Theme.of(context)
+                                              .colorScheme
+                                              .onSurfaceVariant,
+                                          child: const Icon(
+                                              Icons.enhanced_encryption),
+                                        ),
+                                        title: const Text(
+                                            'Hardware-Backed Key Storage'),
+                                        subtitle: const Text(
+                                            'Verify Secure Enclave / Android Keystore integrity'),
+                                        trailing:
+                                            const Icon(Icons.chevron_right),
+                                        onTap: () async {
+                                          const verifier =
+                                              HardwareSecurityVerifier();
+                                          final status = await verifier.inspect(
+                                            storage: PlatformSecureTokenStorage
+                                                .forBackgroundBrokerage(),
+                                          );
+                                          if (!context.mounted) return;
+                                          await showDialog<void>(
+                                            context: context,
+                                            builder: (dialogContext) =>
+                                                AlertDialog(
+                                              title: const Text(
+                                                  'Hardware Key Storage'),
+                                              content: Column(
+                                                mainAxisSize: MainAxisSize.min,
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.start,
+                                                children: [
+                                                  Text(
+                                                    'Backend: ${status.storageBackend}',
+                                                  ),
+                                                  const SizedBox(height: 6),
+                                                  Text(
+                                                    'Security Tier: ${status.summaryLabel}',
+                                                  ),
+                                                  const SizedBox(height: 6),
+                                                  Text(
+                                                    'Hardware-Backed: ${status.hardwareBacked ? "Yes" : "No (Software Fallback)"}',
+                                                  ),
+                                                  const SizedBox(height: 6),
+                                                  Text(
+                                                    'Round-Trip Canary: ${status.integrityVerified ? "Verified" : "Failed"}',
+                                                  ),
+                                                ],
+                                              ),
+                                              actions: [
+                                                FilledButton(
+                                                  onPressed: () => Navigator.of(
+                                                          dialogContext)
+                                                      .pop(),
+                                                  child: const Text('Close'),
+                                                ),
+                                              ],
+                                            ),
+                                          );
+                                        },
+                                      ),
+                                      if (_biometricAvailable)
+                                        SwitchListTile(
+                                          secondary: CircleAvatar(
+                                            backgroundColor: Theme.of(context)
+                                                .colorScheme
+                                                .surfaceContainerHighest,
+                                            foregroundColor: Theme.of(context)
+                                                .colorScheme
+                                                .onSurfaceVariant,
+                                            child:
+                                                const Icon(Icons.fingerprint),
+                                          ),
+                                          title: const Text(
+                                              'Biometric Authentication'),
+                                          subtitle: const Text(
+                                              'Use FaceID/TouchID to access app'),
+                                          value: _biometricEnabled,
+                                          onChanged: (value) async {
+                                            if (value) {
+                                              final authenticated =
+                                                  await _biometricService
+                                                      .authenticate();
+                                              if (authenticated) {
+                                                await _biometricService
+                                                    .setBiometricEnabled(true);
+                                                setState(() {
+                                                  _biometricEnabled = true;
+                                                });
+                                              }
+                                            } else {
+                                              await _biometricService
+                                                  .setBiometricEnabled(false);
+                                              setState(() {
+                                                _biometricEnabled = false;
+                                              });
+                                            }
+                                          },
+                                        ),
+                                      const SizedBox(height: 8),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
                           ],
                           if (userRole == UserRole.admin &&
                               isCurrentUserProfileView) ...[

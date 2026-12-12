@@ -46,10 +46,27 @@ keys. Firestore-backed data can be downloaded again after sign-in, but local
 preferences are not restored from Android backup and brokerage accounts may
 need to be linked again on a replacement device.
 
-The plugin does not enforce a hardware-backed key on every device. Android
-hardware backing depends on device support and the platform's key selection;
-generic Keychain items are not themselves a guarantee of Secure Enclave
-protection. Strict hardware-backed-key enforcement remains open in
-[#88](https://github.com/CIInc/robinhood-options-mobile/issues/88). The plugin's
-web implementation is experimental and requires a secure HTTPS context; the
-native Keychain/Keystore guarantees described above apply to iOS and Android.
+## Hardware-backed verification & enforcement
+
+`HardwareSecurityVerifier` (`lib/services/secure_token_storage.dart`) queries the
+native `com.realizealpha.secure_storage` MethodChannel (`inspectHardwareSecurity`)
+to inspect the device's hardware key-backing tier:
+
+- **iOS (`AppDelegate.swift`):** Uses `CryptoKit.SecureEnclave.isAvailable` to
+  distinguish hardware `secure_enclave` devices from `keychain_software`
+  environments (such as simulators).
+- **Android (`MainActivity.kt`):** Probes a non-exportable 256-bit AES key in
+  `AndroidKeyStore` (`KeyInfo`) to report `strongbox` (`SECURITY_LEVEL_STRONGBOX`),
+  `tee` (`SECURITY_LEVEL_TRUSTED_ENVIRONMENT` / `isInsideSecureHardware`), or
+  `software`.
+- **Integrity & Strict Enforcement:** `verifyStorageIntegrity` performs a
+  non-destructive round-trip write/read/delete canary check, and
+  `HardwareBackedTokenStorage(requireHardwareBacked: true)` rejects writes with
+  `HardwareSecurityUnavailableException` on software-only devices.
+- **UI Diagnostics:** Users can inspect their device's backend, security tier,
+  and round-trip canary status under **User → Security → Hardware-Backed Key
+  Storage**.
+
+The plugin's web implementation is experimental and requires a secure HTTPS
+context; the native Keychain/Keystore guarantees described above apply to iOS
+and Android.

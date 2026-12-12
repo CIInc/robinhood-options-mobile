@@ -90,6 +90,105 @@ void main() {
     expect(secureStorage.values, isEmpty);
     expect(preferences.getKeys(), isEmpty);
   });
+
+  group('HardwareSecurityVerifier & HardwareBackedTokenStorage', () {
+    test('reports Secure Enclave status and passes canary integrity check',
+        () async {
+      final storage = _FakeSecureTokenStorage();
+      final verifier = HardwareSecurityVerifier(
+        nativeProbe: () async => {
+          'platform': 'ios',
+          'storageBackend': 'iOS Keychain',
+          'hardwareBacked': true,
+          'strongBoxBacked': false,
+          'securityLevel': 'secure_enclave',
+        },
+      );
+
+      final status = await verifier.inspect(storage: storage);
+      expect(status.hardwareBacked, isTrue);
+      expect(status.strongBoxBacked, isFalse);
+      expect(status.securityLevel, HardwareSecurityLevel.secureEnclave);
+      expect(status.integrityVerified, isTrue);
+      expect(status.summaryLabel, 'Secure Enclave (iOS Keychain)');
+      // Canary key must be cleaned up after verification
+      expect(storage.values, isEmpty);
+    });
+
+    test('reports Android StrongBox status accurately', () async {
+      final verifier = HardwareSecurityVerifier(
+        nativeProbe: () async => {
+          'platform': 'android',
+          'storageBackend': 'Android Keystore',
+          'hardwareBacked': true,
+          'strongBoxBacked': true,
+          'securityLevel': 'strongbox',
+        },
+      );
+
+      final status = await verifier.inspect();
+      expect(status.hardwareBacked, isTrue);
+      expect(status.strongBoxBacked, isTrue);
+      expect(status.securityLevel, HardwareSecurityLevel.strongBox);
+      expect(status.summaryLabel, 'StrongBox Hardware Keystore');
+    });
+
+    test('gracefully falls back when native probe is unavailable', () async {
+      final storage = _FakeSecureTokenStorage();
+      const verifier = HardwareSecurityVerifier();
+
+      final status = await verifier.inspect(storage: storage);
+      expect(status.hardwareBacked, isFalse);
+      expect(status.securityLevel, HardwareSecurityLevel.unsupported);
+      expect(status.integrityVerified, isTrue);
+    });
+
+    test(
+        'HardwareBackedTokenStorage enforces hardware backing when requireHardwareBacked is true',
+        () async {
+      final delegate = _FakeSecureTokenStorage();
+      final softwareOnlyVerifier = HardwareSecurityVerifier(
+        nativeProbe: () async => {
+          'platform': 'android',
+          'storageBackend': 'Android Keystore',
+          'hardwareBacked': false,
+          'strongBoxBacked': false,
+          'securityLevel': 'software',
+        },
+      );
+      final strictStorage = HardwareBackedTokenStorage(
+        delegate: delegate,
+        verifier: softwareOnlyVerifier,
+        requireHardwareBacked: true,
+      );
+
+      await expectLater(
+        strictStorage.write(key: 'oauth.token', value: 'secret'),
+        throwsA(isA<HardwareSecurityUnavailableException>()),
+      );
+      expect(delegate.values, isEmpty);
+
+      final hardwareVerifier = HardwareSecurityVerifier(
+        nativeProbe: () async => {
+          'platform': 'ios',
+          'storageBackend': 'iOS Keychain',
+          'hardwareBacked': true,
+          'strongBoxBacked': false,
+          'securityLevel': 'secure_enclave',
+        },
+      );
+      final verifiedStorage = HardwareBackedTokenStorage(
+        delegate: delegate,
+        verifier: hardwareVerifier,
+        requireHardwareBacked: true,
+      );
+
+      await verifiedStorage.write(key: 'oauth.token', value: 'secret');
+      expect(await verifiedStorage.read(key: 'oauth.token'), 'secret');
+      await verifiedStorage.delete(key: 'oauth.token');
+      expect(delegate.values, isEmpty);
+    });
+  });
 }
 
 class _FakeSecureTokenStorage implements SecureTokenStorage {

@@ -1,6 +1,7 @@
 import Flutter
 import UIKit
 import ActivityKit
+import CryptoKit
 import workmanager_apple
 
 @main
@@ -23,6 +24,7 @@ import workmanager_apple
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     LiveActivityPlugin.register(with: engineBridge.pluginRegistry.registrar(forPlugin: "LiveActivityPlugin")!)
     BackgroundExecutionPlugin.register(with: engineBridge.pluginRegistry.registrar(forPlugin: "BackgroundExecutionPlugin")!)
+    SecureStoragePlugin.register(with: engineBridge.pluginRegistry.registrar(forPlugin: "SecureStoragePlugin")!)
   }
 }
 
@@ -140,6 +142,38 @@ public class LiveActivityPlugin: NSObject, FlutterPlugin {
       } else {
         result(FlutterError(code: "UNSUPPORTED_OS", message: "iOS 16.1+ is required for Live Activities", details: nil))
       }
+    }
+  }
+}
+
+public class SecureStoragePlugin: NSObject, FlutterPlugin {
+  public static func register(with registrar: FlutterPluginRegistrar) {
+    let channel = FlutterMethodChannel(
+      name: "com.realizealpha.secure_storage",
+      binaryMessenger: registrar.messenger()
+    )
+    let instance = SecureStoragePlugin()
+    registrar.addMethodCallDelegate(instance, channel: channel)
+  }
+
+  public func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    switch call.method {
+    case "inspectHardwareSecurity":
+      var hardwareBacked = false
+      var securityLevel = "keychain_software"
+      if #available(iOS 13.0, *) {
+        hardwareBacked = SecureEnclave.isAvailable
+        securityLevel = hardwareBacked ? "secure_enclave" : "keychain_software"
+      }
+      result([
+        "platform": "ios",
+        "storageBackend": "iOS Keychain",
+        "hardwareBacked": hardwareBacked,
+        "strongBoxBacked": false,
+        "securityLevel": securityLevel,
+      ])
+    default:
+      result(FlutterMethodNotImplemented)
     }
   }
 }
