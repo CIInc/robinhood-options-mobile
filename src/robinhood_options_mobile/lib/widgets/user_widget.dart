@@ -26,6 +26,7 @@ import 'package:robinhood_options_mobile/model/instrument_position_store.dart';
 import 'package:robinhood_options_mobile/model/user.dart';
 import 'package:robinhood_options_mobile/model/user_info.dart';
 import 'package:robinhood_options_mobile/services/biometric_service.dart';
+import 'package:robinhood_options_mobile/widgets/two_factor_auth_widget.dart';
 import 'package:robinhood_options_mobile/services/secure_token_storage.dart';
 import 'package:robinhood_options_mobile/services/feature_access_service.dart';
 import 'package:robinhood_options_mobile/services/firebase_service.dart';
@@ -1471,6 +1472,37 @@ class _UserWidgetState extends State<UserWidget> {
                                                     fontWeight:
                                                         FontWeight.bold),
                                           )),
+                                      if (isCurrentUserProfileView &&
+                                          auth.currentUser != null &&
+                                          !auth.currentUser!.isAnonymous) ...[
+                                        ListTile(
+                                          leading: CircleAvatar(
+                                            backgroundColor: Theme.of(context)
+                                                .colorScheme
+                                                .surfaceContainerHighest,
+                                            foregroundColor: Theme.of(context)
+                                                .colorScheme
+                                                .onSurfaceVariant,
+                                            child: const Icon(
+                                                Icons.verified_user_outlined),
+                                          ),
+                                          title: const Text(
+                                              'Two-Factor Authentication'),
+                                          subtitle: const Text(
+                                              'TOTP, SMS backup, recovery codes & trusted devices'),
+                                          trailing:
+                                              const Icon(Icons.chevron_right),
+                                          onTap: () {
+                                            Navigator.push(
+                                              context,
+                                              MaterialPageRoute(
+                                                builder: (context) =>
+                                                    const TwoFactorAuthWidget(),
+                                              ),
+                                            );
+                                          },
+                                        ),
+                                      ],
                                       if (isCurrentUserProfileView &&
                                           _biometricAvailable) ...[
                                         SwitchListTile(

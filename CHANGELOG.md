@@ -5,6 +5,7 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Two-Factor Authentication (2FA) Setup & Management ([#89](https://github.com/CIInc/robinhood-options-mobile/issues/89)):** Added `TwoFactorAuthService` (`lib/services/two_factor_auth_service.dart`) and `TwoFactorAuthWidget` (`lib/widgets/two_factor_auth_widget.dart`) wired from `UserWidget` App Settings, supporting TOTP authenticator app QR/secret enrollment, SMS backup enrollment, salted SHA-256 one-time recovery codes with atomic Firestore transaction consumption, 30-day trusted device registration/revocation (device ID stored in `SecureTokenStorage`), and strict owner-only `firestore.rules` for `user/{uid}/security` and `user/{uid}/trusted_devices`.
 - **Automated TestFlight CD & PR Cohort Release Planner ([`release_planner.py`](.github/skills/software-factory/scripts/release_planner.py)):** `.github/workflows/cd.yml` now evaluates merged PRs alongside active coupled open PRs on `main` (holding for related milestone/scope/topic PRs up to 5 PRs / 24h, fast-tracking `hotfix` builds, and skipping non-mobile changes), automatically bumps `pubspec.yaml`, promotes `## [Unreleased]` in `CHANGELOG.md`, uploads to TestFlight & Google Play `internal`, and tags `vX.Y.Z`—keeping Production promotion via [`promote.yml`](.github/workflows/promote.yml) strictly a separate human decision.
 
 ### Changed
