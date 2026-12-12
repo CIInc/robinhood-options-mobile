@@ -70,7 +70,7 @@ class _PositionSizingSimulatorWidgetState
 
   Widget _buildSymbolDropdown({bool isDense = true}) {
     return DropdownButtonFormField<String>(
-      value: _selectedSymbol,
+      initialValue: _selectedSymbol,
       isExpanded: true,
       isDense: isDense,
       icon: const Icon(Icons.arrow_drop_down, size: 20),

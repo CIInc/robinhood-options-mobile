@@ -943,17 +943,17 @@ class _TradeSignalNotificationSettingsWidgetState
               Widget? avatar;
 
               if (option == 'BUY') {
-                selectedColor = Colors.green.withOpacity(0.2);
+                selectedColor = Colors.green.withValues(alpha: 0.2);
                 labelColor = Colors.green;
                 avatar = const Icon(Icons.arrow_upward,
                     size: 16, color: Colors.green);
               } else if (option == 'SELL') {
-                selectedColor = Colors.red.withOpacity(0.2);
+                selectedColor = Colors.red.withValues(alpha: 0.2);
                 labelColor = Colors.red;
                 avatar = const Icon(Icons.arrow_downward,
                     size: 16, color: Colors.red);
               } else if (option == 'HOLD') {
-                selectedColor = Colors.orange.withOpacity(0.2);
+                selectedColor = Colors.orange.withValues(alpha: 0.2);
                 labelColor = Colors.orange;
                 avatar =
                     const Icon(Icons.pause, size: 16, color: Colors.orange);

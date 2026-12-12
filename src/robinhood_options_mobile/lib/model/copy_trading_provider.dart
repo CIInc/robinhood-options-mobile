@@ -252,7 +252,7 @@ class CopyTradingProvider with ChangeNotifier {
             .collection('investor_groups')
             .doc(groupId)
             .update({
-          'memberCopyTradeSettings.${_firebaseUserId}': settings.toJson(),
+          'memberCopyTradeSettings.$_firebaseUserId': settings.toJson(),
         });
         notifyListeners();
       }
@@ -386,7 +386,7 @@ class CopyTradingProvider with ChangeNotifier {
               .collection('investor_groups')
               .doc(record.groupId)
               .update({
-            'memberCopyTradeSettings.${_firebaseUserId}': settings.toJson(),
+            'memberCopyTradeSettings.$_firebaseUserId': settings.toJson(),
           });
 
           await FirebaseFirestore.instance

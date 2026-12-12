@@ -27,7 +27,7 @@ class TradingPsychologyScoreCard extends StatelessWidget {
 
     return Card(
       elevation: 4,
-      shadowColor: scoreColor.withOpacity(0.25),
+      shadowColor: scoreColor.withValues(alpha: 0.25),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       child: Container(
         decoration: BoxDecoration(
@@ -35,7 +35,7 @@ class TradingPsychologyScoreCard extends StatelessWidget {
           gradient: LinearGradient(
             colors: [
               Theme.of(context).cardColor,
-              scoreColor.withOpacity(0.05),
+              scoreColor.withValues(alpha: 0.05),
             ],
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
@@ -67,9 +67,10 @@ class TradingPsychologyScoreCard extends StatelessWidget {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                   decoration: BoxDecoration(
-                    color: scoreColor.withOpacity(0.12),
+                    color: scoreColor.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: scoreColor.withOpacity(0.3)),
+                    border:
+                        Border.all(color: scoreColor.withValues(alpha: 0.3)),
                   ),
                   child: Text(
                     score.verdict.toUpperCase(),
@@ -96,7 +97,7 @@ class TradingPsychologyScoreCard extends StatelessWidget {
                         value: score.overallScore / 100.0,
                         strokeWidth: 7,
                         color: scoreColor,
-                        backgroundColor: scoreColor.withOpacity(0.15),
+                        backgroundColor: scoreColor.withValues(alpha: 0.15),
                       ),
                     ),
                     Column(
@@ -274,7 +275,7 @@ class TradingPsychologyScoreCard extends StatelessWidget {
               child: LinearProgressIndicator(
                 value: (value / 100.0).clamp(0.0, 1.0),
                 minHeight: 8,
-                backgroundColor: color.withOpacity(0.15),
+                backgroundColor: color.withValues(alpha: 0.15),
                 valueColor: AlwaysStoppedAnimation<Color>(color),
               ),
             ),
@@ -397,7 +398,7 @@ class DetectedBiasesCardView extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 14),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: severityColor.withOpacity(0.3)),
+        side: BorderSide(color: severityColor.withValues(alpha: 0.3)),
       ),
       child: Padding(
         padding: const EdgeInsets.all(16.0),
@@ -409,7 +410,7 @@ class DetectedBiasesCardView extends StatelessWidget {
                 Container(
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                    color: severityColor.withOpacity(0.12),
+                    color: severityColor.withValues(alpha: 0.12),
                     shape: BoxShape.circle,
                   ),
                   child: Icon(bias.icon, color: severityColor, size: 20),
@@ -438,7 +439,7 @@ class DetectedBiasesCardView extends StatelessWidget {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                   decoration: BoxDecoration(
-                    color: severityColor.withOpacity(0.15),
+                    color: severityColor.withValues(alpha: 0.15),
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Text(
@@ -466,7 +467,7 @@ class DetectedBiasesCardView extends StatelessWidget {
                       color: Theme.of(context)
                           .colorScheme
                           .outline
-                          .withOpacity(0.15)),
+                          .withValues(alpha: 0.15)),
                 ),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -491,9 +492,10 @@ class DetectedBiasesCardView extends StatelessWidget {
                 width: double.infinity,
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: Colors.teal.withOpacity(0.08),
+                  color: Colors.teal.withValues(alpha: 0.08),
                   borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: Colors.teal.withOpacity(0.25)),
+                  border:
+                      Border.all(color: Colors.teal.withValues(alpha: 0.25)),
                 ),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -580,13 +582,13 @@ class TradingPatternCardView extends StatelessWidget {
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
                 color: isAsymmetryWarning
-                    ? Colors.orange.withOpacity(0.1)
-                    : Colors.green.withOpacity(0.08),
+                    ? Colors.orange.withValues(alpha: 0.1)
+                    : Colors.green.withValues(alpha: 0.08),
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(
                   color: isAsymmetryWarning
-                      ? Colors.orange.withOpacity(0.3)
-                      : Colors.green.withOpacity(0.2),
+                      ? Colors.orange.withValues(alpha: 0.3)
+                      : Colors.green.withValues(alpha: 0.2),
                 ),
               ),
               child: Row(
@@ -695,7 +697,7 @@ class TradingPatternCardView extends StatelessWidget {
         color: Theme.of(context).cardColor,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
-          color: Theme.of(context).colorScheme.outline.withOpacity(0.2),
+          color: Theme.of(context).colorScheme.outline.withValues(alpha: 0.2),
         ),
       ),
       child: Column(
@@ -784,7 +786,7 @@ class EmotionJournalView extends StatelessWidget {
                     Theme.of(context)
                         .colorScheme
                         .primaryContainer
-                        .withOpacity(0.6),
+                        .withValues(alpha: 0.6),
                   ],
                 ),
               ),
@@ -818,7 +820,7 @@ class EmotionJournalView extends StatelessWidget {
                       color: Theme.of(context)
                           .colorScheme
                           .onPrimaryContainer
-                          .withOpacity(0.85),
+                          .withValues(alpha: 0.85),
                       height: 1.4,
                     ),
                   ),
@@ -892,7 +894,7 @@ class EmotionJournalView extends StatelessWidget {
                           color: Theme.of(context)
                               .colorScheme
                               .outline
-                              .withOpacity(0.3),
+                              .withValues(alpha: 0.3),
                         ),
                         const SizedBox(width: 16),
                         Expanded(
@@ -984,7 +986,7 @@ class EmotionJournalView extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 12),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: log.emotion.color.withOpacity(0.25)),
+        side: BorderSide(color: log.emotion.color.withValues(alpha: 0.25)),
       ),
       child: Padding(
         padding: const EdgeInsets.all(16.0),
@@ -1018,7 +1020,7 @@ class EmotionJournalView extends StatelessWidget {
                                 color: Theme.of(context)
                                     .colorScheme
                                     .outline
-                                    .withOpacity(0.1),
+                                    .withValues(alpha: 0.1),
                                 borderRadius: BorderRadius.circular(6),
                               ),
                               child: Text(
@@ -1107,8 +1109,10 @@ class EmotionJournalView extends StatelessWidget {
                 label: Text(log.symbol!),
                 visualDensity: VisualDensity.compact,
                 side: BorderSide.none,
-                backgroundColor:
-                    Theme.of(context).colorScheme.primary.withOpacity(0.1),
+                backgroundColor: Theme.of(context)
+                    .colorScheme
+                    .primary
+                    .withValues(alpha: 0.1),
               ),
             ],
             if (log.tags.isNotEmpty) ...[
@@ -1128,7 +1132,7 @@ class EmotionJournalView extends StatelessWidget {
                           backgroundColor: Theme.of(context)
                               .colorScheme
                               .surfaceContainerHighest
-                              .withOpacity(0.6),
+                              .withValues(alpha: 0.6),
                         ))
                     .toList(),
               ),
@@ -1144,9 +1148,9 @@ class EmotionJournalView extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
-        color: color.withOpacity(0.08),
+        color: color.withValues(alpha: 0.08),
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: color.withOpacity(0.2)),
+        border: Border.all(color: color.withValues(alpha: 0.2)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -1291,14 +1295,14 @@ class _EmotionCheckInSheetState extends State<EmotionCheckInSheet> {
                   avatar: Text(emotion.emoji),
                   label: Text(emotion.label),
                   selected: isSelected,
-                  selectedColor: emotion.color.withOpacity(0.2),
+                  selectedColor: emotion.color.withValues(alpha: 0.2),
                   side: BorderSide(
                     color: isSelected
                         ? emotion.color
                         : Theme.of(context)
                             .colorScheme
                             .outline
-                            .withOpacity(0.3),
+                            .withValues(alpha: 0.3),
                   ),
                   onSelected: (selected) {
                     if (selected) {

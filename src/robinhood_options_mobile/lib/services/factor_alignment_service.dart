@@ -139,8 +139,9 @@ class FactorAlignmentService {
     ];
 
     final catalysts = <String>[];
-    if (trendScore >= 65)
+    if (trendScore >= 65) {
       catalysts.add('Strong moving average trend alignment');
+    }
     if (momentumScore >= 65) {
       catalysts.add('Positive oscillator acceleration and MACD crossover');
     }

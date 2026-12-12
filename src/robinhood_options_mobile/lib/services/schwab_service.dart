@@ -2969,27 +2969,37 @@ https://api.schwabapi.com/marketdata/v1/instruments?symbol=Google&projection=sea
     };
     if (strike != null) queryParams['strike'] = strike.toString();
     if (interval != null) queryParams['interval'] = interval.toString();
-    if (strikeCount != null)
+    if (strikeCount != null) {
       queryParams['strikeCount'] = strikeCount.toString();
-    if (range != null && range.isNotEmpty)
+    }
+    if (range != null && range.isNotEmpty) {
       queryParams['range'] = range.toUpperCase();
-    if (fromDate != null)
+    }
+    if (fromDate != null) {
       queryParams['fromDate'] = DateFormat('yyyy-MM-dd').format(fromDate);
-    if (toDate != null)
+    }
+    if (toDate != null) {
       queryParams['toDate'] = DateFormat('yyyy-MM-dd').format(toDate);
+    }
     if (volatility != null) queryParams['volatility'] = volatility.toString();
-    if (underlyingPrice != null)
+    if (underlyingPrice != null) {
       queryParams['underlyingPrice'] = underlyingPrice.toString();
-    if (interestRate != null)
+    }
+    if (interestRate != null) {
       queryParams['interestRate'] = interestRate.toString();
-    if (daysToExpiration != null)
+    }
+    if (daysToExpiration != null) {
       queryParams['daysToExpiration'] = daysToExpiration.toString();
-    if (expMonth != null && expMonth.isNotEmpty)
+    }
+    if (expMonth != null && expMonth.isNotEmpty) {
       queryParams['expMonth'] = expMonth.toUpperCase();
-    if (optionType != null && optionType.isNotEmpty)
+    }
+    if (optionType != null && optionType.isNotEmpty) {
       queryParams['optionType'] = optionType.toUpperCase();
-    if (entitlement != null && entitlement.isNotEmpty)
+    }
+    if (entitlement != null && entitlement.isNotEmpty) {
       queryParams['entitlement'] = entitlement.toUpperCase();
+    }
 
     final queryString = queryParams.entries
         .map((e) =>

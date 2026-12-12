@@ -292,11 +292,11 @@ class OptionsFlowStore extends ChangeNotifier {
 
   double get totalBullishPremium => _items
       .where((i) => i.sentiment == Sentiment.bullish)
-      .fold(0.0, (sum, item) => sum + item.premium);
+      .fold(0.0, (total, item) => total + item.premium);
 
   double get totalBearishPremium => _items
       .where((i) => i.sentiment == Sentiment.bearish)
-      .fold(0.0, (sum, item) => sum + item.premium);
+      .fold(0.0, (total, item) => total + item.premium);
 
   OptionsFlowStore() {
     // Load initial data

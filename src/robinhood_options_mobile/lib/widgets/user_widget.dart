@@ -2167,10 +2167,12 @@ class _UserWidgetState extends State<UserWidget> {
                                                   );
                                                 }
 
-                                                Share.share(
-                                                  shareText,
-                                                  sharePositionOrigin:
-                                                      sharePositionOrigin,
+                                                SharePlus.instance.share(
+                                                  ShareParams(
+                                                    text: shareText,
+                                                    sharePositionOrigin:
+                                                        sharePositionOrigin,
+                                                  ),
                                                 );
                                               }
                                             },

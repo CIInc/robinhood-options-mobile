@@ -730,7 +730,7 @@ class _AlphaFactorDiscoveryWidgetState
         gradient: LinearGradient(
           colors: [
             theme.colorScheme.primaryContainer,
-            theme.colorScheme.primaryContainer.withOpacity(0.5)
+            theme.colorScheme.primaryContainer.withValues(alpha: 0.5)
           ],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
@@ -738,7 +738,7 @@ class _AlphaFactorDiscoveryWidgetState
         borderRadius: BorderRadius.circular(16),
         boxShadow: [
           BoxShadow(
-              color: Colors.black.withOpacity(0.05),
+              color: Colors.black.withValues(alpha: 0.05),
               blurRadius: 10,
               offset: const Offset(0, 4))
         ],
@@ -833,10 +833,11 @@ class _AlphaFactorDiscoveryWidgetState
       decoration: BoxDecoration(
           color: highlight
               ? theme.colorScheme.tertiaryContainer
-              : theme.colorScheme.surface.withOpacity(0.3),
+              : theme.colorScheme.surface.withValues(alpha: 0.3),
           borderRadius: BorderRadius.circular(12),
           border: onTap != null && !highlight
-              ? Border.all(color: theme.colorScheme.onSurface.withOpacity(0.3))
+              ? Border.all(
+                  color: theme.colorScheme.onSurface.withValues(alpha: 0.3))
               : null),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -860,7 +861,7 @@ class _AlphaFactorDiscoveryWidgetState
                 size: 16,
                 color: highlight
                     ? theme.colorScheme.onTertiaryContainer
-                    : theme.colorScheme.onSurface.withOpacity(0.8))
+                    : theme.colorScheme.onSurface.withValues(alpha: 0.8))
           ]
         ],
       ),
@@ -1420,7 +1421,7 @@ class _AlphaFactorDiscoveryWidgetState
                         backgroundColor: theme.colorScheme.surface,
                         side: BorderSide(
                             color: theme.colorScheme.outlineVariant
-                                .withOpacity(0.5)),
+                                .withValues(alpha: 0.5)),
                       )
                     ],
                   ),
@@ -1440,11 +1441,12 @@ class _AlphaFactorDiscoveryWidgetState
               children: [
                 Icon(Icons.filter_alt_off,
                     size: 48,
-                    color: theme.colorScheme.onSurface.withOpacity(0.3)),
+                    color: theme.colorScheme.onSurface.withValues(alpha: 0.3)),
                 const SizedBox(height: 16),
                 Text("No factors match your filters.",
                     style: theme.textTheme.bodyLarge?.copyWith(
-                        color: theme.colorScheme.onSurface.withOpacity(0.6))),
+                        color: theme.colorScheme.onSurface
+                            .withValues(alpha: 0.6))),
                 const SizedBox(height: 8),
                 TextButton.icon(
                     onPressed: () {

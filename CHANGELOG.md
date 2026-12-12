@@ -7,6 +7,9 @@ All notable changes to this project will be documented in this file.
 ### Added
 - **Automated TestFlight CD & PR Cohort Release Planner ([`release_planner.py`](.github/skills/software-factory/scripts/release_planner.py)):** `.github/workflows/cd.yml` now evaluates merged PRs alongside active coupled open PRs on `main` (holding for related milestone/scope/topic PRs up to 5 PRs / 24h, fast-tracking `hotfix` builds, and skipping non-mobile changes), automatically bumps `pubspec.yaml`, promotes `## [Unreleased]` in `CHANGELOG.md`, uploads to TestFlight & Google Play `internal`, and tags `vX.Y.Z`—keeping Production promotion via [`promote.yml`](.github/workflows/promote.yml) strictly a separate human decision.
 
+### Changed
+- **Code Quality & Deprecation Cleanup ([#125](https://github.com/CIInc/robinhood-options-mobile/issues/125)):** Reduced `dart analyze` info diagnostics from 910 to 639 (0 errors, 0 warnings) across 32 files by migrating 220 `.withOpacity()` calls to `.withValues(alpha:)`, updating `Share.share()` to `SharePlus.instance.share(ShareParams(...))`, `surfaceVariant` to `surfaceContainerHighest`, `activeColor` to `activeThumbColor`, `SizeTransition.axisAlignment` to `alignment: Alignment.centerLeft`, `DropdownButtonFormField.value` to `initialValue`, and resolving `curly_braces_in_flow_control_structures`, `avoid_types_as_parameter_names`, `avoid_print`, `prefer_final_fields`, `unnecessary_import`, `unnecessary_brace_in_string_interps`, and `unnecessary_string_escapes`.
+
 ## [0.62.12] - 2026-12-07
 
 **Duplicate Push Notification Prevention**

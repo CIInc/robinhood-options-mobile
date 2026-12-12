@@ -735,7 +735,7 @@ class _GroupPerformanceAnalyticsWidgetState
           Container(
             height: height,
             decoration: BoxDecoration(
-              color: rankColors[rank - 1].withOpacity(0.3),
+              color: rankColors[rank - 1].withValues(alpha: 0.3),
               borderRadius:
                   const BorderRadius.vertical(top: Radius.circular(8)),
             ),
@@ -774,7 +774,7 @@ class _GroupPerformanceAnalyticsWidgetState
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       decoration: BoxDecoration(
-        color: badgeColor?.withOpacity(0.2),
+        color: badgeColor?.withValues(alpha: 0.2),
         borderRadius: BorderRadius.circular(12),
       ),
       child: Text(
@@ -1468,8 +1468,12 @@ class _GroupPerformanceAnalyticsWidgetState
   void _exportAsCSV(GroupPerformanceAnalyticsProvider provider) {
     final csv = provider.exportAsCSV();
     HapticFeedback.mediumImpact();
-    Share.share(csv,
-        subject: 'Group Performance Report - ${widget.group.name}');
+    SharePlus.instance.share(
+      ShareParams(
+        text: csv,
+        subject: 'Group Performance Report - ${widget.group.name}',
+      ),
+    );
   }
 
   void _exportAsJSON(GroupPerformanceAnalyticsProvider provider) {
@@ -1497,7 +1501,12 @@ ${provider.sortedMemberMetrics.map((m) => '    {"name": "${m.memberName}", "retu
     ''';
 
     HapticFeedback.mediumImpact();
-    Share.share(json, subject: 'Group Performance Data - ${widget.group.name}');
+    SharePlus.instance.share(
+      ShareParams(
+        text: json,
+        subject: 'Group Performance Data - ${widget.group.name}',
+      ),
+    );
   }
 
   void _shareAnalytics(GroupPerformanceAnalyticsProvider provider) {
@@ -1516,7 +1525,12 @@ Summary:
 - Members Traded: ${metrics.totalMembersTraded}
 ''';
 
-    Share.share(text, subject: 'Group Performance Summary');
+    SharePlus.instance.share(
+      ShareParams(
+        text: text,
+        subject: 'Group Performance Summary',
+      ),
+    );
   }
 }
 

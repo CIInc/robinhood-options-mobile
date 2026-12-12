@@ -1689,7 +1689,7 @@ class _IncomeTransactionsWidgetState extends State<IncomeTransactionsWidget> {
                     return SizeTransition(
                       sizeFactor: animation,
                       axis: Axis.horizontal,
-                      axisAlignment: -1.0,
+                      alignment: Alignment.centerLeft,
                       child: FadeTransition(opacity: animation, child: child),
                     );
                   },
@@ -1765,7 +1765,7 @@ class _IncomeTransactionsWidgetState extends State<IncomeTransactionsWidget> {
                   return SizeTransition(
                     sizeFactor: animation,
                     axis: Axis.horizontal,
-                    axisAlignment: -1.0,
+                    alignment: Alignment.centerLeft,
                     child: FadeTransition(opacity: animation, child: child),
                   );
                 },

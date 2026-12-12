@@ -239,7 +239,7 @@ class _GroupWatchlistDetailWidgetState
                                 color: Theme.of(context)
                                     .colorScheme
                                     .primary
-                                    .withOpacity(0.1),
+                                    .withValues(alpha: 0.1),
                                 borderRadius: BorderRadius.circular(12),
                               ),
                               child: Icon(
@@ -314,7 +314,7 @@ class _GroupWatchlistDetailWidgetState
                                       color: Theme.of(context)
                                           .colorScheme
                                           .primary
-                                          .withOpacity(0.1),
+                                          .withValues(alpha: 0.1),
                                       borderRadius: BorderRadius.circular(12),
                                     ),
                                     child: Text(
@@ -381,8 +381,9 @@ class _GroupWatchlistDetailWidgetState
                                                                   .textTheme
                                                                   .bodySmall
                                                                   ?.color
-                                                                  ?.withOpacity(
-                                                                      0.7),
+                                                                  ?.withValues(
+                                                                      alpha:
+                                                                          0.7),
                                                         ),
                                                   );
                                                 },
@@ -396,7 +397,8 @@ class _GroupWatchlistDetailWidgetState
                                                 decoration: BoxDecoration(
                                                   color: isDark
                                                       ? Colors.orange[900]!
-                                                          .withOpacity(0.3)
+                                                          .withValues(
+                                                              alpha: 0.3)
                                                       : Colors.orange[100]!,
                                                   borderRadius:
                                                       BorderRadius.circular(6),
@@ -518,7 +520,7 @@ class _GroupWatchlistDetailWidgetState
                           color: Theme.of(context)
                               .colorScheme
                               .primary
-                              .withOpacity(0.1),
+                              .withValues(alpha: 0.1),
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: Icon(
@@ -661,7 +663,7 @@ class _GroupWatchlistDetailWidgetState
                                       color: Theme.of(context)
                                           .colorScheme
                                           .primary
-                                          .withOpacity(0.15),
+                                          .withValues(alpha: 0.15),
                                       borderRadius: BorderRadius.circular(6),
                                     ),
                                     child: Text(
@@ -682,7 +684,8 @@ class _GroupWatchlistDetailWidgetState
                                     padding: const EdgeInsets.symmetric(
                                         horizontal: 8, vertical: 4),
                                     decoration: BoxDecoration(
-                                      color: Colors.orange.withOpacity(0.2),
+                                      color:
+                                          Colors.orange.withValues(alpha: 0.2),
                                       borderRadius: BorderRadius.circular(4),
                                     ),
                                     child: Text(
@@ -714,9 +717,11 @@ class _GroupWatchlistDetailWidgetState
                                                   decoration: BoxDecoration(
                                                     color: alert.active
                                                         ? Colors.green
-                                                            .withOpacity(0.1)
+                                                            .withValues(
+                                                                alpha: 0.1)
                                                         : Colors.grey
-                                                            .withOpacity(0.1),
+                                                            .withValues(
+                                                                alpha: 0.1),
                                                     borderRadius:
                                                         BorderRadius.circular(
                                                             3),
@@ -916,7 +921,7 @@ class _GroupWatchlistDetailWidgetState
   ) {
     final isCurrentUser = memberId == currentUserId;
     final bgColor = isCurrentUser
-        ? Theme.of(context).colorScheme.primary.withOpacity(0.05)
+        ? Theme.of(context).colorScheme.primary.withValues(alpha: 0.05)
         : (Theme.of(context).brightness == Brightness.dark
             ? Colors.grey[800]
             : Colors.white);
@@ -928,7 +933,7 @@ class _GroupWatchlistDetailWidgetState
         borderRadius: BorderRadius.circular(8),
         border: Border.all(
           color: isCurrentUser
-              ? Theme.of(context).colorScheme.primary.withOpacity(0.3)
+              ? Theme.of(context).colorScheme.primary.withValues(alpha: 0.3)
               : Theme.of(context).dividerColor,
           width: isCurrentUser ? 2 : 1,
         ),
@@ -941,8 +946,8 @@ class _GroupWatchlistDetailWidgetState
             decoration: BoxDecoration(
               gradient: LinearGradient(
                 colors: [
-                  Theme.of(context).colorScheme.primary.withOpacity(0.3),
-                  Theme.of(context).colorScheme.primary.withOpacity(0.1),
+                  Theme.of(context).colorScheme.primary.withValues(alpha: 0.3),
+                  Theme.of(context).colorScheme.primary.withValues(alpha: 0.1),
                 ],
               ),
               borderRadius: BorderRadius.circular(8),
@@ -1112,7 +1117,7 @@ class _GroupWatchlistDetailWidgetState
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                color: Colors.red.withOpacity(0.1),
+                color: Colors.red.withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Icon(
@@ -1156,10 +1161,10 @@ class _GroupWatchlistDetailWidgetState
       child: Container(
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
-          color: color.withOpacity(0.1),
+          color: color.withValues(alpha: 0.1),
           borderRadius: BorderRadius.circular(8),
           border: Border.all(
-            color: color.withOpacity(0.3),
+            color: color.withValues(alpha: 0.3),
           ),
         ),
         child: Column(
@@ -1220,10 +1225,10 @@ class _GroupWatchlistDetailWidgetState
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
-        color: color.withOpacity(0.15),
+        color: color.withValues(alpha: 0.15),
         borderRadius: BorderRadius.circular(4),
         border: Border.all(
-          color: color.withOpacity(0.3),
+          color: color.withValues(alpha: 0.3),
         ),
       ),
       child: Text(
@@ -1790,7 +1795,7 @@ class _GroupWatchlistDetailWidgetState
           width: 32,
           height: 32,
           decoration: BoxDecoration(
-            color: color.withOpacity(0.15),
+            color: color.withValues(alpha: 0.15),
             borderRadius: BorderRadius.circular(6),
           ),
           child: Center(
@@ -1894,7 +1899,7 @@ class _GroupWatchlistDetailWidgetState
                 leading: Container(
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                    color: Colors.blue.withOpacity(0.1),
+                    color: Colors.blue.withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: const Icon(
@@ -1919,7 +1924,7 @@ class _GroupWatchlistDetailWidgetState
                 leading: Container(
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                    color: Colors.orange.withOpacity(0.1),
+                    color: Colors.orange.withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: const Icon(
@@ -1944,8 +1949,10 @@ class _GroupWatchlistDetailWidgetState
                 leading: Container(
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                    color:
-                        Theme.of(context).colorScheme.primary.withOpacity(0.1),
+                    color: Theme.of(context)
+                        .colorScheme
+                        .primary
+                        .withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Icon(
@@ -1971,7 +1978,7 @@ class _GroupWatchlistDetailWidgetState
                   leading: Container(
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
-                      color: Colors.red.withOpacity(0.1),
+                      color: Colors.red.withValues(alpha: 0.1),
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: const Icon(
@@ -2138,7 +2145,7 @@ class _GroupWatchlistDetailWidgetState
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
                   color: Theme.of(context).brightness == Brightness.dark
-                      ? Colors.red[900]?.withOpacity(0.2)
+                      ? Colors.red[900]?.withValues(alpha: 0.2)
                       : Colors.red[50],
                   borderRadius: BorderRadius.circular(8),
                 ),

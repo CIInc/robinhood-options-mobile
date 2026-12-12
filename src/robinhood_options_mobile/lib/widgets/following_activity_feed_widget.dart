@@ -63,7 +63,7 @@ class _FollowingActivityFeedWidgetState
   final ScrollController _chipScrollController = ScrollController();
   final GlobalKey _communityChipKey = GlobalKey();
   final TextEditingController _searchController = TextEditingController();
-  String _searchQuery = '';
+  final String _searchQuery = '';
   String _selectedFilter = 'all'; // 'all', 'equity', 'option', 'buy', 'sell'
   String _selectedSentiment = 'all'; // 'all', 'bullish', 'bearish', 'neutral'
   Stream<List<UserFollow>>? _followingStream;

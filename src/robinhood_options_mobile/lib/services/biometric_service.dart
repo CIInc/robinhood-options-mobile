@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -13,7 +14,7 @@ class BiometricService {
           canAuthenticateWithBiometrics || await _auth.isDeviceSupported();
       return canAuthenticate;
     } on PlatformException catch (e) {
-      print(e);
+      debugPrint('BiometricService error: $e');
       return false;
     }
   }
@@ -22,7 +23,7 @@ class BiometricService {
     try {
       return await _auth.getAvailableBiometrics();
     } on PlatformException catch (e) {
-      print(e);
+      debugPrint('BiometricService error: $e');
       return <BiometricType>[];
     }
   }
@@ -34,7 +35,7 @@ class BiometricService {
         persistAcrossBackgrounding: true,
       );
     } on PlatformException catch (e) {
-      print(e);
+      debugPrint('BiometricService error: $e');
       return false;
     }
   }

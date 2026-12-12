@@ -1433,8 +1433,9 @@ class TaxOptimizationService {
   }) {
     final posTypeLower = positionType.toLowerCase();
     final isBuy = posTypeLower == 'buy' || posTypeLower == 'debit';
-    if (!isBuy)
+    if (!isBuy) {
       return null; // Pre-trade wash sale risk only triggers on replacement buys
+    }
 
     final sym = symbol.toUpperCase();
     final now = asOf ?? DateTime.now();

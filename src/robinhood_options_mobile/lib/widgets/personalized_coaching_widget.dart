@@ -847,11 +847,11 @@ Your response MUST be valid JSON. No conversational text. Do not use unescaped d
                           Theme.of(context)
                               .colorScheme
                               .primaryContainer
-                              .withOpacity(0.3),
+                              .withValues(alpha: 0.3),
                           Theme.of(context)
                               .colorScheme
                               .surfaceContainerHighest
-                              .withOpacity(0.1),
+                              .withValues(alpha: 0.1),
                         ],
                         begin: Alignment.topLeft,
                         end: Alignment.bottomRight,
@@ -872,7 +872,7 @@ Your response MUST be valid JSON. No conversational text. Do not use unescaped d
                                   color: Theme.of(context)
                                       .colorScheme
                                       .primary
-                                      .withOpacity(0.15),
+                                      .withValues(alpha: 0.15),
                                   borderRadius: BorderRadius.circular(12),
                                 ),
                                 child: Icon(
@@ -923,13 +923,15 @@ Your response MUST be valid JSON. No conversational text. Do not use unescaped d
                 color: Theme.of(context)
                     .colorScheme
                     .surfaceContainerHighest
-                    .withOpacity(0.3),
+                    .withValues(alpha: 0.3),
                 shape: BoxShape.circle,
               ),
               child: Icon(Icons.history_toggle_off,
                   size: 64,
-                  color:
-                      Theme.of(context).colorScheme.primary.withOpacity(0.4)),
+                  color: Theme.of(context)
+                      .colorScheme
+                      .primary
+                      .withValues(alpha: 0.4)),
             ),
             const SizedBox(height: 24),
             Text(
@@ -970,20 +972,25 @@ Your response MUST be valid JSON. No conversational text. Do not use unescaped d
           elevation: isSelected ? 6 : 2,
           margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
           shadowColor: isSelected
-              ? Theme.of(context).colorScheme.primary.withOpacity(0.3)
-              : Colors.black.withOpacity(0.1),
+              ? Theme.of(context).colorScheme.primary.withValues(alpha: 0.3)
+              : Colors.black.withValues(alpha: 0.1),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
             side: isSelected
                 ? BorderSide(
-                    color:
-                        Theme.of(context).colorScheme.primary.withOpacity(0.3),
+                    color: Theme.of(context)
+                        .colorScheme
+                        .primary
+                        .withValues(alpha: 0.3),
                     width: 2,
                   )
                 : BorderSide.none,
           ),
           color: isSelected
-              ? Theme.of(context).colorScheme.primaryContainer.withOpacity(0.3)
+              ? Theme.of(context)
+                  .colorScheme
+                  .primaryContainer
+                  .withValues(alpha: 0.3)
               : null,
           child: InkWell(
             onTap: () {
@@ -1005,14 +1012,14 @@ Your response MUST be valid JSON. No conversational text. Do not use unescaped d
                           shape: BoxShape.circle,
                           gradient: LinearGradient(
                             colors: [
-                              _getScoreColor(score).withOpacity(0.2),
-                              _getScoreColor(score).withOpacity(0.1),
+                              _getScoreColor(score).withValues(alpha: 0.2),
+                              _getScoreColor(score).withValues(alpha: 0.1),
                             ],
                             begin: Alignment.topLeft,
                             end: Alignment.bottomRight,
                           ),
                           border: Border.all(
-                            color: _getScoreColor(score).withOpacity(0.3),
+                            color: _getScoreColor(score).withValues(alpha: 0.3),
                             width: 2,
                           ),
                         ),
@@ -1131,7 +1138,7 @@ Your response MUST be valid JSON. No conversational text. Do not use unescaped d
                           color: Theme.of(context)
                               .colorScheme
                               .primary
-                              .withOpacity(0.15),
+                              .withValues(alpha: 0.15),
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: Icon(
@@ -1415,7 +1422,7 @@ Your response MUST be valid JSON. No conversational text. Do not use unescaped d
                       color: Colors.orange, size: 16),
                   label: Text("$streak Streak",
                       style: const TextStyle(fontWeight: FontWeight.bold)),
-                  backgroundColor: Colors.orange.withOpacity(0.1),
+                  backgroundColor: Colors.orange.withValues(alpha: 0.1),
                   side: BorderSide.none,
                   visualDensity: VisualDensity.compact,
                 ),
@@ -1523,7 +1530,7 @@ Your response MUST be valid JSON. No conversational text. Do not use unescaped d
                           Container(
                             padding: const EdgeInsets.all(8),
                             margin: const EdgeInsets.only(bottom: 10),
-                            color: Colors.red.withOpacity(0.1),
+                            color: Colors.red.withValues(alpha: 0.1),
                             child: Text(_statusMessage,
                                 style: const TextStyle(color: Colors.red)),
                           ),
@@ -1784,7 +1791,7 @@ Your response MUST be valid JSON. No conversational text. Do not use unescaped d
                                 leading: CircleAvatar(
                                     radius: 14,
                                     backgroundColor:
-                                        leadingColor.withOpacity(0.15),
+                                        leadingColor.withValues(alpha: 0.15),
                                     child: Text(leadingText,
                                         style: TextStyle(
                                             color: leadingColor,
@@ -1807,8 +1814,10 @@ Your response MUST be valid JSON. No conversational text. Do not use unescaped d
                                             horizontal: 6, vertical: 2),
                                         decoration: BoxDecoration(
                                           color: (t['order_type'] == 'limit')
-                                              ? Colors.purple.withOpacity(0.1)
-                                              : Colors.amber.withOpacity(0.1),
+                                              ? Colors.purple
+                                                  .withValues(alpha: 0.1)
+                                              : Colors.amber
+                                                  .withValues(alpha: 0.1),
                                           borderRadius:
                                               BorderRadius.circular(4),
                                         ),
@@ -1830,7 +1839,8 @@ Your response MUST be valid JSON. No conversational text. Do not use unescaped d
                                         padding: const EdgeInsets.symmetric(
                                             horizontal: 6, vertical: 2),
                                         decoration: BoxDecoration(
-                                          color: Colors.orange.withOpacity(0.1),
+                                          color: Colors.orange
+                                              .withValues(alpha: 0.1),
                                           borderRadius:
                                               BorderRadius.circular(4),
                                         ),
@@ -1848,7 +1858,8 @@ Your response MUST be valid JSON. No conversational text. Do not use unescaped d
                                         padding: const EdgeInsets.symmetric(
                                             horizontal: 6, vertical: 2),
                                         decoration: BoxDecoration(
-                                          color: Colors.blue.withOpacity(0.1),
+                                          color: Colors.blue
+                                              .withValues(alpha: 0.1),
                                           borderRadius:
                                               BorderRadius.circular(4),
                                         ),
@@ -2053,9 +2064,9 @@ Your response MUST be valid JSON. No conversational text. Do not use unescaped d
     }
     int maxHourCount = 0;
     int busiestHour = 9;
-    hourCounts.forEach((hour, count) {
-      if (count > maxHourCount) {
-        maxHourCount = count;
+    hourCounts.forEach((hour, hourCount) {
+      if (hourCount > maxHourCount) {
+        maxHourCount = hourCount;
         busiestHour = hour;
       }
     });
@@ -2616,7 +2627,7 @@ Your response MUST be valid JSON. No conversational text. Do not use unescaped d
       final recent = _emotionLogs
           .take(8)
           .map((e) =>
-              "- ${DateFormat('yyyy-MM-dd HH:mm').format(e.timestamp)} | State: ${e.emotion.label} (${e.emotion.emoji}) | Energy: ${e.energyLevel}/5 | Confidence: ${e.confidenceLevel}/5 | Sentiment: ${e.marketSentiment}${e.notes.isNotEmpty ? ' | Notes: \"${e.notes}\"' : ''}${e.symbol != null ? ' | Symbol: ${e.symbol}' : ''}")
+              "- ${DateFormat('yyyy-MM-dd HH:mm').format(e.timestamp)} | State: ${e.emotion.label} (${e.emotion.emoji}) | Energy: ${e.energyLevel}/5 | Confidence: ${e.confidenceLevel}/5 | Sentiment: ${e.marketSentiment}${e.notes.isNotEmpty ? ' | Notes: "${e.notes}"' : ''}${e.symbol != null ? ' | Symbol: ${e.symbol}' : ''}")
           .join("\n");
       emotionContext =
           "\nTRADER RECENT EMOTION & MINDSET LOGS:\n$recent\n(Cross-reference these emotional check-ins with trade timing and outcomes. Did trading while Frustrated or FOMO cause mistakes?)\n";
@@ -3111,7 +3122,7 @@ class CoachingResultView extends StatelessWidget {
         // Score and Archetype Header
         Card(
           elevation: 6,
-          shadowColor: scoreColor.withOpacity(0.3),
+          shadowColor: scoreColor.withValues(alpha: 0.3),
           shape:
               RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
           child: Container(
@@ -3120,7 +3131,7 @@ class CoachingResultView extends StatelessWidget {
               gradient: LinearGradient(
                 colors: [
                   Theme.of(context).cardColor,
-                  Theme.of(context).cardColor.withOpacity(0.95),
+                  Theme.of(context).cardColor.withValues(alpha: 0.95),
                 ],
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
@@ -3142,7 +3153,8 @@ class CoachingResultView extends StatelessWidget {
                               value: score / 100.0,
                               strokeWidth: 8,
                               color: scoreColor,
-                              backgroundColor: scoreColor.withOpacity(0.2),
+                              backgroundColor:
+                                  scoreColor.withValues(alpha: 0.2),
                             ),
                           ),
                           Column(
@@ -3266,7 +3278,10 @@ class CoachingResultView extends StatelessWidget {
               borderRadius: BorderRadius.circular(16),
               boxShadow: [
                 BoxShadow(
-                  color: Theme.of(context).colorScheme.primary.withOpacity(0.3),
+                  color: Theme.of(context)
+                      .colorScheme
+                      .primary
+                      .withValues(alpha: 0.3),
                   blurRadius: 8,
                   offset: const Offset(0, 4),
                 ),
@@ -3301,13 +3316,13 @@ class CoachingResultView extends StatelessWidget {
           Card(
             color: isChallengeCompleted
                 ? (Theme.of(context).brightness == Brightness.dark
-                    ? Colors.green.withOpacity(0.15)
+                    ? Colors.green.withValues(alpha: 0.15)
                     : Colors.green.shade50)
                 : Theme.of(context).colorScheme.tertiaryContainer,
             elevation: 4,
             shadowColor: isChallengeCompleted
-                ? Colors.green.withOpacity(0.3)
-                : Theme.of(context).colorScheme.primary.withOpacity(0.2),
+                ? Colors.green.withValues(alpha: 0.3)
+                : Theme.of(context).colorScheme.primary.withValues(alpha: 0.2),
             shape:
                 RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
             child: InkWell(
@@ -3356,11 +3371,12 @@ class CoachingResultView extends StatelessWidget {
                                     padding: const EdgeInsets.symmetric(
                                         horizontal: 6, vertical: 2),
                                     decoration: BoxDecoration(
-                                      color: Colors.orange.withOpacity(0.2),
+                                      color:
+                                          Colors.orange.withValues(alpha: 0.2),
                                       borderRadius: BorderRadius.circular(12),
                                       border: Border.all(
-                                          color:
-                                              Colors.orange.withOpacity(0.5)),
+                                          color: Colors.orange
+                                              .withValues(alpha: 0.5)),
                                     ),
                                     child: Row(
                                       children: [
@@ -3414,10 +3430,10 @@ class CoachingResultView extends StatelessWidget {
                               padding: const EdgeInsets.symmetric(
                                   horizontal: 8, vertical: 2),
                               decoration: BoxDecoration(
-                                color: typeColor.withOpacity(0.1),
+                                color: typeColor.withValues(alpha: 0.1),
                                 borderRadius: BorderRadius.circular(4),
                                 border: Border.all(
-                                    color: typeColor.withOpacity(0.3)),
+                                    color: typeColor.withValues(alpha: 0.3)),
                               ),
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
@@ -3441,10 +3457,11 @@ class CoachingResultView extends StatelessWidget {
                               padding: const EdgeInsets.symmetric(
                                   horizontal: 8, vertical: 2),
                               decoration: BoxDecoration(
-                                color: difficultyColor.withOpacity(0.1),
+                                color: difficultyColor.withValues(alpha: 0.1),
                                 borderRadius: BorderRadius.circular(4),
                                 border: Border.all(
-                                    color: difficultyColor.withOpacity(0.3)),
+                                    color:
+                                        difficultyColor.withValues(alpha: 0.3)),
                               ),
                               child: Text(
                                 challengeDifficulty.toUpperCase(),
@@ -3489,7 +3506,7 @@ class CoachingResultView extends StatelessWidget {
                               : Theme.of(context)
                                   .colorScheme
                                   .onTertiaryContainer
-                                  .withOpacity(0.75),
+                                  .withValues(alpha: 0.75),
                         ),
                       ),
                     ],
@@ -3498,7 +3515,7 @@ class CoachingResultView extends StatelessWidget {
                         color: Theme.of(context)
                             .colorScheme
                             .onTertiaryContainer
-                            .withOpacity(0.1)),
+                            .withValues(alpha: 0.1)),
                     const SizedBox(height: 8),
                     Builder(builder: (context) {
                       double progressValue = 0.0;
@@ -3576,7 +3593,7 @@ class CoachingResultView extends StatelessWidget {
                                           color: Theme.of(context)
                                               .colorScheme
                                               .onTertiaryContainer
-                                              .withOpacity(0.5)),
+                                              .withValues(alpha: 0.5)),
                                     ),
                                     Text(
                                       labelDetails.toUpperCase(),
@@ -3591,7 +3608,7 @@ class CoachingResultView extends StatelessWidget {
                                               : Theme.of(context)
                                                   .colorScheme
                                                   .onTertiaryContainer
-                                                  .withOpacity(0.9),
+                                                  .withValues(alpha: 0.9),
                                           fontWeight: FontWeight.bold),
                                     ),
                                   ],
@@ -3603,11 +3620,11 @@ class CoachingResultView extends StatelessWidget {
                                     minHeight: 6,
                                     value: progressValue,
                                     backgroundColor: isChallengeCompleted
-                                        ? Colors.green.withOpacity(0.2)
+                                        ? Colors.green.withValues(alpha: 0.2)
                                         : Theme.of(context)
                                             .colorScheme
                                             .onTertiaryContainer
-                                            .withOpacity(0.1),
+                                            .withValues(alpha: 0.1),
                                     valueColor: AlwaysStoppedAnimation<Color>(
                                         isChallengeCompleted
                                             ? Colors.green
@@ -3857,8 +3874,10 @@ class CoachingResultView extends StatelessWidget {
           shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(16),
               side: BorderSide(
-                  color:
-                      Theme.of(context).colorScheme.outline.withOpacity(0.2))),
+                  color: Theme.of(context)
+                      .colorScheme
+                      .outline
+                      .withValues(alpha: 0.2))),
           child: InkWell(
             borderRadius: BorderRadius.circular(16),
             onTap: () {
@@ -3938,8 +3957,10 @@ class CoachingResultView extends StatelessWidget {
           shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(16),
               side: BorderSide(
-                  color:
-                      Theme.of(context).colorScheme.outline.withOpacity(0.2))),
+                  color: Theme.of(context)
+                      .colorScheme
+                      .outline
+                      .withValues(alpha: 0.2))),
           child: Padding(
             padding: const EdgeInsets.all(20.0),
             child: MarkdownBody(
@@ -3994,9 +4015,9 @@ class CoachingResultView extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
-        color: color.withOpacity(0.1),
+        color: color.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: color.withOpacity(0.3)),
+        border: Border.all(color: color.withValues(alpha: 0.3)),
       ),
       child: Text(label,
           style: TextStyle(
@@ -4043,7 +4064,7 @@ class CoachingResultView extends StatelessWidget {
                 child: CircularProgressIndicator(
                   value: value / 100.0,
                   color: color,
-                  backgroundColor: color.withOpacity(0.1),
+                  backgroundColor: color.withValues(alpha: 0.1),
                   strokeWidth: 4,
                 ),
               ),
@@ -4141,7 +4162,7 @@ class _CoachingScoreChartState extends State<CoachingScoreChart> {
     seriesList.add(charts.Series<_HistoryPoint, DateTime>(
       id: 'Volume',
       colorFn: (_, __) =>
-          charts.ColorUtil.fromDartColor(Colors.grey.withOpacity(0.3)),
+          charts.ColorUtil.fromDartColor(Colors.grey.withValues(alpha: 0.3)),
       domainFn: (p, _) => p.date,
       measureFn: (p, _) => p.tradeCount,
       data: dataPoints,
@@ -4450,8 +4471,10 @@ class TradeExecutionStatsView extends StatelessWidget {
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
           decoration: BoxDecoration(
-            color:
-                Theme.of(context).colorScheme.primaryContainer.withOpacity(0.3),
+            color: Theme.of(context)
+                .colorScheme
+                .primaryContainer
+                .withValues(alpha: 0.3),
             borderRadius: BorderRadius.circular(8),
           ),
           child: const Text("EXECUTION STATISTICS",
@@ -4590,7 +4613,8 @@ class TradeExecutionStatsView extends StatelessWidget {
                               child: CircularProgressIndicator(
                                 value: longPct / 100,
                                 strokeWidth: 10,
-                                backgroundColor: Colors.red.withOpacity(0.8),
+                                backgroundColor:
+                                    Colors.red.withValues(alpha: 0.8),
                                 valueColor: const AlwaysStoppedAnimation<Color>(
                                     Colors.green),
                               ),
@@ -4664,7 +4688,7 @@ class TradeExecutionStatsView extends StatelessWidget {
                                     Theme.of(context)
                                         .colorScheme
                                         .primary
-                                        .withOpacity(0.7),
+                                        .withValues(alpha: 0.7),
                                     Theme.of(context).colorScheme.primary
                                   ])
                             : null,
@@ -4672,7 +4696,7 @@ class TradeExecutionStatsView extends StatelessWidget {
                             ? null
                             : (Theme.of(context).brightness == Brightness.dark
                                 ? Colors.white10
-                                : Colors.grey.withOpacity(0.1)),
+                                : Colors.grey.withValues(alpha: 0.1)),
                         borderRadius: BorderRadius.circular(4),
                       ),
                     ),
@@ -4717,14 +4741,14 @@ class _StatCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: Theme.of(context).cardColor,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: color.withOpacity(0.15), width: 1.5),
+        border: Border.all(color: color.withValues(alpha: 0.15), width: 1.5),
         boxShadow: [
           BoxShadow(
-              color: color.withOpacity(0.1),
+              color: color.withValues(alpha: 0.1),
               blurRadius: 8,
               offset: const Offset(0, 4)),
           BoxShadow(
-              color: Colors.black.withOpacity(0.03),
+              color: Colors.black.withValues(alpha: 0.03),
               blurRadius: 2,
               offset: const Offset(0, 1))
         ],
@@ -4735,7 +4759,7 @@ class _StatCard extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(
-              color: color.withOpacity(0.1),
+              color: color.withValues(alpha: 0.1),
               shape: BoxShape.circle,
             ),
             child: Icon(icon, color: color, size: 24),
@@ -4778,8 +4802,10 @@ class _InsightItem extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final bgColor = isPositive
-        ? (isDark ? Colors.green.withOpacity(0.1) : Colors.green.shade50)
-        : (isDark ? color.withOpacity(0.1) : color.withOpacity(0.05));
+        ? (isDark ? Colors.green.withValues(alpha: 0.1) : Colors.green.shade50)
+        : (isDark
+            ? color.withValues(alpha: 0.1)
+            : color.withValues(alpha: 0.05));
 
     Color iconColor;
     Color textColor;
@@ -4794,17 +4820,20 @@ class _InsightItem extends StatelessWidget {
         iconColor = isDark ? mc.shade200 : mc;
         textColor = isDark ? mc.shade100 : mc.shade900;
       } else {
-        iconColor = isDark ? color.withOpacity(0.8) : color;
-        textColor =
-            isDark ? Colors.white.withOpacity(0.9) : color.withOpacity(0.9);
+        iconColor = isDark ? color.withValues(alpha: 0.8) : color;
+        textColor = isDark
+            ? Colors.white.withValues(alpha: 0.9)
+            : color.withValues(alpha: 0.9);
       }
     }
 
     final borderColor = isPositive
         ? (isDark
-            ? Colors.green.withOpacity(0.3)
-            : Colors.green.withOpacity(0.2))
-        : (isDark ? color.withOpacity(0.3) : color.withOpacity(0.2));
+            ? Colors.green.withValues(alpha: 0.3)
+            : Colors.green.withValues(alpha: 0.2))
+        : (isDark
+            ? color.withValues(alpha: 0.3)
+            : color.withValues(alpha: 0.2));
 
     return AnimatedContainer(
       duration: const Duration(milliseconds: 300),
@@ -4816,7 +4845,7 @@ class _InsightItem extends StatelessWidget {
         border: Border.all(color: borderColor, width: 1.5),
         boxShadow: [
           BoxShadow(
-            color: color.withOpacity(0.08),
+            color: color.withValues(alpha: 0.08),
             blurRadius: 8,
             offset: const Offset(0, 2),
           ),
@@ -4828,7 +4857,7 @@ class _InsightItem extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(
-              color: iconColor.withOpacity(0.15),
+              color: iconColor.withValues(alpha: 0.15),
               borderRadius: BorderRadius.circular(10),
             ),
             child: Icon(icon, color: iconColor, size: 20),
@@ -4889,15 +4918,15 @@ class _LoadingSkeletonState extends State<_LoadingSkeleton>
             Theme.of(context)
                 .colorScheme
                 .surfaceContainerHighest
-                .withOpacity(0.3),
+                .withValues(alpha: 0.3),
             Theme.of(context)
                 .colorScheme
                 .surfaceContainerHighest
-                .withOpacity(0.5),
+                .withValues(alpha: 0.5),
             Theme.of(context)
                 .colorScheme
                 .surfaceContainerHighest
-                .withOpacity(0.3),
+                .withValues(alpha: 0.3),
           ],
           stops: const [0.0, 0.5, 1.0],
         ),

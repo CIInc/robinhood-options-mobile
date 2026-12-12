@@ -75,9 +75,9 @@ class _InvestorGroupDetailWidgetState extends State<InvestorGroupDetailWidget> {
 
   Color _getBadgeBackground(Color lightColor) {
     if (_isDarkTheme) {
-      return lightColor.withOpacity(0.3);
+      return lightColor.withValues(alpha: 0.3);
     }
-    return lightColor.withOpacity(0.15);
+    return lightColor.withValues(alpha: 0.15);
   }
 
   @override
@@ -267,15 +267,15 @@ class _InvestorGroupDetailWidgetState extends State<InvestorGroupDetailWidget> {
           colors: [
             Theme.of(context)
                 .primaryColor
-                .withOpacity(_isDarkTheme ? 0.15 : 0.1),
+                .withValues(alpha: _isDarkTheme ? 0.15 : 0.1),
             Theme.of(context)
                 .primaryColor
-                .withOpacity(_isDarkTheme ? 0.05 : 0.05),
+                .withValues(alpha: _isDarkTheme ? 0.05 : 0.05),
           ],
         ),
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: Theme.of(context).primaryColor.withOpacity(0.3),
+          color: Theme.of(context).primaryColor.withValues(alpha: 0.3),
           width: 1,
         ),
       ),
@@ -293,14 +293,14 @@ class _InvestorGroupDetailWidgetState extends State<InvestorGroupDetailWidget> {
                     end: Alignment.bottomRight,
                     colors: [
                       Theme.of(context).primaryColor,
-                      Theme.of(context).primaryColor.withOpacity(0.7),
+                      Theme.of(context).primaryColor.withValues(alpha: 0.7),
                     ],
                   ),
                   boxShadow: [
                     BoxShadow(
                       color: Theme.of(context)
                           .primaryColor
-                          .withOpacity(_isDarkTheme ? 0.2 : 0.3),
+                          .withValues(alpha: _isDarkTheme ? 0.2 : 0.3),
                       blurRadius: 8,
                       offset: const Offset(0, 4),
                     ),
@@ -743,7 +743,7 @@ class _InvestorGroupDetailWidgetState extends State<InvestorGroupDetailWidget> {
   Widget _buildOverviewCard(InvestorGroup group, bool isMember) {
     return Card(
       elevation: 0,
-      shadowColor: Colors.black.withOpacity(0.1),
+      shadowColor: Colors.black.withValues(alpha: 0.1),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
         side: BorderSide(color: _getCardBorderColor(), width: 1),
@@ -760,7 +760,7 @@ class _InvestorGroupDetailWidgetState extends State<InvestorGroupDetailWidget> {
                   decoration: BoxDecoration(
                     color: Theme.of(context)
                         .primaryColor
-                        .withOpacity(_isDarkTheme ? 0.15 : 0.1),
+                        .withValues(alpha: _isDarkTheme ? 0.15 : 0.1),
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Icon(Icons.info_outline,
@@ -974,7 +974,7 @@ class _InvestorGroupDetailWidgetState extends State<InvestorGroupDetailWidget> {
   Widget _buildPerformanceCard(InvestorGroup group) {
     return Card(
       elevation: 0,
-      shadowColor: Colors.black.withOpacity(0.1),
+      shadowColor: Colors.black.withValues(alpha: 0.1),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
         side: BorderSide(color: _getCardBorderColor(), width: 1),
@@ -996,8 +996,8 @@ class _InvestorGroupDetailWidgetState extends State<InvestorGroupDetailWidget> {
                   Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color:
-                          Colors.green.withOpacity(_isDarkTheme ? 0.15 : 0.1),
+                      color: Colors.green
+                          .withValues(alpha: _isDarkTheme ? 0.15 : 0.1),
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: const Icon(Icons.trending_up,
@@ -1100,7 +1100,7 @@ class _InvestorGroupDetailWidgetState extends State<InvestorGroupDetailWidget> {
   Widget _buildAnalysisBoardCard(InvestorGroup group, bool isMember) {
     return Card(
       elevation: 0,
-      shadowColor: Colors.black.withOpacity(0.1),
+      shadowColor: Colors.black.withValues(alpha: 0.1),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
         side: BorderSide(color: _getCardBorderColor(), width: 1),
@@ -1504,7 +1504,7 @@ class _InvestorGroupDetailWidgetState extends State<InvestorGroupDetailWidget> {
   Widget _buildActivityFeedCard(InvestorGroup group, bool isMember) {
     return Card(
       elevation: 0,
-      shadowColor: Colors.black.withOpacity(0.1),
+      shadowColor: Colors.black.withValues(alpha: 0.1),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
         side: BorderSide(color: _getCardBorderColor(), width: 1),
@@ -1537,8 +1537,8 @@ class _InvestorGroupDetailWidgetState extends State<InvestorGroupDetailWidget> {
                             Container(
                               padding: const EdgeInsets.all(12),
                               decoration: BoxDecoration(
-                                color: Colors.deepOrange
-                                    .withOpacity(_isDarkTheme ? 0.15 : 0.1),
+                                color: Colors.deepOrange.withValues(
+                                    alpha: _isDarkTheme ? 0.15 : 0.1),
                                 borderRadius: BorderRadius.circular(12),
                               ),
                               child: const Icon(Icons.dynamic_feed,
@@ -1567,7 +1567,7 @@ class _InvestorGroupDetailWidgetState extends State<InvestorGroupDetailWidget> {
                               horizontal: 12, vertical: 6),
                           decoration: BoxDecoration(
                             color: Colors.deepOrange
-                                .withOpacity(_isDarkTheme ? 0.2 : 0.15),
+                                .withValues(alpha: _isDarkTheme ? 0.2 : 0.15),
                             borderRadius: BorderRadius.circular(20),
                           ),
                           child: Text(
@@ -1638,7 +1638,7 @@ class _InvestorGroupDetailWidgetState extends State<InvestorGroupDetailWidget> {
     if (!isMember) {
       return Card(
         elevation: 0,
-        shadowColor: Colors.black.withOpacity(0.1),
+        shadowColor: Colors.black.withValues(alpha: 0.1),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
           side: BorderSide(color: _getCardBorderColor(), width: 1),
@@ -1653,7 +1653,8 @@ class _InvestorGroupDetailWidgetState extends State<InvestorGroupDetailWidget> {
                   Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: Colors.grey.withOpacity(_isDarkTheme ? 0.15 : 0.1),
+                      color: Colors.grey
+                          .withValues(alpha: _isDarkTheme ? 0.15 : 0.1),
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Icon(Icons.bookmark_outline,
@@ -1671,8 +1672,8 @@ class _InvestorGroupDetailWidgetState extends State<InvestorGroupDetailWidget> {
                     child: Chip(
                       label: const Text('Members Only',
                           style: TextStyle(fontSize: 12)),
-                      backgroundColor:
-                          Colors.grey.withOpacity(_isDarkTheme ? 0.2 : 0.1),
+                      backgroundColor: Colors.grey
+                          .withValues(alpha: _isDarkTheme ? 0.2 : 0.1),
                     ),
                   ),
                 ],
@@ -1693,7 +1694,7 @@ class _InvestorGroupDetailWidgetState extends State<InvestorGroupDetailWidget> {
     final watchlistService = GroupWatchlistService();
     return Card(
       elevation: 0,
-      shadowColor: Colors.black.withOpacity(0.1),
+      shadowColor: Colors.black.withValues(alpha: 0.1),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
         side: BorderSide(color: _getCardBorderColor(), width: 1),
@@ -1737,7 +1738,8 @@ class _InvestorGroupDetailWidgetState extends State<InvestorGroupDetailWidget> {
                                 color: Theme.of(context)
                                     .colorScheme
                                     .primary
-                                    .withOpacity(_isDarkTheme ? 0.15 : 0.1),
+                                    .withValues(
+                                        alpha: _isDarkTheme ? 0.15 : 0.1),
                                 borderRadius: BorderRadius.circular(12),
                               ),
                               child: Icon(Icons.bookmark_outline,
@@ -1768,7 +1770,7 @@ class _InvestorGroupDetailWidgetState extends State<InvestorGroupDetailWidget> {
                           color: Theme.of(context)
                               .colorScheme
                               .primary
-                              .withOpacity(_isDarkTheme ? 0.2 : 0.15),
+                              .withValues(alpha: _isDarkTheme ? 0.2 : 0.15),
                           borderRadius: BorderRadius.circular(20),
                         ),
                         child: Text(
@@ -1826,7 +1828,7 @@ class _InvestorGroupDetailWidgetState extends State<InvestorGroupDetailWidget> {
                                             color: Theme.of(context)
                                                 .colorScheme
                                                 .primary
-                                                .withOpacity(0.2),
+                                                .withValues(alpha: 0.2),
                                             borderRadius:
                                                 BorderRadius.circular(4),
                                           ),
@@ -1884,7 +1886,7 @@ class _InvestorGroupDetailWidgetState extends State<InvestorGroupDetailWidget> {
   Widget _buildChatCard(InvestorGroup group, bool isMember) {
     return Card(
       elevation: 0,
-      shadowColor: Colors.black.withOpacity(0.1),
+      shadowColor: Colors.black.withValues(alpha: 0.1),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
         side: BorderSide(color: _getCardBorderColor(), width: 1),
@@ -1908,7 +1910,8 @@ class _InvestorGroupDetailWidgetState extends State<InvestorGroupDetailWidget> {
                   Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: Colors.grey.withOpacity(_isDarkTheme ? 0.15 : 0.1),
+                      color: Colors.grey
+                          .withValues(alpha: _isDarkTheme ? 0.15 : 0.1),
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Icon(Icons.chat_bubble_outline,
@@ -2630,10 +2633,12 @@ class _InvestorGroupDetailWidgetState extends State<InvestorGroupDetailWidget> {
         );
       }
 
-      await Share.share(
-        shareText,
-        subject: 'Investor Group Invitation',
-        sharePositionOrigin: sharePositionOrigin,
+      await SharePlus.instance.share(
+        ShareParams(
+          text: shareText,
+          subject: 'Investor Group Invitation',
+          sharePositionOrigin: sharePositionOrigin,
+        ),
       );
     } catch (e) {
       // Silently handle user cancellation, only show error for actual failures

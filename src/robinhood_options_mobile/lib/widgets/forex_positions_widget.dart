@@ -426,13 +426,13 @@ class _ForexPositionsWidgetState extends State<ForexPositionsWidget> {
                       color: Theme.of(context)
                           .colorScheme
                           .primaryContainer
-                          .withOpacity(0.5),
+                          .withValues(alpha: 0.5),
                       borderRadius: BorderRadius.circular(12),
                       border: Border.all(
                         color: Theme.of(context)
                             .colorScheme
                             .primary
-                            .withOpacity(0.3),
+                            .withValues(alpha: 0.3),
                         width: 1,
                       ),
                     ),
@@ -461,7 +461,7 @@ class _ForexPositionsWidgetState extends State<ForexPositionsWidget> {
                                       color: Theme.of(context)
                                           .colorScheme
                                           .onPrimaryContainer
-                                          .withOpacity(0.7),
+                                          .withValues(alpha: 0.7),
                                       fontSize: 10,
                                       fontWeight: FontWeight.w500,
                                       height: 1.2,
@@ -525,13 +525,13 @@ class _ForexPositionsWidgetState extends State<ForexPositionsWidget> {
                       color: Theme.of(context)
                           .colorScheme
                           .secondaryContainer
-                          .withOpacity(0.5),
+                          .withValues(alpha: 0.5),
                       borderRadius: BorderRadius.circular(12),
                       border: Border.all(
                         color: Theme.of(context)
                             .colorScheme
                             .secondary
-                            .withOpacity(0.3),
+                            .withValues(alpha: 0.3),
                         width: 1,
                       ),
                     ),
@@ -545,7 +545,7 @@ class _ForexPositionsWidgetState extends State<ForexPositionsWidget> {
                             color: Theme.of(context)
                                 .colorScheme
                                 .secondary
-                                .withOpacity(0.2),
+                                .withValues(alpha: 0.2),
                             borderRadius: BorderRadius.circular(4),
                           ),
                           child: Icon(
@@ -574,7 +574,7 @@ class _ForexPositionsWidgetState extends State<ForexPositionsWidget> {
                                       color: Theme.of(context)
                                           .colorScheme
                                           .onSecondaryContainer
-                                          .withOpacity(0.7),
+                                          .withValues(alpha: 0.7),
                                       fontSize: 10,
                                       fontWeight: FontWeight.w500,
                                       height: 1.2,

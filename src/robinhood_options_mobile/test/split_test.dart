@@ -225,6 +225,7 @@ void main() {
       expect(payment.splitUrl,
           'https://api.robinhood.com/corp_actions/v2/splits/split-uuid-999/');
       expect(
+          // ignore: unrelated_type_equality_checks
           payment.split ==
               'https://api.robinhood.com/corp_actions/v2/splits/split-uuid-999/',
           isTrue);
@@ -370,6 +371,7 @@ void main() {
       expect(payment.split!.direction, 'forward');
       expect(payment.split!.effectiveDate, DateTime.parse('2022-06-06'));
       // Backwards compatible equality with string ID
+      // ignore: unrelated_type_equality_checks
       expect(payment.split == 'd592308d-2f8a-4066-854b-02cbb689db85', isTrue);
 
       final roundtrip = SplitPayment.fromJson(payment.toJson());

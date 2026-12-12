@@ -123,7 +123,7 @@ class _WhaleWatchDashboardWidgetState extends State<WhaleWatchDashboardWidget> {
           const SizedBox(height: 12),
           LinearProgressIndicator(
             value: buyPercent,
-            backgroundColor: Colors.red.withOpacity(0.3),
+            backgroundColor: Colors.red.withValues(alpha: 0.3),
             color: Colors.green,
             minHeight: 12,
             borderRadius: BorderRadius.circular(6),
@@ -226,8 +226,8 @@ class _WhaleWatchDashboardWidgetState extends State<WhaleWatchDashboardWidget> {
     return ListTile(
       leading: CircleAvatar(
         backgroundColor: tx.isBuy
-            ? Colors.green.withOpacity(0.1)
-            : Colors.red.withOpacity(0.1),
+            ? Colors.green.withValues(alpha: 0.1)
+            : Colors.red.withValues(alpha: 0.1),
         child: Icon(
           tx.isBuy ? Icons.arrow_upward : Icons.arrow_downward,
           color: tx.isBuy ? Colors.green : Colors.red,

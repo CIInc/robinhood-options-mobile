@@ -124,7 +124,7 @@ class _GroupWatchlistsWidgetState extends State<GroupWatchlistsWidget> {
           ],
         ),
         backgroundColor: Theme.of(context).brightness == Brightness.dark
-            ? Colors.green[900]?.withOpacity(0.8)
+            ? Colors.green[900]?.withValues(alpha: 0.8)
             : Colors.green[800],
         duration: const Duration(seconds: 2),
       ),
@@ -148,7 +148,7 @@ class _GroupWatchlistsWidgetState extends State<GroupWatchlistsWidget> {
           ],
         ),
         backgroundColor: Theme.of(context).brightness == Brightness.dark
-            ? Colors.red[900]?.withOpacity(0.8)
+            ? Colors.red[900]?.withValues(alpha: 0.8)
             : Colors.red[800],
         duration: const Duration(seconds: 4),
       ),
@@ -408,7 +408,7 @@ class _GroupWatchlistsWidgetState extends State<GroupWatchlistsWidget> {
                               .textTheme
                               .bodySmall
                               ?.color
-                              ?.withOpacity(0.7),
+                              ?.withValues(alpha: 0.7),
                           fontWeight: FontWeight.w500,
                         ),
                   ),
@@ -506,7 +506,9 @@ class _GroupWatchlistsWidgetState extends State<GroupWatchlistsWidget> {
                       width: 150,
                       height: 20,
                       decoration: BoxDecoration(
-                        color: Theme.of(context).dividerColor.withOpacity(0.1),
+                        color: Theme.of(context)
+                            .dividerColor
+                            .withValues(alpha: 0.1),
                         borderRadius: BorderRadius.circular(4),
                       ),
                     ),
@@ -515,7 +517,9 @@ class _GroupWatchlistsWidgetState extends State<GroupWatchlistsWidget> {
                       width: 250,
                       height: 14,
                       decoration: BoxDecoration(
-                        color: Theme.of(context).dividerColor.withOpacity(0.1),
+                        color: Theme.of(context)
+                            .dividerColor
+                            .withValues(alpha: 0.1),
                         borderRadius: BorderRadius.circular(4),
                       ),
                     ),
@@ -524,7 +528,9 @@ class _GroupWatchlistsWidgetState extends State<GroupWatchlistsWidget> {
                       width: 80,
                       height: 24,
                       decoration: BoxDecoration(
-                        color: Theme.of(context).dividerColor.withOpacity(0.1),
+                        color: Theme.of(context)
+                            .dividerColor
+                            .withValues(alpha: 0.1),
                         borderRadius: BorderRadius.circular(8),
                       ),
                     ),
@@ -561,7 +567,7 @@ class _GroupWatchlistsWidgetState extends State<GroupWatchlistsWidget> {
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
                   color: (isNetworkError ? Colors.orange : Colors.red)
-                      .withOpacity(0.1),
+                      .withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Icon(
@@ -588,7 +594,7 @@ class _GroupWatchlistsWidgetState extends State<GroupWatchlistsWidget> {
                           .textTheme
                           .bodyMedium
                           ?.color
-                          ?.withOpacity(0.7),
+                          ?.withValues(alpha: 0.7),
                     ),
                 textAlign: TextAlign.center,
               ),
@@ -626,7 +632,10 @@ class _GroupWatchlistsWidgetState extends State<GroupWatchlistsWidget> {
             Container(
               padding: const EdgeInsets.all(20),
               decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.primary.withOpacity(0.1),
+                color: Theme.of(context)
+                    .colorScheme
+                    .primary
+                    .withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Icon(
@@ -650,7 +659,7 @@ class _GroupWatchlistsWidgetState extends State<GroupWatchlistsWidget> {
                         .textTheme
                         .bodyMedium
                         ?.color
-                        ?.withOpacity(0.7),
+                        ?.withValues(alpha: 0.7),
                   ),
               textAlign: TextAlign.center,
             ),
@@ -677,7 +686,10 @@ class _GroupWatchlistsWidgetState extends State<GroupWatchlistsWidget> {
               Icon(
                 Icons.search_off,
                 size: 64,
-                color: Theme.of(context).colorScheme.primary.withOpacity(0.5),
+                color: Theme.of(context)
+                    .colorScheme
+                    .primary
+                    .withValues(alpha: 0.5),
               ),
               const SizedBox(height: 16),
               Text(
@@ -692,7 +704,7 @@ class _GroupWatchlistsWidgetState extends State<GroupWatchlistsWidget> {
                           .textTheme
                           .bodyMedium
                           ?.color
-                          ?.withOpacity(0.7),
+                          ?.withValues(alpha: 0.7),
                     ),
               ),
             ],
@@ -859,7 +871,7 @@ class _GroupWatchlistsWidgetState extends State<GroupWatchlistsWidget> {
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
                   color: Theme.of(context).brightness == Brightness.dark
-                      ? Colors.red[900]?.withOpacity(0.2)
+                      ? Colors.red[900]?.withValues(alpha: 0.2)
                       : Colors.red[50],
                   borderRadius: BorderRadius.circular(8),
                 ),
@@ -948,7 +960,7 @@ class GroupWatchlistCard extends StatelessWidget {
   Widget build(BuildContext context) {
     // Determine colors for badges here to reuse
     final primaryColor = Theme.of(context).colorScheme.primary;
-    final primaryLight = primaryColor.withOpacity(0.1);
+    final primaryLight = primaryColor.withValues(alpha: 0.1);
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Semantics(
@@ -1023,7 +1035,7 @@ class GroupWatchlistCard extends StatelessWidget {
                                   ? primaryLight
                                   : Theme.of(context)
                                       .dividerColor
-                                      .withOpacity(0.1),
+                                      .withValues(alpha: 0.1),
                               borderRadius: BorderRadius.circular(4),
                             ),
                             child: Row(
@@ -1127,7 +1139,7 @@ class GroupWatchlistCard extends StatelessWidget {
                                 .textTheme
                                 .bodySmall
                                 ?.color
-                                ?.withOpacity(0.7),
+                                ?.withValues(alpha: 0.7),
                           ),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
@@ -1155,7 +1167,7 @@ class GroupWatchlistCard extends StatelessWidget {
                         color:
                             isDark ? Colors.orange[400]! : Colors.orange[800]!,
                         bgColor: isDark
-                            ? Colors.orange[900]!.withOpacity(0.3)
+                            ? Colors.orange[900]!.withValues(alpha: 0.3)
                             : Colors.orange[100]!,
                       ),
                     if (isCreator)
@@ -1165,7 +1177,7 @@ class GroupWatchlistCard extends StatelessWidget {
                         label: 'Owner',
                         color: isDark ? Colors.amber[400]! : Colors.amber[700]!,
                         bgColor: isDark
-                            ? Colors.amber[900]!.withOpacity(0.3)
+                            ? Colors.amber[900]!.withValues(alpha: 0.3)
                             : Colors.amber[100]!,
                       ),
                   ],
@@ -1179,7 +1191,7 @@ class GroupWatchlistCard extends StatelessWidget {
                             .textTheme
                             .bodySmall
                             ?.color
-                            ?.withOpacity(0.5),
+                            ?.withValues(alpha: 0.5),
                       ),
                 ),
               ],

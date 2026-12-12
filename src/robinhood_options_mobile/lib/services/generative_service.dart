@@ -830,20 +830,23 @@ Follow the table with a strategic breakdown:
               .map((c) => {
                     'role': c.role,
                     'parts': c.parts.map((p) {
-                      if (p is TextPart)
+                      if (p is TextPart) {
                         return {'type': 'text', 'text': p.text};
-                      if (p is FunctionCall)
+                      }
+                      if (p is FunctionCall) {
                         return {
                           'type': 'functionCall',
                           'name': p.name,
                           'args': p.args
                         };
-                      if (p is FunctionResponse)
+                      }
+                      if (p is FunctionResponse) {
                         return {
                           'type': 'functionResponse',
                           'name': p.name,
                           'response': p.response
                         };
+                      }
                       return {'type': 'unknown', 'string': p.toString()};
                     }).toList(),
                   })
@@ -1173,18 +1176,20 @@ Follow the table with a strategic breakdown:
                   'role': c.role,
                   'parts': c.parts.map((p) {
                     if (p is TextPart) return {'type': 'text', 'text': p.text};
-                    if (p is FunctionCall)
+                    if (p is FunctionCall) {
                       return {
                         'type': 'functionCall',
                         'name': p.name,
                         'args': p.args
                       };
-                    if (p is FunctionResponse)
+                    }
+                    if (p is FunctionResponse) {
                       return {
                         'type': 'functionResponse',
                         'name': p.name,
                         'response': p.response
                       };
+                    }
                     return {'type': 'unknown', 'string': p.toString()};
                   }).toList(),
                 })

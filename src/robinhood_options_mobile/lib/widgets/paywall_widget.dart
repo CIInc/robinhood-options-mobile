@@ -217,7 +217,7 @@ class _PaywallWidgetState extends State<PaywallWidget> {
                 end: Alignment.bottomCenter,
                 colors: [
                   colorScheme.surface,
-                  colorScheme.primaryContainer.withOpacity(0.3),
+                  colorScheme.primaryContainer.withValues(alpha: 0.3),
                   colorScheme.surface,
                 ],
               ),
@@ -267,8 +267,8 @@ class _PaywallWidgetState extends State<PaywallWidget> {
                                   shape: BoxShape.circle,
                                   boxShadow: [
                                     BoxShadow(
-                                      color:
-                                          colorScheme.primary.withOpacity(0.4),
+                                      color: colorScheme.primary
+                                          .withValues(alpha: 0.4),
                                       blurRadius: 20,
                                       spreadRadius: 5,
                                     ),
@@ -298,7 +298,7 @@ class _PaywallWidgetState extends State<PaywallWidget> {
                                   textAlign: TextAlign.center,
                                   style: theme.textTheme.bodyLarge?.copyWith(
                                     color: theme.textTheme.bodyMedium?.color
-                                        ?.withOpacity(0.7),
+                                        ?.withValues(alpha: 0.7),
                                     fontSize: 16,
                                   ),
                                 ),
@@ -322,7 +322,7 @@ class _PaywallWidgetState extends State<PaywallWidget> {
                                       padding: const EdgeInsets.all(8),
                                       decoration: BoxDecoration(
                                         color: colorScheme.primary
-                                            .withOpacity(0.1),
+                                            .withValues(alpha: 0.1),
                                         borderRadius: BorderRadius.circular(8),
                                       ),
                                       child: Icon(feature['icon'] as IconData,
@@ -351,10 +351,10 @@ class _PaywallWidgetState extends State<PaywallWidget> {
                               padding: const EdgeInsets.all(12),
                               margin: const EdgeInsets.only(bottom: 24),
                               decoration: BoxDecoration(
-                                color: Colors.red.withOpacity(0.1),
+                                color: Colors.red.withValues(alpha: 0.1),
                                 borderRadius: BorderRadius.circular(8),
                                 border: Border.all(
-                                    color: Colors.red.withOpacity(0.3)),
+                                    color: Colors.red.withValues(alpha: 0.3)),
                               ),
                               child: Row(
                                 children: [
@@ -471,7 +471,7 @@ class _PaywallWidgetState extends State<PaywallWidget> {
                                           decoration: BoxDecoration(
                                             color: colorScheme
                                                 .surfaceContainerHighest
-                                                .withOpacity(0.5),
+                                                .withValues(alpha: 0.5),
                                             borderRadius:
                                                 BorderRadius.circular(12),
                                           ),
@@ -513,7 +513,7 @@ class _PaywallWidgetState extends State<PaywallWidget> {
                                         decoration: BoxDecoration(
                                           border: Border.all(
                                               color: colorScheme.outline
-                                                  .withOpacity(0.2)),
+                                                  .withValues(alpha: 0.2)),
                                           borderRadius:
                                               BorderRadius.circular(12),
                                         ),
@@ -539,7 +539,8 @@ class _PaywallWidgetState extends State<PaywallWidget> {
                                                   style: TextStyle(
                                                       color: colorScheme
                                                           .onSurface
-                                                          .withOpacity(0.7),
+                                                          .withValues(
+                                                              alpha: 0.7),
                                                       height: 1.4)),
                                             )
                                           ],
@@ -634,7 +635,7 @@ class _PaywallWidgetState extends State<PaywallWidget> {
         ),
         boxShadow: [
           BoxShadow(
-            color: Theme.of(context).colorScheme.primary.withOpacity(0.3),
+            color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.3),
             blurRadius: 10,
             offset: const Offset(0, 4),
           ),

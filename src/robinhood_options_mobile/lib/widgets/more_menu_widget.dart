@@ -148,7 +148,7 @@ class _MoreMenuBottomSheetState extends State<MoreMenuBottomSheet> {
                         color: Theme.of(context)
                             .colorScheme
                             .primaryContainer
-                            .withOpacity(0.5),
+                            .withValues(alpha: 0.5),
                         borderRadius: BorderRadius.circular(8),
                       ),
                       child: Icon(
@@ -457,7 +457,7 @@ class _MoreMenuBottomSheetState extends State<MoreMenuBottomSheet> {
                         color: Theme.of(context)
                             .colorScheme
                             .secondaryContainer
-                            .withOpacity(0.5),
+                            .withValues(alpha: 0.5),
                         borderRadius: BorderRadius.circular(8),
                       ),
                       child: Icon(
@@ -531,7 +531,7 @@ class _MoreMenuBottomSheetState extends State<MoreMenuBottomSheet> {
                               color: Theme.of(context)
                                   .colorScheme
                                   .secondaryContainer
-                                  .withOpacity(0.5),
+                                  .withValues(alpha: 0.5),
                               borderRadius: BorderRadius.circular(8),
                             ),
                             child: IconButton(
@@ -591,7 +591,7 @@ class _MoreMenuBottomSheetState extends State<MoreMenuBottomSheet> {
                               color: Theme.of(context)
                                   .colorScheme
                                   .secondaryContainer
-                                  .withOpacity(0.5),
+                                  .withValues(alpha: 0.5),
                               borderRadius: BorderRadius.circular(8),
                             ),
                             child: IconButton(
@@ -647,7 +647,7 @@ class _MoreMenuBottomSheetState extends State<MoreMenuBottomSheet> {
                               color: Theme.of(context)
                                   .colorScheme
                                   .secondaryContainer
-                                  .withOpacity(0.5),
+                                  .withValues(alpha: 0.5),
                               borderRadius: BorderRadius.circular(8),
                             ),
                             child: IconButton(
@@ -703,7 +703,7 @@ class _MoreMenuBottomSheetState extends State<MoreMenuBottomSheet> {
                               color: Theme.of(context)
                                   .colorScheme
                                   .secondaryContainer
-                                  .withOpacity(0.5),
+                                  .withValues(alpha: 0.5),
                               borderRadius: BorderRadius.circular(8),
                             ),
                             child: IconButton(
@@ -759,7 +759,7 @@ class _MoreMenuBottomSheetState extends State<MoreMenuBottomSheet> {
                               color: Theme.of(context)
                                   .colorScheme
                                   .secondaryContainer
-                                  .withOpacity(0.5),
+                                  .withValues(alpha: 0.5),
                               borderRadius: BorderRadius.circular(8),
                             ),
                             child: IconButton(
@@ -815,7 +815,7 @@ class _MoreMenuBottomSheetState extends State<MoreMenuBottomSheet> {
                               color: Theme.of(context)
                                   .colorScheme
                                   .secondaryContainer
-                                  .withOpacity(0.5),
+                                  .withValues(alpha: 0.5),
                               borderRadius: BorderRadius.circular(8),
                             ),
                             child: IconButton(
@@ -871,7 +871,7 @@ class _MoreMenuBottomSheetState extends State<MoreMenuBottomSheet> {
                               color: Theme.of(context)
                                   .colorScheme
                                   .secondaryContainer
-                                  .withOpacity(0.5),
+                                  .withValues(alpha: 0.5),
                               borderRadius: BorderRadius.circular(8),
                             ),
                             child: IconButton(

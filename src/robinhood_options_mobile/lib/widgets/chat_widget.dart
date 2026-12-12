@@ -1010,13 +1010,13 @@ class _ChatWidgetState extends State<ChatWidget> {
                             padding: const EdgeInsets.all(10),
                             decoration: BoxDecoration(
                               color: isAuthorized
-                                  ? Colors.green.withOpacity(0.08)
-                                  : Colors.amber.withOpacity(0.08),
+                                  ? Colors.green.withValues(alpha: 0.08)
+                                  : Colors.amber.withValues(alpha: 0.08),
                               borderRadius: BorderRadius.circular(8),
                               border: Border.all(
                                 color: isAuthorized
-                                    ? Colors.green.withOpacity(0.5)
-                                    : Colors.amber.withOpacity(0.5),
+                                    ? Colors.green.withValues(alpha: 0.5)
+                                    : Colors.amber.withValues(alpha: 0.5),
                                 width: 0.8,
                               ),
                             ),

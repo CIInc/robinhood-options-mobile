@@ -5,7 +5,6 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 //import 'package:charts_flutter/flutter.dart' as charts;
 import 'package:community_charts_flutter/community_charts_flutter.dart'
@@ -523,7 +522,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
     }
 
     double sumOrZero(Iterable<double?> values) =>
-        values.fold(0.0, (sum, value) => sum + (value ?? 0.0));
+        values.fold(0.0, (total, value) => total + (value ?? 0.0));
 
     return Portfolio(
       'aggregate',
@@ -1028,27 +1027,27 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
     if (data.portfolios.isNotEmpty) {
       portfolioValue = data.portfolios
           .map((p) => (p.equity ?? p.marketValue ?? 0.0))
-          .fold<double>(0.0, (sum, value) => sum + value);
+          .fold<double>(0.0, (total, value) => total + value);
     }
 
     if ((portfolioValue == null || portfolioValue == 0) &&
         data.accounts.isNotEmpty) {
       final accountTotal = data.accounts
           .map((a) => (a.totalValue ?? 0.0))
-          .fold<double>(0.0, (sum, value) => sum + value);
+          .fold<double>(0.0, (total, value) => total + value);
       if (accountTotal > 0) {
         portfolioValue = accountTotal;
       }
     }
 
     final stockValue = data.stockPositions
-        .fold<double>(0.0, (sum, position) => sum + position.marketValue);
+        .fold<double>(0.0, (total, position) => total + position.marketValue);
     final optionValue = data.optionPositions
-        .fold<double>(0.0, (sum, position) => sum + position.marketValue);
+        .fold<double>(0.0, (total, position) => total + position.marketValue);
     final forexValue = data.forexHoldings.fold<double>(
         0.0,
-        (sum, holding) =>
-            sum + (holding.quoteObj != null ? holding.marketValue : 0.0));
+        (total, holding) =>
+            total + (holding.quoteObj != null ? holding.marketValue : 0.0));
     final positionsTotal = stockValue + optionValue + forexValue;
 
     if (portfolioValue == null || portfolioValue == 0) {
@@ -2669,7 +2668,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
 
     if (portfolioStore.items.isEmpty) return null;
     final equity = portfolioStore.items
-        .fold<double>(0, (sum, portfolio) => sum + (portfolio.equity ?? 0));
+        .fold<double>(0, (total, portfolio) => total + (portfolio.equity ?? 0));
     return equity > 0 ? equity : null;
   }
 
@@ -2925,7 +2924,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
     }
 
     final totalValue = _brokerBreakdownRows.fold<double>(
-        0.0, (sum, row) => sum + row.totalValue);
+        0.0, (total, row) => total + row.totalValue);
     final accountStore = Provider.of<AccountStore>(context);
     final showBalances = accountStore.showBalances;
 
@@ -3234,7 +3233,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
     }
 
     final totalValue = _brokerBreakdownRows.fold<double>(
-        0.0, (sum, row) => sum + row.totalValue);
+        0.0, (total, row) => total + row.totalValue);
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),

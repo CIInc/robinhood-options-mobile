@@ -4461,7 +4461,7 @@ class _AgenticTradingSettingsWidgetState
                             padding: const EdgeInsets.symmetric(
                                 horizontal: 6, vertical: 2),
                             decoration: BoxDecoration(
-                              color: colorScheme.surfaceVariant
+                              color: colorScheme.surfaceContainerHighest
                                   .withValues(alpha: 0.5),
                               borderRadius: BorderRadius.circular(4),
                             ),
@@ -4972,7 +4972,7 @@ class _AgenticTradingSettingsWidgetState
                     await agenticTradingProvider.updateConfig(
                         newConfig, widget.userDocRef);
                   },
-            activeColor: Colors.blue,
+            activeThumbColor: Colors.blue,
             title: Wrap(
               crossAxisAlignment: WrapCrossAlignment.center,
               spacing: 8,
@@ -5042,7 +5042,7 @@ class _AgenticTradingSettingsWidgetState
                     .copyWith(requireApproval: value));
             agenticTradingProvider.updateConfig(newConfig, widget.userDocRef);
           },
-          activeColor: Colors.amber[800],
+          activeThumbColor: Colors.amber[800],
           title: Wrap(
             crossAxisAlignment: WrapCrossAlignment.center,
             spacing: 8,
