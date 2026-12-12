@@ -1,8 +1,9 @@
 import 'dart:convert';
 import 'package:mcp_dart/mcp_dart.dart' as mcp;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
+import 'package:robinhood_options_mobile/utils/markdown_styles.dart';
 import 'package:provider/provider.dart';
 import 'package:robinhood_options_mobile/model/chat_message.dart';
 import 'package:robinhood_options_mobile/model/forex_holding_store.dart';
@@ -1489,10 +1490,12 @@ class _ChatWidgetState extends State<ChatWidget> {
               child: MarkdownBody(
                 data: part.text!,
                 selectable: true,
-                styleSheet: MarkdownStyleSheet.fromTheme(theme).copyWith(
+                styleSheet: buildThemedMarkdownStyleSheet(
+                  theme,
                   tableColumnWidth: const IntrinsicColumnWidth(),
                   p: theme.textTheme.bodyLarge,
                   code: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurface,
                     fontFamily: 'monospace',
                     backgroundColor: theme.colorScheme.surfaceContainerHighest,
                   ),
@@ -1881,6 +1884,7 @@ class _AgenticTradeCardState extends State<AgenticTradeCard> {
     });
 
     await Future.delayed(const Duration(milliseconds: 800));
+    if (!mounted) return;
 
     try {
       final userStore = Provider.of<BrokerageUserStore>(context, listen: false);

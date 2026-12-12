@@ -30,7 +30,7 @@
     "updated_at": "2021-07-19T23:17:25.367967-04:00"
 }
 */
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:robinhood_options_mobile/model/forex_historicals.dart';
 import 'package:robinhood_options_mobile/model/forex_quote.dart';
 import 'package:robinhood_options_mobile/utils/json.dart';

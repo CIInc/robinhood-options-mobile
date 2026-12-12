@@ -4,7 +4,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:collection/collection.dart';
 import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
@@ -6006,8 +6006,10 @@ class _InstrumentWidgetState extends State<InstrumentWidget> {
                                     selectedListIds!.add(list.id);
                                   }
                                 });
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(content: Text("Error: $e")));
+                                if (context.mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(content: Text("Error: $e")));
+                                }
                               }
                             },
                           );
@@ -7361,7 +7363,7 @@ class _InstrumentWidgetState extends State<InstrumentWidget> {
                                     ),
                                   ),
                                 );
-                                if (result == true && mounted) {
+                                if (result == true && context.mounted) {
                                   final tradeSignalsProvider =
                                       Provider.of<TradeSignalsProvider>(context,
                                           listen: false);

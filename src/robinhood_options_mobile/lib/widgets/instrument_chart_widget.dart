@@ -3,7 +3,7 @@ import 'dart:ui' as ui;
 import 'package:candlesticks/candlesticks.dart';
 import 'package:collection/collection.dart';
 import 'package:community_charts_common/community_charts_common.dart' as common;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:community_charts_flutter/community_charts_flutter.dart'
@@ -1680,23 +1680,30 @@ class _InstrumentChartWidgetState extends State<InstrumentChartWidget> {
     if (rsi != null) {
       if (rsi < 30) {
         vote(true); // Oversold -> Buy
-      } else if (rsi > 70) vote(false); // Overbought -> Sell
+      } else if (rsi > 70) {
+        vote(false); // Overbought -> Sell
+      }
     }
     if (stochK != null && stochD != null) {
       if (stochK < 20 && stochK > stochD) {
         vote(true); // Oversold crossover
-      } else if (stochK > 80 && stochK < stochD)
+      } else if (stochK > 80 && stochK < stochD) {
         vote(false); // Overbought crossover
+      }
     }
     if (cci != null) {
       if (cci < -100) {
         vote(true);
-      } else if (cci > 100) vote(false);
+      } else if (cci > 100) {
+        vote(false);
+      }
     }
     if (williamsR != null) {
       if (williamsR < -80) {
         vote(true);
-      } else if (williamsR > -20) vote(false);
+      } else if (williamsR > -20) {
+        vote(false);
+      }
     }
     if (macd != null && signal != null) {
       vote(macd > signal);
@@ -1707,14 +1714,18 @@ class _InstrumentChartWidgetState extends State<InstrumentChartWidget> {
     if (cmf != null) {
       if (cmf > 0.05) {
         vote(true);
-      } else if (cmf < -0.05) vote(false);
+      } else if (cmf < -0.05) {
+        vote(false);
+      }
     }
     if (spanA != null && spanB != null) {
       bool aboveCloud = currentPrice > math.max(spanA, spanB);
       bool belowCloud = currentPrice < math.min(spanA, spanB);
       if (aboveCloud) {
         vote(true);
-      } else if (belowCloud) vote(false);
+      } else if (belowCloud) {
+        vote(false);
+      }
     }
     if (sar != null && isUptrendSar != null) {
       vote(isUptrendSar);
@@ -2152,23 +2163,30 @@ class _InstrumentChartWidgetState extends State<InstrumentChartWidget> {
     if (rsi != null) {
       if (rsi < 30) {
         vote(true); // Oversold -> Buy
-      } else if (rsi > 70) vote(false); // Overbought -> Sell
+      } else if (rsi > 70) {
+        vote(false); // Overbought -> Sell
+      }
     }
     if (stochK != null && stochD != null) {
       if (stochK < 20 && stochK > stochD) {
         vote(true); // Oversold crossover
-      } else if (stochK > 80 && stochK < stochD)
+      } else if (stochK > 80 && stochK < stochD) {
         vote(false); // Overbought crossover
+      }
     }
     if (cci != null) {
       if (cci < -100) {
         vote(true);
-      } else if (cci > 100) vote(false);
+      } else if (cci > 100) {
+        vote(false);
+      }
     }
     if (williamsR != null) {
       if (williamsR < -80) {
         vote(true);
-      } else if (williamsR > -20) vote(false);
+      } else if (williamsR > -20) {
+        vote(false);
+      }
     }
     if (macd != null && signal != null) {
       vote(macd > signal);
@@ -2179,14 +2197,18 @@ class _InstrumentChartWidgetState extends State<InstrumentChartWidget> {
     if (cmf != null) {
       if (cmf > 0.05) {
         vote(true);
-      } else if (cmf < -0.05) vote(false);
+      } else if (cmf < -0.05) {
+        vote(false);
+      }
     }
     if (spanA != null && spanB != null) {
       bool aboveCloud = currentPrice > math.max(spanA, spanB);
       bool belowCloud = currentPrice < math.min(spanA, spanB);
       if (aboveCloud) {
         vote(true);
-      } else if (belowCloud) vote(false);
+      } else if (belowCloud) {
+        vote(false);
+      }
     }
     if (sar != null && isUptrendSar != null) {
       vote(isUptrendSar);

@@ -1,5 +1,5 @@
 import 'package:firebase_analytics/firebase_analytics.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../enums.dart';
 import '../model/user.dart';
 import '../services/feature_access_service.dart';

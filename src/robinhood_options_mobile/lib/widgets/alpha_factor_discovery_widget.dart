@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -1778,10 +1778,11 @@ class _AlphaFactorDiscoveryWidgetState
                     style: theme.textTheme.labelSmall),
                 InkWell(
                   onTap: () async {
+                    final messenger = ScaffoldMessenger.of(context);
                     final text = topPositive.map((e) => e['symbol']).join(", ");
                     await Clipboard.setData(ClipboardData(text: text));
                     if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                      messenger.showSnackBar(const SnackBar(
                           content: Text("Copied symbols to clipboard"),
                           duration: Duration(seconds: 1)));
                     }
@@ -1821,10 +1822,11 @@ class _AlphaFactorDiscoveryWidgetState
                     style: theme.textTheme.labelSmall),
                 InkWell(
                   onTap: () async {
+                    final messenger = ScaffoldMessenger.of(context);
                     final text = topNegative.map((e) => e['symbol']).join(", ");
                     await Clipboard.setData(ClipboardData(text: text));
                     if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                      messenger.showSnackBar(const SnackBar(
                           content: Text("Copied symbols to clipboard"),
                           duration: Duration(seconds: 1)));
                     }

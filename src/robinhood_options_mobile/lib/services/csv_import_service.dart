@@ -3,7 +3,7 @@ import 'dart:io';
 
 import 'package:csv/csv.dart';
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:robinhood_options_mobile/model/instrument.dart';
 import 'package:robinhood_options_mobile/model/instrument_order.dart';
@@ -87,6 +87,7 @@ class CsvImportService {
         }
 
         // Detect File Type
+        if (!context.mounted) return;
         if (headerMap.containsKey('Run Date') &&
             headerMap.containsKey('Action')) {
           await _importHistory(context, fields, headerMap, dataStartRow);
@@ -158,6 +159,7 @@ class CsvImportService {
 
           if (match != null) {
             importedOptions++;
+            if (!context.mounted) return;
             await _importOption(context, cleanSymbol, match, quantity,
                 averageCost, lastPrice, previousClose);
           } else {
@@ -165,11 +167,13 @@ class CsvImportService {
             if (cleanSymbol.contains('**')) continue;
 
             importedStocks++;
+            if (!context.mounted) return;
             await _importStock(context, cleanSymbol, quantity, averageCost,
                 lastPrice, previousClose);
           }
         }
 
+        if (!context.mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
               content: Text(
@@ -178,6 +182,7 @@ class CsvImportService {
       }
     } catch (e) {
       debugPrint('Error importing CSV: $e');
+      if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Error importing CSV: $e')),
       );
@@ -253,6 +258,7 @@ class CsvImportService {
         isOption = true;
       }
 
+      if (!context.mounted) return;
       if (isDividend) {
         _importDividend(context, cleanSymbol, date, amount);
       } else if (isOption && match != null) {
@@ -265,6 +271,7 @@ class CsvImportService {
       importedOrders++;
     }
 
+    if (!context.mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
           content: Text('Imported $importedOrders transactions from history.')),

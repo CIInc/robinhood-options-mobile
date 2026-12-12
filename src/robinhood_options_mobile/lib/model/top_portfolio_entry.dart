@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:robinhood_options_mobile/model/verified_track_record.dart';
 
 /// Supported time periods for top portfolio leaderboard rankings.

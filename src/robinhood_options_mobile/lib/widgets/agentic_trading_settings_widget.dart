@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:robinhood_options_mobile/model/agentic_trading_provider.dart';
@@ -1089,6 +1089,8 @@ class _AgenticTradingSettingsWidgetState
       ),
     );
 
+    if (!mounted) return;
+
     if (result != null) {
       final provider =
           Provider.of<AgenticTradingProvider>(context, listen: false);
@@ -1111,6 +1113,8 @@ class _AgenticTradingSettingsWidgetState
         builder: (context) => CustomIndicatorPage(indicator: indicator),
       ),
     );
+
+    if (!mounted) return;
 
     if (result != null) {
       final provider =

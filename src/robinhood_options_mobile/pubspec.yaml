@@ -115,6 +115,8 @@ dependencies:
   flutter_native_splash: ^2.4.4
   flutter_secure_storage: ^11.2.0
   workmanager: ^0.10.10
+  material_ui: ^1.13.0
+  cupertino_ui: ^1.1.8
 
 dev_dependencies:
   integration_test:
@@ -135,6 +137,7 @@ dev_dependencies:
   fake_cloud_firestore: ^4.2.0
   mockito: ^5.6.3
   share_plus_platform_interface: ^7.2.0
+  firebase_core_platform_interface: ^8.2.0
   # Was added by AI agent but seems unused.
   # firebase_core_platform_interface: ^6.0.2
 

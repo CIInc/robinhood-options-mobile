@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:robinhood_options_mobile/widgets/portfolio/portfolio_section.dart';
 
 /// The "Browse" grid that replaces the old endless scroll.

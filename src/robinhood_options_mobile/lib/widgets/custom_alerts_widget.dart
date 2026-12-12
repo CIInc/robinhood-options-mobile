@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
@@ -314,7 +314,7 @@ class _CustomAlertsWidgetState extends State<CustomAlertsWidget> {
       userId: _auth.currentUser?.uid,
     );
 
-    if (result != null && mounted) {
+    if (result != null && context.mounted) {
       if (alert != null) {
         _service.updateAlert(result);
         ScaffoldMessenger.of(context)

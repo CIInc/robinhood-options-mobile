@@ -2,9 +2,10 @@ import 'dart:convert';
 
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart' hide User;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
+import 'package:robinhood_options_mobile/utils/markdown_styles.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
@@ -315,6 +316,7 @@ class _PersonalizedCoachingWidgetState
     if (_currentSessionDoc == null) return;
     try {
       await _currentSessionDoc!.reference.update({'notes': notes});
+      if (!mounted) return;
       setState(() {
         _currentNotes = notes;
       });
@@ -322,6 +324,7 @@ class _PersonalizedCoachingWidgetState
           .showSnackBar(const SnackBar(content: Text("Journal notes saved.")));
     } catch (e) {
       debugPrint("Error saving notes: $e");
+      if (!mounted) return;
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text("Error saving notes: $e")));
     }
@@ -3965,12 +3968,14 @@ class CoachingResultView extends StatelessWidget {
             padding: const EdgeInsets.all(20.0),
             child: MarkdownBody(
               data: analysis,
-              styleSheet: MarkdownStyleSheet.fromTheme(Theme.of(context))
-                  .copyWith(
-                      p: const TextStyle(fontSize: 16, height: 1.5),
-                      strong: TextStyle(
-                          color: Theme.of(context).colorScheme.primary,
-                          fontWeight: FontWeight.bold)),
+              styleSheet: buildThemedMarkdownStyleSheet(
+                Theme.of(context),
+                p: const TextStyle(fontSize: 16, height: 1.5),
+                strong: TextStyle(
+                  color: Theme.of(context).colorScheme.primary,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
             ),
           ),
         ),
@@ -4459,7 +4464,9 @@ class TradeExecutionStatsView extends StatelessWidget {
         // Complex strategies might blur this, but good enough for rough bias.
         if (type == 'call') {
           longOrCall++;
-        } else if (type == 'put') shortOrPut++;
+        } else if (type == 'put') {
+          shortOrPut++;
+        }
       }
     }
     final totalDir = longOrCall + shortOrPut;

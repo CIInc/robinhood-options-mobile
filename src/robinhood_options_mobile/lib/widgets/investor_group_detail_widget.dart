@@ -1,7 +1,7 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_analytics/firebase_analytics.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:robinhood_options_mobile/enums.dart';
@@ -2222,13 +2222,13 @@ class _InvestorGroupDetailWidgetState extends State<InvestorGroupDetailWidget> {
     try {
       await widget.firestoreService
           .joinInvestorGroup(group.id, auth.currentUser!.uid);
-      if (mounted) {
+      if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Successfully joined the group!')),
         );
       }
     } catch (e) {
-      if (mounted) {
+      if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Error joining group: $e')),
         );
@@ -2259,14 +2259,14 @@ class _InvestorGroupDetailWidgetState extends State<InvestorGroupDetailWidget> {
     try {
       await widget.firestoreService
           .leaveInvestorGroup(group.id, auth.currentUser!.uid);
-      if (mounted) {
+      if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Successfully left the group')),
         );
         Navigator.pop(context);
       }
     } catch (e) {
-      if (mounted) {
+      if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Error leaving group: $e')),
         );

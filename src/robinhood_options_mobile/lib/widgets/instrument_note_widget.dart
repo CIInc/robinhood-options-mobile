@@ -1,7 +1,8 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
+import 'package:robinhood_options_mobile/utils/markdown_styles.dart';
 import 'package:robinhood_options_mobile/model/instrument.dart';
 import 'package:robinhood_options_mobile/model/instrument_note.dart';
 import 'package:robinhood_options_mobile/services/firestore_service.dart';
@@ -69,10 +70,12 @@ class _InstrumentNoteWidgetState extends State<InstrumentNoteWidget> {
                               }
                             }
                           } catch (e) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                  content: Text('AI Generation failed: $e')),
-                            );
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                    content: Text('AI Generation failed: $e')),
+                              );
+                            }
                           } finally {
                             setDialogState(() => isSaving = false);
                           }
@@ -171,9 +174,11 @@ class _InstrumentNoteWidgetState extends State<InstrumentNoteWidget> {
                       if (context.mounted) Navigator.pop(context);
                     } catch (e) {
                       setDialogState(() => isSaving = false);
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text('Error saving note: $e')),
-                      );
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text('Error saving note: $e')),
+                        );
+                      }
                     }
                   },
                   child: const Text('Save'),
@@ -272,9 +277,8 @@ class _InstrumentNoteWidgetState extends State<InstrumentNoteWidget> {
                                 mode: LaunchMode.externalApplication);
                           }
                         },
-                        styleSheet:
-                            MarkdownStyleSheet.fromTheme(Theme.of(context))
-                                .copyWith(
+                        styleSheet: buildThemedMarkdownStyleSheet(
+                          Theme.of(context),
                           p: Theme.of(context).textTheme.bodyMedium,
                           h1: Theme.of(context).textTheme.titleLarge,
                           h2: Theme.of(context).textTheme.titleMedium,
@@ -284,6 +288,7 @@ class _InstrumentNoteWidgetState extends State<InstrumentNoteWidget> {
                               .bodyMedium
                               ?.copyWith(color: Colors.grey),
                           code: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                color: Theme.of(context).colorScheme.onSurface,
                                 backgroundColor: Theme.of(context)
                                     .colorScheme
                                     .surfaceContainerHighest,
@@ -310,9 +315,8 @@ class _InstrumentNoteWidgetState extends State<InstrumentNoteWidget> {
                                         const NeverScrollableScrollPhysics(),
                                     child: MarkdownBody(
                                       data: existingNote.note,
-                                      styleSheet: MarkdownStyleSheet.fromTheme(
-                                              Theme.of(context))
-                                          .copyWith(
+                                      styleSheet: buildThemedMarkdownStyleSheet(
+                                        Theme.of(context),
                                         p: Theme.of(context)
                                             .textTheme
                                             .bodyMedium,

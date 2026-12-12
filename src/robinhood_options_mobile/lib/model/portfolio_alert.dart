@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Where an alert sends the user when tapped.
 enum PortfolioAlertTarget {

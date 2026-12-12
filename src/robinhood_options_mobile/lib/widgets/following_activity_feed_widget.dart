@@ -2,7 +2,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:firebase_auth/firebase_auth.dart' as firebase_auth;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
 import 'package:robinhood_options_mobile/enums.dart';
 import 'package:robinhood_options_mobile/model/brokerage_user.dart';
@@ -1632,7 +1632,7 @@ class _FollowingActivityFeedWidgetState
       analytics: widget.analytics,
       existingPost: idea,
     );
-    if (updated != null && mounted) {
+    if (updated != null && context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Trade idea updated successfully.'),
@@ -1669,10 +1669,10 @@ class _FollowingActivityFeedWidgetState
       ),
     );
 
-    if (confirmed == true && mounted) {
+    if (confirmed == true && context.mounted) {
       try {
         await widget.firestoreService.deleteSocialTradeIdea(idea.id);
-        if (mounted) {
+        if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
               content: Text('Trade idea deleted.'),
@@ -1682,7 +1682,7 @@ class _FollowingActivityFeedWidgetState
           setState(() {});
         }
       } catch (e) {
-        if (mounted) {
+        if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text('Failed to delete trade idea: $e'),

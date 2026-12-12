@@ -1,5 +1,5 @@
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
 import 'package:robinhood_options_mobile/model/brokerage_user.dart';
 import 'package:robinhood_options_mobile/model/group_watchlist_models.dart';
@@ -818,7 +818,7 @@ class _GroupWatchlistsWidgetState extends State<GroupWatchlistsWidget> {
                           name: nameController.text,
                           description: descController.text,
                         );
-                        if (mounted) {
+                        if (context.mounted) {
                           Navigator.of(context).pop();
                           _showSuccessSnackBar('Watchlist updated');
                         }
@@ -902,7 +902,7 @@ class _GroupWatchlistsWidgetState extends State<GroupWatchlistsWidget> {
                           groupId: widget.groupId,
                           watchlistId: watchlist.id,
                         );
-                        if (mounted) {
+                        if (context.mounted) {
                           Navigator.of(context).pop();
                           _showSuccessSnackBar('Watchlist deleted');
                         }
@@ -1088,6 +1088,7 @@ class GroupWatchlistCard extends StatelessWidget {
                             // Delay navigation to let menu close smoothly
                             Future.delayed(const Duration(milliseconds: 10),
                                 () {
+                              if (!context.mounted) return;
                               Navigator.of(context).push(
                                 MaterialPageRoute(
                                   builder: (context) =>

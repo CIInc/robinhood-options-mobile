@@ -3,7 +3,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:community_charts_flutter/community_charts_flutter.dart'
     as charts;
 import 'package:firebase_analytics/firebase_analytics.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:robinhood_options_mobile/enums.dart';
 import 'package:robinhood_options_mobile/model/account_store.dart';
@@ -1611,6 +1611,7 @@ class _StrategyBuilderWidgetState extends State<StrategyBuilderWidget> {
           };
         }).toList();
 
+        if (!mounted) return;
         await Provider.of<PaperTradingStore>(context, listen: false)
             .executeComplexOptionStrategy(
           price: price,
@@ -1639,6 +1640,7 @@ class _StrategyBuilderWidgetState extends State<StrategyBuilderWidget> {
           };
         }).toList();
 
+        if (!mounted) return;
         await widget.service.placeMultiLegOptionsOrder(
           widget.user,
           Provider.of<AccountStore>(context, listen: false)

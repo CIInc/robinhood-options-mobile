@@ -3,7 +3,7 @@ import 'dart:math';
 
 import 'package:community_charts_flutter/community_charts_flutter.dart'
     as charts;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
 // ignore: implementation_imports
 import 'package:community_charts_flutter/src/text_style.dart' as style;

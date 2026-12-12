@@ -6,7 +6,7 @@ import 'package:collection/collection.dart';
 import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_native_splash/flutter_native_splash.dart';
 import 'package:http/http.dart' as http;
@@ -758,6 +758,7 @@ class _NavigationStatefulWidgetState extends State<NavigationStatefulWidget>
             service!
                 .getInstrumentBySymbol(brokerageUser, instrumentStore, symbol)
                 .then((instrument) {
+              if (!mounted) return;
               if (instrument != null) {
                 Navigator.push(
                     context,
@@ -1254,7 +1255,7 @@ class _NavigationStatefulWidgetState extends State<NavigationStatefulWidget>
 
     // Get the navigator for the Search tab
     final navigatorState = navigatorKeys[2]?.currentState;
-    if (navigatorState == null) return;
+    if (navigatorState == null || !context.mounted) return;
 
     if (isGroupWatchlist && groupId != null && watchlistId != null) {
       // Navigate to group watchlist detail
@@ -2411,6 +2412,7 @@ class _NavigationStatefulWidgetState extends State<NavigationStatefulWidget>
             brokerageUserStore: userStore);
       }
       if (result.source == BrokerageSource.paper) {
+        if (!mounted) return;
         await Provider.of<PaperTradingStore>(context, listen: false)
             .ensureLoaded(auth.currentUser);
       }

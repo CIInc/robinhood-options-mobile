@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Performance vs consensus expectations for a reported quarter.
 enum EarningsBeatMiss {

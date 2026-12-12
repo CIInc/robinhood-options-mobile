@@ -2,7 +2,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_sticky_header/flutter_sticky_header.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:provider/provider.dart';
@@ -114,6 +114,7 @@ class _ListsWidgetState extends State<ListsWidget>
                   );
 
                   // Get quote data for the symbols
+                  if (!mounted) return;
                   final quoteStore =
                       Provider.of<QuoteStore>(context, listen: false);
                   final quoteData = <String, Map<String, dynamic>>{};

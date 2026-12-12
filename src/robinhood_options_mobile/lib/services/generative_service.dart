@@ -9,7 +9,7 @@ import 'package:crypto/crypto.dart';
 // import 'package:firebase_vertexai/firebase_vertexai.dart';
 import 'package:firebase_ai/firebase_ai.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:robinhood_options_mobile/widgets/mcp_oauth_webview.dart';
 import 'package:http/http.dart' as http;
 import 'package:robinhood_options_mobile/constants.dart';
@@ -1726,6 +1726,7 @@ Follow the table with a strategic breakdown:
 
       String? resultUrl;
       if (context != null &&
+          context.mounted &&
           !kIsWeb &&
           (defaultTargetPlatform == TargetPlatform.iOS ||
               defaultTargetPlatform == TargetPlatform.android)) {

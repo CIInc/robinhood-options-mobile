@@ -1,5 +1,5 @@
 import 'package:collection/collection.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
 import 'package:robinhood_options_mobile/model/copy_trading_provider.dart';
@@ -420,6 +420,7 @@ class _CopyTradeRequestsWidgetState extends State<CopyTradeRequestsWidget>
         }
       }
 
+      if (!context.mounted) return;
       final provider = Provider.of<CopyTradingProvider>(context, listen: false);
       await provider.approveRequest(request);
       if (context.mounted) {
@@ -464,6 +465,7 @@ class _CopyTradeRequestsWidgetState extends State<CopyTradeRequestsWidget>
     try {
       // Fetch current requests to get objects
       final requests = await provider.getRequests().first;
+      if (!context.mounted) return;
       final selectedRequests =
           requests.where((r) => selectedIds.contains(r.id)).toList();
 
@@ -555,6 +557,7 @@ class _CopyTradeRequestsWidgetState extends State<CopyTradeRequestsWidget>
     int successCount = 0;
     try {
       final requests = await provider.getRequests().first;
+      if (!context.mounted) return;
       final selectedRequests =
           requests.where((r) => selectedIds.contains(r.id)).toList();
 

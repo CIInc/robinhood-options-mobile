@@ -110,7 +110,7 @@ RealizeAlpha follows **Semantic Versioning (`MAJOR.MINOR.PATCH`)** for planned w
   - Track verified vs. unverified request ratios in Firebase App Check API metrics until reaching $\ge 99\%$ verified traffic before toggling production enforcement.
 - [ ] **Complete Two-Factor Authentication** ([#89](https://github.com/CIInc/robinhood-options-mobile/issues/89)): Complete TOTP setup, SMS backup and recovery codes, and trusted-device flows.
 - [ ] **Hardware-Backed Secure Token Storage** ([#88](https://github.com/CIInc/robinhood-options-mobile/issues/88)): Enforce platform hardware-backed key / Secure Enclave guarantees and verification checks beyond baseline `flutter_secure_storage` Keychain/Keystore storage.
-- [ ] **Code Quality & Maintenance** ([#125](https://github.com/CIInc/robinhood-options-mobile/issues/125)):
+- [x] **Code Quality & Maintenance** ([#125](https://github.com/CIInc/robinhood-options-mobile/issues/125)):
   - Complete Dart 3 migration, resolve remaining deprecated member uses, and enforce zero warnings in static analysis.
 
 ---

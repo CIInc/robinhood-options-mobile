@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
 import 'package:robinhood_options_mobile/model/unified_conviction_rating.dart';
 import 'package:robinhood_options_mobile/services/factor_alignment_service.dart';

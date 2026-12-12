@@ -4,7 +4,7 @@ import 'package:collection/collection.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 //import 'package:charts_flutter/flutter.dart' as charts;
 import 'package:community_charts_flutter/community_charts_flutter.dart'
@@ -1112,7 +1112,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
 
     final aggregated = _mergePortfolioHistoricals(historials);
     if (aggregated != null) {
-      if (!_isCurrentAggregateLoad(requestGeneration)) return aggregated;
+      if (!_isCurrentAggregateLoad(requestGeneration) || !mounted) {
+        return aggregated;
+      }
       Provider.of<PortfolioHistoricalsStore>(context, listen: false)
           .set(aggregated);
       return aggregated;
@@ -2887,7 +2889,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
           user, requestStore, requestedFuturesAccountId);
       if (!_isCurrentSingleAccountRequest(
               user, requestGeneration, requestedAccountNumber) ||
-          futuresAccountId != requestedFuturesAccountId) {
+          futuresAccountId != requestedFuturesAccountId ||
+          !mounted) {
         return;
       }
       Provider.of<FuturesPositionStore>(context, listen: false)

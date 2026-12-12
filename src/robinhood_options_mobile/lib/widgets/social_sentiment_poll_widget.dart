@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:robinhood_options_mobile/model/group_analysis.dart';
 
 /// Interactive community sentiment polling widget allowing users to cast and view

@@ -5,7 +5,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart' hide UserInfo;
 import 'package:csv/csv.dart';
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:http/http.dart' as http;
 import 'package:provider/provider.dart';
 import 'package:robinhood_options_mobile/services/firestore_service.dart';
@@ -1907,7 +1907,7 @@ class FidelityService implements IBrokerageService {
 
         List<String> selectedAccounts = distinctAccounts.keys.toList();
         if (distinctAccounts.length > 1) {
-          // ignore: use_build_context_synchronously
+          if (!context.mounted) return;
           final result = await showDialog<List<String>>(
             context: context,
             barrierDismissible: false,
@@ -1923,6 +1923,8 @@ class FidelityService implements IBrokerageService {
           }
           selectedAccounts = result;
         }
+
+        if (!context.mounted) return;
 
         // Detect File Type
         if (headerMap.containsKey('Run Date') &&
@@ -2028,6 +2030,7 @@ class FidelityService implements IBrokerageService {
 
           if (match != null) {
             importedOptions++;
+            if (!context.mounted) return;
             newOptionPositions.add(_importOption(
                 context,
                 cleanSymbol,
@@ -2047,6 +2050,7 @@ class FidelityService implements IBrokerageService {
               description = row[headerMap['Description']!].toString().trim();
             }
 
+            if (!context.mounted) return;
             newStockPositions.add(_importStock(
                 context,
                 cleanSymbol,
@@ -2147,12 +2151,14 @@ class FidelityService implements IBrokerageService {
           message += ' Updated cash balances.';
         }
 
+        if (!context.mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(message)),
         );
       }
     } catch (e) {
       debugPrint('Error importing CSV: $e');
+      if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Error importing CSV: $e')),
       );

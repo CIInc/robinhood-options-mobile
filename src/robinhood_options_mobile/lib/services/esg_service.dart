@@ -62,14 +62,15 @@ class ESGService {
           String rating = "N/A";
           if (totalRisk < 10) {
             rating = "AAA"; // Negligible Risk
-          } else if (totalRisk < 20)
+          } else if (totalRisk < 20) {
             rating = "AA"; // Low Risk
-          else if (totalRisk < 30)
+          } else if (totalRisk < 30) {
             rating = "A"; // Medium Risk
-          else if (totalRisk < 40)
+          } else if (totalRisk < 40) {
             rating = "BBB"; // High Risk
-          else
+          } else {
             rating = "CCC"; // Severe Risk
+          }
 
           // For the UI bars (0-100), we need a "Score".
           // Let's use a relative score.

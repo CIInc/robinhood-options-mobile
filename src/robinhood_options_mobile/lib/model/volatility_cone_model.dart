@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Standard time horizon tenors (in calendar/trading days) for volatility evaluation.
 enum VolatilityTenor {

@@ -1,6 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
@@ -966,11 +966,13 @@ class _TradeSignalNotificationSettingsWidgetState
               String labelText = option;
               if (option == '1d') {
                 labelText = 'Daily';
-              } else if (option == '1h')
+              } else if (option == '1h') {
                 labelText = 'Hourly';
-              else if (option == '30m')
+              } else if (option == '30m') {
                 labelText = '30 Min';
-              else if (option == '15m') labelText = '15 Min';
+              } else if (option == '15m') {
+                labelText = '15 Min';
+              }
 
               return FilterChip(
                 label: Text(

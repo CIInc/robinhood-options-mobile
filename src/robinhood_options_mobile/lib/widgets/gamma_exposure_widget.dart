@@ -1,6 +1,6 @@
 import 'dart:math';
 import 'package:cloud_functions/cloud_functions.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../model/gamma_exposure_model.dart';
 import '../services/generative_service.dart';
 import '../services/yahoo_service.dart';

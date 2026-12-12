@@ -1131,22 +1131,28 @@ class OptionsFlowStore extends ChangeNotifier {
     // Premium
     if (premium > 5000000) {
       score += 40;
-    } else if (premium > 1000000)
+    } else if (premium > 1000000) {
       score += 30;
-    else if (premium > 500000)
+    } else if (premium > 500000) {
       score += 20;
-    else if (premium > 100000) score += 10;
+    } else if (premium > 100000) {
+      score += 10;
+    }
 
     // Flow Type
     if (flowType == FlowType.sweep) {
       score += 20;
-    } else if (flowType == FlowType.block) score += 10;
+    } else if (flowType == FlowType.block) {
+      score += 10;
+    }
 
     // Urgency
     if (isOTM) score += 10;
     if (daysToExpiration <= 1) {
       score += 10;
-    } else if (daysToExpiration < 14) score += 5;
+    } else if (daysToExpiration < 14) {
+      score += 5;
+    }
 
     if (flags.contains('Aggressive')) score += 5;
     if (flags.contains('Tight Spread')) score += 5;
@@ -1159,11 +1165,13 @@ class OptionsFlowStore extends ChangeNotifier {
     if (openInterest > 0) {
       if (volume > openInterest * 10) {
         score += 25;
-      } else if (volume > openInterest * 5)
+      } else if (volume > openInterest * 5) {
         score += 20;
-      else if (volume > openInterest * 2)
+      } else if (volume > openInterest * 2) {
         score += 10;
-      else if (volume > openInterest) score += 5;
+      } else if (volume > openInterest) {
+        score += 5;
+      }
     }
 
     // Bonus

@@ -1,5 +1,5 @@
 import 'package:firebase_analytics/firebase_analytics.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
 import 'package:robinhood_options_mobile/constants.dart';
 import 'package:robinhood_options_mobile/model/brokerage_user.dart';
@@ -221,6 +221,7 @@ class _ForexOrderWidgetState extends State<ForexOrderWidget> {
     try {
       final result =
           await widget.service.cancelOrder(widget.brokerageUser, order.cancel!);
+      if (!mounted) return;
       if (result != null) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text("Order cancelled successfully")),
@@ -228,6 +229,7 @@ class _ForexOrderWidgetState extends State<ForexOrderWidget> {
         Navigator.pop(context);
       }
     } catch (e) {
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text("Failed to cancel order: $e")),
       );

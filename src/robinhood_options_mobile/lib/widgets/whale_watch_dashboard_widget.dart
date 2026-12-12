@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
 import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -176,7 +176,7 @@ class _WhaleWatchDashboardWidgetState extends State<WhaleWatchDashboardWidget> {
               onTap: () async {
                 final instrument =
                     await _firestoreService.getInstrument(symbol: item.symbol);
-                if (instrument != null && mounted) {
+                if (instrument != null && context.mounted) {
                   Navigator.push(
                     context,
                     MaterialPageRoute(
