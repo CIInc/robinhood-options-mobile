@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.62.13] - 2026-12-12
+
 ### Added
 - **Public.com Brokerage API Integration ([#356](https://github.com/CIInc/robinhood-options-mobile/issues/356)):** Added `BrokerageSource.public`, `PublicService` (`lib/services/public_service.dart`), `PublicPreflightResult`, and `LoginWidget` / `NavigationWidget` / `AgenticTradingBrokerageServiceFactory` wiring supporting Partner OAuth and personal developer secret-key-to-JWT exchange (stored exclusively in `SecureTokenStorage` with silent JWT refresh), multi-asset portfolio sync, real-time quotes, 2–6 leg & `SPX` index option chains with Greeks, `RiskGuard` preflight buying-power/fee validation (`preflightSingleLeg` / `preflightMultiLeg`), order placement/status/replacement/cancellation, and unit tests (`test/public_service_test.dart`).
 - **Hardware-Backed Secure Token Storage & Security Section ([#88](https://github.com/CIInc/robinhood-options-mobile/issues/88)):** Added native `com.realizealpha.secure_storage` hardware probes on iOS (`CryptoKit.SecureEnclave.isAvailable`) and Android (`AndroidKeyStore` `KeyInfo` StrongBox/TEE inspection), `HardwareSecurityVerifier` + `HardwareBackedTokenStorage` (`requireHardwareBacked` enforcement + round-trip canary integrity check) in `lib/services/secure_token_storage.dart`, and organized *Two-Factor Authentication*, *Hardware-Backed Key Storage*, and *Biometric Authentication* into a dedicated **Security** section after **Features** in `UserWidget`.
