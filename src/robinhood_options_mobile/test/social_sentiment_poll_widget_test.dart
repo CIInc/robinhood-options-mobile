@@ -1,5 +1,6 @@
+import 'dart:ui' show Tristate;
+
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:robinhood_options_mobile/model/group_analysis.dart';
 import 'package:robinhood_options_mobile/widgets/social_sentiment_poll_widget.dart';
@@ -60,8 +61,8 @@ void main() {
 
     final bullishSemantics =
         tester.getSemantics(bullishFinder).getSemanticsData();
-    expect(bullishSemantics.hasFlag(SemanticsFlag.isSelected), isTrue);
-    expect(bullishSemantics.hasFlag(SemanticsFlag.isButton), isTrue);
+    expect(bullishSemantics.flagsCollection.isSelected, Tristate.isTrue);
+    expect(bullishSemantics.flagsCollection.isButton, isTrue);
     expect(bullishSemantics.hint, 'Your current vote');
 
     // Verify option button semantics for unselected Bearish vote
@@ -70,7 +71,7 @@ void main() {
 
     final bearishSemantics =
         tester.getSemantics(bearishFinder).getSemanticsData();
-    expect(bearishSemantics.hasFlag(SemanticsFlag.isSelected), isFalse);
+    expect(bearishSemantics.flagsCollection.isSelected, Tristate.isFalse);
     expect(bearishSemantics.hint, 'Tap to vote Bearish');
 
     // Tap Bearish option and verify callback

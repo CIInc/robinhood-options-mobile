@@ -3025,29 +3025,29 @@ class _UserWidgetState extends State<UserWidget> {
                         height: 20.0,
                       ),
                       Expanded(
-                          child: ListView(
-                        scrollDirection: Axis.vertical,
-                        shrinkWrap: true,
-                        children: [
-                          RadioListTile(
-                              title: const Text('User'),
+                          child: RadioGroup<UserRole>(
+                        groupValue: selectedRole,
+                        onChanged: (val) {
+                          if (val != null) {
+                            state(() {
+                              selectedRole = val;
+                            });
+                          }
+                        },
+                        child: ListView(
+                          scrollDirection: Axis.vertical,
+                          shrinkWrap: true,
+                          children: const [
+                            RadioListTile(
+                              title: Text('User'),
                               value: UserRole.user,
-                              groupValue: selectedRole,
-                              onChanged: (val) {
-                                state(() {
-                                  selectedRole = val!;
-                                });
-                              }),
-                          RadioListTile(
-                              title: const Text('Admin'),
+                            ),
+                            RadioListTile(
+                              title: Text('Admin'),
                               value: UserRole.admin,
-                              groupValue: selectedRole,
-                              onChanged: (val) {
-                                state(() {
-                                  selectedRole = val!;
-                                });
-                              })
-                        ],
+                            ),
+                          ],
+                        ),
                       ))
                     ],
                   ),

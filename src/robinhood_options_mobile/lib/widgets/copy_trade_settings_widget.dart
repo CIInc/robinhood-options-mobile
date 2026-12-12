@@ -474,34 +474,37 @@ class _CopyTradeSettingsWidgetState extends State<CopyTradeSettingsWidget> {
                                 }
                               }
 
-                              return RadioListTile<String>(
-                                title: Text(
-                                  displayName,
-                                  style: TextStyle(
-                                    fontWeight:
-                                        _selectedTargetUserId == memberId
-                                            ? FontWeight.bold
-                                            : FontWeight.normal,
-                                  ),
-                                ),
-                                value: memberId,
+                              return RadioGroup<String>(
                                 groupValue: _selectedTargetUserId,
                                 onChanged: (value) {
                                   setState(() {
                                     _selectedTargetUserId = value;
                                   });
                                 },
-                                secondary: avatar,
-                                activeColor: Theme.of(context).primaryColor,
-                                selected: _selectedTargetUserId == memberId,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(8),
-                                  side: _selectedTargetUserId == memberId
-                                      ? BorderSide(
-                                          color: Theme.of(context).primaryColor,
-                                          width: 2,
-                                        )
-                                      : BorderSide.none,
+                                child: RadioListTile<String>(
+                                  title: Text(
+                                    displayName,
+                                    style: TextStyle(
+                                      fontWeight:
+                                          _selectedTargetUserId == memberId
+                                              ? FontWeight.bold
+                                              : FontWeight.normal,
+                                    ),
+                                  ),
+                                  value: memberId,
+                                  secondary: avatar,
+                                  activeColor: Theme.of(context).primaryColor,
+                                  selected: _selectedTargetUserId == memberId,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(8),
+                                    side: _selectedTargetUserId == memberId
+                                        ? BorderSide(
+                                            color:
+                                                Theme.of(context).primaryColor,
+                                            width: 2,
+                                          )
+                                        : BorderSide.none,
+                                  ),
                                 ),
                               );
                             },

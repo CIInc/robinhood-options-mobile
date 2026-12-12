@@ -2088,7 +2088,7 @@ class _GroupWatchlistDetailWidgetState
                           name: nameController.text,
                           description: descController.text,
                         );
-                        if (mounted) {
+                        if (context.mounted) {
                           Navigator.of(context).pop();
                           ScaffoldMessenger.of(context).showSnackBar(
                             const SnackBar(content: Text('Watchlist updated')),
@@ -2096,7 +2096,7 @@ class _GroupWatchlistDetailWidgetState
                         }
                       } catch (e) {
                         setState(() => isLoading = false);
-                        if (mounted) {
+                        if (context.mounted) {
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(content: Text('Error: $e')),
                           );
@@ -2176,7 +2176,7 @@ class _GroupWatchlistDetailWidgetState
                           groupId: widget.groupId,
                           watchlistId: watchlist.id,
                         );
-                        if (mounted) {
+                        if (context.mounted) {
                           Navigator.of(context).pop(); // Close dialog
                           Navigator.of(context).pop(); // Close detail page
                           ScaffoldMessenger.of(context).showSnackBar(
@@ -2188,7 +2188,7 @@ class _GroupWatchlistDetailWidgetState
                         }
                       } catch (e) {
                         setState(() => isLoading = false);
-                        if (mounted) {
+                        if (context.mounted) {
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(
                                 content: Text('Error: $e'),
@@ -2231,7 +2231,7 @@ class _GroupWatchlistDetailWidgetState
       // For now, we'll update with placeholder data that will be refreshed by the widget's timeline
       await HomeWidgetService.updateGroupWatchlist(watchlist, quoteData);
 
-      if (mounted) {
+      if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('Set "${watchlist.name}" as home screen widget'),
@@ -2240,7 +2240,7 @@ class _GroupWatchlistDetailWidgetState
         );
       }
     } catch (e) {
-      if (mounted) {
+      if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('Error setting widget watchlist: $e'),
@@ -2255,7 +2255,7 @@ class _GroupWatchlistDetailWidgetState
     try {
       await HomeWidgetService.setSelectedGroupWatchlist(null, null);
 
-      if (mounted) {
+      if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text('Cleared home screen widget watchlist'),
@@ -2264,7 +2264,7 @@ class _GroupWatchlistDetailWidgetState
         );
       }
     } catch (e) {
-      if (mounted) {
+      if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('Error clearing widget watchlist: $e'),

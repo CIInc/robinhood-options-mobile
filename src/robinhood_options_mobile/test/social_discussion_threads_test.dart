@@ -1,6 +1,7 @@
+import 'dart:ui' show Tristate;
+
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:robinhood_options_mobile/model/group_analysis.dart';
 import 'package:robinhood_options_mobile/services/firestore_service.dart';
@@ -427,7 +428,7 @@ void main() {
           .getSemanticsData();
       expect(upvoteSemanticsData.label, equals('2 upvotes'));
       expect(upvoteSemanticsData.hint, equals('Tap to remove upvote'));
-      expect(upvoteSemanticsData.hasFlag(SemanticsFlag.isSelected), isTrue);
+      expect(upvoteSemanticsData.flagsCollection.isSelected, Tristate.isTrue);
 
       // Tap upvote
       await tester.tap(find.byIcon(Icons.thumb_up_rounded));

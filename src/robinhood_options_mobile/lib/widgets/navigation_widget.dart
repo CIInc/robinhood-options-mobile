@@ -1385,6 +1385,8 @@ class _NavigationStatefulWidgetState extends State<NavigationStatefulWidget>
       }
     }
 
+    if (!mounted) return;
+
     // Determine target based on host or path
     final host = link.host;
     final pathSegments = link.pathSegments;
@@ -1573,6 +1575,7 @@ class _NavigationStatefulWidgetState extends State<NavigationStatefulWidget>
           instrumentStore.addOrUpdate(instrument);
         }
       }
+      if (!mounted) return;
       final targetInstrument = instrument;
       if (targetInstrument != null &&
           brokerageUser != null &&
@@ -1615,6 +1618,7 @@ class _NavigationStatefulWidgetState extends State<NavigationStatefulWidget>
       if (groupId != null) {
         // Wait a bit for the tab to switch
         await Future.delayed(const Duration(milliseconds: 100));
+        if (!mounted) return;
         final navigatorState = navigatorKeys[4]?.currentState;
         if (navigatorState != null) {
           final userStore =

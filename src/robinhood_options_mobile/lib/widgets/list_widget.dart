@@ -333,84 +333,83 @@ class _ListWidgetState extends State<ListWidget>
                                         //    child: const Text("APPLY"),
                                         //    onPressed: () => Navigator.pop(context))
                                       ),
-                                      Column(
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.start,
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          RadioListTile<SortType>(
-                                            title: const Text('Alphabetical'),
-                                            value: SortType.alphabetical,
-                                            groupValue: _sortType,
-                                            onChanged: (SortType? value) {
-                                              Navigator.pop(context);
-                                              setState(() {
-                                                _sortType = value;
-                                              });
-                                            },
-                                            secondary: _sortType ==
-                                                    SortType.alphabetical
-                                                ? IconButton(
-                                                    icon: Icon(_sortDirection ==
-                                                            SortDirection.desc
-                                                        ? Icons.south
-                                                        : Icons.north),
-                                                    onPressed: () {
-                                                      Navigator.pop(
-                                                          context, 'dialog');
-                                                      setState(() {
-                                                        _sortDirection =
+                                      RadioGroup<SortType>(
+                                          groupValue: _sortType,
+                                          onChanged: (SortType? value) {
+                                            Navigator.pop(context);
+                                            setState(() {
+                                              _sortType = value;
+                                            });
+                                          },
+                                          child: Column(
+                                            mainAxisAlignment:
+                                                MainAxisAlignment.start,
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              RadioListTile<SortType>(
+                                                title:
+                                                    const Text('Alphabetical'),
+                                                value: SortType.alphabetical,
+                                                secondary: _sortType ==
+                                                        SortType.alphabetical
+                                                    ? IconButton(
+                                                        icon: Icon(
                                                             _sortDirection ==
                                                                     SortDirection
-                                                                        .asc
-                                                                ? SortDirection
-                                                                    .desc
-                                                                : SortDirection
-                                                                    .asc;
-                                                      });
-                                                      // showSettings();
-                                                    },
-                                                  )
-                                                : null,
-                                          ),
-                                          RadioListTile<SortType>(
-                                            title: const Text('Change'),
-                                            value: SortType.change,
-                                            groupValue: _sortType,
-                                            onChanged: (SortType? value) {
-                                              Navigator.pop(context);
-                                              setState(() {
-                                                _sortType = value;
-                                              });
-                                            },
-                                            secondary: _sortType ==
-                                                    SortType.change
-                                                ? IconButton(
-                                                    icon: Icon(_sortDirection ==
-                                                            SortDirection.desc
-                                                        ? Icons.south
-                                                        : Icons.north),
-                                                    onPressed: () {
-                                                      Navigator.pop(
-                                                          context, 'dialog');
-                                                      setState(() {
-                                                        _sortDirection =
+                                                                        .desc
+                                                                ? Icons.south
+                                                                : Icons.north),
+                                                        onPressed: () {
+                                                          Navigator.pop(context,
+                                                              'dialog');
+                                                          setState(() {
+                                                            _sortDirection =
+                                                                _sortDirection ==
+                                                                        SortDirection
+                                                                            .asc
+                                                                    ? SortDirection
+                                                                        .desc
+                                                                    : SortDirection
+                                                                        .asc;
+                                                          });
+                                                          // showSettings();
+                                                        },
+                                                      )
+                                                    : null,
+                                              ),
+                                              RadioListTile<SortType>(
+                                                title: const Text('Change'),
+                                                value: SortType.change,
+                                                secondary: _sortType ==
+                                                        SortType.change
+                                                    ? IconButton(
+                                                        icon: Icon(
                                                             _sortDirection ==
                                                                     SortDirection
-                                                                        .asc
-                                                                ? SortDirection
-                                                                    .desc
-                                                                : SortDirection
-                                                                    .asc;
-                                                      });
-                                                      // showSettings();
-                                                    },
-                                                  )
-                                                : null,
-                                          ),
-                                        ],
-                                      )
+                                                                        .desc
+                                                                ? Icons.south
+                                                                : Icons.north),
+                                                        onPressed: () {
+                                                          Navigator.pop(context,
+                                                              'dialog');
+                                                          setState(() {
+                                                            _sortDirection =
+                                                                _sortDirection ==
+                                                                        SortDirection
+                                                                            .asc
+                                                                    ? SortDirection
+                                                                        .desc
+                                                                    : SortDirection
+                                                                        .asc;
+                                                          });
+                                                          // showSettings();
+                                                        },
+                                                      )
+                                                    : null,
+                                              ),
+                                            ],
+                                          ))
                                     ],
                                   );
                                 },

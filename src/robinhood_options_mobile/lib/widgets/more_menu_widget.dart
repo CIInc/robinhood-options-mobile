@@ -210,53 +210,44 @@ class _MoreMenuBottomSheetState extends State<MoreMenuBottomSheet> {
                 ),
                 borderRadius: BorderRadius.circular(12),
               ),
-              child: Column(
-                children: [
-                  RadioListTile<bool>(
-                    title: const Text("Last Price"),
-                    subtitle: const Text("Current market price"),
-                    value: widget.brokerageUser!.displayValue ==
-                        DisplayValue.lastPrice,
-                    groupValue: true,
-                    onChanged: (val) {
-                      setState(() {
-                        widget.brokerageUser!.displayValue =
-                            DisplayValue.lastPrice;
-                      });
-                      _onSettingsChanged();
-                      Navigator.pop(context, 'dialog');
-                    },
-                    shape: const RoundedRectangleBorder(
-                      borderRadius:
-                          BorderRadius.vertical(top: Radius.circular(12)),
+              child: RadioGroup<DisplayValue>(
+                groupValue: widget.brokerageUser!.displayValue,
+                onChanged: (val) {
+                  if (val == null) return;
+                  setState(() {
+                    widget.brokerageUser!.displayValue = val;
+                  });
+                  _onSettingsChanged();
+                  Navigator.pop(context, 'dialog');
+                },
+                child: Column(
+                  children: [
+                    RadioListTile<DisplayValue>(
+                      title: const Text("Last Price"),
+                      subtitle: const Text("Current market price"),
+                      value: DisplayValue.lastPrice,
+                      shape: const RoundedRectangleBorder(
+                        borderRadius:
+                            BorderRadius.vertical(top: Radius.circular(12)),
+                      ),
                     ),
-                  ),
-                  Divider(
-                    height: 1,
-                    indent: 16,
-                    endIndent: 16,
-                    color: Theme.of(context).colorScheme.outlineVariant,
-                  ),
-                  RadioListTile<bool>(
-                    title: const Text("Market Value"),
-                    subtitle: const Text("Total position value"),
-                    value: widget.brokerageUser!.displayValue ==
-                        DisplayValue.marketValue,
-                    groupValue: true,
-                    onChanged: (val) {
-                      setState(() {
-                        widget.brokerageUser!.displayValue =
-                            DisplayValue.marketValue;
-                      });
-                      _onSettingsChanged();
-                      Navigator.pop(context, 'dialog');
-                    },
-                    shape: const RoundedRectangleBorder(
-                      borderRadius:
-                          BorderRadius.vertical(bottom: Radius.circular(12)),
+                    Divider(
+                      height: 1,
+                      indent: 16,
+                      endIndent: 16,
+                      color: Theme.of(context).colorScheme.outlineVariant,
                     ),
-                  ),
-                ],
+                    RadioListTile<DisplayValue>(
+                      title: const Text("Market Value"),
+                      subtitle: const Text("Total position value"),
+                      value: DisplayValue.marketValue,
+                      shape: const RoundedRectangleBorder(
+                        borderRadius:
+                            BorderRadius.vertical(bottom: Radius.circular(12)),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -282,95 +273,66 @@ class _MoreMenuBottomSheetState extends State<MoreMenuBottomSheet> {
                 ),
                 borderRadius: BorderRadius.circular(12),
               ),
-              child: Column(
-                children: [
-                  RadioListTile<bool>(
-                    title: const Text("\$ Today"),
-                    subtitle: const Text("Today's gain/loss in dollars"),
-                    value: widget.brokerageUser!.displayValue ==
-                        DisplayValue.todayReturn,
-                    groupValue: true,
-                    onChanged: (val) {
-                      setState(() {
-                        widget.brokerageUser!.displayValue =
-                            DisplayValue.todayReturn;
-                      });
-                      _onSettingsChanged();
-                      Navigator.pop(context, 'dialog');
-                    },
-                    shape: const RoundedRectangleBorder(
-                      borderRadius:
-                          BorderRadius.vertical(top: Radius.circular(12)),
+              child: RadioGroup<DisplayValue>(
+                groupValue: widget.brokerageUser!.displayValue,
+                onChanged: (val) {
+                  if (val == null) return;
+                  setState(() {
+                    widget.brokerageUser!.displayValue = val;
+                  });
+                  _onSettingsChanged();
+                  Navigator.pop(context, 'dialog');
+                },
+                child: Column(
+                  children: [
+                    RadioListTile<DisplayValue>(
+                      title: const Text("\$ Today"),
+                      subtitle: const Text("Today's gain/loss in dollars"),
+                      value: DisplayValue.todayReturn,
+                      shape: const RoundedRectangleBorder(
+                        borderRadius:
+                            BorderRadius.vertical(top: Radius.circular(12)),
+                      ),
                     ),
-                  ),
-                  Divider(
-                    height: 1,
-                    indent: 16,
-                    endIndent: 16,
-                    color: Theme.of(context).colorScheme.outlineVariant,
-                  ),
-                  RadioListTile<bool>(
-                    title: const Text("% Today"),
-                    subtitle: const Text("Today's gain/loss in percent"),
-                    value: widget.brokerageUser!.displayValue ==
-                        DisplayValue.todayReturnPercent,
-                    groupValue: true,
-                    onChanged: (val) {
-                      setState(() {
-                        widget.brokerageUser!.displayValue =
-                            DisplayValue.todayReturnPercent;
-                      });
-                      _onSettingsChanged();
-                      Navigator.pop(context, 'dialog');
-                    },
-                  ),
-                  Divider(
-                    height: 1,
-                    indent: 16,
-                    endIndent: 16,
-                    color: Theme.of(context).colorScheme.outlineVariant,
-                  ),
-                  RadioListTile<bool>(
-                    title: const Text("\$ Total"),
-                    subtitle: const Text("Total gain/loss in dollars"),
-                    value: widget.brokerageUser!.displayValue ==
-                        DisplayValue.totalReturn,
-                    groupValue: true,
-                    onChanged: (val) {
-                      setState(() {
-                        widget.brokerageUser!.displayValue =
-                            DisplayValue.totalReturn;
-                      });
-                      _onSettingsChanged();
-                      Navigator.pop(context, 'dialog');
-                    },
-                  ),
-                  Divider(
-                    height: 1,
-                    indent: 16,
-                    endIndent: 16,
-                    color: Theme.of(context).colorScheme.outlineVariant,
-                  ),
-                  RadioListTile<bool>(
-                    title: const Text("% Total"),
-                    subtitle: const Text("Total gain/loss in percent"),
-                    value: widget.brokerageUser!.displayValue ==
-                        DisplayValue.totalReturnPercent,
-                    groupValue: true,
-                    onChanged: (val) {
-                      setState(() {
-                        widget.brokerageUser!.displayValue =
-                            DisplayValue.totalReturnPercent;
-                      });
-                      _onSettingsChanged();
-                      Navigator.pop(context, 'dialog');
-                    },
-                    shape: const RoundedRectangleBorder(
-                      borderRadius:
-                          BorderRadius.vertical(bottom: Radius.circular(12)),
+                    Divider(
+                      height: 1,
+                      indent: 16,
+                      endIndent: 16,
+                      color: Theme.of(context).colorScheme.outlineVariant,
                     ),
-                  ),
-                ],
+                    RadioListTile<DisplayValue>(
+                      title: const Text("% Today"),
+                      subtitle: const Text("Today's gain/loss in percent"),
+                      value: DisplayValue.todayReturnPercent,
+                    ),
+                    Divider(
+                      height: 1,
+                      indent: 16,
+                      endIndent: 16,
+                      color: Theme.of(context).colorScheme.outlineVariant,
+                    ),
+                    RadioListTile<DisplayValue>(
+                      title: const Text("\$ Total"),
+                      subtitle: const Text("Total gain/loss in dollars"),
+                      value: DisplayValue.totalReturn,
+                    ),
+                    Divider(
+                      height: 1,
+                      indent: 16,
+                      endIndent: 16,
+                      color: Theme.of(context).colorScheme.outlineVariant,
+                    ),
+                    RadioListTile<DisplayValue>(
+                      title: const Text("% Total"),
+                      subtitle: const Text("Total gain/loss in percent"),
+                      value: DisplayValue.totalReturnPercent,
+                      shape: const RoundedRectangleBorder(
+                        borderRadius:
+                            BorderRadius.vertical(bottom: Radius.circular(12)),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -508,402 +470,334 @@ class _MoreMenuBottomSheetState extends State<MoreMenuBottomSheet> {
                 ),
                 borderRadius: BorderRadius.circular(12),
               ),
-              child: Column(
-                children: [
-                  RadioListTile<bool>(
-                    title: const Text("Expiration Date"),
-                    value: widget.brokerageUser!.sortOptions ==
-                        DisplayValue.expirationDate,
-                    groupValue: true,
-                    onChanged: (val) {
-                      setState(() {
-                        widget.brokerageUser!.sortOptions =
-                            DisplayValue.expirationDate;
-                        widget.brokerageUser!.sortDirection = SortDirection.asc;
-                      });
-                      _onSettingsChanged();
-                      Navigator.pop(context, 'dialog');
-                    },
-                    secondary: widget.brokerageUser!.sortOptions ==
-                            DisplayValue.expirationDate
-                        ? Container(
-                            decoration: BoxDecoration(
-                              color: Theme.of(context)
-                                  .colorScheme
-                                  .secondaryContainer
-                                  .withValues(alpha: 0.5),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: IconButton(
-                              icon: Icon(
-                                widget.brokerageUser!.sortDirection ==
-                                        SortDirection.desc
-                                    ? Icons.arrow_downward
-                                    : Icons.arrow_upward,
+              child: RadioGroup<DisplayValue>(
+                groupValue: widget.brokerageUser!.sortOptions,
+                onChanged: (val) {
+                  if (val == null) return;
+                  setState(() {
+                    widget.brokerageUser!.sortOptions = val;
+                    widget.brokerageUser!.sortDirection =
+                        val == DisplayValue.expirationDate
+                            ? SortDirection.asc
+                            : SortDirection.desc;
+                  });
+                  _onSettingsChanged();
+                  Navigator.pop(context, 'dialog');
+                },
+                child: Column(
+                  children: [
+                    RadioListTile<DisplayValue>(
+                      title: const Text("Expiration Date"),
+                      value: DisplayValue.expirationDate,
+                      secondary: widget.brokerageUser!.sortOptions ==
+                              DisplayValue.expirationDate
+                          ? Container(
+                              decoration: BoxDecoration(
                                 color: Theme.of(context)
                                     .colorScheme
-                                    .onSecondaryContainer,
+                                    .secondaryContainer
+                                    .withValues(alpha: 0.5),
+                                borderRadius: BorderRadius.circular(8),
                               ),
-                              onPressed: () {
-                                setState(() {
-                                  widget.brokerageUser!.sortDirection =
-                                      widget.brokerageUser!.sortDirection ==
-                                              SortDirection.asc
-                                          ? SortDirection.desc
-                                          : SortDirection.asc;
-                                });
-                                _onSettingsChanged();
-                                Navigator.pop(context, 'dialog');
-                              },
-                            ),
-                          )
-                        : null,
-                    shape: const RoundedRectangleBorder(
-                      borderRadius:
-                          BorderRadius.vertical(top: Radius.circular(12)),
+                              child: IconButton(
+                                icon: Icon(
+                                  widget.brokerageUser!.sortDirection ==
+                                          SortDirection.desc
+                                      ? Icons.arrow_downward
+                                      : Icons.arrow_upward,
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .onSecondaryContainer,
+                                ),
+                                onPressed: () {
+                                  setState(() {
+                                    widget.brokerageUser!.sortDirection =
+                                        widget.brokerageUser!.sortDirection ==
+                                                SortDirection.asc
+                                            ? SortDirection.desc
+                                            : SortDirection.asc;
+                                  });
+                                  _onSettingsChanged();
+                                  Navigator.pop(context, 'dialog');
+                                },
+                              ),
+                            )
+                          : null,
+                      shape: const RoundedRectangleBorder(
+                        borderRadius:
+                            BorderRadius.vertical(top: Radius.circular(12)),
+                      ),
                     ),
-                  ),
-                  Divider(
-                    height: 1,
-                    indent: 16,
-                    endIndent: 16,
-                    color: Theme.of(context).colorScheme.outlineVariant,
-                  ),
-                  RadioListTile<bool>(
-                    title: const Text("Last Price"),
-                    value: widget.brokerageUser!.sortOptions ==
-                        DisplayValue.lastPrice,
-                    groupValue: true,
-                    onChanged: (val) {
-                      setState(() {
-                        widget.brokerageUser!.sortOptions =
-                            DisplayValue.lastPrice;
-                        widget.brokerageUser!.sortDirection =
-                            SortDirection.desc;
-                      });
-                      _onSettingsChanged();
-                      Navigator.pop(context, 'dialog');
-                    },
-                    secondary: widget.brokerageUser!.sortOptions ==
-                            DisplayValue.lastPrice
-                        ? Container(
-                            decoration: BoxDecoration(
-                              color: Theme.of(context)
-                                  .colorScheme
-                                  .secondaryContainer
-                                  .withValues(alpha: 0.5),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: IconButton(
-                              icon: Icon(
-                                widget.brokerageUser!.sortDirection ==
-                                        SortDirection.desc
-                                    ? Icons.arrow_downward
-                                    : Icons.arrow_upward,
-                                color: Theme.of(context)
-                                    .colorScheme
-                                    .onSecondaryContainer,
-                              ),
-                              onPressed: () {
-                                setState(() {
-                                  widget.brokerageUser!.sortDirection =
-                                      widget.brokerageUser!.sortDirection ==
-                                              SortDirection.asc
-                                          ? SortDirection.desc
-                                          : SortDirection.asc;
-                                });
-                                _onSettingsChanged();
-                                Navigator.pop(context, 'dialog');
-                              },
-                            ),
-                          )
-                        : null,
-                  ),
-                  Divider(
-                    height: 1,
-                    indent: 16,
-                    endIndent: 16,
-                    color: Theme.of(context).colorScheme.outlineVariant,
-                  ),
-                  RadioListTile<bool>(
-                    title: const Text("Market Value"),
-                    value: widget.brokerageUser!.sortOptions ==
-                        DisplayValue.marketValue,
-                    groupValue: true,
-                    onChanged: (val) {
-                      setState(() {
-                        widget.brokerageUser!.sortOptions =
-                            DisplayValue.marketValue;
-                        widget.brokerageUser!.sortDirection =
-                            SortDirection.desc;
-                      });
-                      _onSettingsChanged();
-                      Navigator.pop(context, 'dialog');
-                    },
-                    secondary: widget.brokerageUser!.sortOptions ==
-                            DisplayValue.marketValue
-                        ? Container(
-                            decoration: BoxDecoration(
-                              color: Theme.of(context)
-                                  .colorScheme
-                                  .secondaryContainer
-                                  .withValues(alpha: 0.5),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: IconButton(
-                              icon: Icon(
-                                widget.brokerageUser!.sortDirection ==
-                                        SortDirection.desc
-                                    ? Icons.arrow_downward
-                                    : Icons.arrow_upward,
-                                color: Theme.of(context)
-                                    .colorScheme
-                                    .onSecondaryContainer,
-                              ),
-                              onPressed: () {
-                                setState(() {
-                                  widget.brokerageUser!.sortDirection =
-                                      widget.brokerageUser!.sortDirection ==
-                                              SortDirection.asc
-                                          ? SortDirection.desc
-                                          : SortDirection.asc;
-                                });
-                                _onSettingsChanged();
-                                Navigator.pop(context, 'dialog');
-                              },
-                            ),
-                          )
-                        : null,
-                  ),
-                  Divider(
-                    height: 1,
-                    indent: 16,
-                    endIndent: 16,
-                    color: Theme.of(context).colorScheme.outlineVariant,
-                  ),
-                  RadioListTile<bool>(
-                    title: const Text("\$ Today"),
-                    value: widget.brokerageUser!.sortOptions ==
-                        DisplayValue.todayReturn,
-                    groupValue: true,
-                    onChanged: (val) {
-                      setState(() {
-                        widget.brokerageUser!.sortOptions =
-                            DisplayValue.todayReturn;
-                        widget.brokerageUser!.sortDirection =
-                            SortDirection.desc;
-                      });
-                      _onSettingsChanged();
-                      Navigator.pop(context, 'dialog');
-                    },
-                    secondary: widget.brokerageUser!.sortOptions ==
-                            DisplayValue.todayReturn
-                        ? Container(
-                            decoration: BoxDecoration(
-                              color: Theme.of(context)
-                                  .colorScheme
-                                  .secondaryContainer
-                                  .withValues(alpha: 0.5),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: IconButton(
-                              icon: Icon(
-                                widget.brokerageUser!.sortDirection ==
-                                        SortDirection.desc
-                                    ? Icons.arrow_downward
-                                    : Icons.arrow_upward,
-                                color: Theme.of(context)
-                                    .colorScheme
-                                    .onSecondaryContainer,
-                              ),
-                              onPressed: () {
-                                setState(() {
-                                  widget.brokerageUser!.sortDirection =
-                                      widget.brokerageUser!.sortDirection ==
-                                              SortDirection.asc
-                                          ? SortDirection.desc
-                                          : SortDirection.asc;
-                                });
-                                _onSettingsChanged();
-                                Navigator.pop(context, 'dialog');
-                              },
-                            ),
-                          )
-                        : null,
-                  ),
-                  Divider(
-                    height: 1,
-                    indent: 16,
-                    endIndent: 16,
-                    color: Theme.of(context).colorScheme.outlineVariant,
-                  ),
-                  RadioListTile<bool>(
-                    title: const Text("% Today"),
-                    value: widget.brokerageUser!.sortOptions ==
-                        DisplayValue.todayReturnPercent,
-                    groupValue: true,
-                    onChanged: (val) {
-                      setState(() {
-                        widget.brokerageUser!.sortOptions =
-                            DisplayValue.todayReturnPercent;
-                        widget.brokerageUser!.sortDirection =
-                            SortDirection.desc;
-                      });
-                      _onSettingsChanged();
-                      Navigator.pop(context, 'dialog');
-                    },
-                    secondary: widget.brokerageUser!.sortOptions ==
-                            DisplayValue.todayReturnPercent
-                        ? Container(
-                            decoration: BoxDecoration(
-                              color: Theme.of(context)
-                                  .colorScheme
-                                  .secondaryContainer
-                                  .withValues(alpha: 0.5),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: IconButton(
-                              icon: Icon(
-                                widget.brokerageUser!.sortDirection ==
-                                        SortDirection.desc
-                                    ? Icons.arrow_downward
-                                    : Icons.arrow_upward,
-                                color: Theme.of(context)
-                                    .colorScheme
-                                    .onSecondaryContainer,
-                              ),
-                              onPressed: () {
-                                setState(() {
-                                  widget.brokerageUser!.sortDirection =
-                                      widget.brokerageUser!.sortDirection ==
-                                              SortDirection.asc
-                                          ? SortDirection.desc
-                                          : SortDirection.asc;
-                                });
-                                _onSettingsChanged();
-                                Navigator.pop(context, 'dialog');
-                              },
-                            ),
-                          )
-                        : null,
-                  ),
-                  Divider(
-                    height: 1,
-                    indent: 16,
-                    endIndent: 16,
-                    color: Theme.of(context).colorScheme.outlineVariant,
-                  ),
-                  RadioListTile<bool>(
-                    title: const Text("\$ Total"),
-                    value: widget.brokerageUser!.sortOptions ==
-                        DisplayValue.totalReturn,
-                    groupValue: true,
-                    onChanged: (val) {
-                      setState(() {
-                        widget.brokerageUser!.sortOptions =
-                            DisplayValue.totalReturn;
-                        widget.brokerageUser!.sortDirection =
-                            SortDirection.desc;
-                      });
-                      _onSettingsChanged();
-                      Navigator.pop(context, 'dialog');
-                    },
-                    secondary: widget.brokerageUser!.sortOptions ==
-                            DisplayValue.totalReturn
-                        ? Container(
-                            decoration: BoxDecoration(
-                              color: Theme.of(context)
-                                  .colorScheme
-                                  .secondaryContainer
-                                  .withValues(alpha: 0.5),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: IconButton(
-                              icon: Icon(
-                                widget.brokerageUser!.sortDirection ==
-                                        SortDirection.desc
-                                    ? Icons.arrow_downward
-                                    : Icons.arrow_upward,
-                                color: Theme.of(context)
-                                    .colorScheme
-                                    .onSecondaryContainer,
-                              ),
-                              onPressed: () {
-                                setState(() {
-                                  widget.brokerageUser!.sortDirection =
-                                      widget.brokerageUser!.sortDirection ==
-                                              SortDirection.asc
-                                          ? SortDirection.desc
-                                          : SortDirection.asc;
-                                });
-                                _onSettingsChanged();
-                                Navigator.pop(context, 'dialog');
-                              },
-                            ),
-                          )
-                        : null,
-                  ),
-                  Divider(
-                    height: 1,
-                    indent: 16,
-                    endIndent: 16,
-                    color: Theme.of(context).colorScheme.outlineVariant,
-                  ),
-                  RadioListTile<bool>(
-                    title: const Text("% Total"),
-                    value: widget.brokerageUser!.sortOptions ==
-                        DisplayValue.totalReturnPercent,
-                    groupValue: true,
-                    onChanged: (val) {
-                      setState(() {
-                        widget.brokerageUser!.sortOptions =
-                            DisplayValue.totalReturnPercent;
-                        widget.brokerageUser!.sortDirection =
-                            SortDirection.desc;
-                      });
-                      _onSettingsChanged();
-                      Navigator.pop(context, 'dialog');
-                    },
-                    secondary: widget.brokerageUser!.sortOptions ==
-                            DisplayValue.totalReturnPercent
-                        ? Container(
-                            decoration: BoxDecoration(
-                              color: Theme.of(context)
-                                  .colorScheme
-                                  .secondaryContainer
-                                  .withValues(alpha: 0.5),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: IconButton(
-                              icon: Icon(
-                                widget.brokerageUser!.sortDirection ==
-                                        SortDirection.desc
-                                    ? Icons.arrow_downward
-                                    : Icons.arrow_upward,
-                                color: Theme.of(context)
-                                    .colorScheme
-                                    .onSecondaryContainer,
-                              ),
-                              onPressed: () {
-                                setState(() {
-                                  widget.brokerageUser!.sortDirection =
-                                      widget.brokerageUser!.sortDirection ==
-                                              SortDirection.asc
-                                          ? SortDirection.desc
-                                          : SortDirection.asc;
-                                });
-                                _onSettingsChanged();
-                                Navigator.pop(context, 'dialog');
-                              },
-                            ),
-                          )
-                        : null,
-                    shape: const RoundedRectangleBorder(
-                      borderRadius:
-                          BorderRadius.vertical(bottom: Radius.circular(12)),
+                    Divider(
+                      height: 1,
+                      indent: 16,
+                      endIndent: 16,
+                      color: Theme.of(context).colorScheme.outlineVariant,
                     ),
-                  ),
-                ],
+                    RadioListTile<DisplayValue>(
+                      title: const Text("Last Price"),
+                      value: DisplayValue.lastPrice,
+                      secondary: widget.brokerageUser!.sortOptions ==
+                              DisplayValue.lastPrice
+                          ? Container(
+                              decoration: BoxDecoration(
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .secondaryContainer
+                                    .withValues(alpha: 0.5),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: IconButton(
+                                icon: Icon(
+                                  widget.brokerageUser!.sortDirection ==
+                                          SortDirection.desc
+                                      ? Icons.arrow_downward
+                                      : Icons.arrow_upward,
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .onSecondaryContainer,
+                                ),
+                                onPressed: () {
+                                  setState(() {
+                                    widget.brokerageUser!.sortDirection =
+                                        widget.brokerageUser!.sortDirection ==
+                                                SortDirection.asc
+                                            ? SortDirection.desc
+                                            : SortDirection.asc;
+                                  });
+                                  _onSettingsChanged();
+                                  Navigator.pop(context, 'dialog');
+                                },
+                              ),
+                            )
+                          : null,
+                    ),
+                    Divider(
+                      height: 1,
+                      indent: 16,
+                      endIndent: 16,
+                      color: Theme.of(context).colorScheme.outlineVariant,
+                    ),
+                    RadioListTile<DisplayValue>(
+                      title: const Text("Market Value"),
+                      value: DisplayValue.marketValue,
+                      secondary: widget.brokerageUser!.sortOptions ==
+                              DisplayValue.marketValue
+                          ? Container(
+                              decoration: BoxDecoration(
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .secondaryContainer
+                                    .withValues(alpha: 0.5),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: IconButton(
+                                icon: Icon(
+                                  widget.brokerageUser!.sortDirection ==
+                                          SortDirection.desc
+                                      ? Icons.arrow_downward
+                                      : Icons.arrow_upward,
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .onSecondaryContainer,
+                                ),
+                                onPressed: () {
+                                  setState(() {
+                                    widget.brokerageUser!.sortDirection =
+                                        widget.brokerageUser!.sortDirection ==
+                                                SortDirection.asc
+                                            ? SortDirection.desc
+                                            : SortDirection.asc;
+                                  });
+                                  _onSettingsChanged();
+                                  Navigator.pop(context, 'dialog');
+                                },
+                              ),
+                            )
+                          : null,
+                    ),
+                    Divider(
+                      height: 1,
+                      indent: 16,
+                      endIndent: 16,
+                      color: Theme.of(context).colorScheme.outlineVariant,
+                    ),
+                    RadioListTile<DisplayValue>(
+                      title: const Text("\$ Today"),
+                      value: DisplayValue.todayReturn,
+                      secondary: widget.brokerageUser!.sortOptions ==
+                              DisplayValue.todayReturn
+                          ? Container(
+                              decoration: BoxDecoration(
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .secondaryContainer
+                                    .withValues(alpha: 0.5),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: IconButton(
+                                icon: Icon(
+                                  widget.brokerageUser!.sortDirection ==
+                                          SortDirection.desc
+                                      ? Icons.arrow_downward
+                                      : Icons.arrow_upward,
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .onSecondaryContainer,
+                                ),
+                                onPressed: () {
+                                  setState(() {
+                                    widget.brokerageUser!.sortDirection =
+                                        widget.brokerageUser!.sortDirection ==
+                                                SortDirection.asc
+                                            ? SortDirection.desc
+                                            : SortDirection.asc;
+                                  });
+                                  _onSettingsChanged();
+                                  Navigator.pop(context, 'dialog');
+                                },
+                              ),
+                            )
+                          : null,
+                    ),
+                    Divider(
+                      height: 1,
+                      indent: 16,
+                      endIndent: 16,
+                      color: Theme.of(context).colorScheme.outlineVariant,
+                    ),
+                    RadioListTile<DisplayValue>(
+                      title: const Text("% Today"),
+                      value: DisplayValue.todayReturnPercent,
+                      secondary: widget.brokerageUser!.sortOptions ==
+                              DisplayValue.todayReturnPercent
+                          ? Container(
+                              decoration: BoxDecoration(
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .secondaryContainer
+                                    .withValues(alpha: 0.5),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: IconButton(
+                                icon: Icon(
+                                  widget.brokerageUser!.sortDirection ==
+                                          SortDirection.desc
+                                      ? Icons.arrow_downward
+                                      : Icons.arrow_upward,
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .onSecondaryContainer,
+                                ),
+                                onPressed: () {
+                                  setState(() {
+                                    widget.brokerageUser!.sortDirection =
+                                        widget.brokerageUser!.sortDirection ==
+                                                SortDirection.asc
+                                            ? SortDirection.desc
+                                            : SortDirection.asc;
+                                  });
+                                  _onSettingsChanged();
+                                  Navigator.pop(context, 'dialog');
+                                },
+                              ),
+                            )
+                          : null,
+                    ),
+                    Divider(
+                      height: 1,
+                      indent: 16,
+                      endIndent: 16,
+                      color: Theme.of(context).colorScheme.outlineVariant,
+                    ),
+                    RadioListTile<DisplayValue>(
+                      title: const Text("\$ Total"),
+                      value: DisplayValue.totalReturn,
+                      secondary: widget.brokerageUser!.sortOptions ==
+                              DisplayValue.totalReturn
+                          ? Container(
+                              decoration: BoxDecoration(
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .secondaryContainer
+                                    .withValues(alpha: 0.5),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: IconButton(
+                                icon: Icon(
+                                  widget.brokerageUser!.sortDirection ==
+                                          SortDirection.desc
+                                      ? Icons.arrow_downward
+                                      : Icons.arrow_upward,
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .onSecondaryContainer,
+                                ),
+                                onPressed: () {
+                                  setState(() {
+                                    widget.brokerageUser!.sortDirection =
+                                        widget.brokerageUser!.sortDirection ==
+                                                SortDirection.asc
+                                            ? SortDirection.desc
+                                            : SortDirection.asc;
+                                  });
+                                  _onSettingsChanged();
+                                  Navigator.pop(context, 'dialog');
+                                },
+                              ),
+                            )
+                          : null,
+                    ),
+                    Divider(
+                      height: 1,
+                      indent: 16,
+                      endIndent: 16,
+                      color: Theme.of(context).colorScheme.outlineVariant,
+                    ),
+                    RadioListTile<DisplayValue>(
+                      title: const Text("% Total"),
+                      value: DisplayValue.totalReturnPercent,
+                      secondary: widget.brokerageUser!.sortOptions ==
+                              DisplayValue.totalReturnPercent
+                          ? Container(
+                              decoration: BoxDecoration(
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .secondaryContainer
+                                    .withValues(alpha: 0.5),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: IconButton(
+                                icon: Icon(
+                                  widget.brokerageUser!.sortDirection ==
+                                          SortDirection.desc
+                                      ? Icons.arrow_downward
+                                      : Icons.arrow_upward,
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .onSecondaryContainer,
+                                ),
+                                onPressed: () {
+                                  setState(() {
+                                    widget.brokerageUser!.sortDirection =
+                                        widget.brokerageUser!.sortDirection ==
+                                                SortDirection.asc
+                                            ? SortDirection.desc
+                                            : SortDirection.asc;
+                                  });
+                                  _onSettingsChanged();
+                                  Navigator.pop(context, 'dialog');
+                                },
+                              ),
+                            )
+                          : null,
+                      shape: const RoundedRectangleBorder(
+                        borderRadius:
+                            BorderRadius.vertical(bottom: Radius.circular(12)),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
