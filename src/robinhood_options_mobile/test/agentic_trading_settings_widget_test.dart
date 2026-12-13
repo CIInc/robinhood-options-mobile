@@ -127,7 +127,7 @@ void main() {
       expect(find.text('Execution Settings'), findsOneWidget);
       expect(
         find.text(
-          'Connect a Robinhood or Schwab account on this device to provide Paper quotes.',
+          'Connect a Robinhood, Schwab, or Public.com account on this device to provide Paper quotes.',
         ),
         findsOneWidget,
       );

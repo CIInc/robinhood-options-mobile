@@ -459,11 +459,11 @@ void main() {
 
     // 1. Test Stock Trading
     expect(find.text('Paper Trade'), findsOneWidget);
-    await tester.tap(find.byType(SwitchListTile));
+    final paperTradeSwitch = find.widgetWithText(SwitchListTile, 'Paper Trade');
+    await tester.tap(paperTradeSwitch);
     await tester.pumpAndSettle();
 
-    expect((tester.widget(find.byType(SwitchListTile)) as SwitchListTile).value,
-        isTrue,
+    expect((tester.widget(paperTradeSwitch) as SwitchListTile).value, isTrue,
         reason: "Paper Trade switch should be ON");
 
     await tester.enterText(find.widgetWithText(TextFormField, 'Shares'), '10');
