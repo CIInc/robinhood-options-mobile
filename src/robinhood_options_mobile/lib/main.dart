@@ -155,7 +155,8 @@ Future<void> main() async {
         'App Check',
         () => FirebaseAppCheck.instance.activate(
               providerAndroid: const AndroidPlayIntegrityProvider(),
-              providerApple: const AppleDeviceCheckProvider(),
+              providerApple:
+                  const AppleAppAttestWithDeviceCheckFallbackProvider(),
             ),
         deadline: startupDeadline);
   }

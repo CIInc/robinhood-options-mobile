@@ -509,7 +509,7 @@ class AgenticTradingBackgroundService {
     if (harness == null && !kIsWeb && !kDebugMode) {
       await FirebaseAppCheck.instance.activate(
         providerAndroid: const AndroidPlayIntegrityProvider(),
-        providerApple: const AppleDeviceCheckProvider(),
+        providerApple: const AppleAppAttestWithDeviceCheckFallbackProvider(),
       );
     }
     await _recordLocalEvent(event: 'app_check_ready');
