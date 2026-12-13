@@ -85,10 +85,11 @@ Optional parameters:
    relevant checks first, using an automated repair loop (up to 3 bounded retries):
    - **Flutter Mobile (`src/robinhood_options_mobile`):**
      ```bash
-     cd src/robinhood_options_mobile && dart format --output=none --set-exit-if-changed .
+     cd src/robinhood_options_mobile && dart format --output=none --set-exit-if-changed lib test
      cd src/robinhood_options_mobile && dart analyze
      cd src/robinhood_options_mobile && flutter test test/<specific_test_file>.dart
      ```
+     - **Impacted Existing Tests (Mandatory):** Search `test/` for every modified widget, service, or model (e.g., `rg -l "<ModifiedFileOrClass>" test/`) and run **all** matching existing test files alongside new tests before committing, so shared-widget regressions are caught locally before CD.
    - **Cloud Functions Backend (`src/robinhood_options_mobile/functions`):**
      ```bash
      cd src/robinhood_options_mobile/functions && npm run lint
