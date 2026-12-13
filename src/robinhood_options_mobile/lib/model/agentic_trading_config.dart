@@ -131,6 +131,7 @@ class AgenticTradingConfig {
   bool paperTradingMode;
   PaperQuoteSource paperQuoteSource;
   String? liveAccountPin;
+  bool autoDemoteToPaperOnDrift;
   bool requireApproval;
   int checkIntervalMinutes;
   int autoTradeCooldownMinutes;
@@ -162,6 +163,7 @@ class AgenticTradingConfig {
     this.paperTradingMode = true,
     this.paperQuoteSource = PaperQuoteSource.selectedBrokerage,
     this.liveAccountPin,
+    this.autoDemoteToPaperOnDrift = false,
     this.requireApproval = false,
     this.tradeStrategyTemplateId,
   });
@@ -190,6 +192,8 @@ class AgenticTradingConfig {
           orElse: () => PaperQuoteSource.selectedBrokerage,
         ),
         liveAccountPin = json['liveAccountPin'] as String?,
+        autoDemoteToPaperOnDrift =
+            json['autoDemoteToPaperOnDrift'] as bool? ?? false,
         requireApproval = json['requireApproval'] as bool? ?? false,
         tradeStrategyTemplateId = json['selectedTemplateId'] as String?,
         strategyConfig = json['strategyConfig'] != null
@@ -215,6 +219,7 @@ class AgenticTradingConfig {
       'paperTradingMode': paperTradingMode,
       'paperQuoteSource': paperQuoteSource.name,
       'liveAccountPin': liveAccountPin,
+      'autoDemoteToPaperOnDrift': autoDemoteToPaperOnDrift,
       'requireApproval': requireApproval,
       'selectedTemplateId': tradeStrategyTemplateId,
     };
@@ -247,6 +252,7 @@ class AgenticTradingConfig {
     PaperQuoteSource? paperQuoteSource,
     String? liveAccountPin,
     bool clearLiveAccountPin = false,
+    bool? autoDemoteToPaperOnDrift,
     bool? requireApproval,
     String? selectedTemplateId,
   }) {
@@ -272,6 +278,8 @@ class AgenticTradingConfig {
       paperQuoteSource: paperQuoteSource ?? this.paperQuoteSource,
       liveAccountPin:
           clearLiveAccountPin ? null : (liveAccountPin ?? this.liveAccountPin),
+      autoDemoteToPaperOnDrift:
+          autoDemoteToPaperOnDrift ?? this.autoDemoteToPaperOnDrift,
       requireApproval: requireApproval ?? this.requireApproval,
       tradeStrategyTemplateId: selectedTemplateId ?? tradeStrategyTemplateId,
     );

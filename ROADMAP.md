@@ -45,9 +45,9 @@ This document outlines the planned features, enhancements, and delivery mileston
 **Last reviewed:** December 13, 2026 · **Current app version:** 0.62.13
 
 ### Quick Stats
-- **Completed checklist items:** 88 checked boxes (500+ sub-features)
-- **Planned checklist items:** 45 actionable tasks across focused semantic minor releases (`v0.63.0`–`v0.66.0`: 4, `v0.67.0`–`v0.69.0`: 8, `v0.70.0`–`v0.75.0`: 27, `v1.0.0+` Exploratory: 6)
-- **GitHub issues:** 160 total — 48 open and 112 closed (as of December 13, 2026)
+- **Completed checklist items:** 89 checked boxes (500+ sub-features)
+- **Planned checklist items:** 44 actionable tasks across focused semantic minor releases (`v0.63.0`–`v0.66.0`: 3, `v0.67.0`–`v0.69.0`: 8, `v0.70.0`–`v0.75.0`: 27, `v1.0.0+` Exploratory: 6)
+- **GitHub issues:** 160 total — 47 open and 113 closed (as of December 13, 2026)
 - **Planning focus:** Uphold reliability, client-side credential security, and test coverage over speculative breadth; prioritize execution safety, risk circuit breakers, and institutional derivatives analytics.
 
 ### Key Highlights
@@ -128,7 +128,7 @@ RealizeAlpha follows **Semantic Versioning (`MAJOR.MINOR.PATCH`)** for planned w
   - Attach simultaneous Take-Profit Limit and Stop-Loss exit brackets at order entry or pair existing position exits as OCO orders with live Risk:Reward preview and native Schwab conditional order routing.
   - Enforce explicit authoritative live account pinning (`liveAccountPin`) in `AgenticTradingConfig` when multiple brokerages (Robinhood and Schwab) are linked, ensuring orders execute strictly through the user's chosen primary brokerage rather than arbitrary routing.
   - Eliminate vulnerable client-polling TP/SL exits by deploying broker-native stop orders on Robinhood and atomic OTOCO simulated resting orders in the Cloud Functions paper orders engine.
-- [ ] **Strategy Backtest-to-Paper-to-Live Execution Drift Monitor & Promotion Readiness Gate** ([#337](https://github.com/CIInc/robinhood-options-mobile/issues/337), [Tracking: #282](https://github.com/CIInc/robinhood-options-mobile/issues/282), [#137](https://github.com/CIInc/robinhood-options-mobile/issues/137)):
+- [x] **Strategy Backtest-to-Paper-to-Live Execution Drift Monitor & Promotion Readiness Gate** ([#337](https://github.com/CIInc/robinhood-options-mobile/issues/337), [Tracking: #282](https://github.com/CIInc/robinhood-options-mobile/issues/282), [#137](https://github.com/CIInc/robinhood-options-mobile/issues/137)):
   - Compare realized Paper and Live auto-trading win rate, profit factor, average fill slippage, and max drawdown in `AgenticTradingPerformanceWidget` against the active strategy template's walk-forward backtest baseline.
   - Enforce a configurable Paper-to-Live Promotion Readiness Gate in `AgenticTradingSettingsWidget` (requiring $\ge 25$ completed simulated trades, Profit Factor $\ge 1.35$, Win Rate $\ge 50\%$, and Max Drawdown $\le 10\%$, with an explicit 2-step user safety override).
   - Require the user to pin an authoritative live account (`liveAccountPin`) when enabling Live auto-trading, preventing accidental cross-broker order dispersion while preserving multi-broker balance awareness.

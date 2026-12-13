@@ -18,6 +18,7 @@ import 'package:robinhood_options_mobile/widgets/shared/exit_strategies_widget.d
 import 'package:robinhood_options_mobile/widgets/shared/strategy_details_bottom_sheet.dart';
 import 'package:robinhood_options_mobile/widgets/trade_signal_notification_settings_widget.dart';
 import 'package:robinhood_options_mobile/services/ibrokerage_service.dart';
+import 'package:robinhood_options_mobile/services/strategy_drift_monitor_service.dart';
 import 'package:robinhood_options_mobile/services/agentic_trading_background_service.dart';
 import 'package:robinhood_options_mobile/services/agentic_trading_run_journal.dart';
 import 'package:robinhood_options_mobile/model/brokerage_user_store.dart';
@@ -946,6 +947,7 @@ class _AgenticTradingSettingsWidgetState
       paperTradingMode: configSource.paperTradingMode,
       paperQuoteSource: configSource.paperQuoteSource,
       liveAccountPin: configSource.liveAccountPin,
+      autoDemoteToPaperOnDrift: configSource.autoDemoteToPaperOnDrift,
       requireApproval: configSource.requireApproval,
       tradeStrategyTemplateId: _selectedTemplateId,
     );
@@ -4922,6 +4924,162 @@ class _AgenticTradingSettingsWidgetState
     );
   }
 
+  Future<String?> _showPromotionReadinessDialog(
+    BuildContext context, {
+    required PromotionReadinessReport readiness,
+    required Set<BrokerageSource> linkedSources,
+    String? initialPin,
+  }) {
+    String selectedPin = initialPin ?? 'auto';
+    bool overrideConfirmed = readiness.isReady;
+
+    Widget checkRow(String label, bool passed, String detail) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 2),
+        child: Row(
+          children: [
+            Icon(
+              passed ? Icons.check_circle : Icons.warning_amber_rounded,
+              size: 16,
+              color: passed ? Colors.green : Colors.orange,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                '$label ($detail)',
+                style: const TextStyle(fontSize: 13),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return showDialog<String>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          final m = readiness.metrics;
+          return AlertDialog(
+            title: const Text('Switch to real-money trading?'),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Text(
+                    'Auto-trading is enabled. The next eligible cycle may submit real orders through your pinned brokerage.',
+                    style: TextStyle(fontSize: 13),
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    'Paper Readiness Gate (${readiness.passedCount}/4)',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 13,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  checkRow(
+                    'Simulated Trades >= 25',
+                    readiness.hasMinTrades,
+                    '${m.completedTrades}',
+                  ),
+                  checkRow(
+                    'Profit Factor >= 1.35',
+                    readiness.hasMinProfitFactor,
+                    m.profitFactor.toStringAsFixed(2),
+                  ),
+                  checkRow(
+                    'Win Rate >= 50%',
+                    readiness.hasMinWinRate,
+                    '${m.winRatePercent.toStringAsFixed(1)}%',
+                  ),
+                  checkRow(
+                    'Max Drawdown <= 10%',
+                    readiness.hasMaxDrawdown,
+                    '${m.maxDrawdownPercent.toStringAsFixed(1)}%',
+                  ),
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<String>(
+                    isExpanded: true,
+                    initialValue: [
+                      'auto',
+                      if (linkedSources.contains(BrokerageSource.robinhood))
+                        'robinhood',
+                      if (linkedSources.contains(BrokerageSource.schwab))
+                        'schwab',
+                      if (linkedSources.contains(BrokerageSource.public))
+                        'public',
+                    ].contains(selectedPin)
+                        ? selectedPin
+                        : 'auto',
+                    decoration: const InputDecoration(
+                      labelText: 'Live Execution Brokerage',
+                      isDense: true,
+                    ),
+                    items: [
+                      const DropdownMenuItem(
+                        value: 'auto',
+                        child: Text('Automatic (Active Brokerage)'),
+                      ),
+                      if (linkedSources.contains(BrokerageSource.robinhood))
+                        const DropdownMenuItem(
+                          value: 'robinhood',
+                          child: Text('Robinhood'),
+                        ),
+                      if (linkedSources.contains(BrokerageSource.schwab))
+                        const DropdownMenuItem(
+                          value: 'schwab',
+                          child: Text('Schwab'),
+                        ),
+                      if (linkedSources.contains(BrokerageSource.public))
+                        const DropdownMenuItem(
+                          value: 'public',
+                          child: Text('Public.com'),
+                        ),
+                    ],
+                    onChanged: (v) {
+                      if (v != null) {
+                        setDialogState(() => selectedPin = v);
+                      }
+                    },
+                  ),
+                  if (!readiness.isReady) ...[
+                    const SizedBox(height: 8),
+                    CheckboxListTile(
+                      contentPadding: EdgeInsets.zero,
+                      controlAffinity: ListTileControlAffinity.leading,
+                      title: const Text(
+                        'Override readiness gate & accept live capital risk',
+                        style: TextStyle(fontSize: 12),
+                      ),
+                      value: overrideConfirmed,
+                      onChanged: (v) =>
+                          setDialogState(() => overrideConfirmed = v ?? false),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: overrideConfirmed
+                    ? () => Navigator.pop(ctx, selectedPin)
+                    : null,
+                child: const Text('Switch to Live'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
   Widget _buildLiveAccountPinSelector(
     BuildContext context,
     AgenticTradingProvider provider,
@@ -4973,6 +5131,7 @@ class _AgenticTradingSettingsWidgetState
         children: [
           DropdownButtonFormField<String>(
             key: const ValueKey('liveAccountPin'),
+            isExpanded: true,
             initialValue: items.any((item) => item.value == currentPin)
                 ? currentPin
                 : 'auto',
@@ -5038,33 +5197,30 @@ class _AgenticTradingSettingsWidgetState
                 ? null
                 : (value) async {
                     if (value && !hasSupportedBrokerage) return;
+                    String? chosenPin =
+                        agenticTradingProvider.config.liveAccountPin;
                     if (!value &&
                         agenticTradingProvider.config.autoTradeEnabled) {
-                      final confirmed = await showDialog<bool>(
-                        context: context,
-                        builder: (context) => AlertDialog(
-                          title: const Text('Switch to real-money trading?'),
-                          content: const Text(
-                            'Auto-trading is enabled. The next eligible cycle may submit real orders through your selected brokerage.',
-                          ),
-                          actions: [
-                            TextButton(
-                              onPressed: () => Navigator.pop(context, false),
-                              child: const Text('Cancel'),
-                            ),
-                            FilledButton(
-                              onPressed: () => Navigator.pop(context, true),
-                              child: const Text('Switch to Live'),
-                            ),
-                          ],
-                        ),
+                      final readiness = StrategyDriftMonitorService
+                          .evaluatePromotionReadiness(
+                        agenticTradingProvider.autoTradeHistory,
                       );
-                      if (confirmed != true) return;
+                      final result = await _showPromotionReadinessDialog(
+                        context,
+                        readiness: readiness,
+                        linkedSources: linkedQuoteSources,
+                        initialPin: chosenPin,
+                      );
+                      if (result == null) return;
+                      chosenPin = result;
                     }
                     final newConfig = _createFullConfigFromSettings(
                       agenticTradingProvider,
-                      baseConfig: agenticTradingProvider.config
-                          .copyWith(paperTradingMode: value),
+                      baseConfig: agenticTradingProvider.config.copyWith(
+                        paperTradingMode: value,
+                        liveAccountPin: chosenPin == 'auto' ? null : chosenPin,
+                        clearLiveAccountPin: chosenPin == 'auto',
+                      ),
                     );
                     await agenticTradingProvider.updateConfig(
                         newConfig, widget.userDocRef);
@@ -5734,6 +5890,39 @@ class _AgenticTradingSettingsWidgetState
             max: 100,
             suffixText: '%',
           ),
+        ),
+        const SizedBox(height: 8),
+        SwitchListTile(
+          key: const ValueKey('autoDemoteToPaperOnDrift'),
+          value: agenticTradingProvider.config.autoDemoteToPaperOnDrift,
+          onChanged: (value) {
+            final newConfig = _createFullConfigFromSettings(
+              agenticTradingProvider,
+              baseConfig: agenticTradingProvider.config.copyWith(
+                autoDemoteToPaperOnDrift: value,
+              ),
+            );
+            agenticTradingProvider.updateConfig(newConfig, widget.userDocRef);
+          },
+          title: Text(
+            'Auto-Demote to Paper on Drift',
+            style: TextStyle(
+              fontWeight: FontWeight.w600,
+              fontSize: 14,
+              color: Theme.of(context).colorScheme.onSurface,
+            ),
+          ),
+          subtitle: Text(
+            'Reverts Live auto-trading to Paper mode if win-rate or drawdown drifts >2σ from backtest baseline.',
+            style: TextStyle(
+              fontSize: 12,
+              color: Theme.of(context)
+                  .colorScheme
+                  .onSurfaceVariant
+                  .withValues(alpha: 0.8),
+            ),
+          ),
+          contentPadding: EdgeInsets.zero,
         ),
         const SizedBox(height: 16),
 

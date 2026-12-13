@@ -4,9 +4,11 @@ import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
 import 'package:robinhood_options_mobile/model/account_store.dart';
 import 'package:robinhood_options_mobile/model/agentic_trading_provider.dart';
+import 'package:robinhood_options_mobile/model/strategy_archetype.dart';
 import 'package:robinhood_options_mobile/model/trade_lifecycle_event.dart';
 import 'package:robinhood_options_mobile/model/user.dart';
 import 'package:robinhood_options_mobile/services/ibrokerage_service.dart';
+import 'package:robinhood_options_mobile/services/strategy_drift_monitor_service.dart';
 import 'package:robinhood_options_mobile/utils/analytics_utils.dart';
 import 'package:robinhood_options_mobile/widgets/analytics_style_card.dart';
 import 'package:robinhood_options_mobile/widgets/shared/trade_execution_detail_sheet.dart';
@@ -328,6 +330,8 @@ class _AgenticTradingPerformanceWidgetState
               colorScheme,
               showBalances: showBalances,
             ),
+            const SizedBox(height: 12),
+            _buildExecutionDriftCard(provider, colorScheme),
             const SizedBox(height: 12),
             _buildPnLTrendChart(history, colorScheme),
             const SizedBox(height: 12),
@@ -816,6 +820,154 @@ class _AgenticTradingPerformanceWidgetState
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildExecutionDriftCard(
+    AgenticTradingProvider provider,
+    ColorScheme colorScheme,
+  ) {
+    final templateId = provider.config.tradeStrategyTemplateId;
+    final archetype = StrategyArchetypes.curated.firstWhere(
+      (a) => a.id == templateId,
+      orElse: () => StrategyArchetypes.conservativeCore,
+    );
+    final baseline = DriftBaselineMetrics.fromArchetype(archetype);
+    final isPaper = provider.config.paperTradingMode;
+    final realized = StrategyDriftMonitorService.computeRealizedMetrics(
+      provider.autoTradeHistory,
+      paperMode: isPaper,
+    );
+    final drift = StrategyDriftMonitorService.evaluateDrift(realized, baseline);
+    final readiness = StrategyDriftMonitorService.evaluatePromotionReadiness(
+      provider.autoTradeHistory,
+    );
+    final statusColor = drift.isDrifting
+        ? Colors.red
+        : drift.statusLabel == 'Watch'
+            ? Colors.orange
+            : Colors.green;
+
+    return AnalyticsStyleCard(
+      padding: const EdgeInsets.all(16),
+      child: Semantics(
+        label:
+            'Execution Drift and Promotion Readiness: ${drift.statusLabel}. Paper readiness ${readiness.passedCount} of 4 gates.',
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                Text(
+                  'Backtest vs. Execution Drift',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: colorScheme.onSurface,
+                  ),
+                ),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: statusColor.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    drift.statusLabel,
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: statusColor,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Baseline: ${baseline.label} • ${isPaper ? 'Paper' : 'Live'} (${realized.completedTrades} trades)',
+              style: TextStyle(
+                fontSize: 12,
+                color: colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: _buildDriftMetricTile(
+                    'Win Rate',
+                    '${realized.winRatePercent.toStringAsFixed(1)}%',
+                    'vs ${baseline.winRatePercent.toStringAsFixed(0)}%',
+                    colorScheme,
+                  ),
+                ),
+                Expanded(
+                  child: _buildDriftMetricTile(
+                    'Profit Factor',
+                    realized.profitFactor.toStringAsFixed(2),
+                    'vs ${baseline.profitFactor.toStringAsFixed(2)}',
+                    colorScheme,
+                  ),
+                ),
+                Expanded(
+                  child: _buildDriftMetricTile(
+                    'Drawdown',
+                    '${realized.maxDrawdownPercent.toStringAsFixed(1)}%',
+                    'vs ${baseline.maxDrawdownPercent.toStringAsFixed(1)}%',
+                    colorScheme,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Live Promotion Readiness: ${readiness.passedCount}/4 gates passed',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: readiness.isReady
+                    ? Colors.green
+                    : colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDriftMetricTile(
+    String label,
+    String value,
+    String baselineText,
+    ColorScheme colorScheme,
+  ) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: TextStyle(fontSize: 11, color: colorScheme.onSurfaceVariant),
+        ),
+        Text(
+          value,
+          style: TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.w700,
+            color: colorScheme.onSurface,
+          ),
+        ),
+        Text(
+          baselineText,
+          style: TextStyle(fontSize: 11, color: colorScheme.onSurfaceVariant),
+        ),
+      ],
     );
   }
 

@@ -22,6 +22,8 @@ import 'package:robinhood_options_mobile/model/instrument_position_store.dart';
 import 'package:robinhood_options_mobile/model/quote_store.dart';
 import 'package:robinhood_options_mobile/model/option_position_store.dart';
 import 'package:robinhood_options_mobile/model/paper_trading_store.dart';
+import 'package:robinhood_options_mobile/model/strategy_archetype.dart';
+import 'package:robinhood_options_mobile/services/strategy_drift_monitor_service.dart';
 import 'package:robinhood_options_mobile/model/agentic_trading_config.dart';
 import 'package:robinhood_options_mobile/services/agentic_trading_brokerage_service_factory.dart';
 import 'package:robinhood_options_mobile/services/agentic_trading_run_journal.dart';
@@ -801,6 +803,36 @@ class AgenticTradingProvider with ChangeNotifier {
   List<Map<String, dynamic>> get signalProcessingHistory =>
       _signalProcessingHistory;
 
+  /// Evaluates realized Live execution drift against [baseline] and, when
+  /// `autoDemoteToPaperOnDrift` is enabled, reverts Live auto-trading back to
+  /// Paper mode without mutating any open Live positions (#337).
+  Future<ExecutionDriftReport?> evaluateDriftAndAutoDemote({
+    required DriftBaselineMetrics baseline,
+    DocumentReference? userDocRef,
+  }) async {
+    final realized = StrategyDriftMonitorService.computeRealizedMetrics(
+      _autoTradeHistory,
+      paperMode: false,
+    );
+    final report =
+        StrategyDriftMonitorService.evaluateDrift(realized, baseline);
+    if (!_config.paperTradingMode &&
+        _config.autoDemoteToPaperOnDrift &&
+        report.isDrifting) {
+      _log(
+        '🛡️ Strategy drift >2σ detected (${report.statusLabel}); auto-demoting Live execution to Paper mode without touching open positions.',
+      );
+      final nextConfig = _config.copyWith(paperTradingMode: true);
+      if (userDocRef != null) {
+        await updateConfig(nextConfig, userDocRef);
+      } else {
+        _config = nextConfig;
+        notifyListeners();
+      }
+    }
+    return report;
+  }
+
   static bool supportsAutoTradingBrokerage(BrokerageSource? source) =>
       source == BrokerageSource.robinhood ||
       source == BrokerageSource.schwab ||
@@ -1062,6 +1094,18 @@ class AgenticTradingProvider with ChangeNotifier {
         diagnosticPhase = 'blocked';
         diagnosticReason = 'auto_trade_disabled';
         return;
+      }
+
+      // Evaluate live execution drift before resolving Paper vs. Live mode.
+      if (!_config.paperTradingMode && _config.autoDemoteToPaperOnDrift) {
+        final archetype = StrategyArchetypes.curated.firstWhere(
+          (a) => a.id == _config.tradeStrategyTemplateId,
+          orElse: () => StrategyArchetypes.conservativeCore,
+        );
+        await evaluateDriftAndAutoDemote(
+          baseline: DriftBaselineMetrics.fromArchetype(archetype),
+          userDocRef: userDocRef,
+        );
       }
 
       final isPaperMode = _config.paperTradingMode;
