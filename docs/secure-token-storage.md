@@ -67,6 +67,9 @@ to inspect the device's hardware key-backing tier:
   and round-trip canary status under **User → Security → Hardware-Backed Key
   Storage**.
 
+![User Security Settings](images/security/security-settings.png)
+![Two-Factor Authentication](images/security/two-factor-auth.png)
+
 The plugin's web implementation is experimental and requires a secure HTTPS
 context; the native Keychain/Keystore guarantees described above apply to iOS
 and Android.

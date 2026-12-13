@@ -456,7 +456,8 @@ class ExpandedSliverAppBar extends StatelessWidget {
                   user: firestoreUser,
                   userDocRef: userDocRef,
                   service: service,
-                  userAvatar: auth.currentUser!.photoURL == null
+                  userAvatar: (user?.source == BrokerageSource.demo ||
+                          auth.currentUser!.photoURL == null)
                       ? const Icon(Icons.account_circle)
                       : CircleAvatar(
                           maxRadius: 11,

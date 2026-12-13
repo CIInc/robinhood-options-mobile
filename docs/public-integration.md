@@ -10,6 +10,8 @@ RealizeAlpha integrates the **Public.com Trading API** (`https://api.public.com`
 - **Partner OAuth2 (PKCE `S256`):** `PublicService.loginWithPartnerOAuth` is wired to Public.com's OAuth2 endpoints (`/userapiauthservice/oauth2/authorize` and `/token` with scopes `openid offline_access trading.read trading.write marketdata`), pending a registered Partner OAuth `client_id` or Client ID Metadata Document URL.
 - **Zero Plaintext Storage:** All Public.com secrets, JWTs, and refresh tokens are stored exclusively via [`SecureTokenStorage`](../src/robinhood_options_mobile/lib/services/secure_token_storage.dart) (iOS/macOS Keychain `AfterFirstUnlock` / Android Keystore) and stripped from Firestore `BrokerageUser` payloads.
 
+![Public.com Brokerage Login](images/public-integration/public-login.png)
+
 ---
 
 ## Capabilities & Data Source Mapping

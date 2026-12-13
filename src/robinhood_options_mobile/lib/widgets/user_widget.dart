@@ -224,6 +224,9 @@ class _UserWidgetState extends State<UserWidget> {
                   }
                 }
 
+                final isDemoMode =
+                    widget.brokerageUser?.source == BrokerageSource.demo;
+
                 final loginTypeDisplay = providerDisplayNames.isNotEmpty
                     ? providerDisplayNames.join(', ')
                     : 'Unknown';
@@ -261,28 +264,30 @@ class _UserWidgetState extends State<UserWidget> {
                                 title: const Text('User'),
                                 actions: [
                                   IconButton(
-                                      icon: widget.auth.currentUser != null
-                                          ? ((widget.auth.currentUser!
-                                                          .photoURL ??
-                                                      (widget.auth.currentUser!
-                                                                  .uid ==
-                                                              widget.userId
-                                                          ? user?.photoUrl
-                                                          : null)) ==
-                                                  null
-                                              ? const Icon(Icons.account_circle)
-                                              : CircleAvatar(
-                                                  maxRadius: 12,
-                                                  backgroundImage:
-                                                      CachedNetworkImageProvider(
-                                                          (widget
+                                      icon: isDemoMode
+                                          ? const Icon(Icons.account_circle)
+                                          : widget.auth.currentUser != null
+                                              ? ((widget.auth.currentUser!
+                                                              .photoURL ??
+                                                          (widget.auth.currentUser!
+                                                                      .uid ==
+                                                                  widget.userId
+                                                              ? user?.photoUrl
+                                                              : null)) ==
+                                                      null
+                                                  ? const Icon(
+                                                      Icons.account_circle)
+                                                  : CircleAvatar(
+                                                      maxRadius: 12,
+                                                      backgroundImage:
+                                                          CachedNetworkImageProvider((widget
                                                                   .auth
                                                                   .currentUser!
                                                                   .photoURL ??
                                                               user
                                                                   ?.photoUrl)!)))
-                                          : const Icon(
-                                              Icons.account_circle_outlined),
+                                              : const Icon(Icons
+                                                  .account_circle_outlined),
                                       onPressed: () async {
                                         showProfile(
                                             context,
@@ -423,7 +428,8 @@ class _UserWidgetState extends State<UserWidget> {
                                       ),
                                       child: Column(
                                         children: [
-                                          if (user?.photoUrl != null) ...[
+                                          if (!isDemoMode &&
+                                              user?.photoUrl != null) ...[
                                             Padding(
                                                 padding:
                                                     const EdgeInsets.all(10),
@@ -749,13 +755,16 @@ class _UserWidgetState extends State<UserWidget> {
                                             ],
                                             ExpansionTile(
                                               shape: const Border(),
-                                              leading: user.photoUrl == null
+                                              leading: (isDemoMode ||
+                                                      user.photoUrl == null)
                                                   ? const Icon(
                                                       Icons.account_circle,
                                                       size: 32)
                                                   : null,
                                               title: Text(
-                                                user.name ?? 'Profile',
+                                                isDemoMode
+                                                    ? 'Demo Account'
+                                                    : (user.name ?? 'Profile'),
                                                 style: Theme.of(context)
                                                     .textTheme
                                                     .titleMedium
@@ -764,91 +773,88 @@ class _UserWidgetState extends State<UserWidget> {
                                                             FontWeight.bold),
                                                 overflow: TextOverflow.ellipsis,
                                               ),
-                                              subtitle:
-                                                  (isCurrentUserProfileView ||
+                                              subtitle: !isDemoMode &&
+                                                      (isCurrentUserProfileView ||
                                                           userRole ==
                                                               UserRole.admin)
-                                                      ? (user.email != null ||
-                                                              user.phoneNumber !=
-                                                                  null ||
-                                                              loginTypeDisplay !=
-                                                                  'Unknown')
-                                                          ? Row(
-                                                              mainAxisSize:
-                                                                  MainAxisSize
-                                                                      .min,
-                                                              children: [
-                                                                if (user.email !=
-                                                                        null ||
-                                                                    user.phoneNumber !=
-                                                                        null) ...[
-                                                                  Flexible(
-                                                                    child: Text(
-                                                                      user.email ??
-                                                                          user.phoneNumber ??
-                                                                          '',
-                                                                      overflow:
-                                                                          TextOverflow
-                                                                              .ellipsis,
-                                                                    ),
-                                                                  ),
-                                                                  if (loginTypeDisplay !=
-                                                                      'Unknown') ...[
-                                                                    const SizedBox(
-                                                                        width:
-                                                                            6),
-                                                                    _buildProviderIcon(
-                                                                        primaryProviderId,
-                                                                        size:
-                                                                            14),
-                                                                    const SizedBox(
-                                                                        width:
-                                                                            4),
-                                                                    Text(
-                                                                      loginTypeDisplay,
-                                                                      style: Theme.of(
-                                                                              context)
-                                                                          .textTheme
-                                                                          .bodySmall
-                                                                          ?.copyWith(
-                                                                            color:
-                                                                                Theme.of(context).colorScheme.outline,
-                                                                          ),
-                                                                    ),
-                                                                  ],
-                                                                ] else if (loginTypeDisplay !=
-                                                                    'Unknown') ...[
-                                                                  _buildProviderIcon(
-                                                                      primaryProviderId,
-                                                                      size: 14),
-                                                                  const SizedBox(
-                                                                      width: 4),
-                                                                  Flexible(
-                                                                    child: Text(
-                                                                      loginTypeDisplay,
-                                                                      overflow:
-                                                                          TextOverflow
-                                                                              .ellipsis,
-                                                                      style: Theme.of(
-                                                                              context)
-                                                                          .textTheme
-                                                                          .bodySmall
-                                                                          ?.copyWith(
-                                                                            color:
-                                                                                Theme.of(context).colorScheme.outline,
-                                                                          ),
-                                                                    ),
-                                                                  ),
-                                                                ],
+                                                  ? (user.email != null ||
+                                                          user.phoneNumber !=
+                                                              null ||
+                                                          loginTypeDisplay !=
+                                                              'Unknown')
+                                                      ? Row(
+                                                          mainAxisSize:
+                                                              MainAxisSize.min,
+                                                          children: [
+                                                            if (user.email !=
+                                                                    null ||
+                                                                user.phoneNumber !=
+                                                                    null) ...[
+                                                              Flexible(
+                                                                child: Text(
+                                                                  user.email ??
+                                                                      user.phoneNumber ??
+                                                                      '',
+                                                                  overflow:
+                                                                      TextOverflow
+                                                                          .ellipsis,
+                                                                ),
+                                                              ),
+                                                              if (loginTypeDisplay !=
+                                                                  'Unknown') ...[
+                                                                const SizedBox(
+                                                                    width: 6),
+                                                                _buildProviderIcon(
+                                                                    primaryProviderId,
+                                                                    size: 14),
+                                                                const SizedBox(
+                                                                    width: 4),
+                                                                Text(
+                                                                  loginTypeDisplay,
+                                                                  style: Theme.of(
+                                                                          context)
+                                                                      .textTheme
+                                                                      .bodySmall
+                                                                      ?.copyWith(
+                                                                        color: Theme.of(context)
+                                                                            .colorScheme
+                                                                            .outline,
+                                                                      ),
+                                                                ),
                                                               ],
-                                                            )
-                                                          : null
-                                                      : (user.location !=
-                                                                  null &&
-                                                              user.location!
-                                                                  .isNotEmpty
-                                                          ? Text(user.location!)
-                                                          : null),
+                                                            ] else if (loginTypeDisplay !=
+                                                                'Unknown') ...[
+                                                              _buildProviderIcon(
+                                                                  primaryProviderId,
+                                                                  size: 14),
+                                                              const SizedBox(
+                                                                  width: 4),
+                                                              Flexible(
+                                                                child: Text(
+                                                                  loginTypeDisplay,
+                                                                  overflow:
+                                                                      TextOverflow
+                                                                          .ellipsis,
+                                                                  style: Theme.of(
+                                                                          context)
+                                                                      .textTheme
+                                                                      .bodySmall
+                                                                      ?.copyWith(
+                                                                        color: Theme.of(context)
+                                                                            .colorScheme
+                                                                            .outline,
+                                                                      ),
+                                                                ),
+                                                              ),
+                                                            ],
+                                                          ],
+                                                        )
+                                                      : null
+                                                  : (user.location != null &&
+                                                          user.location!
+                                                              .isNotEmpty
+                                                      ? Text(user.location!)
+                                                      : null),
                                               children: [
                                                 ListTile(
                                                   leading: const Icon(
@@ -2432,7 +2438,8 @@ class _UserWidgetState extends State<UserWidget> {
                             ),
                           ],
                           if (userRole == UserRole.admin &&
-                              isCurrentUserProfileView) ...[
+                              isCurrentUserProfileView &&
+                              !isDemoMode) ...[
                             SliverToBoxAdapter(
                                 child: Padding(
                               padding: const EdgeInsets.symmetric(

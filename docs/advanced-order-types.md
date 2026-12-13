@@ -75,3 +75,9 @@ Order Templates allow you to save complex order configurations and reuse them la
 3. Give your template a name (e.g., "Standard Swing Entry").
 4. To load a template, tap the **Load Template** icon (folder) and select from your saved list.
 
+## Bracket Exit Protection (OTOCO)
+
+When placing an equity order in [`TradeInstrumentWidget`](../src/robinhood_options_mobile/lib/widgets/trade_instrument_widget.dart), toggling **Bracket Exit Protection (OTOCO)** attaches paired **Take-Profit Limit** and **Stop-Loss** exit legs with a live **Risk : Reward** ratio readout before previewing or submitting the order.
+
+![Bracket Exit Protection (OTOCO)](images/advanced-order-types/bracket-exit-protection.png)
+
