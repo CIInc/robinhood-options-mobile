@@ -2314,6 +2314,155 @@ https://api.schwabapi.com/trader/v1/orders?fromEnteredTime=2024-09-28T23%3A59%3A
     return {"status": "success"};
   }
 
+  /// Builds a native Schwab `OCO` (One-Cancels-Other) exit order payload
+  /// pairing a Take-Profit `LIMIT` leg and a Stop-Loss `STOP` leg.
+  Map<String, dynamic> buildOcoExitPayload(
+    String symbol,
+    String exitSide,
+    int quantity, {
+    required double takeProfitPrice,
+    required double stopLossPrice,
+    String timeInForce = 'gtc',
+  }) {
+    final duration =
+        timeInForce.toUpperCase() == 'GTC' ? 'GOOD_TILL_CANCEL' : 'DAY';
+    final instruction = exitSide.toUpperCase() == 'BUY' ? 'BUY' : 'SELL';
+    return {
+      "orderStrategyType": "OCO",
+      "childOrderStrategies": [
+        {
+          "orderType": "LIMIT",
+          "session": "NORMAL",
+          "price": takeProfitPrice.toStringAsFixed(2),
+          "duration": duration,
+          "orderStrategyType": "SINGLE",
+          "orderLegCollection": [
+            {
+              "instruction": instruction,
+              "quantity": quantity,
+              "instrument": {"symbol": symbol, "assetType": "EQUITY"},
+            }
+          ],
+        },
+        {
+          "orderType": "STOP",
+          "session": "NORMAL",
+          "stopPrice": stopLossPrice.toStringAsFixed(2),
+          "duration": duration,
+          "orderStrategyType": "SINGLE",
+          "orderLegCollection": [
+            {
+              "instruction": instruction,
+              "quantity": quantity,
+              "instrument": {"symbol": symbol, "assetType": "EQUITY"},
+            }
+          ],
+        },
+      ],
+    };
+  }
+
+  @override
+  Future<dynamic> placeBracketOrder(
+    BrokerageUser user,
+    Account account,
+    Instrument instrument,
+    String symbol,
+    String side,
+    double? entryPrice,
+    int quantity, {
+    required double takeProfitPrice,
+    required double stopLossPrice,
+    String entryType = 'limit',
+    String timeInForce = 'gtc',
+  }) async {
+    final exitSide = side.toLowerCase() == 'buy' ? 'sell' : 'buy';
+    final entryPayload = buildEquityOrderPayload(
+      symbol,
+      side,
+      entryPrice,
+      quantity,
+      type: entryType,
+      timeInForce: timeInForce,
+    );
+    entryPayload["orderStrategyType"] = "TRIGGER";
+    entryPayload["childOrderStrategies"] = [
+      buildOcoExitPayload(
+        symbol,
+        exitSide,
+        quantity,
+        takeProfitPrice: takeProfitPrice,
+        stopLossPrice: stopLossPrice,
+        timeInForce: timeInForce,
+      ),
+    ];
+
+    final url = "$endpoint/trader/v1/accounts/${account.accountNumber}/orders";
+    user.ensureOAuth2Client();
+    if (user.oauth2Client == null) {
+      throw Exception(
+          'No active session or client credentials for user ${user.userName}');
+    }
+    final response = await user.oauth2Client!.post(
+      Uri.parse(url),
+      body: jsonEncode(entryPayload),
+      headers: {
+        "content-type": "application/json",
+        "accept": "application/json"
+      },
+    );
+    if (response.statusCode != 201 && response.statusCode != 200) {
+      throw Exception('Failed to place bracket order: ${response.body}');
+    }
+    if (response.body.isNotEmpty) {
+      return jsonDecode(response.body);
+    }
+    return {"status": "success", "orderStrategyType": "TRIGGER"};
+  }
+
+  @override
+  Future<dynamic> placeOcoOrder(
+    BrokerageUser user,
+    Account account,
+    Instrument instrument,
+    String symbol,
+    String side,
+    int quantity, {
+    required double takeProfitPrice,
+    required double stopLossPrice,
+    String timeInForce = 'gtc',
+  }) async {
+    final payload = buildOcoExitPayload(
+      symbol,
+      side,
+      quantity,
+      takeProfitPrice: takeProfitPrice,
+      stopLossPrice: stopLossPrice,
+      timeInForce: timeInForce,
+    );
+    final url = "$endpoint/trader/v1/accounts/${account.accountNumber}/orders";
+    user.ensureOAuth2Client();
+    if (user.oauth2Client == null) {
+      throw Exception(
+          'No active session or client credentials for user ${user.userName}');
+    }
+    final response = await user.oauth2Client!.post(
+      Uri.parse(url),
+      body: jsonEncode(payload),
+      headers: {
+        "content-type": "application/json",
+        "accept": "application/json"
+      },
+    );
+    if (response.statusCode != 201 && response.statusCode != 200) {
+      throw Exception('Failed to place OCO order: ${response.body}');
+    }
+    if (response.body.isNotEmpty) {
+      return jsonDecode(response.body);
+    }
+    return {"status": "success", "orderStrategyType": "OCO"};
+  }
+
   @override
   Future<Instrument> getInstrument(
       BrokerageUser user, InstrumentStore store, String instrumentUrl) async {

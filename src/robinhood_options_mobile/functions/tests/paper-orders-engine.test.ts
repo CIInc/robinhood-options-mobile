@@ -344,4 +344,47 @@ describe("evaluateStockPendingOrders", () => {
     expect(result.changed).toBe(false);
     expect(result.data.pendingOrders).toHaveLength(1);
   });
+
+  it("spawns OTOCO bracket legs and cancels OCO sibling on fill", () => {
+    const entry = order({
+      id: "entry-1",
+      side: "buy",
+      orderType: "limit",
+      limitPrice: 150,
+      quantity: 10,
+      ocoChildren: [
+        order({
+          id: "tp-1",
+          side: "sell",
+          orderType: "limit",
+          limitPrice: 165,
+          quantity: 10,
+        }),
+        order({
+          id: "sl-1",
+          side: "sell",
+          orderType: "stop",
+          stopPrice: 140,
+          quantity: 10,
+        }),
+      ],
+    });
+    const afterEntry = evaluateStockPendingOrders(
+      account({ pendingOrders: [entry] }),
+      { AAPL: 148 },
+    );
+    expect(afterEntry.fills).toBe(1);
+    expect(afterEntry.data.pendingOrders).toHaveLength(2);
+    expect(afterEntry.data.pendingOrders[0].ocoGroupId).toBe("oco_entry-1");
+    expect(afterEntry.data.pendingOrders[1].ocoGroupId).toBe("oco_entry-1");
+
+    const afterTp = evaluateStockPendingOrders(afterEntry.data, { AAPL: 166 });
+    expect(afterTp.fills).toBe(1);
+    expect(afterTp.data.pendingOrders).toHaveLength(0);
+    expect(afterTp.data.positions).toHaveLength(0);
+    const cancelled = afterTp.data.history.find(
+      (h: any) => h.orderId === "sl-1",
+    );
+    expect(cancelled?.state).toBe("cancelled");
+  });
 });

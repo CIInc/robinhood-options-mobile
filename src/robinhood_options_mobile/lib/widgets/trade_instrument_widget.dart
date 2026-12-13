@@ -73,6 +73,9 @@ class _TradeInstrumentWidgetState extends State<TradeInstrumentWidget> {
   var trailingAmountCtl = TextEditingController();
 
   bool placingOrder = false;
+  bool _enableBracketOrder = false;
+  final _takeProfitCtl = TextEditingController();
+  final _stopLossCtl = TextEditingController();
   bool _calculatingDynamicSize = false;
   bool _isPreviewing = false;
   double estimatedTotal = 0.0;
@@ -103,6 +106,8 @@ class _TradeInstrumentWidgetState extends State<TradeInstrumentWidget> {
         0.0;
     priceCtl.text = price.toString();
     stopPriceCtl.text = price.toString();
+    _takeProfitCtl.text = (price * 1.10).toStringAsFixed(2);
+    _stopLossCtl.text = (price * 0.95).toStringAsFixed(2);
     trailingAmountCtl.text = "5"; // Default 5%
 
     quantityCtl.addListener(_updateEstimates);
@@ -531,6 +536,8 @@ class _TradeInstrumentWidgetState extends State<TradeInstrumentWidget> {
     priceCtl.dispose();
     stopPriceCtl.dispose();
     trailingAmountCtl.dispose();
+    _takeProfitCtl.dispose();
+    _stopLossCtl.dispose();
     super.dispose();
   }
 
@@ -851,6 +858,11 @@ class _TradeInstrumentWidgetState extends State<TradeInstrumentWidget> {
               );
             }).toList(),
           ),
+          const SizedBox(height: 16),
+
+          // Bracket Exit Protection (OTOCO)
+          if (orderType == 'Market' || orderType == 'Limit')
+            _buildBracketProtectionSection(theme),
           const SizedBox(height: 24),
 
           // Tax Lot Matching Section (Sell Orders)
@@ -971,6 +983,102 @@ class _TradeInstrumentWidgetState extends State<TradeInstrumentWidget> {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildBracketProtectionSection(ThemeData theme) {
+    final entry = double.tryParse(priceCtl.text) ??
+        widget.instrument?.quoteObj?.lastTradePrice ??
+        0.0;
+    final tp = double.tryParse(_takeProfitCtl.text) ?? 0.0;
+    final sl = double.tryParse(_stopLossCtl.text) ?? 0.0;
+    final isBuy = positionType == 'Buy';
+    final reward = isBuy ? (tp - entry) : (entry - tp);
+    final risk = isBuy ? (entry - sl) : (sl - entry);
+    final rrLabel = (entry > 0 && risk > 0 && reward > 0)
+        ? '${(reward / risk).toStringAsFixed(2)} : 1'
+        : '—';
+
+    return Card(
+      elevation: 0,
+      color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(
+          color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5),
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SwitchListTile(
+              key: const ValueKey('enableBracketOrder'),
+              contentPadding: EdgeInsets.zero,
+              title: const Text(
+                'Bracket Exit Protection (OTOCO)',
+                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+              ),
+              subtitle: const Text(
+                'Attach Take-Profit Limit & Stop-Loss exit legs',
+                style: TextStyle(fontSize: 12),
+              ),
+              value: _enableBracketOrder,
+              onChanged: (v) => setState(() => _enableBracketOrder = v),
+            ),
+            if (_enableBracketOrder) ...[
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      key: const ValueKey('bracketTakeProfit'),
+                      controller: _takeProfitCtl,
+                      keyboardType:
+                          const TextInputType.numberWithOptions(decimal: true),
+                      onChanged: (_) => setState(() {}),
+                      decoration: const InputDecoration(
+                        labelText: 'Take-Profit Limit',
+                        prefixText: '\$',
+                        border: OutlineInputBorder(),
+                        isDense: true,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: TextField(
+                      key: const ValueKey('bracketStopLoss'),
+                      controller: _stopLossCtl,
+                      keyboardType:
+                          const TextInputType.numberWithOptions(decimal: true),
+                      onChanged: (_) => setState(() {}),
+                      decoration: const InputDecoration(
+                        labelText: 'Stop-Loss',
+                        prefixText: '\$',
+                        border: OutlineInputBorder(),
+                        isDense: true,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Semantics(
+                label: 'Estimated Risk to Reward ratio $rrLabel',
+                child: Text(
+                  'Risk : Reward = $rrLabel',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: theme.colorScheme.primary,
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }
@@ -1771,6 +1879,38 @@ class _TradeInstrumentWidgetState extends State<TradeInstrumentWidget> {
       } else {
         // Market
         price = null;
+      }
+
+      if (_enableBracketOrder &&
+          (orderType == 'Market' || orderType == 'Limit')) {
+        final tp = double.tryParse(_takeProfitCtl.text);
+        final sl = double.tryParse(_stopLossCtl.text);
+        if (tp == null || tp <= 0 || sl == null || sl <= 0) {
+          throw ArgumentError(
+            'Enter valid Take-Profit and Stop-Loss prices for bracket order.',
+          );
+        }
+        await widget.service.placeBracketOrder(
+          widget.brokerageUser,
+          accountStore.items[0],
+          widget.instrument!,
+          widget.instrument!.symbol,
+          positionType == "Buy" ? "buy" : "sell",
+          price,
+          int.parse(quantityCtl.text),
+          takeProfitPrice: tp,
+          stopLossPrice: sl,
+          entryType: type,
+          timeInForce: timeInForce,
+        );
+        if (!mounted) return;
+        Navigator.pop(context);
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text("Bracket order (OTOCO) placed successfully!"),
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: Colors.green,
+        ));
+        return;
       }
 
       var orderJson = await widget.service.placeInstrumentOrder(

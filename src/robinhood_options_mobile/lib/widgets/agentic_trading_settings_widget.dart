@@ -945,6 +945,7 @@ class _AgenticTradingSettingsWidgetState
       notifyDailySummary: configSource.notifyDailySummary,
       paperTradingMode: configSource.paperTradingMode,
       paperQuoteSource: configSource.paperQuoteSource,
+      liveAccountPin: configSource.liveAccountPin,
       requireApproval: configSource.requireApproval,
       tradeStrategyTemplateId: _selectedTemplateId,
     );
@@ -3154,7 +3155,7 @@ class _AgenticTradingSettingsWidgetState
                             PaperQuoteSource.selectedBrokerage &&
                         hasAlternativePaperQuoteSource
                     ? 'Pinned Paper quote source is unavailable in this device account list. Choose Automatic or reconnect the selected brokerage.'
-                    : 'Connect a Robinhood or Schwab account on this device to provide Paper quotes.'
+                    : 'Connect a Robinhood, Schwab, or Public.com account on this device to provide Paper quotes.'
                 : !hasEntryCriteria
                     ? 'Choose at least one entry indicator to enable Systematic mode.'
                     : null
@@ -4824,10 +4825,12 @@ class _AgenticTradingSettingsWidgetState
     final config = provider.config;
     final hasRobinhood = linkedQuoteSources.contains(BrokerageSource.robinhood);
     final hasSchwab = linkedQuoteSources.contains(BrokerageSource.schwab);
+    final hasPublic = linkedQuoteSources.contains(BrokerageSource.public);
     final pinnedBrokerageSource = switch (config.paperQuoteSource) {
       PaperQuoteSource.selectedBrokerage => null,
       PaperQuoteSource.robinhood => BrokerageSource.robinhood,
       PaperQuoteSource.schwab => BrokerageSource.schwab,
+      PaperQuoteSource.public => BrokerageSource.public,
     };
     final showPinSelector = linkedQuoteSources.length > 1 ||
         (pinnedBrokerageSource != null &&
@@ -4835,16 +4838,19 @@ class _AgenticTradingSettingsWidgetState
     final activeLabel = switch (activeSource) {
       BrokerageSource.robinhood => 'Robinhood',
       BrokerageSource.schwab => 'Schwab',
+      BrokerageSource.public => 'Public.com',
       _ => 'unsupported brokerage',
     };
     final automaticLabel = switch (automaticSource) {
       BrokerageSource.robinhood => 'Robinhood',
       BrokerageSource.schwab => 'Schwab',
+      BrokerageSource.public => 'Public.com',
       _ => null,
     };
     final quoteSourceLabel = switch (config.paperQuoteSource) {
       PaperQuoteSource.robinhood => 'Robinhood',
       PaperQuoteSource.schwab => 'Schwab',
+      PaperQuoteSource.public => 'Public.com',
       PaperQuoteSource.selectedBrokerage => null,
     };
     if (!showPinSelector) {
@@ -4877,6 +4883,12 @@ class _AgenticTradingSettingsWidgetState
           enabled: hasSchwab,
           child: Text(hasSchwab ? 'Schwab' : 'Schwab (not linked)'),
         ),
+      if (hasPublic || config.paperQuoteSource == PaperQuoteSource.public)
+        DropdownMenuItem(
+          value: PaperQuoteSource.public,
+          enabled: hasPublic,
+          child: Text(hasPublic ? 'Public.com' : 'Public.com (not linked)'),
+        ),
     ];
 
     return Padding(
@@ -4903,6 +4915,87 @@ class _AgenticTradingSettingsWidgetState
             quoteSourceLabel == null
                 ? '${AgenticTradingProvider.supportsAutoTradingBrokerage(activeSource) ? 'Follows the active $activeLabel account' : 'Uses the first linked supported account'} for live quotes. Pin a source to keep Paper quotes independent.'
                 : 'Pinned to $quoteSourceLabel quotes. Strategy simulations will use $quoteSourceLabel data regardless of which account you view.',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLiveAccountPinSelector(
+    BuildContext context,
+    AgenticTradingProvider provider,
+    Set<BrokerageSource> linkedSources,
+    BrokerageSource? activeSource,
+  ) {
+    final config = provider.config;
+    final currentPin = config.liveAccountPin ?? 'auto';
+    final hasRobinhood = linkedSources.contains(BrokerageSource.robinhood);
+    final hasSchwab = linkedSources.contains(BrokerageSource.schwab);
+    final hasPublic = linkedSources.contains(BrokerageSource.public);
+
+    final items = <DropdownMenuItem<String>>[
+      const DropdownMenuItem(
+        value: 'auto',
+        child: Text('Automatic (Active Brokerage)'),
+      ),
+      if (hasRobinhood || currentPin == 'robinhood')
+        DropdownMenuItem(
+          value: 'robinhood',
+          enabled: hasRobinhood,
+          child: Text(hasRobinhood ? 'Robinhood' : 'Robinhood (not linked)'),
+        ),
+      if (hasSchwab || currentPin == 'schwab')
+        DropdownMenuItem(
+          value: 'schwab',
+          enabled: hasSchwab,
+          child: Text(hasSchwab ? 'Schwab' : 'Schwab (not linked)'),
+        ),
+      if (hasPublic || currentPin == 'public')
+        DropdownMenuItem(
+          value: 'public',
+          enabled: hasPublic,
+          child: Text(hasPublic ? 'Public.com' : 'Public.com (not linked)'),
+        ),
+    ];
+
+    final activeLabel = switch (activeSource) {
+      BrokerageSource.robinhood => 'Robinhood',
+      BrokerageSource.schwab => 'Schwab',
+      BrokerageSource.public => 'Public.com',
+      _ => 'selected brokerage',
+    };
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          DropdownButtonFormField<String>(
+            key: const ValueKey('liveAccountPin'),
+            initialValue: items.any((item) => item.value == currentPin)
+                ? currentPin
+                : 'auto',
+            decoration: const InputDecoration(
+              labelText: 'Authoritative Live Account Pin',
+            ),
+            items: items,
+            onChanged: (value) async {
+              if (value == null || value == currentPin) return;
+              final newConfig = _createFullConfigFromSettings(
+                provider,
+                baseConfig: value == 'auto'
+                    ? config.copyWith(clearLiveAccountPin: true)
+                    : config.copyWith(liveAccountPin: value),
+              );
+              await provider.updateConfig(newConfig, widget.userDocRef);
+            },
+          ),
+          const SizedBox(height: 4),
+          Text(
+            currentPin == 'auto'
+                ? 'Routes live automated orders to the active $activeLabel account. Pin a brokerage to prevent cross-broker routing.'
+                : 'Pinned to $currentPin. Live automated orders execute strictly through this brokerage.',
             style: Theme.of(context).textTheme.bodySmall,
           ),
         ],
@@ -5033,6 +5126,13 @@ class _AgenticTradingSettingsWidgetState
             linkedQuoteSources,
             activeSource,
             automaticPaperQuoteSource,
+          )
+        else
+          _buildLiveAccountPinSelector(
+            context,
+            agenticTradingProvider,
+            linkedQuoteSources,
+            activeSource,
           ),
         const Divider(height: 1),
         // Require Approval

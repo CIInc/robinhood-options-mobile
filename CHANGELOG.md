@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- **Broker-Native Bracket (OTOCO) & OCO Exit Protection + Authoritative Live Account Pinning ([#108](https://github.com/CIInc/robinhood-options-mobile/issues/108)):** Added `liveAccountPin` and `PaperQuoteSource.public` in `AgenticTradingConfig`, `AgenticTradingProvider.resolveLiveExecutionUser` (supporting Robinhood, Schwab, and Public.com), **Authoritative Live Account Pin** & `Public.com` Paper quote source selectors in `AgenticTradingSettingsWidget`, `placeBracketOrder` / `placeOcoOrder` across `SchwabService` (native `TRIGGER` / `OCO`), `PublicService` (`preflightSingleLeg` RiskGuard + entry + protective `STOP`), `RobinhoodService`, and `PaperService`, atomic OTOCO `ocoChildren` / OCO `ocoGroupId` sibling cancellation in `functions/src/paper-orders-engine.ts`, and a **Bracket Exit Protection (OTOCO)** card with live `Risk : Reward` preview in `TradeInstrumentWidget`.
+
 ### Fixed
 - **Android Hardware Keystore Build Fix ([#88](https://github.com/CIInc/robinhood-options-mobile/issues/88)):** Cast `KeyStore.getKey(HW_PROBE_ALIAS, null)` to `javax.crypto.SecretKey` before passing to `SecretKeyFactory.getKeySpec` in `MainActivity.kt`.
 

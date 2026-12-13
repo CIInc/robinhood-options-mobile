@@ -1614,6 +1614,110 @@ class PaperService implements IBrokerageService {
   }
 
   @override
+  Future<dynamic> placeBracketOrder(
+    BrokerageUser user,
+    Account account,
+    Instrument instrument,
+    String symbol,
+    String side,
+    double? entryPrice,
+    int quantity, {
+    required double takeProfitPrice,
+    required double stopLossPrice,
+    String entryType = 'limit',
+    String timeInForce = 'gtc',
+  }) async {
+    final entryResponse = await placeInstrumentOrder(
+      user,
+      account,
+      instrument,
+      symbol,
+      side,
+      entryPrice,
+      quantity,
+      type: entryType,
+      timeInForce: timeInForce,
+    );
+    final exitSide = side.toLowerCase() == 'buy' ? 'sell' : 'buy';
+    final ocoResult = await placeOcoOrder(
+      user,
+      account,
+      instrument,
+      symbol,
+      exitSide,
+      quantity,
+      takeProfitPrice: takeProfitPrice,
+      stopLossPrice: stopLossPrice,
+      timeInForce: timeInForce,
+    );
+    return _orderResponse({
+      'mode': 'paper_otoco_bracket',
+      'entryOrder': jsonDecode(entryResponse.body as String),
+      'ocoOrder': jsonDecode(ocoResult.body as String),
+    });
+  }
+
+  @override
+  Future<dynamic> placeOcoOrder(
+    BrokerageUser user,
+    Account account,
+    Instrument instrument,
+    String symbol,
+    String side,
+    int quantity, {
+    required double takeProfitPrice,
+    required double stopLossPrice,
+    String timeInForce = 'gtc',
+  }) async {
+    final store = await _engine();
+    final ocoGroupId = 'oco_${DateTime.now().millisecondsSinceEpoch}';
+    final nowIso = DateTime.now().toIso8601String();
+    final uid = auth.currentUser?.uid;
+    if (uid != null && uid.isNotEmpty) {
+      final docRef =
+          FirebaseFirestore.instance.collection('paper_accounts').doc(uid);
+      final tpOrder = {
+        'id': '${ocoGroupId}_tp',
+        'ocoGroupId': ocoGroupId,
+        'assetType': 'stock',
+        'symbol': symbol.toUpperCase(),
+        'instrumentJson': instrument.toJson(),
+        'side': side.toLowerCase(),
+        'orderType': 'limit',
+        'limitPrice': takeProfitPrice,
+        'quantity': quantity.toDouble(),
+        'timeInForce': timeInForce.toLowerCase(),
+        'createdAt': nowIso,
+      };
+      final slOrder = {
+        'id': '${ocoGroupId}_sl',
+        'ocoGroupId': ocoGroupId,
+        'assetType': 'stock',
+        'symbol': symbol.toUpperCase(),
+        'instrumentJson': instrument.toJson(),
+        'side': side.toLowerCase(),
+        'orderType': 'stop',
+        'stopPrice': stopLossPrice,
+        'quantity': quantity.toDouble(),
+        'timeInForce': timeInForce.toLowerCase(),
+        'createdAt': nowIso,
+      };
+      await docRef.set({
+        'pendingOrders': FieldValue.arrayUnion([tpOrder, slOrder]),
+      }, SetOptions(merge: true));
+      await store.ensureLoaded(auth.currentUser);
+    }
+    return _orderResponse({
+      'id': ocoGroupId,
+      'ocoGroupId': ocoGroupId,
+      'symbol': symbol.toUpperCase(),
+      'state': 'confirmed',
+      'takeProfitPrice': takeProfitPrice,
+      'stopLossPrice': stopLossPrice,
+    });
+  }
+
+  @override
   Future<dynamic> placeOptionsOrder(
       BrokerageUser user,
       Account account,

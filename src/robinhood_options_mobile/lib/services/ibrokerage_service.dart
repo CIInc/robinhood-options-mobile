@@ -655,4 +655,36 @@ abstract class IBrokerageService {
   Future<RetirementHistory> getRetirementHistoryModel(BrokerageUser user,
           {String? accountNumber}) async =>
       const RetirementHistory();
+
+  /// Places a One-Triggers-OCO (OTOCO) bracket order: entry order plus
+  /// simultaneous Take-Profit Limit and Stop-Loss exit protection.
+  Future<dynamic> placeBracketOrder(
+    BrokerageUser user,
+    Account account,
+    Instrument instrument,
+    String symbol,
+    String side,
+    double? entryPrice,
+    int quantity, {
+    required double takeProfitPrice,
+    required double stopLossPrice,
+    String entryType = 'limit',
+    String timeInForce = 'gtc',
+  }) =>
+      throw UnimplementedError('placeBracketOrder not supported on $name');
+
+  /// Places a One-Cancels-Other (OCO) exit protection order pairing a
+  /// Take-Profit Limit and Stop-Loss order on an existing position.
+  Future<dynamic> placeOcoOrder(
+    BrokerageUser user,
+    Account account,
+    Instrument instrument,
+    String symbol,
+    String side,
+    int quantity, {
+    required double takeProfitPrice,
+    required double stopLossPrice,
+    String timeInForce = 'gtc',
+  }) =>
+      throw UnimplementedError('placeOcoOrder not supported on $name');
 }

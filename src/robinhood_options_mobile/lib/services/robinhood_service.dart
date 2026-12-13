@@ -4324,6 +4324,87 @@ GET https://api.robinhood.com/marketdata/futures/historicals/contracts/v1/?ids=b
   }
 
   @override
+  Future<dynamic> placeBracketOrder(
+    BrokerageUser user,
+    Account account,
+    Instrument instrument,
+    String symbol,
+    String side,
+    double? entryPrice,
+    int quantity, {
+    required double takeProfitPrice,
+    required double stopLossPrice,
+    String entryType = 'limit',
+    String timeInForce = 'gtc',
+  }) async {
+    final entryResponse = await placeInstrumentOrder(
+      user,
+      account,
+      instrument,
+      symbol,
+      side,
+      entryPrice,
+      quantity,
+      type: entryType,
+      timeInForce: timeInForce,
+    );
+    final exitSide = side.toLowerCase() == 'buy' ? 'sell' : 'buy';
+    final stopResponse = await placeInstrumentOrder(
+      user,
+      account,
+      instrument,
+      symbol,
+      exitSide,
+      null,
+      quantity,
+      type: 'market',
+      trigger: 'stop',
+      stopPrice: stopLossPrice,
+      timeInForce: timeInForce,
+    );
+    return {
+      'mode': 'robinhood_entry_plus_stop',
+      'entryStatusCode': entryResponse.statusCode,
+      'stopStatusCode': stopResponse.statusCode,
+      'takeProfitPrice': takeProfitPrice,
+      'stopLossPrice': stopLossPrice,
+    };
+  }
+
+  @override
+  Future<dynamic> placeOcoOrder(
+    BrokerageUser user,
+    Account account,
+    Instrument instrument,
+    String symbol,
+    String side,
+    int quantity, {
+    required double takeProfitPrice,
+    required double stopLossPrice,
+    String timeInForce = 'gtc',
+  }) async {
+    final stopResponse = await placeInstrumentOrder(
+      user,
+      account,
+      instrument,
+      symbol,
+      side,
+      null,
+      quantity,
+      type: 'market',
+      trigger: 'stop',
+      stopPrice: stopLossPrice,
+      timeInForce: timeInForce,
+    );
+    return {
+      'mode': 'robinhood_stop_exit',
+      'stopStatusCode': stopResponse.statusCode,
+      'takeProfitPrice': takeProfitPrice,
+      'stopLossPrice': stopLossPrice,
+    };
+  }
+
+  @override
   Future<List<ForexOrder>> getForexOrders(BrokerageUser user) async {
     var url = '$robinHoodNummusEndpoint/orders/';
     var result = await getJson(user, url);

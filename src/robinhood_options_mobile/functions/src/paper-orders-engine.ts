@@ -396,6 +396,8 @@ export function evaluateStockPendingOrders(
 
   for (const order of [...pendingOrders]) {
     if (order.assetType !== "stock") continue;
+    // Skip orders already cancelled earlier in this pass (e.g. OCO sibling).
+    if (!pendingOrders.some((o) => o.id === order.id)) continue;
     const removeOrder = () => {
       const i = pendingOrders.findIndex((o) => o.id === order.id);
       if (i >= 0) pendingOrders.splice(i, 1);
@@ -491,6 +493,37 @@ export function evaluateStockPendingOrders(
     try {
       fillOrder(order, price);
       fills += 1;
+      // Atomic OCO: cancel any sibling orders sharing ocoGroupId.
+      if (order.ocoGroupId) {
+        for (let idx = pendingOrders.length - 1; idx >= 0; idx--) {
+          const sibling = pendingOrders[idx];
+          if (sibling.ocoGroupId === order.ocoGroupId) {
+            pendingOrders.splice(idx, 1);
+            addHistory({
+              symbol: sibling.symbol,
+              quantity: num(sibling.quantity),
+              price: reservePrice(sibling),
+              action: String(sibling.side ?? "").toUpperCase(),
+              side: sibling.side,
+              state: "cancelled",
+              orderId: sibling.id,
+              order_type: sibling.orderType,
+              detail: "OCO sibling cancelled on fill (server)",
+            });
+          }
+        }
+      }
+      // Atomic OTOCO: spawn linked OCO exit orders when entry fills.
+      if (Array.isArray(order.ocoChildren) && order.ocoChildren.length > 0) {
+        const groupId = order.ocoGroupId || `oco_${order.id}`;
+        for (const child of order.ocoChildren) {
+          pendingOrders.push({
+            ...child,
+            ocoGroupId: child.ocoGroupId || groupId,
+            createdAt: child.createdAt || now.toISOString(),
+          });
+        }
+      }
     } catch (e) {
       addHistory({
         symbol: order.symbol,

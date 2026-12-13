@@ -802,7 +802,9 @@ class AgenticTradingProvider with ChangeNotifier {
       _signalProcessingHistory;
 
   static bool supportsAutoTradingBrokerage(BrokerageSource? source) =>
-      source == BrokerageSource.robinhood || source == BrokerageSource.schwab;
+      source == BrokerageSource.robinhood ||
+      source == BrokerageSource.schwab ||
+      source == BrokerageSource.public;
 
   static BrokerageUser? resolvePaperQuoteUser({
     required BrokerageUserStore userStore,
@@ -820,11 +822,40 @@ class AgenticTradingProvider with ChangeNotifier {
       PaperQuoteSource.selectedBrokerage => null,
       PaperQuoteSource.robinhood => BrokerageSource.robinhood,
       PaperQuoteSource.schwab => BrokerageSource.schwab,
+      PaperQuoteSource.public => BrokerageSource.public,
     };
     if (!supportsAutoTradingBrokerage(brokerageSource)) return null;
 
     for (final user in userStore.items) {
       if (user.source == brokerageSource) return user;
+    }
+    return null;
+  }
+
+  /// Resolves the authoritative live execution [BrokerageUser] when
+  /// [liveAccountPin] is configured (`'<source>'` or `'<source>:<accountNumber>'`).
+  /// Returns `null` if a pin is set and that account is not currently linked.
+  static BrokerageUser? resolveLiveExecutionUser({
+    required BrokerageUserStore userStore,
+    String? liveAccountPin,
+  }) {
+    final pin = liveAccountPin?.trim();
+    if (pin == null || pin.isEmpty || pin == 'auto') {
+      final active = userStore.currentUser;
+      if (supportsAutoTradingBrokerage(active?.source)) return active;
+      return null;
+    }
+    final parts = pin.split(':');
+    final sourceName = parts.first;
+    final targetAccount = parts.length > 1 ? parts[1] : null;
+    for (final user in userStore.items) {
+      if (user.source.name != sourceName) continue;
+      if (!supportsAutoTradingBrokerage(user.source)) continue;
+      if (targetAccount == null ||
+          targetAccount.isEmpty ||
+          user.accounts.any((a) => a.accountNumber == targetAccount)) {
+        return user;
+      }
     }
     return null;
   }
@@ -1048,28 +1079,51 @@ class AgenticTradingProvider with ChangeNotifier {
         return;
       }
 
-      final activeUser = userStore.currentUser;
+      final activeUser = isPaperMode
+          ? userStore.currentUser
+          : resolveLiveExecutionUser(
+              userStore: userStore,
+              liveAccountPin: _config.liveAccountPin,
+            );
       final currentUser = isPaperMode
           ? resolvePaperQuoteUser(
               userStore: userStore,
               source: _config.paperQuoteSource,
             )
           : activeUser;
-      final selectedAccount = isPaperMode ? null : accountStore.selectedAccount;
+      final selectedAccount = isPaperMode
+          ? null
+          : (activeUser != null && activeUser != userStore.currentUser
+              ? (activeUser.accounts.isNotEmpty
+                  ? activeUser.accounts.first
+                  : accountStore.selectedAccount)
+              : accountStore.selectedAccount);
       if (!isPaperMode && activeUser == null) {
-        _log('❌ Auto-trade check: currentUser is null');
+        final pin = _config.liveAccountPin;
+        final msg = (pin != null && pin.isNotEmpty && pin != 'auto')
+            ? 'Pinned live account ($pin) is not linked on this device.'
+            : 'No supported live brokerage account is linked.';
+        _log('❌ Auto-trade check: $msg');
         diagnosticPhase = 'blocked';
         diagnosticReason = 'missing_live_account';
+        updateLastAutoTradeResult({
+          'success': false,
+          'tradesExecuted': 0,
+          'message': msg,
+          'trades': <dynamic>[],
+        });
         return;
       }
       if (isPaperMode && currentUser == null) {
         final message = switch (_config.paperQuoteSource) {
           PaperQuoteSource.selectedBrokerage =>
-            'Paper trading needs a linked Robinhood or Schwab account for quotes.',
+            'Paper trading needs a linked Robinhood, Schwab, or Public.com account for quotes.',
           PaperQuoteSource.robinhood =>
             'Robinhood is not linked as the pinned Paper quote source. Choose Automatic or link Robinhood in Execution Settings.',
           PaperQuoteSource.schwab =>
             'Schwab is not linked as the pinned Paper quote source. Choose Automatic or link Schwab in Execution Settings.',
+          PaperQuoteSource.public =>
+            'Public.com is not linked as the pinned Paper quote source. Choose Automatic or link Public.com in Execution Settings.',
         };
         _log('⏭️ $message');
         updateLastAutoTradeResult({

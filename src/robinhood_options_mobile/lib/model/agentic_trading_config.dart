@@ -11,6 +11,7 @@ enum PaperQuoteSource {
   selectedBrokerage,
   robinhood,
   schwab,
+  public,
 }
 
 /// Progressive disclosure mode for [AgenticTradingSettingsWidget].
@@ -129,6 +130,7 @@ class AgenticTradingConfig {
   // Where is symbolFilter and interval? In TradeStrategyConfig? Should it be here?
   bool paperTradingMode;
   PaperQuoteSource paperQuoteSource;
+  String? liveAccountPin;
   bool requireApproval;
   int checkIntervalMinutes;
   int autoTradeCooldownMinutes;
@@ -159,6 +161,7 @@ class AgenticTradingConfig {
     this.notifyDailySummary = false,
     this.paperTradingMode = true,
     this.paperQuoteSource = PaperQuoteSource.selectedBrokerage,
+    this.liveAccountPin,
     this.requireApproval = false,
     this.tradeStrategyTemplateId,
   });
@@ -186,6 +189,7 @@ class AgenticTradingConfig {
           (source) => source.name == json['paperQuoteSource'],
           orElse: () => PaperQuoteSource.selectedBrokerage,
         ),
+        liveAccountPin = json['liveAccountPin'] as String?,
         requireApproval = json['requireApproval'] as bool? ?? false,
         tradeStrategyTemplateId = json['selectedTemplateId'] as String?,
         strategyConfig = json['strategyConfig'] != null
@@ -210,6 +214,7 @@ class AgenticTradingConfig {
       'notifyDailySummary': notifyDailySummary,
       'paperTradingMode': paperTradingMode,
       'paperQuoteSource': paperQuoteSource.name,
+      'liveAccountPin': liveAccountPin,
       'requireApproval': requireApproval,
       'selectedTemplateId': tradeStrategyTemplateId,
     };
@@ -240,6 +245,8 @@ class AgenticTradingConfig {
     bool? notifyDailySummary,
     bool? paperTradingMode,
     PaperQuoteSource? paperQuoteSource,
+    String? liveAccountPin,
+    bool clearLiveAccountPin = false,
     bool? requireApproval,
     String? selectedTemplateId,
   }) {
@@ -263,6 +270,8 @@ class AgenticTradingConfig {
       notifyDailySummary: notifyDailySummary ?? this.notifyDailySummary,
       paperTradingMode: paperTradingMode ?? this.paperTradingMode,
       paperQuoteSource: paperQuoteSource ?? this.paperQuoteSource,
+      liveAccountPin:
+          clearLiveAccountPin ? null : (liveAccountPin ?? this.liveAccountPin),
       requireApproval: requireApproval ?? this.requireApproval,
       tradeStrategyTemplateId: selectedTemplateId ?? tradeStrategyTemplateId,
     );
