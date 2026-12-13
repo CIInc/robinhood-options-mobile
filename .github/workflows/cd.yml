@@ -290,29 +290,41 @@ jobs:
         run: |
           mkdir -p distribution/whatsnew
           python3 -c '
-          import os
+          import os, re
           notes = os.environ.get("RELEASE_NOTES", "").strip()
-          # Clean markdown bold/code markers
+          # Strip markdown links, bold, inline code, and heading markers
+          notes = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", notes)
           notes = notes.replace("**", "").replace("`", "")
+          notes = re.sub(r"^#{1,6}\s*", "", notes, flags=re.MULTILINE)
+          notes = re.sub(r"\n{3,}", "\n\n", notes).strip()
           # Google Play Console strictly enforces a 500 character limit on release notes
           if len(notes) > 500:
-              lines = notes.splitlines()
-              result = []
-              curr = 0
-              for line in lines:
-                  line = line.strip()
-                  if not line:
-                      continue
-                  add = len(line) + (1 if result else 0)
-                  if curr + add <= 500:
-                      result.append(line)
-                      curr += add
-                  else:
-                      break
-              if result:
-                  notes = "\n".join(result)
+              bullets = [
+                  l.strip() for l in notes.splitlines()
+                  if l.strip().startswith("- ")
+              ]
+              if bullets:
+                  # Summarize each bullet (Title before ":" or truncated) so all items fit
+                  short_bullets = []
+                  for b in bullets:
+                      head = b.split(":", 1)[0].strip() if ":" in b else b
+                      if len(head) > 110:
+                          head = head[:107].rsplit(" ", 1)[0] + "..."
+                      short_bullets.append(head)
+                  result = []
+                  curr = 0
+                  for b in short_bullets:
+                      add = len(b) + (1 if result else 0)
+                      if curr + add <= 500:
+                          result.append(b)
+                          curr += add
+                      else:
+                          break
+                  notes = "\n".join(result) if result else short_bullets[0][:497] + "..."
               else:
                   notes = notes[:497].rsplit(" ", 1)[0] + "..."
+          if not notes:
+              notes = "Bug fixes and performance improvements."
           with open("distribution/whatsnew/whatsnew-en-US", "w", encoding="utf-8") as f:
               f.write(notes)
           '
