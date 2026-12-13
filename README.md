@@ -1,6 +1,6 @@
 # RealizeAlpha
 
-RealizeAlpha is a professional-grade Flutter mobile app for multi-account brokerage management (Robinhood, Schwab, Fidelity), featuring AI-powered trade signals, automated agentic trading, and institutional-grade options analytics including Gamma Exposure (GEX) and institutional flow tracking.
+RealizeAlpha is a professional-grade Flutter mobile app for multi-account brokerage management (Robinhood, Schwab, Public.com, Fidelity), featuring AI-powered trade signals, automated agentic trading, and institutional-grade options analytics including Gamma Exposure (GEX) and institutional flow tracking.
 
 ## Getting Started
 
@@ -16,7 +16,7 @@ RealizeAlpha is a professional-grade Flutter mobile app for multi-account broker
 For full product context and architectural boundaries, see [PRODUCT.md](PRODUCT.md). For recent release highlights, see [CHANGELOG.md](CHANGELOG.md).
 
 ### Multi-Brokerage, Banking & Retirement
-*   **[Multi-Brokerage Connectivity](docs/schwab-integration.md):** Connect live **Robinhood** and **Charles Schwab** accounts alongside **[Fidelity CSV imports](docs/fidelity-integration.md)** (positions & transaction history), a full-featured **[Paper Trading Simulator](docs/paper-trading.md)** (with guest-to-authenticated account migration), and instant Demo mode.
+*   **[Multi-Brokerage Connectivity](docs/schwab-integration.md):** Connect live **Robinhood**, **Charles Schwab**, and **Public.com** accounts alongside **[Fidelity CSV imports](docs/fidelity-integration.md)** (positions & transaction history), a full-featured **[Paper Trading Simulator](docs/paper-trading.md)** (with guest-to-authenticated account migration), and instant Demo mode.
 *   **[Schwab Real-Time Streamer & Throttling](docs/schwab-integration.md):** Sub-second WebSocket streaming (`wss://streamer-api.schwab.com/ws`) for equities (`LEVELONE_EQUITIES`), options & Greeks (`LEVELONE_OPTIONS`), account/order activity (`ACCT_ACTIVITY`), chart candles (`CHART_EQUITY`), futures, and forex with **[Real-Time Stream Throttling & Battery Conservation](docs/streaming-performance-and-battery.md)** (250ms per-symbol throttling, viewport-bounded subscriptions, and background lifecycle pausing).
 *   **[Multi-Account Aggregation & Retirement](docs/multi-account-and-retirement.md):** Unified cross-account portfolio view with persistent active-account switching, Traditional/Roth IRA support (`ira_traditional`, `ira_roth`), annual IRS contribution tracking, **Robinhood Gold Match Maximizer**, spending accounts, and connected OAuth agent management.
 *   **[Stock Lending (SLIP), Cash Sweeps & Banking](docs/stock-lending-and-cash-sweeps.md):** Track loaned securities, 102% collateral backing, and monthly SLIP payments alongside high-yield cash sweep APY projections and multi-bank FDIC coverage, plus **[ACH Transfers & Linked Bank Accounts](docs/banking-and-transfers.md)**.

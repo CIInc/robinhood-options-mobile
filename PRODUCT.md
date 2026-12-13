@@ -1,6 +1,6 @@
 # PRODUCT.md — RealizeAlpha Product Overview & Principles
 
-**RealizeAlpha** (`robinhood-options-mobile`) is a multi-account mobile investing, options analytics, and agentic trading platform built with Flutter and Firebase. It connects self-directed investors and quantitative traders with institutional-grade portfolio analytics, derivatives risk modeling, multi-indicator trade signals, and safety-first automation across Robinhood, Charles Schwab, Fidelity (CSV), and Paper Trading accounts.
+**RealizeAlpha** (`robinhood-options-mobile`) is a multi-account mobile investing, options analytics, and agentic trading platform built with Flutter and Firebase. It connects self-directed investors and quantitative traders with institutional-grade portfolio analytics, derivatives risk modeling, multi-indicator trade signals, and safety-first automation across Robinhood, Charles Schwab, Public.com, Fidelity (CSV), and Paper Trading accounts.
 
 ---
 
