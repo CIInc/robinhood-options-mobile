@@ -128,6 +128,7 @@ changes); parallel workers run in `workspace="share"` and discard their temporar
 local `feature/...` branch.
 
 ### Stage 5: Reconciler, Documentation & Git Lifecycle
+- **Pre-Commit Documentation Gate (Mandatory in `interactive` and `autonomous` modes):** Before committing, pushing, or opening a PR, verify that all relevant feature guides in `docs/` (creating a new `docs/<feature>.md` guide when a major integration or capability is added), `PRODUCT.md`, `README.md`, `.github/copilot-instructions.md`, `ROADMAP.md`, and `CHANGELOG.md` are updated and reconciled. Never commit feature code with only `ROADMAP.md`/`CHANGELOG.md` updated while leaving `docs/` or `PRODUCT.md` stale.
 - Update dedicated feature documentation in `docs/` and `PRODUCT.md` for new architectural capabilities or services.
 - For single-item / single-PR runs, record completed features (`[x]`) in `ROADMAP.md` with issue links (keeping `## Completed Features ✅` bounded to recent minor releases, `### Key Highlights` capped at 3–5 items, and `Quick Stats` reconciled) and add `CHANGELOG.md` entries **inside the feature PR** so `main` stays unchecked while open and updates atomically on merge. For multi-branch parallel runs, bundle into one integration PR or defer shared `ROADMAP.md` updates to avoid conflicts.
 - In `autonomous` mode:

@@ -144,6 +144,7 @@ Optional parameters:
      version notes to `CHANGELOG.md`. Reconcile `Quick Stats` accordingly.
 
 9. **Stage 5: Dual-Mode Git & Pull Request Lifecycle.**
+   - **Pre-Commit Gate:** Never commit, push, or open a PR until Stage 4 (`docs/*.md`, `PRODUCT.md`, `README.md`, `.github/copilot-instructions.md`, `ROADMAP.md`, and `CHANGELOG.md`) is completed.
    - **Interactive Mode (Default)**:
      - Review the final diff for accidental generated files, secrets, unrelated
        formatting, and incomplete references.

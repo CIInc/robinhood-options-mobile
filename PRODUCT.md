@@ -42,7 +42,7 @@ Retail and semi-professional traders often manage fragmented accounts (taxable b
 ## 3. Target Personas
 
 - **The Options Strategist:** Trades covered calls, cash-secured puts, vertical spreads, iron condors, and 0DTE contracts; relies on the Options Strategy Roll Assistant, Multi-Leg Defense Playbook, Pin/Assignment Guard, GEX levels, and IV cones/surfaces.
-- **The Multi-Account Portfolio Manager:** Holds taxable and IRA accounts across Robinhood, Schwab, and Fidelity; relies on Multi-Account Aggregation, Cross-Account Wash Sale & Tax-Loss Harvesting guardrails, Retirement Match Maximizer, and Rebalancing.
+- **The Multi-Account Portfolio Manager:** Holds taxable and IRA accounts across Robinhood, Schwab, Public.com (`PublicService`), and Fidelity; relies on Multi-Account Aggregation, Cross-Account Wash Sale & Tax-Loss Harvesting guardrails, Retirement Match Maximizer, Rebalancing, Authoritative Live Account Pinning (`liveAccountPin`), and OTOCO/OCO Bracket Exit Protection.
 - **The Systematic / Quant Trader:** Builds and validates multi-indicator templates in the Backtesting Engine and Alpha Factor Discovery before deploying them to Paper Trading or live Stocks/Futures Auto-Trading.
 - **The Collaborative Group Investor:** Shares trade theses, watchlists, and verified track records in Investor Groups 2.0, or follows top-ranked leaders with Copy-Trading Risk Guardian protections.
 
