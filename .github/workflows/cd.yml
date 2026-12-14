@@ -492,6 +492,54 @@ jobs:
           echo "Found IPA: $IPA_PATH"
           echo "ipa_path=$IPA_PATH" >> $GITHUB_OUTPUT
 
+      - name: Prepare TestFlight Release Notes
+        id: testflight_notes
+        env:
+          RELEASE_NOTES: ${{ needs.plan_release.outputs.release_notes }}
+        run: |
+          python3 -c '
+          import os, re
+          notes = os.environ.get("RELEASE_NOTES", "").strip()
+          # Strip markdown links, bold, inline code, and heading markers
+          notes = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", notes)
+          notes = notes.replace("**", "").replace("`", "")
+          notes = re.sub(r"^#{1,6}\s*", "", notes, flags=re.MULTILINE)
+          notes = re.sub(r"\n{3,}", "\n\n", notes).strip()
+          # TestFlight What to Test has a 4000 character limit
+          if len(notes) > 4000:
+              bullets = [
+                  l.strip() for l in notes.splitlines()
+                  if l.strip().startswith("- ")
+              ]
+              if bullets:
+                  short_bullets = []
+                  for b in bullets:
+                      head = b.split(":", 1)[0].strip() if ":" in b else b
+                      if len(head) > 160:
+                          head = head[:157].rsplit(" ", 1)[0] + "..."
+                      short_bullets.append(head)
+                  result = []
+                  curr = 0
+                  for b in short_bullets:
+                      add = len(b) + (1 if result else 0)
+                      if curr + add <= 4000:
+                          result.append(b)
+                          curr += add
+                      else:
+                          break
+                  notes = "\n".join(result) if result else short_bullets[0][:3997] + "..."
+              else:
+                  notes = notes[:3997].rsplit(" ", 1)[0] + "..."
+          if not notes:
+              notes = "Bug fixes and performance improvements."
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write("notes<<__TF_NOTES_EOF__\n")
+              out.write(notes + "\n")
+              out.write("__TF_NOTES_EOF__\n")
+          print("Generated TestFlight release notes:")
+          print(notes)
+          '
+
       - name: Upload to TestFlight with Test Details (API Key)
         if: env.APP_STORE_CONNECT_API_KEY_ID != '' && env.APP_STORE_CONNECT_API_ISSUER_ID != ''
         uses: apple-actions/upload-testflight-build@v5
@@ -500,7 +548,7 @@ jobs:
           issuer-id: ${{ secrets.APP_STORE_CONNECT_API_ISSUER_ID }}
           api-key-id: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
           api-private-key: ${{ secrets.APP_STORE_CONNECT_API_PRIVATE_KEY }}
-          release-notes: ${{ needs.plan_release.outputs.release_notes }}
+          release-notes: ${{ steps.testflight_notes.outputs.notes }}
           groups-file: .github/testflight-groups.txt
 
       - name: Upload to App Store (Legacy Username/Password fallback)
