@@ -252,6 +252,7 @@ def evaluate_release_plan(
     open_prs: list[dict],
     requested_bump: str = "auto",
     force: bool = False,
+    pubspec_changed_in_head: bool = True,
     max_batch_size: int = 5,
     max_hold_hours: float = 24.0,
     now_utc: datetime | None = None,
@@ -261,22 +262,47 @@ def evaluate_release_plan(
     bump_level = _determine_bump_level(requested_bump, merged_prs)
 
     # Rule 0: Idempotent cut if pubspec.yaml already has an untagged version.
+    # If pubspec.yaml was NOT updated in HEAD (or --force is set), increment
+    # the build number so re-cutting an untagged version never fails with a
+    # duplicate TestFlight / Google Play build number.
     if not tag_exists_for_current:
+        if pubspec_changed_in_head and not force:
+            return {
+                "should_release": True,
+                "needs_file_update": False,
+                "decision": "release_existing_bump",
+                "reason": (
+                    f"pubspec.yaml already defines untagged version "
+                    f"v{current_version}+{current_build}; proceeding with TestFlight cut."
+                ),
+                "latest_tag": latest_tag,
+                "current_version": current_version,
+                "current_build": current_build,
+                "target_version": current_version,
+                "target_build": current_build,
+                "tag_name": f"v{current_version}",
+                "bump_applied": "existing",
+                "included_prs": merged_prs,
+                "holding_open_prs": [],
+                "mobile_changed_files_count": len(mobile_files),
+            }
+        next_build = current_build + 1
         return {
             "should_release": True,
-            "needs_file_update": False,
+            "needs_file_update": True,
             "decision": "release_existing_bump",
             "reason": (
-                f"pubspec.yaml already defines untagged version "
-                f"v{current_version}+{current_build}; proceeding with TestFlight cut."
+                f"pubspec.yaml defines untagged version v{current_version}+{current_build} "
+                f"without a pubspec bump in HEAD; incrementing build to +{next_build} "
+                "to avoid duplicate store upload."
             ),
             "latest_tag": latest_tag,
             "current_version": current_version,
             "current_build": current_build,
             "target_version": current_version,
-            "target_build": current_build,
+            "target_build": next_build,
             "tag_name": f"v{current_version}",
-            "bump_applied": "existing",
+            "bump_applied": "build",
             "included_prs": merged_prs,
             "holding_open_prs": [],
             "mobile_changed_files_count": len(mobile_files),
@@ -673,12 +699,24 @@ def _collect_repo_inputs(repo_root: str = ".") -> dict:
         except json.JSONDecodeError:
             pass
 
+    head_diff = subprocess.run(
+        ["git", "diff-tree", "--no-commit-id", "--name-only", "-r", "HEAD"],
+        cwd=repo_root,
+        capture_output=True,
+        text=True,
+    )
+    pubspec_changed_in_head = (
+        head_diff.returncode == 0
+        and DEFAULT_PUBSPEC_PATH in head_diff.stdout.splitlines()
+    )
+
     return {
         "current_version": current_version,
         "version_tuple": version_tuple,
         "current_build": current_build,
         "latest_tag": latest_tag,
         "tag_exists_for_current": tag_exists_for_current,
+        "pubspec_changed_in_head": pubspec_changed_in_head,
         "changed_files": changed_files,
         "commit_subjects": commit_subjects,
         "merged_prs": merged_prs,
@@ -707,6 +745,13 @@ def apply_release_plan(plan: dict, repo_root: str = ".") -> str:
     )
     with open(pubspec_path, "w", encoding="utf-8") as f:
         f.write(updated_pubspec)
+
+    if re.search(
+        rf"^## \[{re.escape(target_version)}\]",
+        changelog_text,
+        flags=re.MULTILINE,
+    ):
+        return extract_changelog_section(changelog_text, target_version)
 
     release_date = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     updated_changelog, notes = promote_changelog_unreleased(
@@ -749,6 +794,7 @@ def main(argv: list[str] | None = None) -> int:
             current_build=collected["current_build"],
             latest_tag=collected["latest_tag"],
             tag_exists_for_current=collected["tag_exists_for_current"],
+            pubspec_changed_in_head=collected["pubspec_changed_in_head"],
             changed_files=collected["changed_files"],
             commit_subjects=collected["commit_subjects"],
             merged_prs=collected["merged_prs"],

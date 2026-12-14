@@ -779,6 +779,23 @@ class ReleasePlannerCohortTest(unittest.TestCase):
         self.assertEqual(existing_plan["decision"], "release_existing_bump")
         self.assertEqual(existing_plan["target_version"], "0.62.13")
 
+        retry_plan = rp.evaluate_release_plan(
+            current_version="0.62.13",
+            version_tuple=(0, 62, 13),
+            current_build=220,
+            latest_tag="v0.62.12",
+            tag_exists_for_current=False,
+            pubspec_changed_in_head=False,
+            changed_files=["src/robinhood_options_mobile/lib/main.dart"],
+            commit_subjects=["fix: follow-up"],
+            merged_prs=[],
+            open_prs=[],
+        )
+        self.assertTrue(retry_plan["should_release"])
+        self.assertTrue(retry_plan["needs_file_update"])
+        self.assertEqual(retry_plan["target_version"], "0.62.13")
+        self.assertEqual(retry_plan["target_build"], 221)
+
         skip_plan = rp.evaluate_release_plan(
             current_version="0.62.12",
             version_tuple=(0, 62, 12),
