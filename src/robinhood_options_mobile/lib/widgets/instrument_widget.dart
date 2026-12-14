@@ -3162,8 +3162,11 @@ class _InstrumentWidgetState extends State<InstrumentWidget> {
         analysis.daysToEarnings! > 30) {
       return const SliverToBoxAdapter(child: SizedBox.shrink());
     }
-    final showBalance =
-        Provider.of<AccountStore>(context, listen: true).showBalances;
+    bool showBalance = true;
+    try {
+      showBalance =
+          Provider.of<AccountStore>(context, listen: true).showBalances;
+    } catch (_) {}
     return SliverToBoxAdapter(
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),

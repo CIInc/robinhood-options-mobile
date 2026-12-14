@@ -116,14 +116,19 @@ class _InstrumentOptionChainWidgetState
     final spot = instrument.quoteObj?.lastTradePrice ?? 0.0;
     if (spot <= 0) return;
 
+    InstrumentHistoricalsStore? historicalsStore;
+    try {
+      historicalsStore =
+          Provider.of<InstrumentHistoricalsStore>(context, listen: false);
+    } catch (_) {}
+
     EarningsMoveAnalyzer.fetchAndAnalyze(
       symbol: instrument.symbol,
       spotPrice: spot,
       service: widget.service,
       brokerageUser: widget.brokerageUser,
       instrument: instrument,
-      historicalsStore:
-          Provider.of<InstrumentHistoricalsStore>(context, listen: false),
+      historicalsStore: historicalsStore,
       optionInstruments: optionInstruments,
       optionsChains: instrument.optionChainObj != null
           ? [instrument.optionChainObj!.toJson()]
@@ -774,8 +779,11 @@ class _InstrumentOptionChainWidgetState
     if (_earningsMoveAnalysis != null &&
         _earningsMoveAnalysis!.daysToEarnings != null &&
         _earningsMoveAnalysis!.daysToEarnings! <= 30) {
-      final showBalance =
-          Provider.of<AccountStore>(context, listen: true).showBalances;
+      bool showBalance = true;
+      try {
+        showBalance =
+            Provider.of<AccountStore>(context, listen: true).showBalances;
+      } catch (_) {}
       slivers.add(
         SliverToBoxAdapter(
           child: Padding(

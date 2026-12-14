@@ -75,7 +75,7 @@ Execute the narrowest relevant checks with an automated repair loop (up to 3 bou
    cd src/robinhood_options_mobile && dart analyze
    cd src/robinhood_options_mobile && flutter test test/<specific_test_file>.dart
    ```
-   - **Impacted Existing Tests (Mandatory):** Before passing Stage 3, search `test/` for every modified widget, service, or model (e.g., `rg -l "<ModifiedFileOrClass>" test/`) and run **all** matching existing unit and widget test files alongside the newly added tests so regressions in shared widgets (e.g., `LoginWidget`, `TradeInstrumentWidget`, `AgenticTradingSettingsWidget`) are caught before commit/CD.
+   - **Impacted Existing Tests (Mandatory):** Before passing Stage 3, search `test/` for every modified widget, service, or model **and their transitive widget callers** in `lib/widgets/` (e.g., `rg -l "<ModifiedClass>" lib/widgets test/` and run `test/` files matching any host widget too, such as `StrategyBuilderWidget` when modifying `InstrumentOptionChainWidget`) alongside the newly added tests so regressions in shared widgets and Provider dependencies are caught before commit/CD.
 2. **Cloud Functions Backend Gate:**
    ```bash
    cd src/robinhood_options_mobile/functions && npm run lint
