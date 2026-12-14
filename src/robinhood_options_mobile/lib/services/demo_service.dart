@@ -4040,9 +4040,59 @@ class DemoService implements IBrokerageService {
       var result = resultJson["results"][i];
       list.add(result);
     }
+    list.addAll(_buildDynamicDemoEarnings(instrumentId));
     list.sort((a, b) => DateTime.parse(b["report"]["date"]!)
         .compareTo(DateTime.parse(a["report"]["date"]!)));
     return list;
+  }
+
+  List<Map<String, dynamic>> _buildDynamicDemoEarnings(String instrumentId) {
+    final now = DateTime.now();
+    final upcoming = now.add(const Duration(days: 14));
+    String fmtDate(DateTime d) =>
+        '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+    final entries = <Map<String, dynamic>>[
+      {
+        'symbol': 'DEMO',
+        'instrument': instrumentId,
+        'year': upcoming.year,
+        'quarter': ((upcoming.month - 1) ~/ 3) + 1,
+        'eps': {'estimate': '1.85', 'actual': null},
+        'report': {
+          'date': fmtDate(upcoming),
+          'timing': 'pm',
+          'verified': true,
+        },
+      },
+    ];
+
+    const epsPairs = [
+      ('1.72', '1.84'),
+      ('1.65', '1.71'),
+      ('1.58', '1.49'),
+      ('1.52', '1.68'),
+      ('1.45', '1.51'),
+      ('1.38', '1.42'),
+      ('1.32', '1.27'),
+      ('1.28', '1.36'),
+    ];
+    for (int i = 0; i < epsPairs.length; i++) {
+      final past = now.subtract(Duration(days: 91 * (i + 1)));
+      entries.add({
+        'symbol': 'DEMO',
+        'instrument': instrumentId,
+        'year': past.year,
+        'quarter': ((past.month - 1) ~/ 3) + 1,
+        'eps': {'estimate': epsPairs[i].$1, 'actual': epsPairs[i].$2},
+        'report': {
+          'date': fmtDate(past),
+          'timing': i.isEven ? 'pm' : 'am',
+          'verified': true,
+        },
+      });
+    }
+    return entries;
   }
 
   @override

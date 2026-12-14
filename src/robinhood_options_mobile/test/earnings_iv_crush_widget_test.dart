@@ -44,11 +44,13 @@ void main() {
       postEarningsEstimatedIv: 0.28,
       summary: const EarningsIvCrushSummary(
         quartersAnalyzed: 12,
+        quartersWithRealizedMoves: 12,
         averageImpliedMovePct: 6.8,
         averageActualMovePct: 4.1,
         impliedVsActualSpread: 2.7,
         overpricingRatePct: 75.0,
         averageIvCrushPct: 48.1,
+        hasIvCrushData: true,
         crushProbabilityScore: 81.5,
         riskTier: EarningsIvCrushRiskTier.extreme,
         maxHistoricalMovePct: 8.9,

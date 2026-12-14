@@ -6,7 +6,7 @@ import 'package:robinhood_options_mobile/model/earnings_iv_crush_model.dart';
 import 'package:robinhood_options_mobile/model/instrument.dart';
 import 'package:robinhood_options_mobile/model/user.dart';
 import 'package:robinhood_options_mobile/services/ibrokerage_service.dart';
-import 'package:robinhood_options_mobile/services/earnings_iv_crush_service.dart';
+import 'package:robinhood_options_mobile/services/earnings_move_analyzer.dart';
 
 /// Interactive UI Dashboard for Earnings Implied Volatility (IV) Crush analysis,
 /// 12-quarter empirical implied vs. actual moves, and ATM Straddle EV estimation.
@@ -83,28 +83,17 @@ class _EarningsIvCrushWidgetState extends State<EarningsIvCrushWidget> {
     });
 
     try {
-      List<dynamic>? earningsData = widget.rawEarnings;
-
-      if (earningsData == null &&
-          widget.service != null &&
-          widget.brokerageUser != null &&
-          widget.instrument != null) {
-        try {
-          earningsData = await widget.service!
-              .getEarnings(widget.brokerageUser!, widget.instrument!.id);
-        } catch (_) {
-          // Fall back to calibrated data if network request fails
-        }
-      }
-
       final spot = widget.spotPrice ??
           widget.instrument?.quoteObj?.lastTradePrice ??
-          150.0;
+          0.0;
 
-      final analysis = EarningsIvCrushService.computeAnalysis(
+      final analysis = await EarningsMoveAnalyzer.fetchAndAnalyze(
         symbol: widget.symbol,
         spotPrice: spot,
-        rawEarnings: earningsData,
+        service: widget.service,
+        brokerageUser: widget.brokerageUser,
+        instrument: widget.instrument,
+        rawEarnings: widget.rawEarnings,
         optionsChains: widget.optionsChains,
       );
 
@@ -440,18 +429,28 @@ class _EarningsIvCrushWidgetState extends State<EarningsIvCrushWidget> {
                   child: _buildMetricTile(
                     theme,
                     label: 'Expected Post-IV',
-                    value: _percentFormat
-                        .format(_analysis.postEarningsEstimatedIv),
-                    sublabel: 'Estimated Base',
+                    value: _analysis.postEarningsEstimatedIv != null
+                        ? _percentFormat
+                            .format(_analysis.postEarningsEstimatedIv!)
+                        : 'N/A',
+                    sublabel: _analysis.postEarningsEstimatedIv != null
+                        ? 'Estimated Base'
+                        : 'No Hist. IV Data',
                   ),
                 ),
                 Expanded(
                   child: _buildMetricTile(
                     theme,
                     label: 'Avg. IV Crush',
-                    value: '-${summary.averageIvCrushPct.toStringAsFixed(1)}%',
-                    sublabel: 'Post-Report Drop',
-                    valueColor: theme.colorScheme.error,
+                    value: summary.hasIvCrushData
+                        ? '-${summary.averageIvCrushPct.toStringAsFixed(1)}%'
+                        : 'N/A',
+                    sublabel: summary.hasIvCrushData
+                        ? 'Post-Report Drop'
+                        : 'Daily Bars Only',
+                    valueColor: summary.hasIvCrushData
+                        ? theme.colorScheme.error
+                        : theme.colorScheme.onSurfaceVariant,
                   ),
                 ),
               ],
@@ -540,7 +539,7 @@ class _EarningsIvCrushWidgetState extends State<EarningsIvCrushWidget> {
                     label: 'Implied Move',
                     value: '±${straddle.impliedMovePct.toStringAsFixed(1)}%',
                     sublabel:
-                        '±${_currencyFormat.format(straddle.straddleCost)}',
+                        '±${_currencyFormat.format(straddle.impliedMoveDollars)}',
                     valueColor: theme.colorScheme.primary,
                   ),
                 ),
@@ -831,10 +830,28 @@ class _EarningsIvCrushWidgetState extends State<EarningsIvCrushWidget> {
             const Divider(),
             const SizedBox(height: 8),
             // View Mode 0: Comparison Bars; View Mode 1: Detailed Table
-            if (_viewModeIndex == 0)
+            if (quarters.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 16.0),
+                child: Text(
+                  'No historical earnings dates and daily price bars available for ${widget.symbol}.',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              )
+            else if (_viewModeIndex == 0)
               ...quarters.map((q) => _buildQuarterComparisonBar(theme, q))
             else
               ...quarters.map((q) => _buildQuarterDetailTile(theme, q)),
+            const SizedBox(height: 8),
+            Text(
+              'Historical moves are computed from daily price bars (${_analysis.summary.quartersWithRealizedMoves} matched quarters). Past behavior does not guarantee future results.',
+              style: theme.textTheme.bodySmall?.copyWith(
+                fontSize: 11,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
           ],
         ),
       ),
@@ -844,8 +861,13 @@ class _EarningsIvCrushWidgetState extends State<EarningsIvCrushWidget> {
   /// Comparison bar for a single quarter
   Widget _buildQuarterComparisonBar(ThemeData theme, EarningsQuarterRecord q) {
     final maxScale = 15.0;
-    final impliedWidth = (q.impliedMovePct / maxScale).clamp(0.05, 1.0);
-    final actualWidth = (q.actualMovePct / maxScale).clamp(0.05, 1.0);
+    final impliedVal = q.impliedMovePct ?? 0.0;
+    final impliedWidth = q.impliedMovePct != null
+        ? (impliedVal / maxScale).clamp(0.05, 1.0)
+        : 0.0;
+    final actualWidth = q.hasRealizedBarData
+        ? (q.actualMovePct / maxScale).clamp(0.05, 1.0)
+        : 0.0;
     final isUp = q.moveDirection >= 0;
 
     return Padding(
@@ -949,9 +971,11 @@ class _EarningsIvCrushWidgetState extends State<EarningsIvCrushWidget> {
               ),
               const SizedBox(width: 8),
               SizedBox(
-                width: 45,
+                width: 52,
                 child: Text(
-                  '±${q.impliedMovePct.toStringAsFixed(1)}%',
+                  q.impliedMovePct != null
+                      ? '±${q.impliedMovePct!.toStringAsFixed(1)}%'
+                      : 'N/A',
                   textAlign: TextAlign.end,
                   style: const TextStyle(
                       fontSize: 11, fontWeight: FontWeight.w500),
@@ -1000,14 +1024,20 @@ class _EarningsIvCrushWidgetState extends State<EarningsIvCrushWidget> {
               ),
               const SizedBox(width: 8),
               SizedBox(
-                width: 45,
+                width: 52,
                 child: Text(
-                  '${isUp ? '+' : ''}${q.actualMovePct.toStringAsFixed(1)}%',
+                  q.hasRealizedBarData
+                      ? '${isUp ? '+' : '-'}${q.actualMovePct.toStringAsFixed(1)}%'
+                      : 'N/A',
                   textAlign: TextAlign.end,
                   style: TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.bold,
-                    color: isUp ? Colors.green : theme.colorScheme.error,
+                    color: !q.hasRealizedBarData
+                        ? theme.colorScheme.onSurfaceVariant
+                        : isUp
+                            ? Colors.green
+                            : theme.colorScheme.error,
                   ),
                 ),
               ),
@@ -1017,7 +1047,13 @@ class _EarningsIvCrushWidgetState extends State<EarningsIvCrushWidget> {
           Align(
             alignment: Alignment.centerRight,
             child: Text(
-              'IV Crush: -${q.ivCrushPct.toStringAsFixed(0)}% (pre: ${(q.preEarningsIv * 100).toStringAsFixed(0)}% → post: ${(q.postEarningsIv * 100).toStringAsFixed(0)}%)',
+              q.ivCrushPct != null &&
+                      q.preEarningsIv != null &&
+                      q.postEarningsIv != null
+                  ? 'IV Crush: -${q.ivCrushPct!.toStringAsFixed(0)}% (pre: ${(q.preEarningsIv! * 100).toStringAsFixed(0)}% → post: ${(q.postEarningsIv! * 100).toStringAsFixed(0)}%)'
+                  : q.openToCloseMovePct != null
+                      ? 'Open→Close: ${q.openToCloseMovePct! >= 0 ? '+' : ''}${q.openToCloseMovePct!.toStringAsFixed(1)}% · Hist. IV: N/A'
+                      : 'Hist. IV: N/A (daily stock bars only)',
               style: theme.textTheme.bodySmall?.copyWith(
                 fontSize: 10,
                 color: theme.colorScheme.onSurfaceVariant,
@@ -1076,25 +1112,35 @@ class _EarningsIvCrushWidgetState extends State<EarningsIvCrushWidget> {
             runSpacing: 4,
             children: [
               Text(
-                'Implied: ±${q.impliedMovePct.toStringAsFixed(1)}%',
+                q.impliedMovePct != null
+                    ? 'Implied: ±${q.impliedMovePct!.toStringAsFixed(1)}%'
+                    : 'Implied: N/A',
                 style: const TextStyle(fontSize: 12),
               ),
               Text(
-                'Actual: ${q.moveDirection >= 0 ? '+' : ''}${q.moveDirection.toStringAsFixed(1)}%',
+                q.hasRealizedBarData
+                    ? 'Actual: ${q.moveDirection >= 0 ? '+' : ''}${q.moveDirection.toStringAsFixed(1)}%'
+                    : 'Actual: N/A',
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.bold,
-                  color: q.moveDirection >= 0
-                      ? Colors.green
-                      : theme.colorScheme.error,
+                  color: !q.hasRealizedBarData
+                      ? theme.colorScheme.onSurfaceVariant
+                      : q.moveDirection >= 0
+                          ? Colors.green
+                          : theme.colorScheme.error,
                 ),
               ),
               Text(
-                'Crush: -${q.ivCrushPct.toStringAsFixed(0)}%',
+                q.ivCrushPct != null
+                    ? 'Crush: -${q.ivCrushPct!.toStringAsFixed(0)}%'
+                    : 'IV Crush: N/A',
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.bold,
-                  color: theme.colorScheme.error,
+                  color: q.ivCrushPct != null
+                      ? theme.colorScheme.error
+                      : theme.colorScheme.onSurfaceVariant,
                 ),
               ),
             ],

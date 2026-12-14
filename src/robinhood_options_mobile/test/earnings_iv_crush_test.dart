@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:robinhood_options_mobile/model/custom_alert.dart';
 import 'package:robinhood_options_mobile/model/earnings_iv_crush_model.dart';
+import 'package:robinhood_options_mobile/model/instrument_historical.dart';
 import 'package:robinhood_options_mobile/model/portfolio_alert.dart';
 import 'package:robinhood_options_mobile/services/earnings_iv_crush_service.dart';
 import 'package:robinhood_options_mobile/services/portfolio_alert_service.dart';
@@ -224,33 +225,59 @@ void main() {
   });
 
   group('EarningsIvCrushService Quantitative Engine Tests', () {
-    test('Computes 12-quarter empirical analysis with realistic values', () {
+    test(
+        'Computes empirical analysis from real historical bars without fabrication',
+        () {
       final now = DateTime(2026, 9, 21);
+      final rawEarnings = [
+        {
+          'actual_eps': 1.55,
+          'consensus_eps': 1.40,
+          'report': {'date': '2026-07-30', 'timing': 'pm'},
+        },
+        {
+          'actual_eps': 1.25,
+          'consensus_eps': 1.20,
+          'report': {'date': '2026-04-30', 'timing': 'pm'},
+        },
+      ];
+      final historicalBars = [
+        InstrumentHistorical(
+            DateTime(2026, 7, 30), 218, 220, 221, 217, 1000, '', false),
+        InstrumentHistorical(
+            DateTime(2026, 7, 31), 224, 226, 227, 223, 2000, '', false),
+        InstrumentHistorical(
+            DateTime(2026, 4, 30), 209, 210, 211, 208, 1000, '', false),
+        InstrumentHistorical(
+            DateTime(2026, 5, 1), 205, 204, 206, 203, 2000, '', false),
+      ];
       final analysis = EarningsIvCrushService.computeAnalysis(
         symbol: 'AAPL',
         spotPrice: 220.0,
         currentIv: 0.52,
+        rawEarnings: rawEarnings,
+        historicalBars: historicalBars,
         simulatedNow: now,
       );
 
       expect(analysis.symbol, equals('AAPL'));
       expect(analysis.spotPrice, equals(220.0));
       expect(analysis.currentIv, equals(0.52));
-      expect(analysis.quarters.length, equals(12));
-      expect(analysis.summary.quartersAnalyzed, equals(12));
+      expect(analysis.quarters.length, equals(2));
+      expect(analysis.summary.quartersAnalyzed, equals(2));
+      expect(analysis.summary.quartersWithRealizedMoves, equals(2));
+      expect(analysis.summary.hasIvCrushData, isFalse);
 
-      // Check that summary statistics are sane
-      expect(analysis.summary.averageImpliedMovePct, greaterThan(2.0));
-      expect(analysis.summary.averageActualMovePct, greaterThan(1.0));
-      expect(analysis.summary.averageIvCrushPct, greaterThan(20.0));
-      expect(analysis.summary.averageIvCrushPct, lessThan(80.0));
+      // Check that summary statistics match real bars
+      expect(analysis.summary.averageImpliedMovePct, greaterThan(0.0));
+      expect(analysis.summary.averageActualMovePct, greaterThan(2.0));
       expect(analysis.summary.crushProbabilityScore, greaterThanOrEqualTo(0.0));
       expect(analysis.summary.crushProbabilityScore, lessThanOrEqualTo(100.0));
 
-      // Post-earnings estimated IV should be crushed relative to pre-earnings IV
-      expect(analysis.postEarningsEstimatedIv, lessThan(analysis.currentIv));
+      // Post-earnings estimated IV is null when historical IV data is unavailable
+      expect(analysis.postEarningsEstimatedIv, isNull);
 
-      // Straddle estimate should be generated
+      // Straddle estimate should be generated with 0.84x implied move
       final straddle = analysis.straddleEstimate;
       expect(straddle, isNotNull);
       expect(straddle!.spotPrice, equals(220.0));
@@ -264,7 +291,7 @@ void main() {
           closeTo(100.0, 0.1));
     });
 
-    test('Processes raw brokerage earnings data when provided', () {
+    test('Processes raw brokerage earnings data without synthetic padding', () {
       final now = DateTime(2026, 9, 21);
       final rawEarnings = [
         {
@@ -301,8 +328,8 @@ void main() {
       expect(analysis.nextEarningsDate!.month, equals(10));
       expect(analysis.daysToEarnings, equals(33));
 
-      // Should still fill out full 12 quarters
-      expect(analysis.quarters.length, equals(12));
+      // Zero synthetic padding: only the 2 past earnings events exist.
+      expect(analysis.quarters.length, equals(2));
 
       // First historical quarter should match EPS
       final firstHist = analysis.quarters.first;

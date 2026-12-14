@@ -56,6 +56,9 @@ import 'package:robinhood_options_mobile/widgets/corporate_actions_widget.dart';
 import 'package:robinhood_options_mobile/widgets/instrument_note_widget.dart';
 import 'package:robinhood_options_mobile/widgets/options_flow_widget.dart';
 import 'package:robinhood_options_mobile/widgets/gamma_exposure_widget.dart';
+import 'package:robinhood_options_mobile/model/earnings_iv_crush_model.dart';
+import 'package:robinhood_options_mobile/services/earnings_move_analyzer.dart';
+import 'package:robinhood_options_mobile/widgets/earnings_implied_move_card.dart';
 import 'package:robinhood_options_mobile/widgets/earnings_iv_crush_widget.dart';
 import 'package:robinhood_options_mobile/widgets/volatility_cone_widget.dart';
 import 'package:robinhood_options_mobile/widgets/iv_surface_3d_widget.dart';
@@ -324,6 +327,33 @@ class _InstrumentWidgetState extends State<InstrumentWidget> {
 
   // ... existing state variables ...
   final FirestoreService _firestoreService = FirestoreService();
+  EarningsMoveAnalysis? _earningsMoveAnalysis;
+  String? _earningsMoveSymbol;
+
+  void _maybeLoadEarningsMoveAnalysis(Instrument instrument) {
+    if (_earningsMoveSymbol == instrument.symbol) return;
+    _earningsMoveSymbol = instrument.symbol;
+    final spot = instrument.quoteObj?.lastTradePrice ?? 0.0;
+    if (spot <= 0) return;
+
+    EarningsMoveAnalyzer.fetchAndAnalyze(
+      symbol: instrument.symbol,
+      spotPrice: spot,
+      service: widget.service,
+      brokerageUser: widget.brokerageUser,
+      instrument: instrument,
+      rawEarnings: instrument.earningsObj,
+      historicalBars: instrument.instrumentHistoricalsObj?.historicals,
+      optionsChains: instrument.optionChainObj != null
+          ? [instrument.optionChainObj!.toJson()]
+          : null,
+    ).then((analysis) {
+      if (!mounted) return;
+      setState(() {
+        _earningsMoveAnalysis = analysis;
+      });
+    });
+  }
 
   static const _workingStates = {
     'confirmed',
@@ -1829,7 +1859,9 @@ class _InstrumentWidgetState extends State<InstrumentWidget> {
                           user: widget.user,
                           userDocRef: widget.userDocRef,
                           service: widget.service,
-                          userAvatar: auth.currentUser!.photoURL == null
+                          userAvatar: (widget.brokerageUser.source ==
+                                      BrokerageSource.demo ||
+                                  auth.currentUser!.photoURL == null)
                               ? const Icon(Icons.account_circle)
                               : CircleAvatar(
                                   maxRadius: 11,
@@ -1956,6 +1988,7 @@ class _InstrumentWidgetState extends State<InstrumentWidget> {
       case 'Signals':
         return [
           _buildAgenticTradeSignals(instrument),
+          _buildEarningsImpliedMoveSliver(instrument),
           _buildQuickIntelligenceCardsSliver(instrument, expandedTools: true),
           _buildAlertsSliver(instrument),
         ];
@@ -1997,6 +2030,7 @@ class _InstrumentWidgetState extends State<InstrumentWidget> {
         return [
           // Lead with the live market context before the user's holdings.
           _buildMarketQuoteSliver(instrument),
+          _buildEarningsImpliedMoveSliver(instrument),
           // Pending/working orders front and center for immediate feedback.
           _buildWorkingOrdersSliver(instrument),
           // Current holdings belong on the initial Overview, not Activity.
@@ -3117,6 +3151,48 @@ class _InstrumentWidgetState extends State<InstrumentWidget> {
           ),
         );
       },
+    );
+  }
+
+  Widget _buildEarningsImpliedMoveSliver(Instrument instrument) {
+    _maybeLoadEarningsMoveAnalysis(instrument);
+    final analysis = _earningsMoveAnalysis;
+    if (analysis == null ||
+        analysis.daysToEarnings == null ||
+        analysis.daysToEarnings! > 30) {
+      return const SliverToBoxAdapter(child: SizedBox.shrink());
+    }
+    final showBalance =
+        Provider.of<AccountStore>(context, listen: true).showBalances;
+    return SliverToBoxAdapter(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
+        child: EarningsImpliedMoveCard(
+          analysis: analysis,
+          hideDollarValues: !showBalance,
+          onTap: () {
+            HapticFeedback.lightImpact();
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (context) => EarningsIvCrushWidget(
+                  symbol: instrument.symbol,
+                  spotPrice: instrument.quoteObj?.lastTradePrice,
+                  user: widget.user,
+                  brokerageUser: widget.brokerageUser,
+                  service: widget.service,
+                  instrument: instrument,
+                  rawEarnings: instrument.earningsObj,
+                  optionsChains: instrument.optionChainObj != null
+                      ? [instrument.optionChainObj!.toJson()]
+                      : null,
+                  precomputedAnalysis: analysis,
+                ),
+              ),
+            );
+          },
+        ),
+      ),
     );
   }
 

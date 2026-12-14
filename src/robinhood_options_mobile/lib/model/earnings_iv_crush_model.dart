@@ -152,31 +152,44 @@ extension StraddleStrategyRecommendationX on StraddleStrategyRecommendation {
 class EarningsQuarterRecord {
   final String quarterLabel;
   final DateTime reportDate;
+  final String? timing; // 'am' (BMO), 'pm' (AMC), or null
   final double? epsEstimate;
   final double? epsActual;
   final double? epsSurprisePct;
-  final double preEarningsIv; // e.g. 0.85 (85%)
-  final double postEarningsIv; // e.g. 0.42 (42%)
-  final double ivCrushPct; // e.g. 50.58% drop
-  final double impliedMovePct; // e.g. 7.5%
-  final double actualMovePct; // e.g. 3.8% (absolute magnitude)
-  final double moveDirection; // e.g. +3.8% or -3.8% (signed)
-  final bool impliedOverpriced; // true if impliedMovePct >= actualMovePct
+  final double?
+      preEarningsIv; // e.g. 0.85 (85%) when historical IV is available
+  final double?
+      postEarningsIv; // e.g. 0.42 (42%) when historical IV is available
+  final double? ivCrushPct; // e.g. 50.58% drop when historical IV is available
+  final double?
+      impliedMovePct; // e.g. 7.5% when historical or current implied move applies
+  final double
+      actualMovePct; // e.g. 3.8% (absolute 1-day close-to-close magnitude)
+  final double
+      moveDirection; // e.g. +3.8% or -3.8% (signed 1-day close-to-close)
+  final double? closeToCloseMovePct; // signed 1-day close-to-close %
+  final double? openToCloseMovePct; // signed reaction-day open-to-close %
+  final bool impliedOverpriced; // true if impliedMovePct > actualMovePct
+  final bool hasRealizedBarData;
   final EarningsBeatMiss beatMiss;
 
   const EarningsQuarterRecord({
     required this.quarterLabel,
     required this.reportDate,
+    this.timing,
     this.epsEstimate,
     this.epsActual,
     this.epsSurprisePct,
-    required this.preEarningsIv,
-    required this.postEarningsIv,
-    required this.ivCrushPct,
-    required this.impliedMovePct,
+    this.preEarningsIv,
+    this.postEarningsIv,
+    this.ivCrushPct,
+    this.impliedMovePct,
     required this.actualMovePct,
     required this.moveDirection,
+    this.closeToCloseMovePct,
+    this.openToCloseMovePct,
     required this.impliedOverpriced,
+    this.hasRealizedBarData = true,
     required this.beatMiss,
   });
 
@@ -184,16 +197,20 @@ class EarningsQuarterRecord {
     return EarningsQuarterRecord(
       quarterLabel: json['quarterLabel'] as String,
       reportDate: DateTime.parse(json['reportDate'] as String),
+      timing: json['timing'] as String?,
       epsEstimate: (json['epsEstimate'] as num?)?.toDouble(),
       epsActual: (json['epsActual'] as num?)?.toDouble(),
       epsSurprisePct: (json['epsSurprisePct'] as num?)?.toDouble(),
-      preEarningsIv: (json['preEarningsIv'] as num).toDouble(),
-      postEarningsIv: (json['postEarningsIv'] as num).toDouble(),
-      ivCrushPct: (json['ivCrushPct'] as num).toDouble(),
-      impliedMovePct: (json['impliedMovePct'] as num).toDouble(),
-      actualMovePct: (json['actualMovePct'] as num).toDouble(),
-      moveDirection: (json['moveDirection'] as num).toDouble(),
+      preEarningsIv: (json['preEarningsIv'] as num?)?.toDouble(),
+      postEarningsIv: (json['postEarningsIv'] as num?)?.toDouble(),
+      ivCrushPct: (json['ivCrushPct'] as num?)?.toDouble(),
+      impliedMovePct: (json['impliedMovePct'] as num?)?.toDouble(),
+      actualMovePct: (json['actualMovePct'] as num?)?.toDouble() ?? 0.0,
+      moveDirection: (json['moveDirection'] as num?)?.toDouble() ?? 0.0,
+      closeToCloseMovePct: (json['closeToCloseMovePct'] as num?)?.toDouble(),
+      openToCloseMovePct: (json['openToCloseMovePct'] as num?)?.toDouble(),
       impliedOverpriced: json['impliedOverpriced'] as bool? ?? false,
+      hasRealizedBarData: json['hasRealizedBarData'] as bool? ?? true,
       beatMiss: EarningsBeatMiss.values.firstWhere(
         (e) => e.name == json['beatMiss'],
         orElse: () => EarningsBeatMiss.inline,
@@ -204,6 +221,7 @@ class EarningsQuarterRecord {
   Map<String, dynamic> toJson() => {
         'quarterLabel': quarterLabel,
         'reportDate': reportDate.toIso8601String(),
+        'timing': timing,
         'epsEstimate': epsEstimate,
         'epsActual': epsActual,
         'epsSurprisePct': epsSurprisePct,
@@ -213,19 +231,25 @@ class EarningsQuarterRecord {
         'impliedMovePct': impliedMovePct,
         'actualMovePct': actualMovePct,
         'moveDirection': moveDirection,
+        'closeToCloseMovePct': closeToCloseMovePct,
+        'openToCloseMovePct': openToCloseMovePct,
         'impliedOverpriced': impliedOverpriced,
+        'hasRealizedBarData': hasRealizedBarData,
         'beatMiss': beatMiss.name,
       };
 }
 
-/// Aggregate 12-quarter quantitative statistics for earnings move and IV crush.
+/// Aggregate quantitative statistics for historical earnings moves and IV crush.
 class EarningsIvCrushSummary {
   final int quartersAnalyzed;
+  final int quartersWithRealizedMoves;
   final double averageImpliedMovePct;
   final double averageActualMovePct;
   final double impliedVsActualSpread; // averageImplied - averageActual
-  final double overpricingRatePct; // % quarters where implied > actual
-  final double averageIvCrushPct; // average % drop in IV
+  final double
+      overpricingRatePct; // % quarters where implied > actual (crush frequency)
+  final double averageIvCrushPct; // average % drop in IV when available
+  final bool hasIvCrushData;
   final double crushProbabilityScore; // 0-100 score
   final EarningsIvCrushRiskTier riskTier;
   final double maxHistoricalMovePct;
@@ -235,11 +259,13 @@ class EarningsIvCrushSummary {
 
   const EarningsIvCrushSummary({
     required this.quartersAnalyzed,
+    this.quartersWithRealizedMoves = 0,
     required this.averageImpliedMovePct,
     required this.averageActualMovePct,
     required this.impliedVsActualSpread,
     required this.overpricingRatePct,
     required this.averageIvCrushPct,
+    this.hasIvCrushData = false,
     required this.crushProbabilityScore,
     required this.riskTier,
     required this.maxHistoricalMovePct,
@@ -251,11 +277,13 @@ class EarningsIvCrushSummary {
   factory EarningsIvCrushSummary.fromJson(Map<String, dynamic> json) {
     return EarningsIvCrushSummary(
       quartersAnalyzed: json['quartersAnalyzed'] as int,
+      quartersWithRealizedMoves: json['quartersWithRealizedMoves'] as int? ?? 0,
       averageImpliedMovePct: (json['averageImpliedMovePct'] as num).toDouble(),
       averageActualMovePct: (json['averageActualMovePct'] as num).toDouble(),
       impliedVsActualSpread: (json['impliedVsActualSpread'] as num).toDouble(),
       overpricingRatePct: (json['overpricingRatePct'] as num).toDouble(),
       averageIvCrushPct: (json['averageIvCrushPct'] as num).toDouble(),
+      hasIvCrushData: json['hasIvCrushData'] as bool? ?? false,
       crushProbabilityScore: (json['crushProbabilityScore'] as num).toDouble(),
       riskTier: EarningsIvCrushRiskTier.values.firstWhere(
         (e) => e.name == json['riskTier'],
@@ -270,11 +298,13 @@ class EarningsIvCrushSummary {
 
   Map<String, dynamic> toJson() => {
         'quartersAnalyzed': quartersAnalyzed,
+        'quartersWithRealizedMoves': quartersWithRealizedMoves,
         'averageImpliedMovePct': averageImpliedMovePct,
         'averageActualMovePct': averageActualMovePct,
         'impliedVsActualSpread': impliedVsActualSpread,
         'overpricingRatePct': overpricingRatePct,
         'averageIvCrushPct': averageIvCrushPct,
+        'hasIvCrushData': hasIvCrushData,
         'crushProbabilityScore': crushProbabilityScore,
         'riskTier': riskTier.name,
         'maxHistoricalMovePct': maxHistoricalMovePct,
@@ -292,14 +322,19 @@ class StraddlePricingEstimate {
   final double putPrice;
   final double straddleCost;
   final double straddleCostPct; // (straddleCost / spotPrice) * 100
-  final double impliedMovePct; // from ATM straddle
+  final double impliedMoveDollars; // 0.84 * straddleCost
+  final double impliedMovePct; // (0.84 * straddleCost / spotPrice) * 100
+  final double expectedLowerPrice; // spotPrice - impliedMoveDollars
+  final double expectedUpperPrice; // spotPrice + impliedMoveDollars
   final double upperBreakeven;
   final double lowerBreakeven;
-  final double expectedPostEarningsIv;
+  final double? expectedPostEarningsIv;
   final double longStraddleEv; // dollar expected return for long straddle
   final double shortStraddleEv; // dollar expected return for short straddle
   final double sellerWinProbability; // % of quarters where move < implied
   final double buyerWinProbability; // % of quarters where move > implied
+  final int sampleSize;
+  final bool isEstimatedFromIv;
   final StraddleStrategyRecommendation recommendedStrategy;
   final String recommendationReason;
 
@@ -310,35 +345,51 @@ class StraddlePricingEstimate {
     required this.putPrice,
     required this.straddleCost,
     required this.straddleCostPct,
+    this.impliedMoveDollars = 0.0,
     required this.impliedMovePct,
+    this.expectedLowerPrice = 0.0,
+    this.expectedUpperPrice = 0.0,
     required this.upperBreakeven,
     required this.lowerBreakeven,
-    required this.expectedPostEarningsIv,
+    this.expectedPostEarningsIv,
     required this.longStraddleEv,
     required this.shortStraddleEv,
     required this.sellerWinProbability,
     required this.buyerWinProbability,
+    this.sampleSize = 0,
+    this.isEstimatedFromIv = false,
     required this.recommendedStrategy,
     required this.recommendationReason,
   });
 
   factory StraddlePricingEstimate.fromJson(Map<String, dynamic> json) {
+    final spot = (json['spotPrice'] as num).toDouble();
+    final straddleCost = (json['straddleCost'] as num).toDouble();
+    final impliedDollars = (json['impliedMoveDollars'] as num?)?.toDouble() ??
+        double.parse((0.84 * straddleCost).toStringAsFixed(2));
     return StraddlePricingEstimate(
-      spotPrice: (json['spotPrice'] as num).toDouble(),
+      spotPrice: spot,
       atmStrike: (json['atmStrike'] as num).toDouble(),
       callPrice: (json['callPrice'] as num).toDouble(),
       putPrice: (json['putPrice'] as num).toDouble(),
-      straddleCost: (json['straddleCost'] as num).toDouble(),
+      straddleCost: straddleCost,
       straddleCostPct: (json['straddleCostPct'] as num).toDouble(),
+      impliedMoveDollars: impliedDollars,
       impliedMovePct: (json['impliedMovePct'] as num).toDouble(),
+      expectedLowerPrice: (json['expectedLowerPrice'] as num?)?.toDouble() ??
+          double.parse((spot - impliedDollars).toStringAsFixed(2)),
+      expectedUpperPrice: (json['expectedUpperPrice'] as num?)?.toDouble() ??
+          double.parse((spot + impliedDollars).toStringAsFixed(2)),
       upperBreakeven: (json['upperBreakeven'] as num).toDouble(),
       lowerBreakeven: (json['lowerBreakeven'] as num).toDouble(),
       expectedPostEarningsIv:
-          (json['expectedPostEarningsIv'] as num).toDouble(),
+          (json['expectedPostEarningsIv'] as num?)?.toDouble(),
       longStraddleEv: (json['longStraddleEv'] as num).toDouble(),
       shortStraddleEv: (json['shortStraddleEv'] as num).toDouble(),
       sellerWinProbability: (json['sellerWinProbability'] as num).toDouble(),
       buyerWinProbability: (json['buyerWinProbability'] as num).toDouble(),
+      sampleSize: json['sampleSize'] as int? ?? 0,
+      isEstimatedFromIv: json['isEstimatedFromIv'] as bool? ?? false,
       recommendedStrategy: StraddleStrategyRecommendation.values.firstWhere(
         (e) => e.name == json['recommendedStrategy'],
         orElse: () => StraddleStrategyRecommendation.sellStraddleOrSpread,
@@ -354,7 +405,10 @@ class StraddlePricingEstimate {
         'putPrice': putPrice,
         'straddleCost': straddleCost,
         'straddleCostPct': straddleCostPct,
+        'impliedMoveDollars': impliedMoveDollars,
         'impliedMovePct': impliedMovePct,
+        'expectedLowerPrice': expectedLowerPrice,
+        'expectedUpperPrice': expectedUpperPrice,
         'upperBreakeven': upperBreakeven,
         'lowerBreakeven': lowerBreakeven,
         'expectedPostEarningsIv': expectedPostEarningsIv,
@@ -362,19 +416,21 @@ class StraddlePricingEstimate {
         'shortStraddleEv': shortStraddleEv,
         'sellerWinProbability': sellerWinProbability,
         'buyerWinProbability': buyerWinProbability,
+        'sampleSize': sampleSize,
+        'isEstimatedFromIv': isEstimatedFromIv,
         'recommendedStrategy': recommendedStrategy.name,
         'recommendationReason': recommendationReason,
       };
 }
 
-/// Comprehensive analysis object containing 12-quarter history, summary metrics, and straddle estimation.
+/// Comprehensive analysis object containing empirical history, summary metrics, and straddle estimation.
 class EarningsIvCrushAnalysis {
   final String symbol;
   final double spotPrice;
   final DateTime? nextEarningsDate;
   final int? daysToEarnings;
   final double currentIv;
-  final double postEarningsEstimatedIv;
+  final double? postEarningsEstimatedIv;
   final EarningsIvCrushSummary summary;
   final List<EarningsQuarterRecord> quarters;
   final StraddlePricingEstimate? straddleEstimate;
@@ -386,7 +442,7 @@ class EarningsIvCrushAnalysis {
     this.nextEarningsDate,
     this.daysToEarnings,
     required this.currentIv,
-    required this.postEarningsEstimatedIv,
+    this.postEarningsEstimatedIv,
     required this.summary,
     required this.quarters,
     this.straddleEstimate,
@@ -403,7 +459,7 @@ class EarningsIvCrushAnalysis {
       daysToEarnings: json['daysToEarnings'] as int?,
       currentIv: (json['currentIv'] as num).toDouble(),
       postEarningsEstimatedIv:
-          (json['postEarningsEstimatedIv'] as num).toDouble(),
+          (json['postEarningsEstimatedIv'] as num?)?.toDouble(),
       summary: EarningsIvCrushSummary.fromJson(
           json['summary'] as Map<String, dynamic>),
       quarters: (json['quarters'] as List<dynamic>)
@@ -430,3 +486,6 @@ class EarningsIvCrushAnalysis {
         'updatedAt': updatedAt.toIso8601String(),
       };
 }
+
+/// Alias matching #301 acceptance outline naming.
+typedef EarningsMoveAnalysis = EarningsIvCrushAnalysis;

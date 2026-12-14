@@ -23,8 +23,13 @@ import 'package:robinhood_options_mobile/model/option_instrument.dart';
 import 'package:robinhood_options_mobile/model/option_instrument_store.dart';
 import 'package:robinhood_options_mobile/model/option_position_store.dart';
 import 'package:robinhood_options_mobile/model/brokerage_user.dart';
+import 'package:robinhood_options_mobile/model/earnings_iv_crush_model.dart';
+import 'package:robinhood_options_mobile/model/instrument_historicals_store.dart';
+import 'package:robinhood_options_mobile/services/earnings_move_analyzer.dart';
 import 'package:robinhood_options_mobile/services/generative_service.dart';
 import 'package:robinhood_options_mobile/services/ibrokerage_service.dart';
+import 'package:robinhood_options_mobile/widgets/earnings_implied_move_card.dart';
+import 'package:robinhood_options_mobile/widgets/earnings_iv_crush_widget.dart';
 import 'package:robinhood_options_mobile/widgets/multi_leg_spread_builder_sheet.dart';
 import 'package:robinhood_options_mobile/widgets/option_collateral_widget.dart';
 import 'package:robinhood_options_mobile/widgets/option_instrument_widget.dart';
@@ -98,6 +103,38 @@ class _InstrumentOptionChainWidgetState
   Map<String, List<dynamic>> aiRecommendationsMap = {};
   bool isGeneratingAI = false;
   Map<String, dynamic> filterSettings = {};
+  EarningsMoveAnalysis? _earningsMoveAnalysis;
+  bool _earningsLoadAttempted = false;
+  int _lastEarningsOptionCount = 0;
+
+  void _maybeLoadEarningsMoveAnalysis(Instrument instrument) {
+    final optCount = optionInstruments?.length ?? 0;
+    if (_earningsLoadAttempted && optCount == _lastEarningsOptionCount) return;
+    _earningsLoadAttempted = true;
+    _lastEarningsOptionCount = optCount;
+
+    final spot = instrument.quoteObj?.lastTradePrice ?? 0.0;
+    if (spot <= 0) return;
+
+    EarningsMoveAnalyzer.fetchAndAnalyze(
+      symbol: instrument.symbol,
+      spotPrice: spot,
+      service: widget.service,
+      brokerageUser: widget.brokerageUser,
+      instrument: instrument,
+      historicalsStore:
+          Provider.of<InstrumentHistoricalsStore>(context, listen: false),
+      optionInstruments: optionInstruments,
+      optionsChains: instrument.optionChainObj != null
+          ? [instrument.optionChainObj!.toJson()]
+          : null,
+    ).then((analysis) {
+      if (!mounted) return;
+      setState(() {
+        _earningsMoveAnalysis = analysis;
+      });
+    });
+  }
   //final dataKey = GlobalKey();
 
   _InstrumentOptionChainWidgetState();
@@ -733,6 +770,44 @@ class _InstrumentOptionChainWidgetState
       )));
     }
     slivers.addAll(widgets);
+    _maybeLoadEarningsMoveAnalysis(instrument);
+    if (_earningsMoveAnalysis != null &&
+        _earningsMoveAnalysis!.daysToEarnings != null &&
+        _earningsMoveAnalysis!.daysToEarnings! <= 30) {
+      final showBalance =
+          Provider.of<AccountStore>(context, listen: true).showBalances;
+      slivers.add(
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16.0, 4.0, 16.0, 10.0),
+            child: EarningsImpliedMoveCard(
+              analysis: _earningsMoveAnalysis!,
+              hideDollarValues: !showBalance,
+              onTap: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => EarningsIvCrushWidget(
+                      symbol: instrument.symbol,
+                      spotPrice: instrument.quoteObj?.lastTradePrice,
+                      user: widget.user,
+                      brokerageUser: widget.brokerageUser,
+                      service: widget.service,
+                      instrument: instrument,
+                      rawEarnings: instrument.earningsObj,
+                      optionsChains: instrument.optionChainObj != null
+                          ? [instrument.optionChainObj!.toJson()]
+                          : null,
+                      precomputedAnalysis: _earningsMoveAnalysis,
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+      );
+    }
     if (optionInstruments != null) {
       /*
       slivers.add(const SliverToBoxAdapter(

@@ -45,7 +45,7 @@ This document outlines the planned features, enhancements, and delivery mileston
 **Last reviewed:** December 13, 2026 · **Current app version:** 0.62.13
 
 ### Quick Stats
-- **Completed checklist items:** 89 checked boxes (500+ sub-features)
+- **Completed checklist items:** 90 checked boxes (500+ sub-features)
 - **Planned checklist items:** 44 actionable tasks across focused semantic minor releases (`v0.63.0`–`v0.66.0`: 3, `v0.67.0`–`v0.69.0`: 8, `v0.70.0`–`v0.75.0`: 27, `v1.0.0+` Exploratory: 6)
 - **GitHub issues:** 160 total — 47 open and 113 closed (as of December 13, 2026)
 - **Planning focus:** Uphold reliability, client-side credential security, and test coverage over speculative breadth; prioritize execution safety, risk circuit breakers, and institutional derivatives analytics.
@@ -138,7 +138,7 @@ RealizeAlpha follows **Semantic Versioning (`MAJOR.MINOR.PATCH`)** for planned w
 
 ### v0.66.0: Earnings Risk & Volatility Intelligence (Target: Q2 2027)
 
-- [ ] **Automated Earnings Implied Move vs. Historical Realized Move & Straddle Mispricing Analyzer** ([#301](https://github.com/CIInc/robinhood-options-mobile/issues/301), [Tracking: #118](https://github.com/CIInc/robinhood-options-mobile/issues/118), [#137](https://github.com/CIInc/robinhood-options-mobile/issues/137)):
+- [x] **Automated Earnings Implied Move vs. Historical Realized Move & Straddle Mispricing Analyzer** ([#301](https://github.com/CIInc/robinhood-options-mobile/issues/301), [Tracking: #118](https://github.com/CIInc/robinhood-options-mobile/issues/118), [#137](https://github.com/CIInc/robinhood-options-mobile/issues/137), [docs](docs/earnings-implied-move.md)):
   - Display ATM straddle implied move ($0.84 \times \text{straddle price}$) and expected price range for equities with earnings dates within 30 days.
   - Correlate historical earnings dates with daily bars over prior 8–12 quarters to compute average actual 1-day move, max move, and volatility crush frequency.
   - Surface an Earnings Implied Move Card in `OptionChainWidget` and stock detail pages with historical IV crush metrics and expected value indicators.
