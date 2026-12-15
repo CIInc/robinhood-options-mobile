@@ -79,6 +79,7 @@ export const seedScreenerUniverse =
 //   plaidfunc.getInvestmentsTransactions;
 export const onGroupMessageCreated = chatNotifications.onGroupMessageCreated;
 export const changeUserRole = authfunc.changeUserRole;
+export const grantUserSubscription = authfunc.grantUserSubscription;
 export const sendEachForMulticast = messagingfunc.sendEachForMulticast;
 export const getSentimentAnalysis = sentimentAnalysis.getSentimentAnalysis;
 // export const generateContent = gemini.generateContent;

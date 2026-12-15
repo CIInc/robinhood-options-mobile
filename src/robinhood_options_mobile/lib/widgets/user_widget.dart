@@ -910,6 +910,31 @@ class _UserWidgetState extends State<UserWidget> {
                                                                 'Change'))
                                                         : null,
                                                   ),
+                                                  ListTile(
+                                                    leading: const Icon(Icons
+                                                        .workspace_premium),
+                                                    title: const Text(
+                                                        'Subscription'),
+                                                    subtitle: Text(
+                                                      user.subscriptionExpiryDate !=
+                                                              null
+                                                          ? '${user.subscriptionStatus ?? "none"} (until ${user.subscriptionExpiryDate!.toLocal().toString().split(" ").first})'
+                                                          : (user.subscriptionStatus ??
+                                                              'none'),
+                                                      style: const TextStyle(
+                                                          fontSize: 14),
+                                                    ),
+                                                    trailing: userRole ==
+                                                            UserRole.admin
+                                                        ? TextButton(
+                                                            onPressed: () async =>
+                                                                showSubscriptionGrantSheet(
+                                                                    context,
+                                                                    user!),
+                                                            child: const Text(
+                                                                'Manage'))
+                                                        : null,
+                                                  ),
                                                 ],
                                                 if (isCurrentUserProfileView ||
                                                     userRole ==
@@ -3236,6 +3261,152 @@ class _UserWidgetState extends State<UserWidget> {
                         })
                   ],
                   persistentFooterAlignment: AlignmentDirectional.center));
+        });
+      },
+    );
+  }
+
+  Future<void> showSubscriptionGrantSheet(
+      BuildContext parentContext, User targetUser) async {
+    var selectedStatus = targetUser.subscriptionStatus ?? 'active';
+    if (!const ['active', 'trial', 'none', 'expired']
+        .contains(selectedStatus)) {
+      selectedStatus = 'active';
+    }
+    var selectedDays = 365;
+    await showModalBottomSheet<void>(
+      context: parentContext,
+      builder: (BuildContext sheetContext) {
+        return StatefulBuilder(
+            builder: (BuildContext context, StateSetter state) {
+          return Scaffold(
+            appBar: AppBar(
+              title: const Text('Grant Subscription'),
+            ),
+            body: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  RadioGroup<String>(
+                    groupValue: selectedStatus,
+                    onChanged: (String? value) {
+                      if (value != null) {
+                        state(() {
+                          selectedStatus = value;
+                        });
+                      }
+                    },
+                    child: const Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        RadioListTile(
+                          title: Text('Active (Pro)'),
+                          value: 'active',
+                        ),
+                        RadioListTile(
+                          title: Text('Trial (Pro)'),
+                          value: 'trial',
+                        ),
+                        RadioListTile(
+                          title: Text('None'),
+                          value: 'none',
+                        ),
+                        RadioListTile(
+                          title: Text('Expired'),
+                          value: 'expired',
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (selectedStatus == 'active' ||
+                      selectedStatus == 'trial') ...[
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 16, vertical: 8),
+                      child: Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          const Text('Duration:'),
+                          for (final days in [30, 90, 365, 3650])
+                            ChoiceChip(
+                              label: Text(days == 3650 ? '10y' : '${days}d'),
+                              selected: selectedDays == days,
+                              onSelected: (_) {
+                                state(() {
+                                  selectedDays = days;
+                                });
+                              },
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            persistentFooterButtons: [
+              FilledButton.tonalIcon(
+                icon: _isLoading
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.workspace_premium),
+                label: const Text('Apply Subscription'),
+                onPressed: _isLoading
+                    ? null
+                    : () async {
+                        if (userDocumentReference == null) return;
+                        state(() {
+                          _isLoading = true;
+                        });
+                        String message = 'Subscription updated.';
+                        try {
+                          await widget.auth.currentUser?.getIdToken(true);
+                          final callable = FirebaseFunctions.instance
+                              .httpsCallable('grantUserSubscription');
+                          final resp = await callable.call(<String, dynamic>{
+                            'uid': userDocumentReference!.id,
+                            'subscriptionStatus': selectedStatus,
+                            if (selectedStatus == 'active' ||
+                                selectedStatus == 'trial')
+                              'durationDays': selectedDays,
+                          });
+                          final data = resp.data as Map<dynamic, dynamic>?;
+                          final expiryMs =
+                              (data?['subscriptionExpiryDateMs'] as num?)
+                                  ?.toInt();
+                          targetUser.subscriptionStatus = selectedStatus;
+                          targetUser.subscriptionExpiryDate = expiryMs != null
+                              ? DateTime.fromMillisecondsSinceEpoch(expiryMs)
+                              : null;
+                        } catch (e) {
+                          message = 'Failed to update subscription: $e';
+                        } finally {
+                          state(() {
+                            _isLoading = false;
+                          });
+                        }
+                        if (sheetContext.mounted) {
+                          Navigator.pop(sheetContext);
+                        }
+                        if (parentContext.mounted) {
+                          ScaffoldMessenger.of(parentContext).showSnackBar(
+                            SnackBar(
+                              content: Text(message),
+                              behavior: SnackBarBehavior.floating,
+                            ),
+                          );
+                        }
+                      },
+              ),
+            ],
+            persistentFooterAlignment: AlignmentDirectional.center,
+          );
         });
       },
     );
