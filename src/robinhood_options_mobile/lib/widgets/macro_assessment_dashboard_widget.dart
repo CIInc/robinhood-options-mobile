@@ -111,6 +111,12 @@ class MacroAssessmentDashboardWidget extends StatelessWidget {
             _buildMacroCatalystSection(context),
             const SizedBox(height: 16),
 
+            if (assessment.sectorBreadth != null &&
+                assessment.sectorBreadth!.sectors.isNotEmpty) ...[
+              _buildSectorBreadthSection(context, assessment),
+              const SizedBox(height: 16),
+            ],
+
             // Recent Changes (if any)
             if (macroData.previousAssessment != null) ...[
               _buildRecentChangesSection(
@@ -1184,6 +1190,96 @@ class MacroAssessmentDashboardWidget extends StatelessWidget {
             ),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSectorBreadthSection(
+      BuildContext context, MacroAssessment assessment) {
+    final breadth = assessment.sectorBreadth!;
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final positivePct = (breadth.breadthPositive20dRatio * 100).round();
+    final outperfPct = (breadth.breadthOutperformingSpyRatio * 100).round();
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.25),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: colorScheme.outlineVariant.withValues(alpha: 0.35),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.pie_chart_outline_rounded,
+                      size: 18, color: colorScheme.primary),
+                  const SizedBox(width: 8),
+                  Text(
+                    'Sector Velocity & Breadth',
+                    style: theme.textTheme.titleMedium
+                        ?.copyWith(fontWeight: FontWeight.bold),
+                  ),
+                ],
+              ),
+              Text(
+                '$positivePct% +20d · $outperfPct% > SPY',
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: breadth.sectors.map((s) {
+              final color = s.alignment.name == 'leading'
+                  ? Colors.green
+                  : (s.alignment.name == 'lagging'
+                      ? Colors.red
+                      : Colors.blueGrey);
+              final pct = (s.velocityScore * 100).toStringAsFixed(1);
+              return Semantics(
+                container: true,
+                label:
+                    '${s.sectorName} (${s.etf}), ${s.alignment.label}, $pct%',
+                child: ExcludeSemantics(
+                  child: Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: color.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: color.withValues(alpha: 0.3)),
+                    ),
+                    child: Text(
+                      '${s.etf} ${s.velocityScore >= 0 ? "+" : ""}$pct%',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: color,
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            }).toList(),
           ),
         ],
       ),

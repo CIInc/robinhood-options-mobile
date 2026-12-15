@@ -137,6 +137,7 @@ class AgenticTradingConfig {
   bool macroEventBlackoutEnabled;
   int macroPreEventMinutes;
   int macroPostEventMinutes;
+  bool enableSectorBreadthFilter;
   bool preEarningsIvHarvesterEnabled;
   int preEarningsIvEntryMinDays;
   int preEarningsIvEntryMaxDays;
@@ -178,6 +179,7 @@ class AgenticTradingConfig {
     this.macroEventBlackoutEnabled = false,
     this.macroPreEventMinutes = 60,
     this.macroPostEventMinutes = 30,
+    this.enableSectorBreadthFilter = false,
     this.preEarningsIvHarvesterEnabled = false,
     this.preEarningsIvEntryMinDays = 10,
     this.preEarningsIvEntryMaxDays = 14,
@@ -222,6 +224,8 @@ class AgenticTradingConfig {
             (json['macroPreEventMinutes'] as num?)?.toInt() ?? 60,
         macroPostEventMinutes =
             (json['macroPostEventMinutes'] as num?)?.toInt() ?? 30,
+        enableSectorBreadthFilter =
+            json['enableSectorBreadthFilter'] as bool? ?? false,
         preEarningsIvHarvesterEnabled =
             json['preEarningsIvHarvesterEnabled'] as bool? ?? false,
         preEarningsIvEntryMinDays =
@@ -261,6 +265,7 @@ class AgenticTradingConfig {
       'macroEventBlackoutEnabled': macroEventBlackoutEnabled,
       'macroPreEventMinutes': macroPreEventMinutes,
       'macroPostEventMinutes': macroPostEventMinutes,
+      'enableSectorBreadthFilter': enableSectorBreadthFilter,
       'preEarningsIvHarvesterEnabled': preEarningsIvHarvesterEnabled,
       'preEarningsIvEntryMinDays': preEarningsIvEntryMinDays,
       'preEarningsIvEntryMaxDays': preEarningsIvEntryMaxDays,
@@ -303,6 +308,7 @@ class AgenticTradingConfig {
     bool? macroEventBlackoutEnabled,
     int? macroPreEventMinutes,
     int? macroPostEventMinutes,
+    bool? enableSectorBreadthFilter,
     bool? preEarningsIvHarvesterEnabled,
     int? preEarningsIvEntryMinDays,
     int? preEarningsIvEntryMaxDays,
@@ -342,6 +348,8 @@ class AgenticTradingConfig {
       macroPreEventMinutes: macroPreEventMinutes ?? this.macroPreEventMinutes,
       macroPostEventMinutes:
           macroPostEventMinutes ?? this.macroPostEventMinutes,
+      enableSectorBreadthFilter:
+          enableSectorBreadthFilter ?? this.enableSectorBreadthFilter,
       preEarningsIvHarvesterEnabled:
           preEarningsIvHarvesterEnabled ?? this.preEarningsIvHarvesterEnabled,
       preEarningsIvEntryMinDays:

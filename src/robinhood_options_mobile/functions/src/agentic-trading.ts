@@ -5,6 +5,7 @@ import { getFirestore, FieldValue } from "firebase-admin/firestore";
 import { POPULAR_SYMBOLS } from "./sentiment-analysis";
 import { ALL_STOCKS } from "./stock-list";
 import { getMarketData } from "./market-data";
+import { evaluateSectorVelocityGate } from "./sector-velocity";
 
 const db = getFirestore();
 
@@ -463,6 +464,8 @@ export async function performTradeProposal(request: any) {
       Number.isFinite(request.data.macroPostEventMinutes) ?
         Math.min(240, Math.max(0,
           Math.floor(request.data.macroPostEventMinutes))) : 30,
+    enableSectorBreadthFilter:
+      Boolean(request.data.enableSectorBreadthFilter ?? false),
     tradingMode: request.data.tradingMode || "systematic",
     marketDataCacheOnly: request.data.marketDataCacheOnly || false,
     gexCacheOnly: request.data.gexCacheOnly ?? true,
@@ -514,6 +517,39 @@ export async function performTradeProposal(request: any) {
         earningsBlackoutActive: true,
         nextEarningsDate: blackout.nextEarningsDate,
         earningsSession: blackout.sessionLabel,
+      };
+    }
+  }
+
+  if (config.enableSectorBreadthFilter) {
+    let sectorSnapshot = request.data.sectorBreadth ?? null;
+    if (!sectorSnapshot) {
+      try {
+        const latestMacro = await db.collection("macro_assessments")
+          .orderBy("timestamp", "desc")
+          .limit(1)
+          .get();
+        if (!latestMacro.empty) {
+          sectorSnapshot = latestMacro.docs[0].data()?.sectorBreadth ?? null;
+        }
+      } catch (_) {
+        // Non-fatal if macro_assessments snapshot is unavailable.
+      }
+    }
+    const sectorGate = evaluateSectorVelocityGate({
+      enabled: true,
+      symbol,
+      sectorHint: request.data.sector ?? null,
+      snapshot: sectorSnapshot,
+    });
+    if (sectorGate.isBlocked) {
+      return {
+        status: "rejected",
+        rejectionReason: sectorGate.rejectionReason,
+        sectorBreadthBlocked: true,
+        sectorAlignment: sectorGate.alignment,
+        sectorEtf: sectorGate.sectorEtf,
+        sectorVelocityScore: sectorGate.velocityScore,
       };
     }
   }

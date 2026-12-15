@@ -953,6 +953,7 @@ class _AgenticTradingSettingsWidgetState
       macroEventBlackoutEnabled: configSource.macroEventBlackoutEnabled,
       macroPreEventMinutes: configSource.macroPreEventMinutes,
       macroPostEventMinutes: configSource.macroPostEventMinutes,
+      enableSectorBreadthFilter: configSource.enableSectorBreadthFilter,
       preEarningsIvHarvesterEnabled: configSource.preEarningsIvHarvesterEnabled,
       preEarningsIvEntryMinDays: configSource.preEarningsIvEntryMinDays,
       preEarningsIvEntryMaxDays: configSource.preEarningsIvEntryMaxDays,
@@ -6067,6 +6068,22 @@ class _AgenticTradingSettingsWidgetState
                 ),
             ],
           ),
+        ),
+        _buildSwitchListTile(
+          'enableSectorBreadthFilter',
+          'Sector Velocity Pre-Entry Gate',
+          'Suppress BUY entries in lagging SPDR sectors and prioritize leading sectors vs. SPY.',
+          agenticTradingProvider,
+          value: agenticTradingProvider.config.enableSectorBreadthFilter,
+          onChanged: (value) {
+            final newConfig = _createFullConfigFromSettings(
+              agenticTradingProvider,
+              baseConfig: agenticTradingProvider.config.copyWith(
+                enableSectorBreadthFilter: value,
+              ),
+            );
+            agenticTradingProvider.updateConfig(newConfig, widget.userDocRef);
+          },
         ),
         const SizedBox(height: 4),
 
