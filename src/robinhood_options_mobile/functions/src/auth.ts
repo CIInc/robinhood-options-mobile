@@ -4,7 +4,6 @@ import { getAuth } from "firebase-admin/auth";
 import { FieldValue, getFirestore, Timestamp } from "firebase-admin/firestore";
 
 const auth = getAuth();
-const db = getFirestore();
 const VALID_ROLES = new Set(["admin", "user", "beta"]);
 const VALID_SUBSCRIPTION_STATUSES = new Set([
   "active",
@@ -152,6 +151,7 @@ export const grantUserSubscription = onCall(async (request) => {
     request.auth.uid
   );
 
+  const db = getFirestore();
   await db.collection("user").doc(uid).set(updateData, { merge: true });
   logger.info(`Admin ${request.auth.uid} set subscriptionStatus=` +
     `${subscriptionStatus} for ${uid}`);
