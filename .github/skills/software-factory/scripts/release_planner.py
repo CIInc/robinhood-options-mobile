@@ -31,6 +31,7 @@ MOBILE_RUNTIME_FILES = {
 }
 DEFAULT_PUBSPEC_PATH = "src/robinhood_options_mobile/pubspec.yaml"
 DEFAULT_CHANGELOG_PATH = "CHANGELOG.md"
+DEFAULT_ROADMAP_PATH = "ROADMAP.md"
 
 HOTFIX_LABELS = {"hotfix", "security", "urgent", "release-now"}
 HOLD_EXCLUSION_LABELS = {"blocked", "do-not-release", "future-horizon", "wip"}
@@ -210,6 +211,62 @@ def prs_are_coupled(
     return False, ""
 
 
+def infer_roadmap_version(
+    roadmap_text: str,
+    commit_subjects: list[str] | None = None,
+    merged_prs: list[dict] | None = None,
+) -> tuple[str, tuple[int, int, int]] | None:
+    """Infer the target semantic version from ROADMAP.md milestones.
+
+    A `### vX.Y.Z:` section is selected as a candidate when either:
+    1. Any issue `#N` referenced in `commit_subjects` or `merged_prs` appears in
+       that milestone section, or
+    2. All checklist items in that section are completed (`- [x]` with no `- [ ]`).
+
+    Returns the highest matching `(version_str, (major, minor, patch))` or None.
+    """
+    if not roadmap_text:
+        return None
+
+    referenced_issues: set[str] = set()
+    for subj in commit_subjects or []:
+        referenced_issues.update(re.findall(r"#(\d+)\b", str(subj or "")))
+    for pr in merged_prs or []:
+        referenced_issues.update(
+            re.findall(r"#(\d+)\b", str(pr.get("title", "") or ""))
+        )
+
+    section_pattern = re.compile(
+        r"^###\s+v(\d+)\.(\d+)\.(\d+)\s*:.*$", re.MULTILINE
+    )
+    matches = list(section_pattern.finditer(roadmap_text))
+    if not matches:
+        return None
+
+    best: tuple[tuple[int, int, int], str] | None = None
+    for idx, match in enumerate(matches):
+        start = match.end()
+        end = matches[idx + 1].start() if idx + 1 < len(matches) else len(roadmap_text)
+        body = roadmap_text[start:end]
+        ver_tuple = tuple(int(g) for g in match.groups())
+        ver_str = f"{ver_tuple[0]}.{ver_tuple[1]}.{ver_tuple[2]}"
+
+        section_issues = set(re.findall(r"#(\d+)\b", body))
+        matches_issue = bool(referenced_issues & section_issues)
+
+        checked_count = len(re.findall(r"^- \[x\]", body, re.MULTILINE))
+        unchecked_count = len(re.findall(r"^- \[ \]", body, re.MULTILINE))
+        milestone_complete = checked_count > 0 and unchecked_count == 0
+
+        if matches_issue or milestone_complete:
+            if best is None or ver_tuple > best[0]:
+                best = (ver_tuple, ver_str)
+
+    if best is None:
+        return None
+    return best[1], best[0]
+
+
 def _determine_bump_level(
     requested_bump: str, merged_prs: list[dict]
 ) -> str:
@@ -253,6 +310,7 @@ def evaluate_release_plan(
     requested_bump: str = "auto",
     force: bool = False,
     pubspec_changed_in_head: bool = True,
+    roadmap_text: str | None = None,
     max_batch_size: int = 5,
     max_hold_hours: float = 24.0,
     now_utc: datetime | None = None,
@@ -308,9 +366,23 @@ def evaluate_release_plan(
             "mobile_changed_files_count": len(mobile_files),
         }
 
-    next_version, next_build = compute_next_version(
-        version_tuple, current_build, bump_level
+    roadmap_match = (
+        infer_roadmap_version(
+            roadmap_text,
+            commit_subjects=commit_subjects,
+            merged_prs=merged_prs,
+        )
+        if requested_bump == "auto" and roadmap_text
+        else None
     )
+    if roadmap_match is not None and roadmap_match[1] > version_tuple:
+        next_version = roadmap_match[0]
+        next_build = current_build + 1
+        bump_level = "roadmap"
+    else:
+        next_version, next_build = compute_next_version(
+            version_tuple, current_build, bump_level
+        )
 
     if not force and not mobile_files:
         return {
@@ -710,6 +782,12 @@ def _collect_repo_inputs(repo_root: str = ".") -> dict:
         and DEFAULT_PUBSPEC_PATH in head_diff.stdout.splitlines()
     )
 
+    roadmap_path = os.path.join(repo_root, DEFAULT_ROADMAP_PATH)
+    roadmap_text = None
+    if os.path.exists(roadmap_path):
+        with open(roadmap_path, "r", encoding="utf-8") as f:
+            roadmap_text = f.read()
+
     return {
         "current_version": current_version,
         "version_tuple": version_tuple,
@@ -717,6 +795,7 @@ def _collect_repo_inputs(repo_root: str = ".") -> dict:
         "latest_tag": latest_tag,
         "tag_exists_for_current": tag_exists_for_current,
         "pubspec_changed_in_head": pubspec_changed_in_head,
+        "roadmap_text": roadmap_text,
         "changed_files": changed_files,
         "commit_subjects": commit_subjects,
         "merged_prs": merged_prs,
@@ -801,6 +880,7 @@ def main(argv: list[str] | None = None) -> int:
             open_prs=collected["open_prs"],
             requested_bump=args.bump,
             force=args.force,
+            roadmap_text=collected.get("roadmap_text"),
             max_batch_size=args.max_batch_size,
             max_hold_hours=args.max_hold_hours,
         )

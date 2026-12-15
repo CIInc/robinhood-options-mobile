@@ -973,6 +973,57 @@ class ReleasePlannerCohortTest(unittest.TestCase):
         self.assertIn("fix(trading): tooltip alignment ([#402](https://github.com/org/repo/pull/402))", notes)
         self.assertEqual(notes.count("#401"), 1)
 
+    def test_roadmap_version_inference_and_monotonic_fallback(self):
+        roadmap = (
+            "### v0.65.0: Capital Protection (Target: Mar 2027)\n"
+            "- [x] Bracket orders (#108)\n"
+            "- [x] Drift monitor (#337)\n\n"
+            "### v0.66.0: Earnings Intelligence (Target: Q2 2027)\n"
+            "- [x] Implied move (#301)\n"
+            "- [x] Blackout gate (#340)\n\n"
+            "### v0.67.0: Schwab Parity (Target: Q2 2027)\n"
+            "- [ ] Schwab parity (#138)\n"
+            "- [ ] Batch rebalancing (#302)\n"
+        )
+        inferred = rp.infer_roadmap_version(
+            roadmap,
+            commit_subjects=["feat(agentic-trading): blackout gate (#340)"],
+        )
+        self.assertEqual(inferred, ("0.66.0", (0, 66, 0)))
+
+        plan = rp.evaluate_release_plan(
+            current_version="0.62.15",
+            version_tuple=(0, 62, 15),
+            current_build=223,
+            latest_tag="v0.62.15",
+            tag_exists_for_current=True,
+            changed_files=["src/robinhood_options_mobile/lib/main.dart"],
+            commit_subjects=["feat(agentic-trading): blackout gate (#340)"],
+            merged_prs=[],
+            open_prs=[],
+            roadmap_text=roadmap,
+        )
+        self.assertEqual(plan["target_version"], "0.66.0")
+        self.assertEqual(plan["target_build"], 224)
+        self.assertEqual(plan["bump_applied"], "roadmap")
+
+        # Monotonic fallback: once already at 0.66.0, follow-up fix bumps patch.
+        patch_plan = rp.evaluate_release_plan(
+            current_version="0.66.0",
+            version_tuple=(0, 66, 0),
+            current_build=224,
+            latest_tag="v0.66.0",
+            tag_exists_for_current=True,
+            changed_files=["src/robinhood_options_mobile/lib/main.dart"],
+            commit_subjects=["fix(ui): adjust padding"],
+            merged_prs=[],
+            open_prs=[],
+            roadmap_text=roadmap,
+        )
+        self.assertEqual(patch_plan["target_version"], "0.66.1")
+        self.assertEqual(patch_plan["target_build"], 225)
+        self.assertEqual(patch_plan["bump_applied"], "patch")
+
 
 if __name__ == "__main__":
     unittest.main()
