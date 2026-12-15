@@ -53,6 +53,104 @@ async function updateExistingSignalDiagnostics(
 
 // getMarketData moved to market-data.ts
 
+export interface EarningsBlackoutEvaluation {
+  isBlocked: boolean;
+  rejectionReason: string | null;
+  nextEarningsDate: string | null;
+  sessionLabel: string;
+  daysUntil: number | null;
+}
+
+/**
+ * Evaluates whether a symbol falls inside the pre-earnings blackout window.
+ * @param {object} params Blackout parameters.
+ * @return {EarningsBlackoutEvaluation} Blackout evaluation result.
+ */
+export function evaluateEarningsBlackout(params: {
+  enabled: boolean;
+  blackoutDays: number;
+  nextEarningsDate?: string | null;
+  timing?: string | null;
+  failClosedOnMissingDate?: boolean;
+  nowMs?: number;
+}): EarningsBlackoutEvaluation {
+  const rawTiming = (params.timing || "").toLowerCase().trim();
+  const sessionLabel =
+    rawTiming === "am" || rawTiming === "bmo" ?
+      "Before Open" :
+      (rawTiming === "pm" || rawTiming === "amc" ? "After Close" : "TBD");
+
+  if (!params.enabled) {
+    return {
+      isBlocked: false,
+      rejectionReason: null,
+      nextEarningsDate: params.nextEarningsDate || null,
+      sessionLabel,
+      daysUntil: null,
+    };
+  }
+
+  if (!params.nextEarningsDate) {
+    if (params.failClosedOnMissingDate) {
+      return {
+        isBlocked: true,
+        rejectionReason: "Earnings date unavailable (fail-closed)",
+        nextEarningsDate: null,
+        sessionLabel,
+        daysUntil: null,
+      };
+    }
+    return {
+      isBlocked: false,
+      rejectionReason: null,
+      nextEarningsDate: null,
+      sessionLabel,
+      daysUntil: null,
+    };
+  }
+
+  const parsed = new Date(params.nextEarningsDate);
+  if (Number.isNaN(parsed.getTime())) {
+    return {
+      isBlocked: Boolean(params.failClosedOnMissingDate),
+      rejectionReason: params.failClosedOnMissingDate ?
+        "Invalid earnings date (fail-closed)" : null,
+      nextEarningsDate: null,
+      sessionLabel,
+      daysUntil: null,
+    };
+  }
+
+  const now = new Date(params.nowMs ?? Date.now());
+  const todayUtc = Date.UTC(
+    now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()
+  );
+  const reportUtc = Date.UTC(
+    parsed.getUTCFullYear(), parsed.getUTCMonth(), parsed.getUTCDate()
+  );
+  const daysUntil = Math.round((reportUtc - todayUtc) / 86400000);
+  const windowDays = Math.max(0, Math.floor(params.blackoutDays));
+
+  if (daysUntil >= 0 && daysUntil <= windowDays) {
+    const unit = daysUntil === 1 ? "day" : "days";
+    return {
+      isBlocked: true,
+      rejectionReason: `Earnings announcement in ${daysUntil} ${unit}`,
+      nextEarningsDate: parsed.toISOString(),
+      sessionLabel,
+      daysUntil,
+    };
+  }
+
+  return {
+    isBlocked: false,
+    rejectionReason: null,
+    nextEarningsDate: parsed.toISOString(),
+    sessionLabel,
+    daysUntil,
+  };
+}
+
 /**
  * Executes a trade proposal based on agentic analysis.
  * @param {any} request The callable request object.
@@ -116,6 +214,12 @@ export async function performTradeProposal(request: any) {
         Math.min(1, Math.max(0, rawRiskOffReduction)) : 0.5,
     skipSignalUpdate: request.data.skipSignalUpdate || false,
     skipRiskGuard: request.data.skipRiskGuard || false,
+    earningsBlackoutEnabled:
+      request.data.earningsBlackoutEnabled ?? false,
+    earningsBlackoutDays:
+      typeof request.data.earningsBlackoutDays === "number" &&
+      Number.isFinite(request.data.earningsBlackoutDays) ?
+        Math.max(0, Math.floor(request.data.earningsBlackoutDays)) : 3,
     tradingMode: request.data.tradingMode || "systematic",
     marketDataCacheOnly: request.data.marketDataCacheOnly || false,
     gexCacheOnly: request.data.gexCacheOnly ?? true,
@@ -132,6 +236,26 @@ export async function performTradeProposal(request: any) {
   const range = request.data.range;
   const portfolioState = request.data.portfolioState || {};
   const lastAttemptAt = Date.now();
+
+  if (config.earningsBlackoutEnabled) {
+    const blackout = evaluateEarningsBlackout({
+      enabled: true,
+      blackoutDays: config.earningsBlackoutDays,
+      nextEarningsDate: request.data.nextEarningsDate,
+      timing: request.data.earningsTiming,
+      failClosedOnMissingDate:
+        request.data.failClosedOnMissingEarnings === true,
+    });
+    if (blackout.isBlocked) {
+      return {
+        status: "rejected",
+        rejectionReason: blackout.rejectionReason,
+        earningsBlackoutActive: true,
+        nextEarningsDate: blackout.nextEarningsDate,
+        earningsSession: blackout.sessionLabel,
+      };
+    }
+  }
 
   await updateExistingSignalDiagnostics(symbol, interval, {
     lastAttemptAt,

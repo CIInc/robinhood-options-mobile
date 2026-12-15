@@ -948,6 +948,12 @@ class _AgenticTradingSettingsWidgetState
       paperQuoteSource: configSource.paperQuoteSource,
       liveAccountPin: configSource.liveAccountPin,
       autoDemoteToPaperOnDrift: configSource.autoDemoteToPaperOnDrift,
+      earningsBlackoutEnabled: configSource.earningsBlackoutEnabled,
+      earningsBlackoutDays: configSource.earningsBlackoutDays,
+      preEarningsIvHarvesterEnabled: configSource.preEarningsIvHarvesterEnabled,
+      preEarningsIvEntryMinDays: configSource.preEarningsIvEntryMinDays,
+      preEarningsIvEntryMaxDays: configSource.preEarningsIvEntryMaxDays,
+      preEarningsIvExitHoursBefore: configSource.preEarningsIvExitHoursBefore,
       requireApproval: configSource.requireApproval,
       tradeStrategyTemplateId: _selectedTemplateId,
     );
@@ -5924,6 +5930,98 @@ class _AgenticTradingSettingsWidgetState
           ),
           contentPadding: EdgeInsets.zero,
         ),
+        const SizedBox(height: 8),
+        SwitchListTile(
+          key: const ValueKey('earningsBlackoutEnabled'),
+          value: agenticTradingProvider.config.earningsBlackoutEnabled,
+          onChanged: (value) {
+            final newConfig = _createFullConfigFromSettings(
+              agenticTradingProvider,
+              baseConfig: agenticTradingProvider.config.copyWith(
+                earningsBlackoutEnabled: value,
+              ),
+            );
+            agenticTradingProvider.updateConfig(newConfig, widget.userDocRef);
+          },
+          title: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(
+                child: Text(
+                  'Earnings Blackout Gate',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 14,
+                    color: Theme.of(context).colorScheme.onSurface,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Tooltip(
+                message: 'Learn about Earnings Blackout Gate',
+                child: InkWell(
+                  key: const ValueKey('earningsBlackoutHelpButton'),
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: () => _showEarningsBlackoutHelpDialog(context),
+                  child: Padding(
+                    padding: const EdgeInsets.all(2.0),
+                    child: Icon(
+                      Icons.info_outline,
+                      size: 16,
+                      color: Theme.of(context).colorScheme.primary,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          subtitle: Text(
+            'Pause automated BUY entries within ${agenticTradingProvider.config.earningsBlackoutDays} days of corporate earnings.',
+            style: TextStyle(
+              fontSize: 12,
+              color: Theme.of(context)
+                  .colorScheme
+                  .onSurfaceVariant
+                  .withValues(alpha: 0.8),
+            ),
+          ),
+          contentPadding: EdgeInsets.zero,
+        ),
+        if (agenticTradingProvider.config.earningsBlackoutEnabled)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8.0),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                  'Blackout Window:',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                for (final days in [1, 3, 5, 7])
+                  ChoiceChip(
+                    label: Text('${days}d'),
+                    selected:
+                        agenticTradingProvider.config.earningsBlackoutDays ==
+                            days,
+                    onSelected: (_) {
+                      final newConfig = _createFullConfigFromSettings(
+                        agenticTradingProvider,
+                        baseConfig: agenticTradingProvider.config.copyWith(
+                          earningsBlackoutDays: days,
+                        ),
+                      );
+                      agenticTradingProvider.updateConfig(
+                          newConfig, widget.userDocRef);
+                    },
+                  ),
+              ],
+            ),
+          ),
         const SizedBox(height: 16),
 
         // -------------------------------------------------------------
@@ -6543,6 +6641,124 @@ class _AgenticTradingSettingsWidgetState
     );
   }
 
+  void _showEarningsBlackoutHelpDialog(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        icon: Icon(Icons.event_busy, color: colorScheme.primary, size: 28),
+        title: const Text('Earnings Blackout Gate'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'What Does It Do?',
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.bold,
+                  color: colorScheme.onSurface,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Automatically blocks new BUY entries on symbols with an upcoming corporate earnings announcement inside your configured blackout window (1, 3, 5, or 7 days).',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 12),
+              _buildRegimeExplanationRow(
+                context,
+                icon: Icons.shield_outlined,
+                color: Colors.amber,
+                title: 'Gap & IV Crush Protection',
+                description:
+                    'Prevents automated directional entries right before earnings where overnight price gaps and post-announcement implied volatility crush can bypass stop-loss levels.',
+              ),
+              const SizedBox(height: 10),
+              _buildRegimeExplanationRow(
+                context,
+                icon: Icons.schedule,
+                color: colorScheme.primary,
+                title: 'Session-Aware Evaluation',
+                description:
+                    'Uses corporate earnings dates and session timing (Before Open / After Close) on both client auto-trading and backend proposal checks, surfacing an Earnings Blackout Active badge on signals and approvals.',
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Got it'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showPreEarningsIvHarvesterHelpDialog(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        icon: Icon(Icons.auto_graph, color: colorScheme.primary, size: 28),
+        title: const Text('Pre-Earnings IV Expansion Harvester'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'How the Strategy Works',
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.bold,
+                  color: colorScheme.onSurface,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'An opt-in volatility strategy that targets pre-earnings implied volatility (IV) expansion rather than directional post-earnings price moves.',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 12),
+              _buildRegimeExplanationRow(
+                context,
+                icon: Icons.login,
+                color: Colors.green,
+                title: 'Entry Window (10–14 Days Prior)',
+                description:
+                    'Enters long calendar spreads or straddles 10 to 14 days before the scheduled earnings date as option demand and IV typically begin rising.',
+              ),
+              const SizedBox(height: 10),
+              _buildRegimeExplanationRow(
+                context,
+                icon: Icons.logout,
+                color: Colors.orange,
+                title: 'Mandatory Exit (24 Hours Prior)',
+                description:
+                    'Automatically exits 24 hours before the earnings announcement so positions capture pre-earnings IV expansion while avoiding binary earnings-day gap and IV crush risk.',
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Got it'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildExitStrategies(
       BuildContext context, AgenticTradingProvider agenticTradingProvider) {
     return _buildSection(
@@ -6786,6 +7002,63 @@ class _AgenticTradingSettingsWidgetState
           onAddCustomIndicator: _addCustomIndicator,
           onEditCustomIndicator: _editCustomIndicator,
           onRemoveCustomIndicator: _removeCustomIndicator,
+        ),
+        const Divider(height: 24),
+        SwitchListTile(
+          key: const ValueKey('preEarningsIvHarvesterEnabled'),
+          value: agenticTradingProvider.config.preEarningsIvHarvesterEnabled,
+          onChanged: (value) {
+            final newConfig = _createFullConfigFromSettings(
+              agenticTradingProvider,
+              baseConfig: agenticTradingProvider.config.copyWith(
+                preEarningsIvHarvesterEnabled: value,
+              ),
+            );
+            agenticTradingProvider.updateConfig(newConfig, widget.userDocRef);
+          },
+          title: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(
+                child: Text(
+                  'Pre-Earnings IV Expansion Harvester',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 14,
+                    color: Theme.of(context).colorScheme.onSurface,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Tooltip(
+                message: 'Learn about Pre-Earnings IV Expansion Harvester',
+                child: InkWell(
+                  key: const ValueKey('preEarningsIvHarvesterHelpButton'),
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: () => _showPreEarningsIvHarvesterHelpDialog(context),
+                  child: Padding(
+                    padding: const EdgeInsets.all(2.0),
+                    child: Icon(
+                      Icons.info_outline,
+                      size: 16,
+                      color: Theme.of(context).colorScheme.primary,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          subtitle: Text(
+            'Opt-in: enter calendar/straddle ${agenticTradingProvider.config.preEarningsIvEntryMinDays}–${agenticTradingProvider.config.preEarningsIvEntryMaxDays}d pre-earnings and auto-exit ${agenticTradingProvider.config.preEarningsIvExitHoursBefore}h before report.',
+            style: TextStyle(
+              fontSize: 12,
+              color: Theme.of(context)
+                  .colorScheme
+                  .onSurfaceVariant
+                  .withValues(alpha: 0.8),
+            ),
+          ),
+          contentPadding: EdgeInsets.zero,
         ),
       ],
     );

@@ -342,3 +342,148 @@ export const deleteOptionAlert = onCall(async (request) => {
     throw new HttpsError("internal", "Failed to delete alert");
   }
 });
+
+export interface PreEarningsIvHarvesterResult {
+  symbol: string;
+  action: "none" | "enter_calendar_spread" | "enter_long_straddle" |
+    "exit_before_announcement";
+  daysUntil: number | null;
+  hoursUntil: number | null;
+  sessionLabel: string;
+  mandatoryExitAt: string | null;
+  rationale: string;
+}
+
+/**
+ * Evaluates Pre-Earnings IV Expansion Harvester entry (10-14d prior) and
+ * mandatory 24h pre-announcement exit signals.
+ * @param {object} params Evaluation parameters.
+ * @return {PreEarningsIvHarvesterResult} Harvester recommendation.
+ */
+export function evaluatePreEarningsIvHarvester(params: {
+  symbol: string;
+  nextEarningsDate: string;
+  timing?: string | null;
+  hasOpenPosition?: boolean;
+  preferStraddle?: boolean;
+  entryMinDays?: number;
+  entryMaxDays?: number;
+  exitHoursBefore?: number;
+  nowMs?: number;
+}): PreEarningsIvHarvesterResult {
+  const symbol = params.symbol.trim().toUpperCase();
+  const rawTiming = (params.timing || "").toLowerCase().trim();
+  const isBmo = rawTiming === "am" || rawTiming === "bmo";
+  const sessionLabel = isBmo ?
+    "Before Open" :
+    (rawTiming === "pm" || rawTiming === "amc" ? "After Close" : "TBD");
+
+  const parsed = new Date(params.nextEarningsDate);
+  if (Number.isNaN(parsed.getTime())) {
+    return {
+      symbol,
+      action: "none",
+      daysUntil: null,
+      hoursUntil: null,
+      sessionLabel,
+      mandatoryExitAt: null,
+      rationale: "Invalid earnings date.",
+    };
+  }
+
+  const announcementMs = Date.UTC(
+    parsed.getUTCFullYear(),
+    parsed.getUTCMonth(),
+    parsed.getUTCDate(),
+    isBmo ? 14 : 21,
+    isBmo ? 30 : 0
+  );
+  const exitHours = Math.max(1, params.exitHoursBefore ?? 24);
+  const mandatoryExitMs = announcementMs - exitHours * 3600000;
+  const nowMs = params.nowMs ?? Date.now();
+  const hoursUntil = Math.floor((announcementMs - nowMs) / 3600000);
+  const nowDate = new Date(nowMs);
+  const todayUtc = Date.UTC(
+    nowDate.getUTCFullYear(),
+    nowDate.getUTCMonth(),
+    nowDate.getUTCDate()
+  );
+  const reportUtc = Date.UTC(
+    parsed.getUTCFullYear(),
+    parsed.getUTCMonth(),
+    parsed.getUTCDate()
+  );
+  const daysUntil = Math.round((reportUtc - todayUtc) / 86400000);
+  const minDays = Math.max(1, params.entryMinDays ?? 10);
+  const maxDays = Math.max(minDays, params.entryMaxDays ?? 14);
+  const exitIso = new Date(mandatoryExitMs).toISOString();
+
+  if (params.hasOpenPosition && hoursUntil <= exitHours) {
+    return {
+      symbol,
+      action: "exit_before_announcement",
+      daysUntil,
+      hoursUntil,
+      sessionLabel,
+      mandatoryExitAt: exitIso,
+      rationale: `Mandatory exit (${hoursUntil}h before ${sessionLabel}).`,
+    };
+  }
+
+  if (!params.hasOpenPosition && daysUntil >= minDays && daysUntil <= maxDays) {
+    const action = params.preferStraddle ?
+      "enter_long_straddle" : "enter_calendar_spread";
+    return {
+      symbol,
+      action,
+      daysUntil,
+      hoursUntil,
+      sessionLabel,
+      mandatoryExitAt: exitIso,
+      rationale: `${action} entry (${daysUntil}d to ${sessionLabel}).`,
+    };
+  }
+
+  return {
+    symbol,
+    action: "none",
+    daysUntil,
+    hoursUntil,
+    sessionLabel,
+    mandatoryExitAt: exitIso,
+    rationale: `Outside ${minDays}-${maxDays}d window (${daysUntil}d left).`,
+  };
+}
+
+export const scanPreEarningsIvHarvester = onCall(async (request) => {
+  if (!request.auth) {
+    throw new HttpsError(
+      "unauthenticated",
+      "The function must be called while authenticated."
+    );
+  }
+  const symbol = typeof request.data?.symbol === "string" ?
+    request.data.symbol.trim().toUpperCase() : "";
+  const nextEarningsDate = typeof request.data?.nextEarningsDate === "string" ?
+    request.data.nextEarningsDate.trim() : "";
+  if (!/^[A-Z0-9.-]{1,10}$/.test(symbol) || !nextEarningsDate) {
+    throw new HttpsError(
+      "invalid-argument",
+      "Valid symbol and nextEarningsDate are required."
+    );
+  }
+  return evaluatePreEarningsIvHarvester({
+    symbol,
+    nextEarningsDate,
+    timing: typeof request.data?.timing === "string" ?
+      request.data.timing : null,
+    hasOpenPosition: request.data?.hasOpenPosition === true,
+    preferStraddle: request.data?.preferStraddle === true,
+    entryMinDays: typeof request.data?.entryMinDays === "number" ?
+      request.data.entryMinDays : 10,
+    entryMaxDays: typeof request.data?.entryMaxDays === "number" ?
+      request.data.entryMaxDays : 14,
+    exitHoursBefore: typeof request.data?.exitHoursBefore === "number" ?
+      request.data.exitHoursBefore : 24,
+  });
+});

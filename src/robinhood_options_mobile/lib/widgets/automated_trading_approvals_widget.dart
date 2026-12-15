@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'package:material_ui/material_ui.dart';
+import 'package:robinhood_options_mobile/services/earnings_blackout_service.dart';
+import 'package:robinhood_options_mobile/widgets/earnings_blackout_badge.dart';
 import 'package:flutter/services.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_analytics/firebase_analytics.dart';
@@ -1059,6 +1061,28 @@ class _AutomatedTradingApprovalsWidgetState
                         color: colorScheme.onSurfaceVariant,
                         fontSize: 11,
                       ),
+                    ),
+                    Builder(
+                      builder: (context) {
+                        AgenticTradingProvider? provider;
+                        try {
+                          provider = Provider.of<AgenticTradingProvider>(
+                              context,
+                              listen: false);
+                        } catch (_) {}
+                        final blackout =
+                            provider?.checkEarningsBlackoutForSymbol(
+                                  proposal.symbol,
+                                ) ??
+                                const EarningsBlackoutResult(isBlocked: false);
+                        if (!blackout.isBlackoutActive) {
+                          return const SizedBox.shrink();
+                        }
+                        return Padding(
+                          padding: const EdgeInsets.only(top: 6),
+                          child: EarningsBlackoutBadge(blackout: blackout),
+                        );
+                      },
                     ),
                   ],
                 ),

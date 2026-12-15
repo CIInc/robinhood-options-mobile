@@ -127,6 +127,8 @@ export const migrateSignalsDate = migrations.migrateSignalsDate;
 export const repairPaperLedger = paperLedgerRepair.repairPaperLedger;
 export const voidPaperPhantomFills = paperLedgerRepair.voidPaperPhantomFills;
 export const toggleOptionAlert = optionsFlow.toggleOptionAlert;
+export const scanPreEarningsIvHarvester =
+  optionsFlow.scanPreEarningsIvHarvester;
 export const optionsFlowCronJob = optionsFlowCron.optionsFlowCron;
 export const verifySubscription = verifySubscriptionFunc;
 export const getMacroAssessment = macroAgent.getMacroAssessmentCall;

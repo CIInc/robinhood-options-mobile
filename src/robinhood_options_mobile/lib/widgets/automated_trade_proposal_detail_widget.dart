@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'package:material_ui/material_ui.dart';
+import 'package:robinhood_options_mobile/services/earnings_blackout_service.dart';
+import 'package:robinhood_options_mobile/widgets/earnings_blackout_badge.dart';
 import 'package:flutter/services.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_analytics/firebase_analytics.dart';
@@ -913,6 +915,29 @@ class _AutomatedTradeProposalDetailWidgetState
               ),
               const SizedBox(height: 14),
             ],
+            Builder(
+              builder: (context) {
+                AgenticTradingProvider? provider;
+                try {
+                  provider = Provider.of<AgenticTradingProvider>(context,
+                      listen: false);
+                } catch (_) {}
+                final blackout = provider?.checkEarningsBlackoutForSymbol(
+                      _proposal.symbol,
+                    ) ??
+                    const EarningsBlackoutResult(isBlocked: false);
+                if (!blackout.isBlackoutActive) {
+                  return const SizedBox.shrink();
+                }
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 14.0),
+                  child: EarningsBlackoutBadge(
+                    blackout: blackout,
+                    expanded: true,
+                  ),
+                );
+              },
+            ),
 
             const SizedBox(height: 80), // Padding for sticky bottom buttons
           ],

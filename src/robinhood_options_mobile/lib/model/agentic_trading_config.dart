@@ -132,6 +132,12 @@ class AgenticTradingConfig {
   PaperQuoteSource paperQuoteSource;
   String? liveAccountPin;
   bool autoDemoteToPaperOnDrift;
+  bool earningsBlackoutEnabled;
+  int earningsBlackoutDays;
+  bool preEarningsIvHarvesterEnabled;
+  int preEarningsIvEntryMinDays;
+  int preEarningsIvEntryMaxDays;
+  int preEarningsIvExitHoursBefore;
   bool requireApproval;
   int checkIntervalMinutes;
   int autoTradeCooldownMinutes;
@@ -164,6 +170,12 @@ class AgenticTradingConfig {
     this.paperQuoteSource = PaperQuoteSource.selectedBrokerage,
     this.liveAccountPin,
     this.autoDemoteToPaperOnDrift = false,
+    this.earningsBlackoutEnabled = true,
+    this.earningsBlackoutDays = 3,
+    this.preEarningsIvHarvesterEnabled = false,
+    this.preEarningsIvEntryMinDays = 10,
+    this.preEarningsIvEntryMaxDays = 14,
+    this.preEarningsIvExitHoursBefore = 24,
     this.requireApproval = false,
     this.tradeStrategyTemplateId,
   });
@@ -194,6 +206,18 @@ class AgenticTradingConfig {
         liveAccountPin = json['liveAccountPin'] as String?,
         autoDemoteToPaperOnDrift =
             json['autoDemoteToPaperOnDrift'] as bool? ?? false,
+        earningsBlackoutEnabled =
+            json['earningsBlackoutEnabled'] as bool? ?? true,
+        earningsBlackoutDays =
+            (json['earningsBlackoutDays'] as num?)?.toInt() ?? 3,
+        preEarningsIvHarvesterEnabled =
+            json['preEarningsIvHarvesterEnabled'] as bool? ?? false,
+        preEarningsIvEntryMinDays =
+            (json['preEarningsIvEntryMinDays'] as num?)?.toInt() ?? 10,
+        preEarningsIvEntryMaxDays =
+            (json['preEarningsIvEntryMaxDays'] as num?)?.toInt() ?? 14,
+        preEarningsIvExitHoursBefore =
+            (json['preEarningsIvExitHoursBefore'] as num?)?.toInt() ?? 24,
         requireApproval = json['requireApproval'] as bool? ?? false,
         tradeStrategyTemplateId = json['selectedTemplateId'] as String?,
         strategyConfig = json['strategyConfig'] != null
@@ -220,6 +244,12 @@ class AgenticTradingConfig {
       'paperQuoteSource': paperQuoteSource.name,
       'liveAccountPin': liveAccountPin,
       'autoDemoteToPaperOnDrift': autoDemoteToPaperOnDrift,
+      'earningsBlackoutEnabled': earningsBlackoutEnabled,
+      'earningsBlackoutDays': earningsBlackoutDays,
+      'preEarningsIvHarvesterEnabled': preEarningsIvHarvesterEnabled,
+      'preEarningsIvEntryMinDays': preEarningsIvEntryMinDays,
+      'preEarningsIvEntryMaxDays': preEarningsIvEntryMaxDays,
+      'preEarningsIvExitHoursBefore': preEarningsIvExitHoursBefore,
       'requireApproval': requireApproval,
       'selectedTemplateId': tradeStrategyTemplateId,
     };
@@ -253,6 +283,12 @@ class AgenticTradingConfig {
     String? liveAccountPin,
     bool clearLiveAccountPin = false,
     bool? autoDemoteToPaperOnDrift,
+    bool? earningsBlackoutEnabled,
+    int? earningsBlackoutDays,
+    bool? preEarningsIvHarvesterEnabled,
+    int? preEarningsIvEntryMinDays,
+    int? preEarningsIvEntryMaxDays,
+    int? preEarningsIvExitHoursBefore,
     bool? requireApproval,
     String? selectedTemplateId,
   }) {
@@ -280,6 +316,17 @@ class AgenticTradingConfig {
           clearLiveAccountPin ? null : (liveAccountPin ?? this.liveAccountPin),
       autoDemoteToPaperOnDrift:
           autoDemoteToPaperOnDrift ?? this.autoDemoteToPaperOnDrift,
+      earningsBlackoutEnabled:
+          earningsBlackoutEnabled ?? this.earningsBlackoutEnabled,
+      earningsBlackoutDays: earningsBlackoutDays ?? this.earningsBlackoutDays,
+      preEarningsIvHarvesterEnabled:
+          preEarningsIvHarvesterEnabled ?? this.preEarningsIvHarvesterEnabled,
+      preEarningsIvEntryMinDays:
+          preEarningsIvEntryMinDays ?? this.preEarningsIvEntryMinDays,
+      preEarningsIvEntryMaxDays:
+          preEarningsIvEntryMaxDays ?? this.preEarningsIvEntryMaxDays,
+      preEarningsIvExitHoursBefore:
+          preEarningsIvExitHoursBefore ?? this.preEarningsIvExitHoursBefore,
       requireApproval: requireApproval ?? this.requireApproval,
       tradeStrategyTemplateId: selectedTemplateId ?? tradeStrategyTemplateId,
     );

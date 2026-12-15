@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- **Automated Earnings Blackout Gate & Pre-Earnings IV Expansion Harvester ([#340](https://github.com/CIInc/robinhood-options-mobile/issues/340)):** Added `earningsBlackoutEnabled`, `earningsBlackoutDays`, and `preEarningsIvHarvesterEnabled` settings in `AgenticTradingConfig` and `AgenticTradingSettingsWidget`; implemented `EarningsBlackoutService` (`lib/services/earnings_blackout_service.dart`), `AgenticTradingProvider.autoTrade` pre-trade blackout validation (rejecting with `Earnings announcement in N days`), and `EarningsBlackoutBadge` (`lib/widgets/earnings_blackout_badge.dart`) across `AutomatedTradingApprovalsWidget`, `AutomatedTradeProposalDetailWidget`, and `TradeSignalsWidget`; added backend `evaluateEarningsBlackout` in `functions/src/agentic-trading.ts` and `evaluatePreEarningsIvHarvester` / `scanPreEarningsIvHarvester` in `functions/src/options-flow.ts`; and added unit/widget tests (`test/earnings_blackout_test.dart`, `functions/tests/earnings_blackout.test.ts`).
+
 ## [0.62.14] - 2026-12-14
 
 ### Added

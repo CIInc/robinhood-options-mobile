@@ -23,6 +23,8 @@ import 'package:robinhood_options_mobile/model/quote_store.dart';
 import 'package:robinhood_options_mobile/model/option_position_store.dart';
 import 'package:robinhood_options_mobile/model/paper_trading_store.dart';
 import 'package:robinhood_options_mobile/model/strategy_archetype.dart';
+import 'package:robinhood_options_mobile/model/earnings_iv_crush_model.dart';
+import 'package:robinhood_options_mobile/services/earnings_blackout_service.dart';
 import 'package:robinhood_options_mobile/services/strategy_drift_monitor_service.dart';
 import 'package:robinhood_options_mobile/model/agentic_trading_config.dart';
 import 'package:robinhood_options_mobile/services/agentic_trading_brokerage_service_factory.dart';
@@ -127,6 +129,145 @@ class AgenticTradingProvider with ChangeNotifier {
   AgenticTradingUiMode _uiMode = AgenticTradingUiMode.simplified;
   bool _hasExplicitUiMode = false;
   bool _isDisposed = false;
+  final Map<String, (DateTime?, String?, DateTime)> _earningsCache = {};
+  @visibleForTesting
+  Future<List<dynamic>> Function(String symbol)? earningsLookupOverride;
+  @visibleForTesting
+  bool? tradingSessionAllowedOverride;
+
+  /// Evaluates the configured Earnings Blackout Gate synchronously from a
+  /// known [nextEarningsDate] and optional [timing] (`'am'` / `'pm'`).
+  EarningsBlackoutResult checkEarningsBlackoutForSymbol(
+    String symbol, {
+    DateTime? nextEarningsDate,
+    String? timing,
+    DateTime? now,
+    bool failClosedOnMissingDate = false,
+  }) {
+    final cached = _earningsCache[symbol.toUpperCase()];
+    return EarningsBlackoutService.evaluateBlackout(
+      enabled: _config.earningsBlackoutEnabled,
+      blackoutDays: _config.earningsBlackoutDays,
+      nextEarningsDate: nextEarningsDate ?? cached?.$1,
+      timing: timing ?? cached?.$2,
+      now: now,
+      failClosedOnMissingDate: failClosedOnMissingDate,
+    );
+  }
+
+  /// Resolves upcoming earnings for [symbol] (from [signal], cache,
+  /// [earningsLookupOverride], or [brokerageService]) and evaluates blackout.
+  Future<EarningsBlackoutResult> resolveEarningsBlackout({
+    required String symbol,
+    Map<String, dynamic>? signal,
+    dynamic brokerageUser,
+    dynamic brokerageService,
+    dynamic instrumentStore,
+    DateTime? now,
+  }) async {
+    final current = now ?? DateTime.now();
+    final key = symbol.toUpperCase();
+
+    DateTime? nextDate;
+    String? timing;
+    if (signal != null) {
+      final rawDate = signal['nextEarningsDate'] ?? signal['earningsDate'];
+      if (rawDate is DateTime) {
+        nextDate = rawDate;
+      } else if (rawDate != null) {
+        nextDate = DateTime.tryParse(rawDate.toString());
+      }
+      timing = (signal['earningsTiming'] ?? signal['timing'])?.toString();
+    }
+
+    if (nextDate == null) {
+      final cached = _earningsCache[key];
+      if (cached != null &&
+          current.difference(cached.$3) < const Duration(hours: 6)) {
+        nextDate = cached.$1;
+        timing = cached.$2;
+      } else if (earningsLookupOverride != null) {
+        try {
+          final raw = await earningsLookupOverride!(key);
+          final parsed =
+              EarningsBlackoutService.extractNextEarnings(raw, now: current);
+          nextDate = parsed.$1;
+          timing = parsed.$2;
+          _earningsCache[key] = (nextDate, timing, current);
+        } catch (_) {
+          // Fail-closed when explicit earnings lookup errors.
+          return EarningsBlackoutService.evaluateBlackout(
+            enabled: _config.earningsBlackoutEnabled,
+            blackoutDays: _config.earningsBlackoutDays,
+            now: current,
+            failClosedOnMissingDate: true,
+          );
+        }
+      } else if (brokerageService != null &&
+          brokerageUser != null &&
+          instrumentStore != null) {
+        try {
+          dynamic instrumentObj;
+          for (final item in (instrumentStore.items as Iterable? ?? const [])) {
+            if (item.symbol?.toString().toUpperCase() == key) {
+              instrumentObj = item;
+              break;
+            }
+          }
+          List<dynamic>? rawEarnings =
+              instrumentObj?.earningsObj as List<dynamic>?;
+          if ((rawEarnings == null || rawEarnings.isEmpty) &&
+              instrumentObj?.id != null) {
+            rawEarnings = await brokerageService.getEarnings(
+              brokerageUser,
+              instrumentObj.id.toString(),
+            ) as List<dynamic>?;
+          }
+          final parsed = EarningsBlackoutService.extractNextEarnings(
+            rawEarnings,
+            now: current,
+          );
+          nextDate = parsed.$1;
+          timing = parsed.$2;
+          _earningsCache[key] = (nextDate, timing, current);
+        } catch (_) {
+          // Non-fatal if brokerage does not provide earnings calendar.
+        }
+      }
+    }
+
+    return EarningsBlackoutService.evaluateBlackout(
+      enabled: _config.earningsBlackoutEnabled,
+      blackoutDays: _config.earningsBlackoutDays,
+      nextEarningsDate: nextDate,
+      timing: timing,
+      now: current,
+    );
+  }
+
+  /// Evaluates the opt-in Pre-Earnings IV Expansion Harvester for [symbol].
+  PreEarningsIvHarvesterSignal evaluatePreEarningsHarvesterForSymbol(
+    String symbol, {
+    DateTime? nextEarningsDate,
+    String? timing,
+    EarningsMoveAnalysis? analysis,
+    bool hasOpenHarvesterPosition = false,
+    DateTime? now,
+  }) {
+    final cached = _earningsCache[symbol.toUpperCase()];
+    return EarningsBlackoutService.evaluatePreEarningsIvHarvester(
+      symbol: symbol,
+      enabled: _config.preEarningsIvHarvesterEnabled,
+      nextEarningsDate: nextEarningsDate ?? cached?.$1,
+      timing: timing ?? cached?.$2,
+      analysis: analysis,
+      hasOpenHarvesterPosition: hasOpenHarvesterPosition,
+      entryMinDays: _config.preEarningsIvEntryMinDays,
+      entryMaxDays: _config.preEarningsIvEntryMaxDays,
+      exitHoursBefore: _config.preEarningsIvExitHoursBefore,
+      now: now,
+    );
+  }
 
   AgenticTradingUiMode get uiMode => _uiMode;
 
@@ -2762,10 +2903,11 @@ class AgenticTradingProvider with ChangeNotifier {
       return 'Emergency stop is activated';
     }
 
-    if (!MarketHours.isTradingSessionAllowed(
-      allowPreMarket: _config.allowPreMarketTrading,
-      allowAfterHours: _config.allowAfterHoursTrading,
-    )) {
+    if (!(tradingSessionAllowedOverride ??
+        MarketHours.isTradingSessionAllowed(
+          allowPreMarket: _config.allowPreMarketTrading,
+          allowAfterHours: _config.allowAfterHoursTrading,
+        ))) {
       return 'Market is closed';
     }
 
@@ -3353,6 +3495,32 @@ class AgenticTradingProvider with ChangeNotifier {
 
         // Create a copy of the signal with processing info
         final processedSignal = Map<String, dynamic>.from(signal);
+        if (isAccepted && _config.earningsBlackoutEnabled) {
+          final symbol = (signal['symbol'] ?? '').toString().toUpperCase();
+          if (symbol.isNotEmpty) {
+            final blackout = await resolveEarningsBlackout(
+              symbol: symbol,
+              signal: signal,
+              brokerageUser: brokerageUser,
+              brokerageService: brokerageService,
+              instrumentStore: instrumentStore,
+            );
+            if (blackout.nextEarningsDate != null) {
+              processedSignal['nextEarningsDate'] =
+                  blackout.nextEarningsDate!.toIso8601String();
+              processedSignal['earningsSession'] = blackout.sessionLabel;
+            }
+            if (blackout.isBlocked) {
+              isAccepted = false;
+              rejectionReason = blackout.rejectionReason;
+              processedSignal['earningsBlackoutActive'] = true;
+              _log(
+                '🚫 Earnings blackout active for $symbol: '
+                '${blackout.rejectionReason} (${blackout.sessionLabel})',
+              );
+            }
+          }
+        }
         processedSignal['processedStatus'] =
             isAccepted ? 'Accepted' : 'Rejected';
         if (rejectionReason != null) {

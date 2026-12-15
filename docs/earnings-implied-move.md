@@ -46,3 +46,13 @@ RealizeAlpha evaluates upcoming earnings event volatility by comparing the optio
 - [`test/earnings_move_analyzer_test.dart`](../src/robinhood_options_mobile/test/earnings_move_analyzer_test.dart) — `0.84×` ATM straddle math, BMO/AMC bar correlation, and zero-fabrication guarantees.
 - [`test/earnings_implied_move_card_test.dart`](../src/robinhood_options_mobile/test/earnings_implied_move_card_test.dart) — 30-day visibility window, balance masking, `320px` responsive layout, and disclaimer rendering.
 - [`test/earnings_iv_crush_test.dart`](../src/robinhood_options_mobile/test/earnings_iv_crush_test.dart) and [`test/earnings_iv_crush_widget_test.dart`](../src/robinhood_options_mobile/test/earnings_iv_crush_widget_test.dart).
+- [`test/earnings_blackout_test.dart`](../src/robinhood_options_mobile/test/earnings_blackout_test.dart) & [`functions/tests/earnings_blackout.test.ts`](../src/robinhood_options_mobile/functions/tests/earnings_blackout.test.ts) — Blackout window gating, fail-closed missing dates, and Pre-Earnings IV Expansion Harvester entry/exit checks.
+
+---
+
+## Earnings Blackout Gate & Pre-Earnings IV Expansion Harvester (#340)
+
+- **Earnings Blackout Gate (`EarningsBlackoutService` & `AgenticTradingProvider`):** Pauses automated BUY entries for symbols with upcoming earnings inside `AgenticTradingConfig.earningsBlackoutDays` (default `3` days; configurable `1d`, `3d`, `5d`, `7d` in `AgenticTradingSettingsWidget`), rejecting with `Earnings announcement in N days` and surfacing an **Earnings Blackout Active** badge (`EarningsBlackoutBadge`) with next earnings date and session (`Before Open` / `After Close`) across `AutomatedTradingApprovalsWidget`, `AutomatedTradeProposalDetailWidget`, and `TradeSignalsWidget`.
+- **Backend Pre-Trade & Harvester Parity:** `functions/src/agentic-trading.ts` (`evaluateEarningsBlackout` in `performTradeProposal`) and `functions/src/options-flow.ts` (`evaluatePreEarningsIvHarvester` + authenticated `scanPreEarningsIvHarvester` callable) mirror the blackout check and opt-in 10–14d entry / 24h pre-report exit harvester rules.
+
+![Earnings Blackout Settings](images/agentic-trading/earnings-blackout-settings.png)

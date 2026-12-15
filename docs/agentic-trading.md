@@ -1153,6 +1153,8 @@ RiskGuard is RealizeAlpha's pre-trade risk engine. Before any BUY proposal can r
 | **Max Drawdown %** | `maxDrawdown` | `double` (1–100%) | `10.0%` | Quant Pro | Peak-to-trough account drawdown percentage that halts auto-trading. |
 | **Macro Risk-Off Policy** | `macroRiskOffPolicy` | `MacroRiskOffPolicy`| `ignore` | Both | Action taken during defensive macro regimes: `ignore`, `reduceSize`, `blockEntries`. |
 | **Risk-Off Size Reduction**| `riskOffSizeReduction`| `double` (0.05–0.95)| `0.50` (50%) | Quant Pro | Sizing haircut applied when macro regime is `RISK_OFF` under `reduceSize`. |
+| **Earnings Blackout Gate** | `earningsBlackoutEnabled` | `bool` | `true` | Quant Pro | Blocks new automated BUY entries inside the configured pre-earnings blackout window. |
+| **Blackout Window** | `earningsBlackoutDays` | `int` (`1`, `3`, `5`, `7`) | `3` | Quant Pro | Days before corporate earnings during which new BUY entries are blocked. |
 
 ##### In-Depth Operational Breakdown
 
@@ -1212,6 +1214,10 @@ RiskGuard is RealizeAlpha's pre-trade risk engine. Before any BUY proposal can r
      - `reduceSize`: Cuts trade size by `riskOffSizeReduction` (e.g. 50% fewer shares), allowing high-conviction trades with smaller risk exposure.
      - `blockEntries`: Completely halts new BUY orders until the macro environment returns to `RISK_ON` or `NEUTRAL`.
 
+7. **Earnings Blackout Gate (`earningsBlackoutEnabled`, `earningsBlackoutDays`)**
+   - Pauses automated BUY entries when a symbol has an upcoming corporate earnings announcement within the selected blackout window (`1d`, `3d`, `5d`, or `7d`) to avoid binary earnings-gap and IV-crush risk.
+   - Evaluated on both client auto-trading (`AgenticTradingProvider.autoTrade`) and backend proposal execution (`performTradeProposal`), surfacing an **Earnings Blackout Active** badge with the next earnings date and session (`Before Open` / `After Close`). See [Earnings Implied Move & Blackout Guide](earnings-implied-move.md).
+
 ---
 
 #### Chapter 4: Entry Strategies, Technical Indicators & Consensus Scoring
@@ -1230,6 +1236,7 @@ The Entry Engine evaluates market data to detect high-probability technical setu
 | **Slow SMA Period** | `smaPeriodSlow` | `int` (5–500) | `50` | Quant Pro | Period for the slow Simple Moving Average. |
 | **Market Index Benchmark** | `marketIndexSymbol` | `String` | `'SPY'` | Quant Pro | Benchmark index symbol used for market direction and regime analysis. |
 | **Custom Indicators** | `customIndicators` | `List<CustomIndicatorConfig>` | `[]` | Quant Pro | User-defined quantitative formulas and threshold conditions. |
+| **Pre-Earnings IV Expansion Harvester** | `preEarningsIvHarvesterEnabled` | `bool` | `false` | Quant Pro | Opt-in strategy entering calendar/straddle positions 10–14 days pre-earnings and exiting 24h before report. |
 
 ##### The 19 Built-In Technical Indicators
 

@@ -1,5 +1,7 @@
 import 'package:collection/collection.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:robinhood_options_mobile/services/earnings_blackout_service.dart';
+import 'package:robinhood_options_mobile/widgets/earnings_blackout_badge.dart';
 import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter_sticky_header/flutter_sticky_header.dart';
@@ -2354,6 +2356,48 @@ class _TradeSignalCardState extends State<_TradeSignalCard> {
                     if (displayStrength != null)
                       _buildStrengthBadge(displayStrength),
                   ],
+                ),
+                Builder(
+                  builder: (context) {
+                    AgenticTradingProvider? provider;
+                    try {
+                      provider = Provider.of<AgenticTradingProvider>(context,
+                          listen: false);
+                    } catch (_) {}
+                    final sym = (widget.signal['symbol'] ?? '').toString();
+                    final rawDate = widget.signal['nextEarningsDate'] ??
+                        widget.signal['earningsDate'];
+                    final parsedDate = rawDate is DateTime
+                        ? rawDate
+                        : (rawDate != null
+                            ? DateTime.tryParse(rawDate.toString())
+                            : null);
+                    final timing = (widget.signal['earningsTiming'] ??
+                            widget.signal['timing'])
+                        ?.toString();
+                    final blackout = provider?.checkEarningsBlackoutForSymbol(
+                          sym,
+                          nextEarningsDate: parsedDate,
+                          timing: timing,
+                        ) ??
+                        (widget.signal['earningsBlackoutActive'] == true
+                            ? EarningsBlackoutResult(
+                                isBlocked: true,
+                                nextEarningsDate: parsedDate,
+                                timing: timing,
+                                sessionLabel:
+                                    EarningsBlackoutService.formatSessionLabel(
+                                        timing),
+                              )
+                            : const EarningsBlackoutResult(isBlocked: false));
+                    if (!blackout.isBlackoutActive) {
+                      return const SizedBox.shrink();
+                    }
+                    return Padding(
+                      padding: const EdgeInsets.only(top: 8.0),
+                      child: EarningsBlackoutBadge(blackout: blackout),
+                    );
+                  },
                 ),
                 // Redundant with indicator summary, can be re-added if we want to show the reason text more prominently
                 // if (widget.signal['reason'] != null &&
