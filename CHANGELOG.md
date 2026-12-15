@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.68.1] - 2026-12-15
+
+### Added
+- feat(admin): add subscription grant management in Admin Users ([#368](https://github.com/CIInc/robinhood-options-mobile/pull/368))
+- feat(trading): cross-asset market breadth & sector velocity pre-entry gate (#348) ([#367](https://github.com/CIInc/robinhood-options-mobile/pull/367))
+
 ## [0.68.0] - 2026-12-15
 
 ### Added
