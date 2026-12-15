@@ -175,8 +175,7 @@ class UserListTile extends StatelessWidget {
             trailing: showNavigation ? const Icon(Icons.chevron_right) : null,
             onTap: showNavigation
                 ? () {
-                    final isSelf = auth.currentUser?.uid == effectiveId;
-                    if (userRole == UserRole.admin && !isSelf) {
+                    if (userRole == UserRole.admin) {
                       // Admin user management view
                       Navigator.push(
                           context,
