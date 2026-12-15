@@ -134,6 +134,9 @@ class AgenticTradingConfig {
   bool autoDemoteToPaperOnDrift;
   bool earningsBlackoutEnabled;
   int earningsBlackoutDays;
+  bool macroEventBlackoutEnabled;
+  int macroPreEventMinutes;
+  int macroPostEventMinutes;
   bool preEarningsIvHarvesterEnabled;
   int preEarningsIvEntryMinDays;
   int preEarningsIvEntryMaxDays;
@@ -172,6 +175,9 @@ class AgenticTradingConfig {
     this.autoDemoteToPaperOnDrift = false,
     this.earningsBlackoutEnabled = true,
     this.earningsBlackoutDays = 3,
+    this.macroEventBlackoutEnabled = false,
+    this.macroPreEventMinutes = 60,
+    this.macroPostEventMinutes = 30,
     this.preEarningsIvHarvesterEnabled = false,
     this.preEarningsIvEntryMinDays = 10,
     this.preEarningsIvEntryMaxDays = 14,
@@ -210,6 +216,12 @@ class AgenticTradingConfig {
             json['earningsBlackoutEnabled'] as bool? ?? true,
         earningsBlackoutDays =
             (json['earningsBlackoutDays'] as num?)?.toInt() ?? 3,
+        macroEventBlackoutEnabled =
+            json['macroEventBlackoutEnabled'] as bool? ?? false,
+        macroPreEventMinutes =
+            (json['macroPreEventMinutes'] as num?)?.toInt() ?? 60,
+        macroPostEventMinutes =
+            (json['macroPostEventMinutes'] as num?)?.toInt() ?? 30,
         preEarningsIvHarvesterEnabled =
             json['preEarningsIvHarvesterEnabled'] as bool? ?? false,
         preEarningsIvEntryMinDays =
@@ -246,6 +258,9 @@ class AgenticTradingConfig {
       'autoDemoteToPaperOnDrift': autoDemoteToPaperOnDrift,
       'earningsBlackoutEnabled': earningsBlackoutEnabled,
       'earningsBlackoutDays': earningsBlackoutDays,
+      'macroEventBlackoutEnabled': macroEventBlackoutEnabled,
+      'macroPreEventMinutes': macroPreEventMinutes,
+      'macroPostEventMinutes': macroPostEventMinutes,
       'preEarningsIvHarvesterEnabled': preEarningsIvHarvesterEnabled,
       'preEarningsIvEntryMinDays': preEarningsIvEntryMinDays,
       'preEarningsIvEntryMaxDays': preEarningsIvEntryMaxDays,
@@ -285,6 +300,9 @@ class AgenticTradingConfig {
     bool? autoDemoteToPaperOnDrift,
     bool? earningsBlackoutEnabled,
     int? earningsBlackoutDays,
+    bool? macroEventBlackoutEnabled,
+    int? macroPreEventMinutes,
+    int? macroPostEventMinutes,
     bool? preEarningsIvHarvesterEnabled,
     int? preEarningsIvEntryMinDays,
     int? preEarningsIvEntryMaxDays,
@@ -319,6 +337,11 @@ class AgenticTradingConfig {
       earningsBlackoutEnabled:
           earningsBlackoutEnabled ?? this.earningsBlackoutEnabled,
       earningsBlackoutDays: earningsBlackoutDays ?? this.earningsBlackoutDays,
+      macroEventBlackoutEnabled:
+          macroEventBlackoutEnabled ?? this.macroEventBlackoutEnabled,
+      macroPreEventMinutes: macroPreEventMinutes ?? this.macroPreEventMinutes,
+      macroPostEventMinutes:
+          macroPostEventMinutes ?? this.macroPostEventMinutes,
       preEarningsIvHarvesterEnabled:
           preEarningsIvHarvesterEnabled ?? this.preEarningsIvHarvesterEnabled,
       preEarningsIvEntryMinDays:

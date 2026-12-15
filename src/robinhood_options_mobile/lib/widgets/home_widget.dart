@@ -18,6 +18,8 @@ import 'package:robinhood_options_mobile/main.dart';
 // import 'dart:math' as math;
 
 import 'package:robinhood_options_mobile/model/account.dart';
+import 'package:robinhood_options_mobile/model/agentic_trading_provider.dart';
+import 'package:robinhood_options_mobile/services/macro_event_blackout_service.dart';
 import 'package:robinhood_options_mobile/model/account_store.dart';
 import 'package:robinhood_options_mobile/model/brokerage_user_store.dart';
 import 'package:robinhood_options_mobile/model/dividend_store.dart';
@@ -2034,6 +2036,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
         child: _buildScaffold());
   }
 
+  MacroBlackoutResult? _safeMacroBlackout(BuildContext context) {
+    try {
+      return Provider.of<AgenticTradingProvider>(context, listen: false)
+          .evaluateMacroBlackout();
+    } catch (_) {
+      return null;
+    }
+  }
+
   Widget _buildScaffold() {
     final accountStore = Provider.of<AccountStore>(context);
     bool isSessionExpired = false;
@@ -2319,6 +2330,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
                         riskCircuitBreakerConfig:
                             widget.user?.riskCircuitBreakerConfig,
                         automatedDripConfig: widget.user?.automatedDripConfig,
+                        macroBlackoutResult: _safeMacroBlackout(context),
                         // The full metrics suite only runs once the user opens
                         // Performance, so feed the alert rules the one figure
                         // the overview computes for itself.
@@ -2743,6 +2755,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
           Provider.of<DividendStore>(context, listen: false).items.toList(),
       account: account,
       totalEquity: _totalEquity(context, account: account),
+      macroBlackoutResult: _safeMacroBlackout(context),
     );
     final alerts = PortfolioAlertService.filterAlertsByFeatureAccess(
       rawAlerts,

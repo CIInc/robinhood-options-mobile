@@ -151,6 +151,237 @@ export function evaluateEarningsBlackout(params: {
   };
 }
 
+export interface MacroCatalystEventInput {
+  type: string;
+  label?: string;
+  scheduledAtMs: number;
+  easternTimeLabel?: string;
+  source?: string;
+}
+
+export interface MacroEventBlackoutEvaluation {
+  isBlocked: boolean;
+  rejectionReason: string | null;
+  macroCatalyst: MacroCatalystEventInput | null;
+}
+
+/**
+ * Computes the UTC ms of the nth Sunday of a month.
+ * @param {number} year UTC year.
+ * @param {number} monthZeroBased 0-indexed month.
+ * @param {number} nth 1-indexed occurrence.
+ * @param {number} hourUtc UTC hour.
+ * @return {number} UTC timestamp in ms.
+ */
+function nthSundayUtc(
+  year: number,
+  monthZeroBased: number,
+  nth: number,
+  hourUtc: number
+): number {
+  const first = new Date(Date.UTC(year, monthZeroBased, 1, hourUtc));
+  const offset = (7 - first.getUTCDay()) % 7;
+  const day = 1 + offset + (nth - 1) * 7;
+  return Date.UTC(year, monthZeroBased, day, hourUtc);
+}
+
+/**
+ * Returns true when utcMs falls inside US Eastern Daylight Time.
+ * @param {number} utcMs UTC timestamp in ms.
+ * @return {boolean} Whether EDT is active.
+ */
+function isUsEasternDstMs(utcMs: number): boolean {
+  const d = new Date(utcMs);
+  const year = d.getUTCFullYear();
+  const start = nthSundayUtc(year, 2, 2, 7);
+  const end = nthSundayUtc(year, 10, 1, 6);
+  return utcMs >= start && utcMs < end;
+}
+
+/**
+ * Converts an Eastern Time wall-clock timestamp to UTC ms.
+ * @param {number} year Calendar year.
+ * @param {number} monthZeroBased 0-indexed month.
+ * @param {number} day Day of month.
+ * @param {number} hourEt Hour in ET.
+ * @param {number} minuteEt Minute in ET.
+ * @return {number} UTC timestamp in ms.
+ */
+function easternToUtcMs(
+  year: number,
+  monthZeroBased: number,
+  day: number,
+  hourEt: number,
+  minuteEt: number
+): number {
+  const estGuess = Date.UTC(year, monthZeroBased, day, hourEt + 5, minuteEt);
+  if (isUsEasternDstMs(estGuess)) {
+    return Date.UTC(year, monthZeroBased, day, hourEt + 4, minuteEt);
+  }
+  return estGuess;
+}
+
+/**
+ * Returns the day of month for the nth weekday.
+ * @param {number} year Calendar year.
+ * @param {number} monthZeroBased 0-indexed month.
+ * @param {number} weekday Day of week (0-6).
+ * @param {number} nth 1-indexed occurrence.
+ * @return {number} Day of month.
+ */
+function nthWeekdayOfMonth(
+  year: number,
+  monthZeroBased: number,
+  weekday: number,
+  nth: number
+): number {
+  const first = new Date(Date.UTC(year, monthZeroBased, 1));
+  const offset = (weekday - first.getUTCDay() + 7) % 7;
+  return 1 + offset + (nth - 1) * 7;
+}
+
+/**
+ * Returns the day of month for the last weekday.
+ * @param {number} year Calendar year.
+ * @param {number} monthZeroBased 0-indexed month.
+ * @param {number} weekday Day of week (0-6).
+ * @return {number} Day of month.
+ */
+function lastWeekdayOfMonth(
+  year: number,
+  monthZeroBased: number,
+  weekday: number
+): number {
+  const last = new Date(Date.UTC(year, monthZeroBased + 1, 0));
+  const offset = (last.getUTCDay() - weekday + 7) % 7;
+  return last.getUTCDate() - offset;
+}
+
+/**
+ * Generates deterministic Tier-1 US macro catalyst timestamps around nowMs.
+ * @param {number} nowMs Current UTC timestamp in milliseconds.
+ * @return {MacroCatalystEventInput[]} Upcoming/recent Tier-1 catalysts.
+ */
+export function generateDeterministicMacroCatalysts(
+  nowMs: number = Date.now()
+): MacroCatalystEventInput[] {
+  const base = new Date(nowMs);
+  const events: MacroCatalystEventInput[] = [];
+  for (let delta = -1; delta <= 1; delta++) {
+    const d = new Date(Date.UTC(
+      base.getUTCFullYear(),
+      base.getUTCMonth() + delta,
+      1
+    ));
+    const year = d.getUTCFullYear();
+    const month = d.getUTCMonth();
+
+    let nfpDay = nthWeekdayOfMonth(year, month, 5, 1);
+    if ((month === 0 && nfpDay === 1) || (month === 6 && nfpDay === 4)) {
+      nfpDay += 7;
+    }
+    events.push({
+      type: "NFP",
+      label: "Non-Farm Payrolls",
+      scheduledAtMs: easternToUtcMs(year, month, nfpDay, 8, 30),
+      source: "Deterministic US Macro Calendar",
+    });
+
+    const cpiDay = nthWeekdayOfMonth(year, month, 3, 2);
+    events.push({
+      type: "CPI",
+      label: "US CPI Release",
+      scheduledAtMs: easternToUtcMs(year, month, cpiDay, 8, 30),
+      source: "Deterministic US Macro Calendar",
+    });
+
+    const pceDay = lastWeekdayOfMonth(year, month, 5);
+    events.push({
+      type: "PCE",
+      label: "Core PCE Print",
+      scheduledAtMs: easternToUtcMs(year, month, pceDay, 8, 30),
+      source: "Deterministic US Macro Calendar",
+    });
+
+    if (month === 2 || month === 5 || month === 8 || month === 11) {
+      const opexDay = nthWeekdayOfMonth(year, month, 5, 3);
+      events.push({
+        type: "OPEX",
+        label: "Triple Witching OPEX",
+        scheduledAtMs: easternToUtcMs(year, month, opexDay, 16, 0),
+        source: "Deterministic US Macro Calendar",
+      });
+    }
+
+    if (new Set([0, 2, 4, 5, 6, 8, 10, 11]).has(month)) {
+      const nth = month === 4 || month === 10 ? 1 : 3;
+      const fomcDay = nthWeekdayOfMonth(year, month, 3, nth);
+      events.push({
+        type: "FOMC",
+        label: "FOMC Rate Decision",
+        scheduledAtMs: easternToUtcMs(year, month, fomcDay, 14, 0),
+        source: "Deterministic US Macro Calendar",
+      });
+    }
+  }
+  return events.sort((a, b) => a.scheduledAtMs - b.scheduledAtMs);
+}
+
+/**
+ * Evaluates whether nowMs falls inside a Tier-1 macro catalyst blackout.
+ * @param {object} params Macro blackout parameters.
+ * @return {MacroEventBlackoutEvaluation} Blackout evaluation result.
+ */
+export function evaluateMacroEventBlackout(params: {
+  enabled: boolean;
+  preEventMinutes: number;
+  postEventMinutes: number;
+  catalysts?: MacroCatalystEventInput[] | null;
+  nowMs?: number;
+}): MacroEventBlackoutEvaluation {
+  if (!params.enabled) {
+    return {
+      isBlocked: false,
+      rejectionReason: null,
+      macroCatalyst: null,
+    };
+  }
+
+  const nowMs = params.nowMs ?? Date.now();
+  const preMin = Number.isFinite(params.preEventMinutes) ?
+    Math.min(240, Math.max(0, Math.floor(params.preEventMinutes))) : 60;
+  const postMin = Number.isFinite(params.postEventMinutes) ?
+    Math.min(240, Math.max(0, Math.floor(params.postEventMinutes))) : 30;
+  const preMs = preMin * 60000;
+  const postMs = postMin * 60000;
+
+  const events = Array.isArray(params.catalysts) &&
+    params.catalysts.length > 0 ?
+    params.catalysts :
+    generateDeterministicMacroCatalysts(nowMs);
+
+  for (const event of events) {
+    if (!event || !Number.isFinite(event.scheduledAtMs)) continue;
+    if (nowMs >= event.scheduledAtMs - preMs &&
+        nowMs <= event.scheduledAtMs + postMs) {
+      const label = event.label || event.type || "Macro Catalyst";
+      return {
+        isBlocked: true,
+        rejectionReason:
+          `Macro Catalyst Blackout: ${label} ` +
+          `(window -${preMin}m/+${postMin}m)`,
+        macroCatalyst: event,
+      };
+    }
+  }
+
+  return {
+    isBlocked: false,
+    rejectionReason: null,
+    macroCatalyst: null,
+  };
+}
+
 /**
  * Executes a trade proposal based on agentic analysis.
  * @param {any} request The callable request object.
@@ -220,6 +451,18 @@ export async function performTradeProposal(request: any) {
       typeof request.data.earningsBlackoutDays === "number" &&
       Number.isFinite(request.data.earningsBlackoutDays) ?
         Math.max(0, Math.floor(request.data.earningsBlackoutDays)) : 3,
+    macroEventBlackoutEnabled:
+      request.data.macroEventBlackoutEnabled ?? false,
+    macroPreEventMinutes:
+      typeof request.data.macroPreEventMinutes === "number" &&
+      Number.isFinite(request.data.macroPreEventMinutes) ?
+        Math.min(240, Math.max(0,
+          Math.floor(request.data.macroPreEventMinutes))) : 60,
+    macroPostEventMinutes:
+      typeof request.data.macroPostEventMinutes === "number" &&
+      Number.isFinite(request.data.macroPostEventMinutes) ?
+        Math.min(240, Math.max(0,
+          Math.floor(request.data.macroPostEventMinutes))) : 30,
     tradingMode: request.data.tradingMode || "systematic",
     marketDataCacheOnly: request.data.marketDataCacheOnly || false,
     gexCacheOnly: request.data.gexCacheOnly ?? true,
@@ -236,6 +479,24 @@ export async function performTradeProposal(request: any) {
   const range = request.data.range;
   const portfolioState = request.data.portfolioState || {};
   const lastAttemptAt = Date.now();
+
+  if (config.macroEventBlackoutEnabled) {
+    const macroBlackout = evaluateMacroEventBlackout({
+      enabled: true,
+      preEventMinutes: config.macroPreEventMinutes,
+      postEventMinutes: config.macroPostEventMinutes,
+      catalysts: Array.isArray(request.data.macroCatalysts) ?
+        request.data.macroCatalysts : undefined,
+    });
+    if (macroBlackout.isBlocked) {
+      return {
+        status: "rejected",
+        rejectionReason: macroBlackout.rejectionReason,
+        macroBlackoutActive: true,
+        macroCatalyst: macroBlackout.macroCatalyst,
+      };
+    }
+  }
 
   if (config.earningsBlackoutEnabled) {
     const blackout = evaluateEarningsBlackout({

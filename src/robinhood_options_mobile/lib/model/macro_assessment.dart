@@ -1,3 +1,5 @@
+import 'package:robinhood_options_mobile/services/macro_event_blackout_service.dart';
+
 class SignalDivergence {
   final int bullishCount;
   final int bearishCount;
@@ -35,6 +37,9 @@ class MacroAssessment {
   final String reason;
   final String? aiAnalysis;
   final DateTime timestamp;
+  final List<MacroCatalystEvent> macroCatalysts;
+  final String? catalystCalendarSource;
+  final DateTime? catalystUpdatedAt;
 
   MacroAssessment({
     required this.status,
@@ -50,6 +55,9 @@ class MacroAssessment {
     required this.reason,
     this.aiAnalysis,
     required this.timestamp,
+    this.macroCatalysts = const [],
+    this.catalystCalendarSource,
+    this.catalystUpdatedAt,
   });
 
   /// Canonical economic cycle phase: Expansion, Late-Cycle, or Recession Watch
@@ -148,6 +156,23 @@ class MacroAssessment {
       timestamp: map['timestamp'] != null
           ? DateTime.fromMillisecondsSinceEpoch(map['timestamp'])
           : DateTime.now(),
+      macroCatalysts: map['macroCatalysts'] is List
+          ? (map['macroCatalysts'] as List)
+              .whereType<Map>()
+              .map((x) => MacroCatalystEvent.fromMap(
+                    Map<String, dynamic>.from(x),
+                    fallbackSource: map['catalystCalendarSource']?.toString() ??
+                        'macroAssessment Cache',
+                  ))
+              .toList()
+          : const [],
+      catalystCalendarSource: map['catalystCalendarSource']?.toString(),
+      catalystUpdatedAt: map['catalystUpdatedAt'] is num
+          ? DateTime.fromMillisecondsSinceEpoch(
+              (map['catalystUpdatedAt'] as num).toInt(),
+              isUtc: true,
+            )
+          : null,
     );
   }
 
@@ -165,6 +190,9 @@ class MacroAssessment {
     String? reason,
     String? aiAnalysis,
     DateTime? timestamp,
+    List<MacroCatalystEvent>? macroCatalysts,
+    String? catalystCalendarSource,
+    DateTime? catalystUpdatedAt,
   }) {
     return MacroAssessment(
       status: status ?? this.status,
@@ -180,6 +208,10 @@ class MacroAssessment {
       reason: reason ?? this.reason,
       aiAnalysis: aiAnalysis ?? this.aiAnalysis,
       timestamp: timestamp ?? this.timestamp,
+      macroCatalysts: macroCatalysts ?? this.macroCatalysts,
+      catalystCalendarSource:
+          catalystCalendarSource ?? this.catalystCalendarSource,
+      catalystUpdatedAt: catalystUpdatedAt ?? this.catalystUpdatedAt,
     );
   }
 }

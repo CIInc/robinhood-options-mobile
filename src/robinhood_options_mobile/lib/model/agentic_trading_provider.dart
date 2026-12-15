@@ -25,6 +25,7 @@ import 'package:robinhood_options_mobile/model/paper_trading_store.dart';
 import 'package:robinhood_options_mobile/model/strategy_archetype.dart';
 import 'package:robinhood_options_mobile/model/earnings_iv_crush_model.dart';
 import 'package:robinhood_options_mobile/services/earnings_blackout_service.dart';
+import 'package:robinhood_options_mobile/services/macro_event_blackout_service.dart';
 import 'package:robinhood_options_mobile/services/strategy_drift_monitor_service.dart';
 import 'package:robinhood_options_mobile/model/agentic_trading_config.dart';
 import 'package:robinhood_options_mobile/services/agentic_trading_brokerage_service_factory.dart';
@@ -134,6 +135,37 @@ class AgenticTradingProvider with ChangeNotifier {
   Future<List<dynamic>> Function(String symbol)? earningsLookupOverride;
   @visibleForTesting
   bool? tradingSessionAllowedOverride;
+
+  /// Evaluates the configured Tier-1 Macro Catalyst Blackout window using
+  /// cached `macroAssessment` catalyst timestamps or deterministic fallback.
+  MacroBlackoutResult evaluateMacroBlackout({
+    DateTime? now,
+    List<MacroCatalystEvent>? catalystsOverride,
+  }) {
+    return MacroEventBlackoutService.evaluateBlackout(
+      enabled: _config.macroEventBlackoutEnabled,
+      preEventMinutes: _config.macroPreEventMinutes,
+      postEventMinutes: _config.macroPostEventMinutes,
+      catalysts: catalystsOverride,
+      cachedEvents: _macroAssessment?.macroCatalysts,
+      cachedSource: _macroAssessment?.catalystCalendarSource,
+      cachedUpdatedAt:
+          _macroAssessment?.catalystUpdatedAt ?? _macroAssessment?.timestamp,
+      now: now,
+    );
+  }
+
+  /// Returns the resolved upcoming Tier-1 macro catalyst schedule with
+  /// source/freshness provenance.
+  MacroCatalystSchedule getUpcomingMacroCatalysts({DateTime? now}) {
+    return MacroEventBlackoutService.resolveSchedule(
+      cachedEvents: _macroAssessment?.macroCatalysts,
+      cachedSource: _macroAssessment?.catalystCalendarSource,
+      cachedUpdatedAt:
+          _macroAssessment?.catalystUpdatedAt ?? _macroAssessment?.timestamp,
+      now: now,
+    );
+  }
 
   /// Evaluates the configured Earnings Blackout Gate synchronously from a
   /// known [nextEarningsDate] and optional [timing] (`'am'` / `'pm'`).
@@ -3495,6 +3527,22 @@ class AgenticTradingProvider with ChangeNotifier {
 
         // Create a copy of the signal with processing info
         final processedSignal = Map<String, dynamic>.from(signal);
+        if (isAccepted && _config.macroEventBlackoutEnabled) {
+          final macroBlackout = evaluateMacroBlackout();
+          if (macroBlackout.isBlocked) {
+            isAccepted = false;
+            rejectionReason = macroBlackout.rejectionReason;
+            processedSignal['macroBlackoutActive'] = true;
+            if (macroBlackout.activeEvent != null) {
+              processedSignal['macroCatalyst'] =
+                  macroBlackout.activeEvent!.toMap();
+            }
+            _log(
+              '🚫 Macro catalyst blackout active: '
+              '${macroBlackout.rejectionReason}',
+            );
+          }
+        }
         if (isAccepted && _config.earningsBlackoutEnabled) {
           final symbol = (signal['symbol'] ?? '').toString().toUpperCase();
           if (symbol.isNotEmpty) {

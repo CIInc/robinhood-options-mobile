@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:robinhood_options_mobile/services/earnings_blackout_service.dart';
 import 'package:robinhood_options_mobile/widgets/earnings_blackout_badge.dart';
+import 'package:robinhood_options_mobile/widgets/macro_blackout_badge.dart';
 import 'package:flutter/services.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_analytics/firebase_analytics.dart';
@@ -772,6 +773,20 @@ class _AutomatedTradingApprovalsWidgetState
                   ),
                 ],
               ),
+              Builder(builder: (context) {
+                final macroBlackout = provider.evaluateMacroBlackout();
+                if (!macroBlackout.isBlackoutActive &&
+                    !macroBlackout.isApproaching) {
+                  return const SizedBox.shrink();
+                }
+                return Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: MacroBlackoutBadge(
+                    result: macroBlackout,
+                    expanded: true,
+                  ),
+                );
+              }),
               if (provider.emergencyStopActivated) ...[
                 const SizedBox(height: 10),
                 Container(

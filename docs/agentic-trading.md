@@ -1155,6 +1155,8 @@ RiskGuard is RealizeAlpha's pre-trade risk engine. Before any BUY proposal can r
 | **Risk-Off Size Reduction**| `riskOffSizeReduction`| `double` (0.05–0.95)| `0.50` (50%) | Quant Pro | Sizing haircut applied when macro regime is `RISK_OFF` under `reduceSize`. |
 | **Earnings Blackout Gate** | `earningsBlackoutEnabled` | `bool` | `true` | Quant Pro | Blocks new automated BUY entries inside the configured pre-earnings blackout window. |
 | **Blackout Window** | `earningsBlackoutDays` | `int` (`1`, `3`, `5`, `7`) | `3` | Quant Pro | Days before corporate earnings during which new BUY entries are blocked. |
+| **Macro Catalyst Blackout** | `macroEventBlackoutEnabled` | `bool` | `false` | Quant Pro | Pauses new automated BUY entries around Tier-1 macro catalysts (`FOMC`, `CPI`, `PCE`, `NFP`, `OPEX`) in Eastern Time (`America/New_York`). |
+| **Macro Pre/Post Window** | `macroPreEventMinutes` / `macroPostEventMinutes` | `int` | `60` / `30` | Quant Pro | Configurable minutes before (`30`, `60`, `90`) and after (`15`, `30`, `60`) a scheduled Tier-1 catalyst during which BUY entries are paused. |
 
 ##### In-Depth Operational Breakdown
 

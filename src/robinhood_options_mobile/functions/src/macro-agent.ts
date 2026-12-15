@@ -10,6 +10,7 @@ import {
   containsNonFiniteNumber,
   sanitizeNonFiniteNumbers,
 } from "./json-sanitizer";
+import { generateDeterministicMacroCatalysts } from "./agentic-trading";
 
 const db = getFirestore();
 const messaging = getMessaging();
@@ -1800,9 +1801,16 @@ async function saveMacroAssessmentToHistory(assessment: MacroAssessment) {
     }
 
     // Save to historical collection using date as ID to persist once per day
+    const nowMs = Date.now();
+    const upcomingCatalysts = generateDeterministicMacroCatalysts(nowMs)
+      .filter((c) => c.scheduledAtMs >= nowMs - 86400000)
+      .slice(0, 12);
     const sanitizedAssessment = sanitizeNonFiniteNumbers({
       ...assessment,
-      timestamp: Date.now(),
+      macroCatalysts: upcomingCatalysts,
+      catalystCalendarSource: "Deterministic US Macro Calendar",
+      catalystUpdatedAt: nowMs,
+      timestamp: nowMs,
     });
     await db.collection("macro_assessments").doc(dateStr)
       .set(sanitizedAssessment as Record<string, unknown>);

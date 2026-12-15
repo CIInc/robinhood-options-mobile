@@ -25,6 +25,7 @@ import 'package:robinhood_options_mobile/model/sec_disclosure.dart';
 import 'package:robinhood_options_mobile/model/risk_copilot_model.dart';
 import 'package:robinhood_options_mobile/enums.dart';
 import 'package:robinhood_options_mobile/services/feature_access_service.dart';
+import 'package:robinhood_options_mobile/services/macro_event_blackout_service.dart';
 import 'package:robinhood_options_mobile/services/risk_copilot_service.dart';
 import 'package:robinhood_options_mobile/services/tax_optimization_service.dart';
 
@@ -85,6 +86,7 @@ class PortfolioAlertService {
     double? dayPnL,
     double? dayPnLPercent,
     RiskCopilotReport? riskCopilotReport,
+    MacroBlackoutResult? macroBlackoutResult,
     DateTime? now,
   }) {
     final alerts = <PortfolioAlert>[];
@@ -92,6 +94,7 @@ class PortfolioAlertService {
 
     alerts.addAll(
         _circuitBreakerAlerts(riskCircuitBreakerConfig, dayPnL, dayPnLPercent));
+    alerts.addAll(_macroCatalystAlerts(macroBlackoutResult));
     final copilotReport = riskCopilotReport ??
         ((instrumentPositions.isNotEmpty || optionPositions.isNotEmpty)
             ? RiskCopilotService.evaluateRiskReport(
@@ -185,6 +188,36 @@ class PortfolioAlertService {
 
     alerts.sort((a, b) => a.severity.index.compareTo(b.severity.index));
     return alerts;
+  }
+
+  static List<PortfolioAlert> _macroCatalystAlerts(
+      MacroBlackoutResult? result) {
+    final event = result?.highlightEvent;
+    if (result == null ||
+        event == null ||
+        (!result.isBlackoutActive && !result.isApproaching)) {
+      return const [];
+    }
+    final isBlocked = result.isBlackoutActive;
+    final countdown = result.countdownLabel;
+    return [
+      PortfolioAlert(
+        id: 'macro-catalyst-${event.type.name}-${event.scheduledAtUtc.millisecondsSinceEpoch}',
+        severity: isBlocked
+            ? PortfolioAlertSeverity.warning
+            : PortfolioAlertSeverity.info,
+        icon: isBlocked ? Icons.shield_outlined : Icons.schedule_rounded,
+        title: isBlocked
+            ? 'Macro Blackout Active: ${event.type.code}'
+            : 'Upcoming Tier-1 Catalyst: ${event.type.code}'
+                '${countdown.isNotEmpty ? " ($countdown)" : ""}',
+        detail:
+            '${event.label} at ${event.easternTimeLabel}. Source: ${result.provenanceLabel}.',
+        target: PortfolioAlertTarget.risk,
+        category: 'Macro',
+        actionLabel: 'Macro Radar',
+      ),
+    ];
   }
 
   static List<PortfolioAlert> _circuitBreakerAlerts(

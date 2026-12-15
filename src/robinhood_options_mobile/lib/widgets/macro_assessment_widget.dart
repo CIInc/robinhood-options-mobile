@@ -7,6 +7,7 @@ import 'package:robinhood_options_mobile/model/brokerage_user.dart';
 import 'package:robinhood_options_mobile/model/macro_assessment.dart';
 import 'package:robinhood_options_mobile/model/user.dart';
 import 'package:robinhood_options_mobile/widgets/macro_assessment_dashboard_widget.dart';
+import 'package:robinhood_options_mobile/widgets/macro_blackout_badge.dart';
 
 class MacroAssessmentWidget extends StatefulWidget {
   final User? user;
@@ -515,6 +516,17 @@ class _MacroAssessmentWidgetState extends State<MacroAssessmentWidget> {
                   ),
                 ],
               ),
+              Builder(builder: (context) {
+                final macroBlackout = provider.evaluateMacroBlackout();
+                if (!macroBlackout.isBlackoutActive &&
+                    !macroBlackout.isApproaching) {
+                  return const SizedBox.shrink();
+                }
+                return Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: MacroBlackoutBadge(result: macroBlackout),
+                );
+              }),
             ],
           ),
         ),

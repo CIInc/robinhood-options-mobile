@@ -1158,6 +1158,9 @@ class TradeSignalsProvider with ChangeNotifier {
       'reduceSizeOnRiskOff': config.strategyConfig.reduceSizeOnRiskOff,
       'macroRiskOffPolicy': config.strategyConfig.macroRiskOffPolicy.name,
       'riskOffSizeReduction': config.strategyConfig.riskOffSizeReduction,
+      'macroEventBlackoutEnabled': config.macroEventBlackoutEnabled,
+      'macroPreEventMinutes': config.macroPreEventMinutes,
+      'macroPostEventMinutes': config.macroPostEventMinutes,
       'rsiExitEnabled': config.strategyConfig.rsiExitEnabled,
       'rsiExitThreshold': config.strategyConfig.rsiExitThreshold,
       'signalStrengthExitEnabled':

@@ -10,6 +10,7 @@ import 'package:robinhood_options_mobile/model/agentic_trading_provider.dart';
 import 'package:robinhood_options_mobile/model/brokerage_user.dart';
 import 'package:robinhood_options_mobile/model/macro_assessment.dart';
 import 'package:robinhood_options_mobile/model/user.dart';
+import 'package:robinhood_options_mobile/widgets/macro_blackout_badge.dart';
 import 'package:robinhood_options_mobile/widgets/rebalancing_widget.dart';
 
 class MacroAssessmentDashboardWidget extends StatelessWidget {
@@ -104,6 +105,10 @@ class MacroAssessmentDashboardWidget extends StatelessWidget {
 
             // Economic Cycle & Macro Radar Section
             _buildEconomicCycleSection(context, assessment),
+            const SizedBox(height: 16),
+
+            // Tier-1 Macro Catalyst Schedule & Blackout Guard
+            _buildMacroCatalystSection(context),
             const SizedBox(height: 16),
 
             // Recent Changes (if any)
@@ -1180,6 +1185,162 @@ class MacroAssessmentDashboardWidget extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMacroCatalystSection(BuildContext context) {
+    final provider = Provider.of<AgenticTradingProvider>(context);
+    final blackout = provider.evaluateMacroBlackout();
+    final schedule = provider.getUpcomingMacroCatalysts();
+    final nowUtc = DateTime.now().toUtc();
+    final upcoming = schedule.events
+        .where((e) =>
+            e.scheduledAtUtc.isAfter(nowUtc.subtract(const Duration(hours: 1))))
+        .take(4)
+        .toList();
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.25),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: colorScheme.outlineVariant.withValues(alpha: 0.35),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.event_note_rounded,
+                    size: 18,
+                    color: colorScheme.primary,
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    'Tier-1 Macro Catalysts (ET)',
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ],
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: blackout.isStaleFallback
+                      ? Colors.amber.withValues(alpha: 0.14)
+                      : colorScheme.surfaceContainerHighest,
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Text(
+                  schedule.provenanceLabel,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    fontSize: 10,
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          if (blackout.isBlackoutActive || blackout.isApproaching) ...[
+            const SizedBox(height: 12),
+            MacroBlackoutBadge(result: blackout, expanded: true),
+          ],
+          const SizedBox(height: 12),
+          if (upcoming.isEmpty)
+            Text(
+              'No upcoming Tier-1 macro catalysts in window.',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colorScheme.onSurfaceVariant,
+              ),
+            )
+          else
+            ...upcoming.map((event) {
+              final diff = event.scheduledAtUtc.difference(nowUtc);
+              final isLive = diff.inMinutes.abs() <= 30;
+              final countdown = isLive
+                  ? 'Live'
+                  : diff.inHours < 24
+                      ? 'In ${diff.inHours}h ${diff.inMinutes % 60}m'
+                      : 'In ${diff.inDays}d ${diff.inHours % 24}h';
+              return Semantics(
+                container: true,
+                label: '${event.label}, ${event.easternTimeLabel}, $countdown.',
+                child: ExcludeSemantics(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 5),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 48,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: colorScheme.primary.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            event.type.code,
+                            textAlign: TextAlign.center,
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              fontWeight: FontWeight.bold,
+                              color: colorScheme.primary,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                event.label,
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                ),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              Text(
+                                event.easternTimeLabel,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          countdown,
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            fontWeight: FontWeight.w700,
+                            color: isLive
+                                ? Colors.red
+                                : colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            }),
         ],
       ),
     );

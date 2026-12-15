@@ -950,6 +950,9 @@ class _AgenticTradingSettingsWidgetState
       autoDemoteToPaperOnDrift: configSource.autoDemoteToPaperOnDrift,
       earningsBlackoutEnabled: configSource.earningsBlackoutEnabled,
       earningsBlackoutDays: configSource.earningsBlackoutDays,
+      macroEventBlackoutEnabled: configSource.macroEventBlackoutEnabled,
+      macroPreEventMinutes: configSource.macroPreEventMinutes,
+      macroPostEventMinutes: configSource.macroPostEventMinutes,
       preEarningsIvHarvesterEnabled: configSource.preEarningsIvHarvesterEnabled,
       preEarningsIvEntryMinDays: configSource.preEarningsIvEntryMinDays,
       preEarningsIvEntryMaxDays: configSource.preEarningsIvEntryMaxDays,
@@ -5985,6 +5988,77 @@ class _AgenticTradingSettingsWidgetState
                       agenticTradingProvider,
                       baseConfig: agenticTradingProvider.config.copyWith(
                         earningsBlackoutDays: days,
+                      ),
+                    );
+                    agenticTradingProvider.updateConfig(
+                        newConfig, widget.userDocRef);
+                  },
+                ),
+            ],
+          ),
+        ),
+        _buildSwitchListTile(
+          'macroEventBlackoutEnabled',
+          'Macro Catalyst Blackout',
+          'Pause automated BUY entries -${agenticTradingProvider.config.macroPreEventMinutes}m / +${agenticTradingProvider.config.macroPostEventMinutes}m around FOMC, CPI, PCE, NFP & OPEX.',
+          agenticTradingProvider,
+          value: agenticTradingProvider.config.macroEventBlackoutEnabled,
+          onChanged: (value) {
+            final newConfig = _createFullConfigFromSettings(
+              agenticTradingProvider,
+              baseConfig: agenticTradingProvider.config.copyWith(
+                macroEventBlackoutEnabled: value,
+              ),
+            );
+            agenticTradingProvider.updateConfig(newConfig, widget.userDocRef);
+          },
+          extraContent: Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(
+                'Pre-Event:',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+              for (final mins in [30, 60, 90])
+                ChoiceChip(
+                  label: Text('${mins}m'),
+                  selected:
+                      agenticTradingProvider.config.macroPreEventMinutes ==
+                          mins,
+                  onSelected: (_) {
+                    final newConfig = _createFullConfigFromSettings(
+                      agenticTradingProvider,
+                      baseConfig: agenticTradingProvider.config.copyWith(
+                        macroPreEventMinutes: mins,
+                      ),
+                    );
+                    agenticTradingProvider.updateConfig(
+                        newConfig, widget.userDocRef);
+                  },
+                ),
+              Text(
+                'Post-Event:',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+              for (final mins in [15, 30, 60])
+                ChoiceChip(
+                  label: Text('${mins}m'),
+                  selected:
+                      agenticTradingProvider.config.macroPostEventMinutes ==
+                          mins,
+                  onSelected: (_) {
+                    final newConfig = _createFullConfigFromSettings(
+                      agenticTradingProvider,
+                      baseConfig: agenticTradingProvider.config.copyWith(
+                        macroPostEventMinutes: mins,
                       ),
                     );
                     agenticTradingProvider.updateConfig(
