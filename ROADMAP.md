@@ -45,8 +45,8 @@ This document outlines the planned features, enhancements, and delivery mileston
 **Last reviewed:** December 14, 2026 · **Current app version:** 0.62.15
 
 ### Quick Stats
-- **Completed checklist items:** 87 checked boxes (500+ sub-features)
-- **Planned checklist items:** 45 actionable tasks across focused semantic minor releases (`v0.63.0`–`v0.66.0`: 1, `v0.67.0`–`v0.69.0`: 8, `v0.70.0`–`v0.75.0`: 30, `v1.0.0+` Exploratory: 6)
+- **Completed checklist items:** 88 checked boxes (500+ sub-features)
+- **Planned checklist items:** 44 actionable tasks across focused semantic minor releases (`v0.63.0`–`v0.66.0`: 1, `v0.67.0`–`v0.69.0`: 7, `v0.70.0`–`v0.75.0`: 30, `v1.0.0+` Exploratory: 6)
 - **GitHub issues:** 164 total — 49 open and 115 closed (as of December 14, 2026)
 - **Planning focus:** Uphold reliability, client-side credential security, and test coverage over speculative breadth; prioritize execution safety, risk circuit breakers, and institutional derivatives analytics.
 
@@ -164,7 +164,7 @@ RealizeAlpha follows **Semantic Versioning (`MAJOR.MINOR.PATCH`)** for planned w
 - [x] **Scheduled Macro Catalyst Blackout & Pre-Event Volatility Guard (FOMC, CPI, PCE, NFP & OPEX)** ([#363](https://github.com/CIInc/robinhood-options-mobile/issues/363), [Tracking: #340](https://github.com/CIInc/robinhood-options-mobile/issues/340), [#351](https://github.com/CIInc/robinhood-options-mobile/issues/351)):
   - Pause new automated BUY entries across a configurable pre/post-event window (default: `-60m` to `+30m`) around scheduled Tier-1 market-wide catalysts (8:30 AM ET CPI/PCE/NFP prints, 2:00 PM ET FOMC decisions & press conferences, and Triple Witching OPEX) to prevent liquidity-vacuum whipsaws.
   - Surface provenance-stamped Eastern Time countdown hazard badges in `PortfolioAlertService` (Action Center), `AutomatedTradingApprovalsWidget`, `MacroAssessmentWidget`, and `MacroAssessmentDashboardWidget`.
-- [ ] **Cross-Asset Market Breadth & Sector Velocity Pre-Entry Gate** ([#348](https://github.com/CIInc/robinhood-options-mobile/issues/348), [Tracking: #137](https://github.com/CIInc/robinhood-options-mobile/issues/137)):
+- [x] **Cross-Asset Market Breadth & Sector Velocity Pre-Entry Gate** ([#348](https://github.com/CIInc/robinhood-options-mobile/issues/348), [Tracking: #137](https://github.com/CIInc/robinhood-options-mobile/issues/137)):
   - Compute sector ETF relative momentum (5-day and 20-day return vs. SPY) and breadth metrics across the 11 major SPDR sector ETFs.
   - In `agentic-trading.ts` and `AgenticTradingProvider`, evaluate sector momentum before qualifying individual stock proposals, suppressing BUY proposals in decaying sectors and prioritizing leading sectors.
   - Display a Sector Alignment Badge (`Sector Leading 🟢`, `Sector Neutral ⚪`, `Sector Lagging 🔴`) in the Pending Approvals review interface.

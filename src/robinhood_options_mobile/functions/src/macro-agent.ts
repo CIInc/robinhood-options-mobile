@@ -11,6 +11,10 @@ import {
   sanitizeNonFiniteNumbers,
 } from "./json-sanitizer";
 import { generateDeterministicMacroCatalysts } from "./agentic-trading";
+import {
+  computeSectorBreadthSnapshot,
+  SPDR_SECTOR_ETFS,
+} from "./sector-velocity";
 
 const db = getFirestore();
 const messaging = getMessaging();
@@ -1805,11 +1809,41 @@ async function saveMacroAssessmentToHistory(assessment: MacroAssessment) {
     const upcomingCatalysts = generateDeterministicMacroCatalysts(nowMs)
       .filter((c) => c.scheduledAtMs >= nowMs - 86400000)
       .slice(0, 12);
+    let sectorBreadth = null;
+    try {
+      const spyData = await getMarketData("SPY", 10, 30, "1d", "1mo", true);
+      const spyCloses = Array.isArray(spyData?.closes) ? spyData.closes : [];
+      if (spyCloses.length >= 6) {
+        const sectorCloses: Record<string, number[]> = {};
+        const etfs = Object.keys(SPDR_SECTOR_ETFS);
+        const results = await Promise.all(
+          etfs.map((etf) =>
+            getMarketData(etf, 10, 30, "1d", "1mo", true).catch(() => null)
+          )
+        );
+        for (let i = 0; i < etfs.length; i++) {
+          const closes = results[i]?.closes;
+          if (Array.isArray(closes) && closes.length >= 6) {
+            sectorCloses[etfs[i]] = closes;
+          }
+        }
+        if (Object.keys(sectorCloses).length > 0) {
+          sectorBreadth = computeSectorBreadthSnapshot(
+            spyCloses,
+            sectorCloses,
+            nowMs
+          );
+        }
+      }
+    } catch (err) {
+      logger.warn("Unable to compute sectorBreadth snapshot:", err);
+    }
     const sanitizedAssessment = sanitizeNonFiniteNumbers({
       ...assessment,
       macroCatalysts: upcomingCatalysts,
       catalystCalendarSource: "Deterministic US Macro Calendar",
       catalystUpdatedAt: nowMs,
+      ...(sectorBreadth ? { sectorBreadth } : {}),
       timestamp: nowMs,
     });
     await db.collection("macro_assessments").doc(dateStr)

@@ -26,6 +26,7 @@ import 'package:robinhood_options_mobile/model/strategy_archetype.dart';
 import 'package:robinhood_options_mobile/model/earnings_iv_crush_model.dart';
 import 'package:robinhood_options_mobile/services/earnings_blackout_service.dart';
 import 'package:robinhood_options_mobile/services/macro_event_blackout_service.dart';
+import 'package:robinhood_options_mobile/services/sector_velocity_service.dart';
 import 'package:robinhood_options_mobile/services/strategy_drift_monitor_service.dart';
 import 'package:robinhood_options_mobile/model/agentic_trading_config.dart';
 import 'package:robinhood_options_mobile/services/agentic_trading_brokerage_service_factory.dart';
@@ -135,6 +136,25 @@ class AgenticTradingProvider with ChangeNotifier {
   Future<List<dynamic>> Function(String symbol)? earningsLookupOverride;
   @visibleForTesting
   bool? tradingSessionAllowedOverride;
+
+  /// Returns the latest cross-asset SPDR sector velocity snapshot from
+  /// [macroAssessment], if available.
+  SectorBreadthSnapshot? get sectorBreadthSnapshot =>
+      _macroAssessment?.sectorBreadth;
+
+  /// Evaluates [symbol] against the 11-sector SPDR relative velocity gate.
+  SectorGateResult evaluateSectorVelocityGate({
+    required String symbol,
+    String? sectorHint,
+    SectorBreadthSnapshot? snapshotOverride,
+  }) {
+    return SectorVelocityService.evaluatePreEntryGate(
+      enabled: _config.enableSectorBreadthFilter,
+      symbol: symbol,
+      sectorHint: sectorHint,
+      snapshot: snapshotOverride ?? _macroAssessment?.sectorBreadth,
+    );
+  }
 
   /// Evaluates the configured Tier-1 Macro Catalyst Blackout window using
   /// cached `macroAssessment` catalyst timestamps or deterministic fallback.
@@ -685,6 +705,85 @@ class AgenticTradingProvider with ChangeNotifier {
           'Real Estate (XLRE)',
           'Consumer Staples (XLP)'
         ],
+      ),
+      sectorBreadth: SectorBreadthSnapshot(
+        sectors: const [
+          SectorVelocityItem(
+            etf: 'XLK',
+            sectorName: 'Technology',
+            return5d: 0.032,
+            return20d: 0.068,
+            relative5dVsSpy: 0.021,
+            relative20dVsSpy: 0.034,
+            velocityScore: 0.026,
+            alignment: SectorAlignment.leading,
+          ),
+          SectorVelocityItem(
+            etf: 'XLC',
+            sectorName: 'Communication Services',
+            return5d: 0.025,
+            return20d: 0.052,
+            relative5dVsSpy: 0.014,
+            relative20dVsSpy: 0.018,
+            velocityScore: 0.016,
+            alignment: SectorAlignment.leading,
+          ),
+          SectorVelocityItem(
+            etf: 'XLF',
+            sectorName: 'Financials',
+            return5d: 0.019,
+            return20d: 0.044,
+            relative5dVsSpy: 0.008,
+            relative20dVsSpy: 0.010,
+            velocityScore: 0.009,
+            alignment: SectorAlignment.leading,
+          ),
+          SectorVelocityItem(
+            etf: 'XLI',
+            sectorName: 'Industrials',
+            return5d: 0.011,
+            return20d: 0.031,
+            relative5dVsSpy: 0.0,
+            relative20dVsSpy: -0.003,
+            velocityScore: -0.001,
+            alignment: SectorAlignment.neutral,
+          ),
+          SectorVelocityItem(
+            etf: 'XLE',
+            sectorName: 'Energy',
+            return5d: 0.004,
+            return20d: 0.018,
+            relative5dVsSpy: -0.007,
+            relative20dVsSpy: -0.016,
+            velocityScore: -0.011,
+            alignment: SectorAlignment.neutral,
+          ),
+          SectorVelocityItem(
+            etf: 'XLU',
+            sectorName: 'Utilities',
+            return5d: -0.012,
+            return20d: -0.015,
+            relative5dVsSpy: -0.023,
+            relative20dVsSpy: -0.049,
+            velocityScore: -0.033,
+            alignment: SectorAlignment.lagging,
+          ),
+          SectorVelocityItem(
+            etf: 'XLRE',
+            sectorName: 'Real Estate',
+            return5d: -0.016,
+            return20d: -0.022,
+            relative5dVsSpy: -0.027,
+            relative20dVsSpy: -0.056,
+            velocityScore: -0.039,
+            alignment: SectorAlignment.lagging,
+          ),
+        ],
+        spyReturn5d: 0.011,
+        spyReturn20d: 0.034,
+        breadthPositive20dRatio: 0.71,
+        breadthOutperformingSpyRatio: 0.43,
+        computedAtUtc: DateTime.now().toUtc(),
       ),
       assetAllocation: AssetAllocation(
         equity: '65%',
@@ -3541,6 +3640,28 @@ class AgenticTradingProvider with ChangeNotifier {
               '🚫 Macro catalyst blackout active: '
               '${macroBlackout.rejectionReason}',
             );
+          }
+        }
+        if (isAccepted) {
+          final sym = (signal['symbol'] ?? '').toString().toUpperCase();
+          if (sym.isNotEmpty) {
+            final sectorGate = evaluateSectorVelocityGate(
+              symbol: sym,
+              sectorHint: signal['sector']?.toString(),
+            );
+            processedSignal['sectorAlignment'] = sectorGate.alignment.name;
+            if (sectorGate.sectorEtf != null) {
+              processedSignal['sectorEtf'] = sectorGate.sectorEtf;
+            }
+            if (sectorGate.velocityScore != null) {
+              processedSignal['sectorVelocityScore'] = sectorGate.velocityScore;
+            }
+            if (sectorGate.isBlocked) {
+              isAccepted = false;
+              rejectionReason = sectorGate.rejectionReason;
+              processedSignal['sectorBreadthBlocked'] = true;
+              _log('🚫 ${sectorGate.rejectionReason} for $sym');
+            }
           }
         }
         if (isAccepted && _config.earningsBlackoutEnabled) {

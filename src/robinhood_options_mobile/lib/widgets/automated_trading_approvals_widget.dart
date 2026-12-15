@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:robinhood_options_mobile/services/earnings_blackout_service.dart';
 import 'package:robinhood_options_mobile/widgets/earnings_blackout_badge.dart';
 import 'package:robinhood_options_mobile/widgets/macro_blackout_badge.dart';
+import 'package:robinhood_options_mobile/widgets/sector_alignment_badge.dart';
 import 'package:flutter/services.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_analytics/firebase_analytics.dart';
@@ -1090,12 +1091,28 @@ class _AutomatedTradingApprovalsWidgetState
                                   proposal.symbol,
                                 ) ??
                                 const EarningsBlackoutResult(isBlocked: false);
-                        if (!blackout.isBlackoutActive) {
+                        final sectorGate = provider?.evaluateSectorVelocityGate(
+                          symbol: proposal.symbol,
+                          sectorHint: proposal.rawMap['sector']?.toString(),
+                        );
+                        final showSector = sectorGate != null &&
+                            sectorGate.sectorEtf != null &&
+                            provider?.sectorBreadthSnapshot != null;
+                        if (!blackout.isBlackoutActive && !showSector) {
                           return const SizedBox.shrink();
                         }
                         return Padding(
                           padding: const EdgeInsets.only(top: 6),
-                          child: EarningsBlackoutBadge(blackout: blackout),
+                          child: Wrap(
+                            spacing: 6,
+                            runSpacing: 4,
+                            children: [
+                              if (blackout.isBlackoutActive)
+                                EarningsBlackoutBadge(blackout: blackout),
+                              if (showSector)
+                                SectorAlignmentBadge(gate: sectorGate),
+                            ],
+                          ),
                         );
                       },
                     ),

@@ -1161,6 +1161,7 @@ class TradeSignalsProvider with ChangeNotifier {
       'macroEventBlackoutEnabled': config.macroEventBlackoutEnabled,
       'macroPreEventMinutes': config.macroPreEventMinutes,
       'macroPostEventMinutes': config.macroPostEventMinutes,
+      'enableSectorBreadthFilter': config.enableSectorBreadthFilter,
       'rsiExitEnabled': config.strategyConfig.rsiExitEnabled,
       'rsiExitThreshold': config.strategyConfig.rsiExitThreshold,
       'signalStrengthExitEnabled':

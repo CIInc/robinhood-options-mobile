@@ -161,7 +161,8 @@ Optional parameters:
        a concise summary, acceptance criteria, test/analyzer evidence, and visual
        evidence for UI work. Add `Closes #<issue-num>` to the PR body when there
        is a linked issue.
-     - Comment on the issue with verification output, **full-screen** UI screenshots (avoid cropping; Definition of Done for UI tasks — use Demo Mode whenever possible and sign out of personal/admin Firebase accounts if needed, embed sanitized images under `docs/images/` in `docs/*.md` when visual context helps documentation, and keep raw run artifacts untracked; always remove, mask, or blur out any sensitive information such as account numbers, real balances, avatars/emails, admin panels, tokens, or PII from images before posting or committing to docs), and the PR link, but leave
+     - Check for an already-booted/currently running simulator or device (`xcrun simctl list devices booted` / `xcrun simctl io <udid> screenshot ...`) before deciding to launch a new `flutter run` build & debug session, and reuse it whenever possible.
+    - Comment on the issue with verification output, **full-screen** UI screenshots (avoid cropping; Definition of Done for UI tasks — use Demo Mode whenever possible and sign out of personal/admin Firebase accounts if needed, embed sanitized images under `docs/images/` in `docs/*.md` when visual context helps documentation, and keep raw run artifacts untracked; always remove, mask, or blur out any sensitive information such as account numbers, real balances, avatars/emails, admin panels, tokens, or PII from images before posting or committing to docs), and the PR link, but leave
        the issue open and do not merge the PR. GitHub closes the issue
        automatically after the PR is merged, and `ROADMAP.md` on `main` updates
        atomically on merge.

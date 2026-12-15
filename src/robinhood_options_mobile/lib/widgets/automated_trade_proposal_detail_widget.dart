@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:robinhood_options_mobile/services/earnings_blackout_service.dart';
 import 'package:robinhood_options_mobile/widgets/earnings_blackout_badge.dart';
+import 'package:robinhood_options_mobile/widgets/sector_alignment_badge.dart';
 import 'package:flutter/services.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_analytics/firebase_analytics.dart';
@@ -926,15 +927,35 @@ class _AutomatedTradeProposalDetailWidgetState
                       _proposal.symbol,
                     ) ??
                     const EarningsBlackoutResult(isBlocked: false);
-                if (!blackout.isBlackoutActive) {
+                final sectorGate = provider?.evaluateSectorVelocityGate(
+                  symbol: _proposal.symbol,
+                  sectorHint: _proposal.rawMap['sector']?.toString(),
+                );
+                final showSector = sectorGate != null &&
+                    sectorGate.sectorEtf != null &&
+                    provider?.sectorBreadthSnapshot != null;
+                if (!blackout.isBlackoutActive && !showSector) {
                   return const SizedBox.shrink();
                 }
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: 14.0),
-                  child: EarningsBlackoutBadge(
-                    blackout: blackout,
-                    expanded: true,
-                  ),
+                return Column(
+                  children: [
+                    if (blackout.isBlackoutActive)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 10.0),
+                        child: EarningsBlackoutBadge(
+                          blackout: blackout,
+                          expanded: true,
+                        ),
+                      ),
+                    if (showSector)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 14.0),
+                        child: SectorAlignmentBadge(
+                          gate: sectorGate,
+                          expanded: true,
+                        ),
+                      ),
+                  ],
                 );
               },
             ),

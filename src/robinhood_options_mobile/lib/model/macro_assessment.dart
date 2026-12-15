@@ -1,4 +1,5 @@
 import 'package:robinhood_options_mobile/services/macro_event_blackout_service.dart';
+import 'package:robinhood_options_mobile/services/sector_velocity_service.dart';
 
 class SignalDivergence {
   final int bullishCount;
@@ -40,6 +41,7 @@ class MacroAssessment {
   final List<MacroCatalystEvent> macroCatalysts;
   final String? catalystCalendarSource;
   final DateTime? catalystUpdatedAt;
+  final SectorBreadthSnapshot? sectorBreadth;
 
   MacroAssessment({
     required this.status,
@@ -58,6 +60,7 @@ class MacroAssessment {
     this.macroCatalysts = const [],
     this.catalystCalendarSource,
     this.catalystUpdatedAt,
+    this.sectorBreadth,
   });
 
   /// Canonical economic cycle phase: Expansion, Late-Cycle, or Recession Watch
@@ -173,6 +176,10 @@ class MacroAssessment {
               isUtc: true,
             )
           : null,
+      sectorBreadth: map['sectorBreadth'] is Map
+          ? SectorBreadthSnapshot.fromMap(
+              Map<String, dynamic>.from(map['sectorBreadth']))
+          : null,
     );
   }
 
@@ -193,6 +200,7 @@ class MacroAssessment {
     List<MacroCatalystEvent>? macroCatalysts,
     String? catalystCalendarSource,
     DateTime? catalystUpdatedAt,
+    SectorBreadthSnapshot? sectorBreadth,
   }) {
     return MacroAssessment(
       status: status ?? this.status,
@@ -212,6 +220,7 @@ class MacroAssessment {
       catalystCalendarSource:
           catalystCalendarSource ?? this.catalystCalendarSource,
       catalystUpdatedAt: catalystUpdatedAt ?? this.catalystUpdatedAt,
+      sectorBreadth: sectorBreadth ?? this.sectorBreadth,
     );
   }
 }
