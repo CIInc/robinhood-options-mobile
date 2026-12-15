@@ -5898,8 +5898,12 @@ class _AgenticTradingSettingsWidgetState
           ),
         ),
         const SizedBox(height: 8),
-        SwitchListTile(
-          key: const ValueKey('autoDemoteToPaperOnDrift'),
+        _buildSwitchListTile(
+          'autoDemoteToPaperOnDrift',
+          'Auto-Demote to Paper on Drift',
+          'Reverts Live auto-trading to Paper mode if win-rate or drawdown drifts >2σ from backtest baseline.',
+          agenticTradingProvider,
+          defaultValue: false,
           value: agenticTradingProvider.config.autoDemoteToPaperOnDrift,
           onChanged: (value) {
             final newConfig = _createFullConfigFromSettings(
@@ -5910,40 +5914,14 @@ class _AgenticTradingSettingsWidgetState
             );
             agenticTradingProvider.updateConfig(newConfig, widget.userDocRef);
           },
-          title: Text(
-            'Auto-Demote to Paper on Drift',
-            style: TextStyle(
-              fontWeight: FontWeight.w600,
-              fontSize: 14,
-              color: Theme.of(context).colorScheme.onSurface,
-            ),
-          ),
-          subtitle: Text(
-            'Reverts Live auto-trading to Paper mode if win-rate or drawdown drifts >2σ from backtest baseline.',
-            style: TextStyle(
-              fontSize: 12,
-              color: Theme.of(context)
-                  .colorScheme
-                  .onSurfaceVariant
-                  .withValues(alpha: 0.8),
-            ),
-          ),
-          contentPadding: EdgeInsets.zero,
         ),
-        const SizedBox(height: 8),
-        SwitchListTile(
-          key: const ValueKey('earningsBlackoutEnabled'),
+        _buildSwitchListTile(
+          'earningsBlackoutEnabled',
+          'Earnings Blackout Gate',
+          'Pause automated BUY entries within ${agenticTradingProvider.config.earningsBlackoutDays} days of corporate earnings.',
+          agenticTradingProvider,
           value: agenticTradingProvider.config.earningsBlackoutEnabled,
-          onChanged: (value) {
-            final newConfig = _createFullConfigFromSettings(
-              agenticTradingProvider,
-              baseConfig: agenticTradingProvider.config.copyWith(
-                earningsBlackoutEnabled: value,
-              ),
-            );
-            agenticTradingProvider.updateConfig(newConfig, widget.userDocRef);
-          },
-          title: Row(
+          titleWidget: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               Flexible(
@@ -5951,7 +5929,7 @@ class _AgenticTradingSettingsWidgetState
                   'Earnings Blackout Gate',
                   style: TextStyle(
                     fontWeight: FontWeight.w600,
-                    fontSize: 14,
+                    fontSize: 15,
                     color: Theme.of(context).colorScheme.onSurface,
                   ),
                 ),
@@ -5975,54 +5953,48 @@ class _AgenticTradingSettingsWidgetState
               ),
             ],
           ),
-          subtitle: Text(
-            'Pause automated BUY entries within ${agenticTradingProvider.config.earningsBlackoutDays} days of corporate earnings.',
-            style: TextStyle(
-              fontSize: 12,
-              color: Theme.of(context)
-                  .colorScheme
-                  .onSurfaceVariant
-                  .withValues(alpha: 0.8),
-            ),
-          ),
-          contentPadding: EdgeInsets.zero,
-        ),
-        if (agenticTradingProvider.config.earningsBlackoutEnabled)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8.0),
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 4,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Text(
-                  'Blackout Window:',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
+          onChanged: (value) {
+            final newConfig = _createFullConfigFromSettings(
+              agenticTradingProvider,
+              baseConfig: agenticTradingProvider.config.copyWith(
+                earningsBlackoutEnabled: value,
+              ),
+            );
+            agenticTradingProvider.updateConfig(newConfig, widget.userDocRef);
+          },
+          extraContent: Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(
+                'Blackout Window:',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
-                for (final days in [1, 3, 5, 7])
-                  ChoiceChip(
-                    label: Text('${days}d'),
-                    selected:
-                        agenticTradingProvider.config.earningsBlackoutDays ==
-                            days,
-                    onSelected: (_) {
-                      final newConfig = _createFullConfigFromSettings(
-                        agenticTradingProvider,
-                        baseConfig: agenticTradingProvider.config.copyWith(
-                          earningsBlackoutDays: days,
-                        ),
-                      );
-                      agenticTradingProvider.updateConfig(
-                          newConfig, widget.userDocRef);
-                    },
-                  ),
-              ],
-            ),
+              ),
+              for (final days in [1, 3, 5, 7])
+                ChoiceChip(
+                  label: Text('${days}d'),
+                  selected:
+                      agenticTradingProvider.config.earningsBlackoutDays ==
+                          days,
+                  onSelected: (_) {
+                    final newConfig = _createFullConfigFromSettings(
+                      agenticTradingProvider,
+                      baseConfig: agenticTradingProvider.config.copyWith(
+                        earningsBlackoutDays: days,
+                      ),
+                    );
+                    agenticTradingProvider.updateConfig(
+                        newConfig, widget.userDocRef);
+                  },
+                ),
+            ],
           ),
-        const SizedBox(height: 16),
+        ),
+        const SizedBox(height: 4),
 
         // -------------------------------------------------------------
         // Pillar 3: Macro & Market Defense (Regime & IV Filters)
@@ -7003,20 +6975,15 @@ class _AgenticTradingSettingsWidgetState
           onEditCustomIndicator: _editCustomIndicator,
           onRemoveCustomIndicator: _removeCustomIndicator,
         ),
-        const Divider(height: 24),
-        SwitchListTile(
-          key: const ValueKey('preEarningsIvHarvesterEnabled'),
+        const SizedBox(height: 16),
+        _buildSwitchListTile(
+          'preEarningsIvHarvesterEnabled',
+          'Pre-Earnings IV Expansion Harvester',
+          'Opt-in: enter calendar/straddle ${agenticTradingProvider.config.preEarningsIvEntryMinDays}–${agenticTradingProvider.config.preEarningsIvEntryMaxDays}d pre-earnings and auto-exit ${agenticTradingProvider.config.preEarningsIvExitHoursBefore}h before report.',
+          agenticTradingProvider,
+          defaultValue: false,
           value: agenticTradingProvider.config.preEarningsIvHarvesterEnabled,
-          onChanged: (value) {
-            final newConfig = _createFullConfigFromSettings(
-              agenticTradingProvider,
-              baseConfig: agenticTradingProvider.config.copyWith(
-                preEarningsIvHarvesterEnabled: value,
-              ),
-            );
-            agenticTradingProvider.updateConfig(newConfig, widget.userDocRef);
-          },
-          title: Row(
+          titleWidget: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               Flexible(
@@ -7024,7 +6991,7 @@ class _AgenticTradingSettingsWidgetState
                   'Pre-Earnings IV Expansion Harvester',
                   style: TextStyle(
                     fontWeight: FontWeight.w600,
-                    fontSize: 14,
+                    fontSize: 15,
                     color: Theme.of(context).colorScheme.onSurface,
                   ),
                 ),
@@ -7048,17 +7015,15 @@ class _AgenticTradingSettingsWidgetState
               ),
             ],
           ),
-          subtitle: Text(
-            'Opt-in: enter calendar/straddle ${agenticTradingProvider.config.preEarningsIvEntryMinDays}–${agenticTradingProvider.config.preEarningsIvEntryMaxDays}d pre-earnings and auto-exit ${agenticTradingProvider.config.preEarningsIvExitHoursBefore}h before report.',
-            style: TextStyle(
-              fontSize: 12,
-              color: Theme.of(context)
-                  .colorScheme
-                  .onSurfaceVariant
-                  .withValues(alpha: 0.8),
-            ),
-          ),
-          contentPadding: EdgeInsets.zero,
+          onChanged: (value) {
+            final newConfig = _createFullConfigFromSettings(
+              agenticTradingProvider,
+              baseConfig: agenticTradingProvider.config.copyWith(
+                preEarningsIvHarvesterEnabled: value,
+              ),
+            );
+            agenticTradingProvider.updateConfig(newConfig, widget.userDocRef);
+          },
         ),
       ],
     );
