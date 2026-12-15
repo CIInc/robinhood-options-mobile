@@ -230,7 +230,10 @@ def infer_roadmap_version(
 
     referenced_issues: set[str] = set()
     for subj in commit_subjects or []:
-        referenced_issues.update(re.findall(r"#(\d+)\b", str(subj or "")))
+        text = str(subj or "").strip()
+        if re.match(r"^(?:docs|chore\(release\))\b", text, re.IGNORECASE):
+            continue
+        referenced_issues.update(re.findall(r"#(\d+)\b", text))
     for pr in merged_prs or []:
         referenced_issues.update(
             re.findall(r"#(\d+)\b", str(pr.get("title", "") or ""))
@@ -251,10 +254,11 @@ def infer_roadmap_version(
         ver_tuple = tuple(int(g) for g in match.groups())
         ver_str = f"{ver_tuple[0]}.{ver_tuple[1]}.{ver_tuple[2]}"
 
-        section_issues = set(re.findall(r"#(\d+)\b", body))
+        checked_lines = re.findall(r"^- \[x\].*$", body, re.MULTILINE)
+        section_issues = set(re.findall(r"#(\d+)\b", "\n".join(checked_lines)))
         matches_issue = bool(referenced_issues & section_issues)
 
-        checked_count = len(re.findall(r"^- \[x\]", body, re.MULTILINE))
+        checked_count = len(checked_lines)
         unchecked_count = len(re.findall(r"^- \[ \]", body, re.MULTILINE))
         milestone_complete = checked_count > 0 and unchecked_count == 0
 

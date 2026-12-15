@@ -1024,6 +1024,23 @@ class ReleasePlannerCohortTest(unittest.TestCase):
         self.assertEqual(patch_plan["target_build"], 225)
         self.assertEqual(patch_plan["bump_applied"], "patch")
 
+    def test_roadmap_version_ignores_unchecked_items_and_docs_commits(self):
+        roadmap = (
+            "### v0.68.0: Signal Quality (Target: Q2 2027)\n"
+            "- [x] Macro catalyst blackout (#363)\n\n"
+            "### v0.70.0: AI Strategy Copilot (Target: Q3 2027)\n"
+            "- [ ] Lock-screen privacy (#365)\n"
+            "- [ ] Investor groups 2.0 (#366)\n"
+        )
+        inferred = rp.infer_roadmap_version(
+            roadmap,
+            commit_subjects=[
+                "docs(roadmap): record ideated v0.68-v0.70 items (#363, #364, #365, #366)",
+                "feat(trading): add scheduled macro catalyst blackout guard (#363)",
+            ],
+        )
+        self.assertEqual(inferred, ("0.68.0", (0, 68, 0)))
+
 
 if __name__ == "__main__":
     unittest.main()
