@@ -4,8 +4,6 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
-## [0.70.0] - 2026-12-15
-
 ### Added
 - **Scheduled Macro Catalyst Blackout & Pre-Event Volatility Guard ([#363](https://github.com/CIInc/robinhood-options-mobile/issues/363)):** Added `MacroEventBlackoutService` (`lib/services/macro_event_blackout_service.dart`) with DST-aware Eastern Time (`America/New_York`) scheduling for Tier-1 market-wide catalysts (`FOMC`, `CPI`, `PCE`, `NFP`, `OPEX`) and stale-calendar fallback provenance; added opt-in `macroEventBlackoutEnabled`, `macroPreEventMinutes` (default `60`), and `macroPostEventMinutes` (default `30`) in `AgenticTradingConfig` and `AgenticTradingSettingsWidget`; enforced pre-entry BUY gating in `AgenticTradingProvider.autoTrade` and Cloud Functions `performTradeProposal` (`evaluateMacroEventBlackout` in `functions/src/agentic-trading.ts`, plus cached `macroCatalysts` persistence in `functions/src/macro-agent.ts`); surfaced `MacroBlackoutBadge` (`lib/widgets/macro_blackout_badge.dart`) and Tier-1 catalyst countdown schedules across `MacroAssessmentWidget`, `MacroAssessmentDashboardWidget`, `AutomatedTradingApprovalsWidget`, and `PortfolioAlertService` (Action Center); and added unit, widget, and Jest tests (`test/macro_event_blackout_test.dart`, `functions/tests/macro_event_blackout.test.ts`).
 
