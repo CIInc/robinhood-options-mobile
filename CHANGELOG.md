@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.75.1] - 2026-12-16
+
+### Changed
+- chore(appcheck): activate debug App Check providers in kDebugMode & mark #351 complete (#350)
+
 ## [0.75.0] - 2026-12-16
 
 ### Added
