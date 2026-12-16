@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.75.2] - 2026-12-16
+
+### Fixed
+- fix(appcheck,ui): add iOS App Attest entitlement (#350) & improve Search macro card legibility
+
 ## [0.75.1] - 2026-12-16
 
 ### Changed
