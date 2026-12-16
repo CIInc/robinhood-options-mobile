@@ -150,13 +150,16 @@ Future<void> main() async {
     return;
   }
 
-  if (!kIsWeb && !kDebugMode) {
+  if (!kIsWeb) {
     await _awaitStartupStep(
         'App Check',
         () => FirebaseAppCheck.instance.activate(
-              providerAndroid: const AndroidPlayIntegrityProvider(),
-              providerApple:
-                  const AppleAppAttestWithDeviceCheckFallbackProvider(),
+              providerAndroid: kDebugMode
+                  ? const AndroidDebugProvider()
+                  : const AndroidPlayIntegrityProvider(),
+              providerApple: kDebugMode
+                  ? const AppleDebugProvider()
+                  : const AppleAppAttestWithDeviceCheckFallbackProvider(),
             ),
         deadline: startupDeadline);
   }

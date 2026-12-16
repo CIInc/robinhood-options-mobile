@@ -506,10 +506,14 @@ class AgenticTradingBackgroundService {
       );
     }
     await _recordLocalEvent(event: 'firebase_ready');
-    if (harness == null && !kIsWeb && !kDebugMode) {
+    if (harness == null && !kIsWeb) {
       await FirebaseAppCheck.instance.activate(
-        providerAndroid: const AndroidPlayIntegrityProvider(),
-        providerApple: const AppleAppAttestWithDeviceCheckFallbackProvider(),
+        providerAndroid: kDebugMode
+            ? const AndroidDebugProvider()
+            : const AndroidPlayIntegrityProvider(),
+        providerApple: kDebugMode
+            ? const AppleDebugProvider()
+            : const AppleAppAttestWithDeviceCheckFallbackProvider(),
       );
     }
     await _recordLocalEvent(event: 'app_check_ready');

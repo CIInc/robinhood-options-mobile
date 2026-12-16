@@ -45,8 +45,8 @@ This document outlines the planned features, enhancements, and delivery mileston
 **Last reviewed:** December 14, 2026 · **Current app version:** 0.62.15
 
 ### Quick Stats
-- **Completed checklist items:** 88 checked boxes (500+ sub-features)
-- **Planned checklist items:** 44 actionable tasks across focused semantic minor releases (`v0.63.0`–`v0.66.0`: 1, `v0.67.0`–`v0.69.0`: 7, `v0.70.0`–`v0.75.0`: 30, `v1.0.0+` Exploratory: 6)
+- **Completed checklist items:** 89 checked boxes (500+ sub-features)
+- **Planned checklist items:** 43 actionable tasks across focused semantic minor releases (`v0.63.0`–`v0.66.0`: 1, `v0.67.0`–`v0.69.0`: 6, `v0.70.0`–`v0.75.0`: 30, `v1.0.0+` Exploratory: 6)
 - **GitHub issues:** 164 total — 49 open and 115 closed (as of December 14, 2026)
 - **Planning focus:** Uphold reliability, client-side credential security, and test coverage over speculative breadth; prioritize execution safety, risk circuit breakers, and institutional derivatives analytics.
 
@@ -157,7 +157,7 @@ RealizeAlpha follows **Semantic Versioning (`MAJOR.MINOR.PATCH`)** for planned w
 
 ### v0.68.0: Signal Quality & Macro Intelligence (Target: Q2 2027)
 
-- [ ] **Official Macroeconomic Ingestion: Government CPI & PCE via FRED API / Gemini Macro Callable** ([#351](https://github.com/CIInc/robinhood-options-mobile/issues/351), [Tracking: #137](https://github.com/CIInc/robinhood-options-mobile/issues/137)):
+- [x] **Official Macroeconomic Ingestion: Government CPI & PCE via FRED API / Gemini Macro Callable** ([#351](https://github.com/CIInc/robinhood-options-mobile/issues/351), [Tracking: #137](https://github.com/CIInc/robinhood-options-mobile/issues/137)):
   - Ingest official headline CPI YoY (`CPIAUCSL`), Core CPI YoY (`CPILFESL`), and Core PCE (`PCEPILFE`) directly from St. Louis Fed FRED or a dedicated Gemini Macro Callable.
   - Cache monthly releases in Firestore under `macroAssessment/officialInflation` with 30-day TTL.
   - Surface official government inflation statistics and last-release timestamps alongside market-implied TIPS Breakeven expectations in `MacroAssessmentDashboardWidget` and `MacroAssessmentWidget`.
