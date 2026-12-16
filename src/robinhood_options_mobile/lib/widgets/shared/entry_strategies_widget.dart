@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:robinhood_options_mobile/model/custom_indicator_config.dart';
+import 'package:robinhood_options_mobile/services/indicator_collinearity_service.dart';
 import 'package:robinhood_options_mobile/widgets/indicator_documentation_widget.dart';
 
 class IndicatorMetadata {
@@ -196,8 +197,7 @@ class EntryStrategiesWidget extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 12),
-        ...enabledIndicators.keys
-            .map((key) => _buildIndicatorToggle(context, key)),
+        ..._buildClusteredIndicatorToggles(context),
         // const SizedBox(height: 16),
         _buildSubsectionTitle(context, 'Configuration'),
 
@@ -634,6 +634,122 @@ class EntryStrategiesWidget extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  List<Widget> _buildClusteredIndicatorToggles(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final baseline = IndicatorCollinearityService.defaultBaseline();
+    final warnings = IndicatorCollinearityService.detectSelectedCollinearity(
+      enabledIndicators,
+      baseline,
+    );
+    final grouped = IndicatorCollinearityService.groupedByCluster();
+    final knownKeys = <String>{
+      for (final meta in IndicatorCollinearityService.indicatorCatalog)
+        meta.key,
+    };
+    final otherKeys =
+        enabledIndicators.keys.where((k) => !knownKeys.contains(k)).toList();
+
+    final widgets = <Widget>[];
+    if (warnings.isNotEmpty) {
+      final top = warnings.first;
+      widgets.add(
+        Container(
+          width: double.infinity,
+          margin: const EdgeInsets.only(bottom: 12),
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            color: Colors.amber.withValues(alpha: 0.14),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: Colors.amber.shade700.withValues(alpha: 0.45),
+            ),
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                Icons.warning_amber_rounded,
+                size: 18,
+                color: Colors.amber.shade800,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Collinearity Alert: ${warnings.length} active pair(s) '
+                  'exceed |r| > 0.80 (e.g. ${top.labelA} & ${top.labelB}: '
+                  '${top.correlation.toStringAsFixed(2)}). Prefer 1 factor per '
+                  'cluster to avoid signal inflation.',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: theme.brightness == Brightness.dark
+                        ? Colors.amber.shade200
+                        : Colors.amber.shade900,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    for (final cluster in IndicatorCluster.values) {
+      final clusterKeys = grouped[cluster]!
+          .map((m) => m.key)
+          .where((k) => enabledIndicators.containsKey(k))
+          .toList();
+      if (clusterKeys.isEmpty) continue;
+      final activeCount =
+          clusterKeys.where((k) => enabledIndicators[k] == true).length;
+      widgets.add(
+        Padding(
+          padding: const EdgeInsets.only(top: 4, bottom: 6),
+          child: Row(
+            children: [
+              Text(
+                '${cluster.displayName} Cluster',
+                style: theme.textTheme.labelMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: colorScheme.primary,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                '$activeCount/${clusterKeys.length} active',
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+      for (final key in clusterKeys) {
+        widgets.add(_buildIndicatorToggle(context, key));
+      }
+    }
+
+    if (otherKeys.isNotEmpty) {
+      widgets.add(
+        Padding(
+          padding: const EdgeInsets.only(top: 4, bottom: 6),
+          child: Text(
+            'Options & Flow',
+            style: theme.textTheme.labelMedium?.copyWith(
+              fontWeight: FontWeight.w700,
+              color: colorScheme.primary,
+            ),
+          ),
+        ),
+      );
+      for (final key in otherKeys) {
+        widgets.add(_buildIndicatorToggle(context, key));
+      }
+    }
+    return widgets;
   }
 
   Widget _buildIndicatorToggle(BuildContext context, String key) {

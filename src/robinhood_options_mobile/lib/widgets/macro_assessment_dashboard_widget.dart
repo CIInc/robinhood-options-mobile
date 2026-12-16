@@ -10,6 +10,7 @@ import 'package:robinhood_options_mobile/model/agentic_trading_provider.dart';
 import 'package:robinhood_options_mobile/model/brokerage_user.dart';
 import 'package:robinhood_options_mobile/model/macro_assessment.dart';
 import 'package:robinhood_options_mobile/model/user.dart';
+import 'package:robinhood_options_mobile/widgets/factor_collinearity_heatmap_widget.dart';
 import 'package:robinhood_options_mobile/widgets/macro_blackout_badge.dart';
 import 'package:robinhood_options_mobile/widgets/rebalancing_widget.dart';
 
@@ -777,6 +778,8 @@ class MacroAssessmentDashboardWidget extends StatelessWidget {
             tipsBreakeven: assessment.indicators.inflationExpectations?.value,
           ),
         ],
+        const SizedBox(height: 12),
+        const FactorCollinearityHeatmapWidget(symbol: 'SPY'),
         if (assessment.indicators.inflationExpectations != null) ...[
           const SizedBox(height: 12),
           buildIndicatorCard(

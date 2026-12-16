@@ -45,8 +45,8 @@ This document outlines the planned features, enhancements, and delivery mileston
 **Last reviewed:** December 14, 2026 · **Current app version:** 0.62.15
 
 ### Quick Stats
-- **Completed checklist items:** 89 checked boxes (500+ sub-features)
-- **Planned checklist items:** 43 actionable tasks across focused semantic minor releases (`v0.63.0`–`v0.66.0`: 1, `v0.67.0`–`v0.69.0`: 6, `v0.70.0`–`v0.75.0`: 30, `v1.0.0+` Exploratory: 6)
+- **Completed checklist items:** 90 checked boxes (500+ sub-features)
+- **Planned checklist items:** 42 actionable tasks across focused semantic minor releases (`v0.63.0`–`v0.66.0`: 1, `v0.67.0`–`v0.69.0`: 5, `v0.70.0`–`v0.75.0`: 30, `v1.0.0+` Exploratory: 6)
 - **GitHub issues:** 164 total — 49 open and 115 closed (as of December 14, 2026)
 - **Planning focus:** Uphold reliability, client-side credential security, and test coverage over speculative breadth; prioritize execution safety, risk circuit breakers, and institutional derivatives analytics.
 
@@ -168,7 +168,7 @@ RealizeAlpha follows **Semantic Versioning (`MAJOR.MINOR.PATCH`)** for planned w
   - Compute sector ETF relative momentum (5-day and 20-day return vs. SPY) and breadth metrics across the 11 major SPDR sector ETFs.
   - In `agentic-trading.ts` and `AgenticTradingProvider`, evaluate sector momentum before qualifying individual stock proposals, suppressing BUY proposals in decaying sectors and prioritizing leading sectors.
   - Display a Sector Alignment Badge (`Sector Leading 🟢`, `Sector Neutral ⚪`, `Sector Lagging 🔴`) in the Pending Approvals review interface.
-- [ ] **Multi-Indicator Signal Collinearity & Alpha Redundancy Heatmap** ([#305](https://github.com/CIInc/robinhood-options-mobile/issues/305), [Tracking: #137](https://github.com/CIInc/robinhood-options-mobile/issues/137)):
+- [x] **Multi-Indicator Signal Collinearity & Alpha Redundancy Heatmap** ([#305](https://github.com/CIInc/robinhood-options-mobile/issues/305), [Tracking: #137](https://github.com/CIInc/robinhood-options-mobile/issues/137)):
   - Compute pairwise Pearson correlation matrix and Variance Inflation Factor (VIF) across all 19 technical indicators over historical bars.
   - Group indicators into 5 orthogonal clusters (Trend, Momentum, Volatility, Volume, Structure) and apply VIF weighting in `agentic-trading.ts` so collinear oscillators do not artificially inflate signal confidence.
   - Surface an interactive $19 \times 19$ Factor Collinearity Heatmap in `BacktestingWidget` and `MacroAssessmentDashboardWidget`.

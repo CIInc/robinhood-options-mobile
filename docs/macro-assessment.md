@@ -90,4 +90,12 @@ To complement market-implied **10-Year TIPS Breakeven Expectations** (`TIP`), th
 ![Macro Assessment Economic Cycle Radar with Official CPI](images/macro-assessment/economic-cycle-official-cpi.png)
 
 ![Official Government Inflation and Policy Rate Card](images/macro-assessment/official-inflation-card.png)
+
+## Multi-Indicator Signal Collinearity & Alpha Redundancy Heatmap
+
+To prevent stacked, collinear indicators (e.g., `RSI`, `Stochastic %K`, `Williams %R`, `CCI`, `ROC`) from inflating strategy confidence, RealizeAlpha groups all 19 technical indicators into 5 orthogonal clusters (**Trend**, **Momentum**, **Volatility**, **Volume**, **Structure**) and computes a $19 \times 19$ pairwise Pearson correlation matrix and Variance Inflation Factor ($\text{VIF}_i = (R^{-1})_{ii}$):
+*   **Backend (`functions/src/indicator-collinearity.ts`):** Evaluates historical bars using index-bounded `evaluateAllIndicators(..., endIndex)` passes, detects `|r| > 0.80` redundant pairs, exposes `computeVifWeightedSignalScore`, and serves authenticated `getIndicatorCollinearity` calls.
+*   **On-Device & UI (`IndicatorCollinearityService` & `FactorCollinearityHeatmapWidget`):** Provides an interactive $19 \times 19$ heatmap with cluster filters, tap-to-inspect factor diagnostics, **Most Orthogonal Factors** ranking, and live `|r| > 0.80` collinearity warnings in `EntryStrategiesWidget`, `BacktestingWidget`, and `MacroAssessmentDashboardWidget`.
+
+![Multi-Indicator Signal Collinearity and Alpha Redundancy Heatmap](images/macro-assessment/factor-collinearity-heatmap.png)
 *   **Regime Transition Alerts:** Notifications when the macro score crosses key thresholds (e.g., crossing from Neutral to Risk Off).

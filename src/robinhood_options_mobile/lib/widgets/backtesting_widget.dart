@@ -17,6 +17,7 @@ import 'package:robinhood_options_mobile/model/backtesting_models.dart';
 import 'package:robinhood_options_mobile/model/user.dart';
 import 'package:robinhood_options_mobile/widgets/chart_time_series_widget.dart';
 import 'package:robinhood_options_mobile/widgets/custom_indicator_page.dart';
+import 'package:robinhood_options_mobile/widgets/factor_collinearity_heatmap_widget.dart';
 import 'package:robinhood_options_mobile/widgets/shared/entry_strategies_widget.dart';
 import 'package:robinhood_options_mobile/widgets/shared/exit_strategies_widget.dart';
 import 'package:robinhood_options_mobile/widgets/shared/strategy_list_widget.dart';
@@ -1186,6 +1187,19 @@ class BacktestRunTabState extends State<BacktestRunTab> {
                         onAddCustomIndicator: _addCustomIndicator,
                         onEditCustomIndicator: _editCustomIndicator,
                         onRemoveCustomIndicator: _removeCustomIndicator,
+                      ),
+                    ],
+                  ),
+                  _BacktestConfigSection(
+                    title: 'Signal Collinearity & Redundancy',
+                    icon: Icons.grid_on_rounded,
+                    initiallyExpanded: false,
+                    children: [
+                      FactorCollinearityHeatmapWidget(
+                        symbol: _symbolController.text.trim().isEmpty
+                            ? 'SPY'
+                            : _symbolController.text.trim().toUpperCase(),
+                        enabledIndicators: _enabledIndicators,
                       ),
                     ],
                   ),
