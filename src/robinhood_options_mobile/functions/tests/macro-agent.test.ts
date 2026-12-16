@@ -17,6 +17,7 @@ import {
   getMacroAssessmentCall,
   getMacroAiAnalysisCall,
   getMacroHistoryCall,
+  getOfficialInflationCall,
 } from "../src/macro-agent";
 
 describe("Macro Agent Cloud Functions Security Checks", () => {
@@ -88,6 +89,31 @@ describe("Macro Agent Cloud Functions Security Checks", () => {
         data: {},
       };
       const callFn = () => (getMacroHistoryCall as any).run(unauthReq);
+      await expect(callFn()).rejects.toThrow(HttpsError);
+      await expect(callFn()).rejects.toMatchObject({
+        code: "unauthenticated",
+      });
+    });
+  });
+
+  describe("getOfficialInflationCall", () => {
+    test("rejects unauthenticated requests (null auth)", async () => {
+      const unauthReq = {
+        auth: null,
+        data: { forceRefresh: true },
+      };
+      const callFn = () => (getOfficialInflationCall as any).run(unauthReq);
+      await expect(callFn()).rejects.toThrow(HttpsError);
+      await expect(callFn()).rejects.toMatchObject({
+        code: "unauthenticated",
+      });
+    });
+
+    test("rejects unauthenticated requests (undefined auth)", async () => {
+      const unauthReq = {
+        data: {},
+      };
+      const callFn = () => (getOfficialInflationCall as any).run(unauthReq);
       await expect(callFn()).rejects.toThrow(HttpsError);
       await expect(callFn()).rejects.toMatchObject({
         code: "unauthenticated",

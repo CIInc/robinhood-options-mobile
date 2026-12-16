@@ -269,23 +269,32 @@ class _MacroAssessmentWidgetState extends State<MacroAssessmentWidget> {
                       ],
                     ),
                   ),
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: colorScheme.surfaceContainerHighest
-                          .withValues(alpha: 0.4),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(
-                        color: colorScheme.outline.withValues(alpha: 0.2),
+                  Semantics(
+                    label: assessment.officialInflation?.cpiYoY != null
+                        ? 'Official CPI year over year ${assessment.effectiveInflationYoY.toStringAsFixed(1)} percent'
+                            '${assessment.officialInflation?.latestReleaseDate != null ? ', released ${assessment.officialInflation!.latestReleaseDate}' : ''}'
+                        : 'Inflation year over year ${assessment.effectiveInflationYoY.toStringAsFixed(1)} percent',
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: colorScheme.surfaceContainerHighest
+                            .withValues(alpha: 0.4),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: colorScheme.outline.withValues(alpha: 0.2),
+                        ),
                       ),
-                    ),
-                    child: Text(
-                      'Inflation YoY: ${assessment.effectiveInflationYoY.toStringAsFixed(1)}%',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        color: colorScheme.onSurface,
+                      child: Text(
+                        assessment.officialInflation?.cpiYoY != null
+                            ? 'CPI YoY: ${assessment.effectiveInflationYoY.toStringAsFixed(1)}%'
+                                '${assessment.officialInflation?.latestReleaseDate != null ? ' (${assessment.officialInflation!.latestReleaseDate})' : ''}'
+                            : 'Inflation YoY: ${assessment.effectiveInflationYoY.toStringAsFixed(1)}%',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: colorScheme.onSurface,
+                        ),
                       ),
                     ),
                   ),

@@ -135,6 +135,7 @@ export const verifySubscription = verifySubscriptionFunc;
 export const getMacroAssessment = macroAgent.getMacroAssessmentCall;
 export const getMacroAiAnalysis = macroAgent.getMacroAiAnalysisCall;
 export const getMacroHistory = macroAgent.getMacroHistoryCall;
+export const getOfficialInflation = macroAgent.getOfficialInflationCall;
 export const macroAssessmentCronJob = macroAgent.macroAssessmentCron;
 export const getQuotes = marketData.getQuotesCall;
 export const getFuturesSignals = futuresTrading.getFuturesSignals;

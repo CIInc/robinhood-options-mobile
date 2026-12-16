@@ -15,6 +15,10 @@ import {
   computeSectorBreadthSnapshot,
   SPDR_SECTOR_ETFS,
 } from "./sector-velocity";
+import {
+  getOfficialInflationData,
+  OfficialInflationData,
+} from "./fred-inflation";
 
 const db = getFirestore();
 const messaging = getMessaging();
@@ -56,6 +60,7 @@ export interface MacroAssessment {
   confidence: number; // 0-100, how confident are we in this assessment
   economicCycle?: "Expansion" | "Late-Cycle" | "Recession Watch";
   inflationYoY?: number;
+  officialInflation?: OfficialInflationData | null;
   signalDivergence: {
     bullishCount: number; // Count of bullish signals
     bearishCount: number; // Count of bearish signals
@@ -273,8 +278,11 @@ function calculateConfidence(
  * - PCR (10%): Sentiment
  * - HYG (8%): Credit health
  * - Others (12%): Gold, Oil, DXY, BTC, NYA, IWM
+ * @param {boolean} forceRefreshInflation Bypass 30-day cache for FRED data.
  */
-export async function getMacroAssessment(): Promise<MacroAssessment> {
+export async function getMacroAssessment(
+  forceRefreshInflation = false
+): Promise<MacroAssessment> {
   try {
     // Fetch VIX, TNX, SPY, and IRX (13 Week T-Bill)
     // We use "1d" interval and "1y" range to calculate SMAs
@@ -284,7 +292,7 @@ export async function getMacroAssessment(): Promise<MacroAssessment> {
     const [
       vixData, tnxData, spyData, qqqData, irxData, gldData, usoData, btcData,
       dxyData, hygData, pccrData, nyaData, iwmData, lqdData, eemData, hgfData,
-      moveData, kreData, rspData, fxiData, tipData,
+      moveData, kreData, rspData, fxiData, tipData, officialInflation,
     ] = await Promise.all([
       getMarketData("^VIX", 5, 20, "1d", "1y").catch((e) => {
         logger.error("Failed to fetch VIX data", e);
@@ -401,6 +409,10 @@ export async function getMacroAssessment(): Promise<MacroAssessment> {
       }),
       getMarketData("TIP", 20, 50, "1d", "1y").catch((e) => {
         logger.error("Failed to fetch TIP data", e);
+        return null;
+      }),
+      getOfficialInflationData(forceRefreshInflation).catch((e) => {
+        logger.warn("Failed to fetch official inflation data", e);
         return null;
       }),
     ]);
@@ -1436,12 +1448,21 @@ export async function getMacroAssessment(): Promise<MacroAssessment> {
       inflationYoY = 2.4;
     }
 
+    if (
+      officialInflation &&
+      typeof officialInflation.cpiYoY === "number" &&
+      Number.isFinite(officialInflation.cpiYoY)
+    ) {
+      inflationYoY = officialInflation.cpiYoY;
+    }
+
     return {
       status,
       score: finalScore,
       confidence: Math.round(confidence),
       economicCycle,
       inflationYoY,
+      officialInflation,
       signalDivergence: {
         bullishCount,
         bearishCount,
@@ -1921,7 +1942,7 @@ async function saveMacroAssessmentToHistory(assessment: MacroAssessment) {
 }
 
 export const getMacroAssessmentCall = onCall({
-  secrets: ["GEMINI_API_KEY", "TWELVE_DATA_API_KEY"],
+  secrets: ["GEMINI_API_KEY", "TWELVE_DATA_API_KEY", "FRED_API_KEY"],
 }, async (request) => {
   if (!request.auth || !request.auth.uid) {
     throw new HttpsError(
@@ -1965,7 +1986,7 @@ export const getMacroAssessmentCall = onCall({
   logger.info(`Generating new macro assessment for ${dateStr} ` +
     `(forceRefresh: ${forceRefresh}, ` +
     `includeAiAnalysis: ${includeAiAnalysis})`);
-  const assessment = await getMacroAssessment();
+  const assessment = await getMacroAssessment(forceRefresh);
 
   // Check if AI narrative is already cached in macro_narratives for today
   const scoreBucket = Math.floor(assessment.score / 5) * 5;
@@ -2072,7 +2093,7 @@ export const getMacroAiAnalysisCall = onCall({
 export const macroAssessmentCron = onSchedule({
   schedule: "0 16 * * *", // 4:00 PM ET daily
   timeZone: "America/New_York",
-  secrets: ["GEMINI_API_KEY"],
+  secrets: ["GEMINI_API_KEY", "FRED_API_KEY"],
   memory: "1GiB",
   timeoutSeconds: 300,
 }, async () => {
@@ -2089,6 +2110,20 @@ export const macroAssessmentCron = onSchedule({
   assessment.aiAnalysis = await getAiMacroAnalysis(assessment);
   await saveMacroAssessmentToHistory(assessment);
   logger.info("✅ Daily Macro Assessment Cron completed");
+});
+
+export const getOfficialInflationCall = onCall({
+  secrets: ["FRED_API_KEY"],
+}, async (request) => {
+  if (!request.auth || !request.auth.uid) {
+    throw new HttpsError(
+      "unauthenticated",
+      "Authentication is required to access official inflation data."
+    );
+  }
+  const forceRefresh = request.data?.forceRefresh === true;
+  const data = await getOfficialInflationData(forceRefresh);
+  return sanitizeNonFiniteNumbers(data);
 });
 
 export const getMacroHistoryCall = onCall({
