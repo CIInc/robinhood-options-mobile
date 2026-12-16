@@ -1245,6 +1245,8 @@ The Entry Engine evaluates market data to detect high-probability technical setu
 
 The engine features 19 institutional-grade technical indicators grouped into 5 orthogonal clusters (plus Gamma Exposure) that can be independently toggled. Selecting 1 indicator per cluster avoids `|r| > 0.80` intra-cluster redundancy:
 
+![Orthogonal Cluster Indicator Grouping](images/macro-assessment/clustered-indicators.png)
+
 | Cluster | Indicator Key | Display Label | Description & Default Condition |
 | --- | --- | --- | --- |
 | **Trend** | `priceMovement` | Price Movement | Moving average crossover and short-term price trend confirmation. |

@@ -4050,6 +4050,7 @@ export function evaluateAllIndicators(
     marketSlowPeriod?: number;
     customIndicators?: CustomIndicatorConfig[];
     enabledIndicators?: string[];
+    vifWeights?: Record<string, number>;
   } = {},
   gammaExposureResult?: IndicatorResult,
   endIndex = symbolData ? symbolData.closes.length : 0,
@@ -4353,7 +4354,13 @@ export function evaluateAllIndicators(
     if (!isEnabled(key)) continue;
 
     activeCount++;
-    const weight = weights[key] || 1.0;
+    const baseWeight = weights[key] || 1.0;
+    const rawVif = config.vifWeights?.[key];
+    const vifMult =
+      typeof rawVif === "number" && Number.isFinite(rawVif) && rawVif > 0 ?
+        Math.max(0.05, Math.min(1.0, rawVif)) :
+        1.0;
+    const weight = baseWeight * vifMult;
     totalWeight += weight;
     if (indicator.signal === "BUY") {
       buyCount++;

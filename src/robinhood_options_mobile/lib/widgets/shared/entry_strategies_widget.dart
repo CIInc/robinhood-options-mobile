@@ -677,17 +677,44 @@ class EntryStrategiesWidget extends StatelessWidget {
               ),
               const SizedBox(width: 8),
               Expanded(
-                child: Text(
-                  'Collinearity Alert: ${warnings.length} active pair(s) '
-                  'exceed |r| > 0.80 (e.g. ${top.labelA} & ${top.labelB}: '
-                  '${top.correlation.toStringAsFixed(2)}). Prefer 1 factor per '
-                  'cluster to avoid signal inflation.',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    fontWeight: FontWeight.w600,
-                    color: theme.brightness == Brightness.dark
-                        ? Colors.amber.shade200
-                        : Colors.amber.shade900,
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Collinearity Alert: ${warnings.length} active pair(s) '
+                      'exceed |r| > 0.80 (e.g. ${top.labelA} & ${top.labelB}: '
+                      '${top.correlation.toStringAsFixed(2)}). Prefer 1 factor per '
+                      'cluster to avoid signal inflation.',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: theme.brightness == Brightness.dark
+                            ? Colors.amber.shade200
+                            : Colors.amber.shade900,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    TextButton.icon(
+                      onPressed: () {
+                        final toDisable = IndicatorCollinearityService
+                            .suggestPrunedIndicators(
+                          enabledIndicators,
+                          baseline,
+                        );
+                        for (final key in toDisable) {
+                          onToggleIndicator(key, false);
+                        }
+                      },
+                      icon: const Icon(Icons.auto_fix_high, size: 15),
+                      label: const Text('Keep Best Orthogonal'),
+                      style: TextButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],

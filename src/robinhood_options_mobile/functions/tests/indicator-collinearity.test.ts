@@ -22,6 +22,7 @@ import {
   getIndicatorCollinearityCall,
   INDICATOR_CLUSTER_META,
 } from "../src/indicator-collinearity";
+import { evaluateAllIndicators } from "../src/technical-indicators";
 
 describe("Indicator Collinearity & VIF Engine", () => {
   test("defines 19 indicators across 5 orthogonal clusters", () => {
@@ -141,6 +142,27 @@ describe("Indicator Collinearity & VIF Engine", () => {
       expect(res.lookbackBars).toBe(25);
     }
   );
+
+  test("evaluateAllIndicators applies vifWeights to signal strength", () => {
+    const closes = Array.from({ length: 45 }, (_, i) => 100 + i * 0.5);
+    const volumes = Array.from({ length: 45 }, () => 1_000_000);
+    const baseRes = evaluateAllIndicators(
+      { closes, volumes },
+      { closes, volumes },
+      { enabledIndicators: ["momentum", "stochastic", "adx"] }
+    );
+    const vifRes = evaluateAllIndicators(
+      { closes, volumes },
+      { closes, volumes },
+      {
+        enabledIndicators: ["momentum", "stochastic", "adx"],
+        vifWeights: { momentum: 0.1, stochastic: 0.1, adx: 1.0 },
+      }
+    );
+    expect(vifRes.signalStrength).toBeDefined();
+    expect(baseRes.signalStrength).toBeDefined();
+    expect(vifRes.signalStrength).not.toBe(baseRes.signalStrength);
+  });
 
   test("getIndicatorCollinearityCall rejects unauthenticated requests",
     async () => {

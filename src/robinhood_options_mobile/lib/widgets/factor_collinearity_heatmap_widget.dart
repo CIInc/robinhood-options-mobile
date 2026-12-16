@@ -4,12 +4,14 @@ import 'package:robinhood_options_mobile/services/indicator_collinearity_service
 class FactorCollinearityHeatmapWidget extends StatefulWidget {
   final IndicatorCollinearityResult? analysis;
   final Map<String, bool>? enabledIndicators;
+  final Map<String, double>? indicatorWinRates;
   final String symbol;
 
   const FactorCollinearityHeatmapWidget({
     super.key,
     this.analysis,
     this.enabledIndicators,
+    this.indicatorWinRates,
     this.symbol = 'SPY',
   });
 
@@ -23,8 +25,24 @@ class _FactorCollinearityHeatmapWidgetState
   IndicatorCluster? _selectedCluster;
   int? _selectedRow;
   int? _selectedCol;
+  bool _isRefreshing = false;
 
   late IndicatorCollinearityResult _effectiveAnalysis;
+
+  Future<void> _refreshLive() async {
+    if (_isRefreshing) return;
+    setState(() => _isRefreshing = true);
+    final live = await IndicatorCollinearityService.fetchForSymbol(
+      widget.symbol,
+    );
+    if (!mounted) return;
+    setState(() {
+      _effectiveAnalysis = live;
+      _selectedRow = null;
+      _selectedCol = null;
+      _isRefreshing = false;
+    });
+  }
 
   @override
   void initState() {
@@ -86,12 +104,10 @@ class _FactorCollinearityHeatmapWidgetState
           )
         : const <CollinearPair>[];
 
-    final sortedOrthogonal =
-        List<FactorOrthogonalityMetric>.from(_effectiveAnalysis.metrics)
-          ..sort(
-            (a, b) => b.orthogonalityScore.compareTo(a.orthogonalityScore),
-          );
-    final topOrthogonal = sortedOrthogonal.take(3).toList();
+    final topOrthogonal = IndicatorCollinearityService.rankFactorsByAlpha(
+      _effectiveAnalysis,
+      indicatorWinRates: widget.indicatorWinRates,
+    ).take(3).toList();
 
     return Semantics(
       container: true,
@@ -143,6 +159,24 @@ class _FactorCollinearityHeatmapWidgetState
                       color: colorScheme.onPrimaryContainer,
                     ),
                   ),
+                ),
+                const SizedBox(width: 4),
+                IconButton(
+                  tooltip: 'Refresh live collinearity',
+                  visualDensity: VisualDensity.compact,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(
+                    minWidth: 28,
+                    minHeight: 28,
+                  ),
+                  icon: _isRefreshing
+                      ? const SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.refresh_rounded, size: 18),
+                  onPressed: _isRefreshing ? null : _refreshLive,
                 ),
               ],
             ),
@@ -198,6 +232,8 @@ class _FactorCollinearityHeatmapWidgetState
               ),
             ),
             const SizedBox(height: 10),
+            _buildLegendBar(context),
+            const SizedBox(height: 8),
             _buildHeatmapGrid(context, visible),
             if (_selectedRow != null && _selectedCol != null) ...[
               const SizedBox(height: 10),
@@ -216,10 +252,14 @@ class _FactorCollinearityHeatmapWidgetState
                 spacing: 6,
                 runSpacing: 6,
                 children: topOrthogonal.map((m) {
+                  final winRate = widget.indicatorWinRates?[m.key];
+                  final winSuffix = winRate != null
+                      ? ' · ${(winRate * 100).round()}% Win'
+                      : '';
                   return Chip(
                     visualDensity: VisualDensity.compact,
                     label: Text(
-                      '${m.label} (${m.cluster.displayName} · VIF ${m.vif.toStringAsFixed(1)})',
+                      '${m.label} (${m.cluster.displayName} · VIF ${m.vif.toStringAsFixed(1)}$winSuffix)',
                       style: const TextStyle(fontSize: 11),
                     ),
                   );
@@ -281,6 +321,40 @@ class _FactorCollinearityHeatmapWidgetState
     );
   }
 
+  Widget _buildLegendBar(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    return Row(
+      children: [
+        Text(
+          '-1.0 Inverse',
+          style: theme.textTheme.labelSmall?.copyWith(fontSize: 10),
+        ),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Container(
+            height: 8,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(4),
+              gradient: LinearGradient(
+                colors: [
+                  Colors.blue.shade600,
+                  colorScheme.surfaceContainerHighest,
+                  Colors.red.shade600,
+                ],
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 6),
+        Text(
+          '+1.0 Redundant',
+          style: theme.textTheme.labelSmall?.copyWith(fontSize: 10),
+        ),
+      ],
+    );
+  }
+
   Widget _buildHeatmapGrid(BuildContext context, List<int> visible) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
@@ -337,34 +411,39 @@ class _FactorCollinearityHeatmapWidgetState
                   final isSelected =
                       _selectedRow == rowIdx && _selectedCol == colIdx;
                   final bg = _correlationColor(r, colorScheme);
-                  return GestureDetector(
-                    onTap: () {
-                      setState(() {
-                        _selectedRow = rowIdx;
-                        _selectedCol = colIdx;
-                      });
-                    },
-                    child: Container(
-                      width: cellSize,
-                      height: cellSize,
-                      margin: const EdgeInsets.all(0.5),
-                      decoration: BoxDecoration(
-                        color: bg,
-                        borderRadius: BorderRadius.circular(3),
-                        border: isSelected
-                            ? Border.all(
-                                color: colorScheme.onSurface,
-                                width: 1.5,
-                              )
-                            : null,
-                      ),
-                      child: Center(
-                        child: Text(
-                          r.abs() >= 0.8 && rowIdx != colIdx ? '!' : '',
-                          style: const TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.white,
+                  return Semantics(
+                    button: true,
+                    label: '$rowLabel vs ${_effectiveAnalysis.labels[colIdx]} '
+                        'correlation ${r.toStringAsFixed(2)}',
+                    child: GestureDetector(
+                      onTap: () {
+                        setState(() {
+                          _selectedRow = rowIdx;
+                          _selectedCol = colIdx;
+                        });
+                      },
+                      child: Container(
+                        width: cellSize,
+                        height: cellSize,
+                        margin: const EdgeInsets.all(0.5),
+                        decoration: BoxDecoration(
+                          color: bg,
+                          borderRadius: BorderRadius.circular(3),
+                          border: isSelected
+                              ? Border.all(
+                                  color: colorScheme.onSurface,
+                                  width: 1.5,
+                                )
+                              : null,
+                        ),
+                        child: Center(
+                          child: Text(
+                            r.abs() >= 0.8 && rowIdx != colIdx ? '!' : '',
+                            style: const TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.white,
+                            ),
                           ),
                         ),
                       ),

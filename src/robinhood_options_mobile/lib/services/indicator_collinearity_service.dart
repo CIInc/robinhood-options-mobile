@@ -1,4 +1,6 @@
 import 'dart:math' as math;
+import 'package:cloud_functions/cloud_functions.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 
 enum IndicatorCluster {
   trend('Trend'),
@@ -529,5 +531,79 @@ class IndicatorCollinearityService {
       final bOn = enabledIndicators[pair.indicatorB] == true;
       return aOn && bOn;
     }).toList();
+  }
+
+  /// Suggests redundant indicator keys to disable so no active pair exceeds
+  /// |r| > 0.80, keeping the higher-orthogonality factor in each pair.
+  static Set<String> suggestPrunedIndicators(
+    Map<String, bool> enabledIndicators,
+    IndicatorCollinearityResult analysis,
+  ) {
+    final scoreByKey = <String, int>{
+      for (final m in analysis.metrics) m.key: m.orthogonalityScore,
+    };
+    final toDisable = <String>{};
+    for (final pair
+        in detectSelectedCollinearity(enabledIndicators, analysis)) {
+      if (toDisable.contains(pair.indicatorA) ||
+          toDisable.contains(pair.indicatorB)) {
+        continue;
+      }
+      final scoreA = scoreByKey[pair.indicatorA] ?? 0;
+      final scoreB = scoreByKey[pair.indicatorB] ?? 0;
+      if (scoreA >= scoreB) {
+        toDisable.add(pair.indicatorB);
+      } else {
+        toDisable.add(pair.indicatorA);
+      }
+    }
+    return toDisable;
+  }
+
+  /// Ranks indicators by orthogonality combined with optional standalone win rate.
+  static List<FactorOrthogonalityMetric> rankFactorsByAlpha(
+    IndicatorCollinearityResult analysis, {
+    Map<String, double>? indicatorWinRates,
+  }) {
+    final sorted = List<FactorOrthogonalityMetric>.from(analysis.metrics);
+    sorted.sort((a, b) {
+      final winA = indicatorWinRates?[a.key];
+      final winB = indicatorWinRates?[b.key];
+      final scoreA = winA != null
+          ? a.orthogonalityScore * (0.5 + winA.clamp(0.0, 1.0))
+          : a.orthogonalityScore.toDouble();
+      final scoreB = winB != null
+          ? b.orthogonalityScore * (0.5 + winB.clamp(0.0, 1.0))
+          : b.orthogonalityScore.toDouble();
+      return scoreB.compareTo(scoreA);
+    });
+    return sorted;
+  }
+
+  /// Fetches live 19x19 collinearity matrix from Cloud Functions when signed in.
+  static Future<IndicatorCollinearityResult> fetchForSymbol(
+    String symbol, {
+    int lookbackBars = 60,
+  }) async {
+    try {
+      if (FirebaseAuth.instance.currentUser == null) {
+        return defaultBaseline();
+      }
+      final callable = FirebaseFunctions.instance.httpsCallable(
+        'getIndicatorCollinearity',
+      );
+      final resp = await callable.call<dynamic>({
+        'symbol': symbol.trim().toUpperCase(),
+        'lookbackBars': lookbackBars,
+      });
+      if (resp.data is Map) {
+        return IndicatorCollinearityResult.fromMap(
+          Map<String, dynamic>.from(resp.data as Map),
+        );
+      }
+    } catch (_) {
+      // Fall back to deterministic on-device baseline
+    }
+    return defaultBaseline();
   }
 }

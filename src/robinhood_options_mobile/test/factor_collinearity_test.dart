@@ -98,6 +98,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Signal Collinearity & VIF (AAPL)'), findsOneWidget);
+      expect(find.text('-1.0 Inverse'), findsOneWidget);
+      expect(find.text('+1.0 Redundant'), findsOneWidget);
       expect(
         find.textContaining('Multicollinearity Warning:'),
         findsOneWidget,
