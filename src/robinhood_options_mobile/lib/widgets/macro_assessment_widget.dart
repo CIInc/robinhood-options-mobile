@@ -488,17 +488,18 @@ class _MacroAssessmentWidgetState extends State<MacroAssessmentWidget> {
                       children: [
                         Text(
                           'Updated ${_formatDate(assessment.timestamp)}',
-                          style:
-                              Theme.of(context).textTheme.bodySmall?.copyWith(
-                                    color: isStale
-                                        ? colorScheme.error
-                                        : colorScheme.onSurface
-                                            .withValues(alpha: 0.4),
-                                    fontSize: 10,
-                                    fontWeight: isStale
-                                        ? FontWeight.w600
-                                        : FontWeight.normal,
-                                  ),
+                          style: Theme.of(context)
+                              .textTheme
+                              .bodySmall
+                              ?.copyWith(
+                                color: isStale
+                                    ? colorScheme.error
+                                    : colorScheme.onSurface
+                                        .withValues(alpha: 0.72),
+                                fontSize: 11,
+                                fontWeight:
+                                    isStale ? FontWeight.w600 : FontWeight.w500,
+                              ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
@@ -511,11 +512,11 @@ class _MacroAssessmentWidgetState extends State<MacroAssessmentWidget> {
                               .bodySmall
                               ?.copyWith(
                                 color: isStale
-                                    ? colorScheme.error.withValues(alpha: 0.8)
+                                    ? colorScheme.error.withValues(alpha: 0.9)
                                     : colorScheme.onSurface
-                                        .withValues(alpha: 0.4),
-                                fontSize: 8,
-                                fontWeight: FontWeight.w300,
+                                        .withValues(alpha: 0.68),
+                                fontSize: 10,
+                                fontWeight: FontWeight.w400,
                               ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,

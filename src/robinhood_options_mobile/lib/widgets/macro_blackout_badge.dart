@@ -111,17 +111,21 @@ class MacroBlackoutBadge extends StatelessWidget {
       );
     }
 
+    final isDark = theme.brightness == Brightness.dark;
+    final badgeFgColor = isDark ? accentColor.shade200 : accentColor.shade900;
+    final badgeIconColor = isDark ? accentColor.shade300 : accentColor.shade800;
+
     return Semantics(
       container: true,
       label: '$titleText ($detail)',
       child: ExcludeSemantics(
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
           decoration: BoxDecoration(
-            color: accentColor.withValues(alpha: 0.14),
-            borderRadius: BorderRadius.circular(6),
+            color: theme.colorScheme.surface.withValues(alpha: 0.88),
+            borderRadius: BorderRadius.circular(8),
             border: Border.all(
-              color: accentColor.shade700.withValues(alpha: 0.35),
+              color: accentColor.shade700.withValues(alpha: 0.4),
             ),
           ),
           child: Row(
@@ -129,18 +133,19 @@ class MacroBlackoutBadge extends StatelessWidget {
             children: [
               Icon(
                 isBlocked ? Icons.shield_outlined : Icons.schedule_rounded,
-                size: 12,
-                color: accentColor.shade800,
+                size: 14,
+                color: badgeIconColor,
               ),
-              const SizedBox(width: 4),
+              const SizedBox(width: 6),
               Flexible(
                 child: Text(
                   '$titleText ($detail)',
                   style: TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w700,
-                    color: accentColor.shade900,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: badgeFgColor,
                   ),
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
