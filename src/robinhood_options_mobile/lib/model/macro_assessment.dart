@@ -30,6 +30,7 @@ class MacroAssessment {
   final int confidence; // 0-100, how confident in this assessment
   final String? economicCycle; // Expansion, Late-Cycle, Recession Watch
   final double? inflationYoY; // e.g. 2.4, 3.1, 1.8
+  final OfficialInflationData? officialInflation;
   final SignalDivergence signalDivergence;
   final MacroIndicators indicators;
   final SectorRotation? sectorRotation;
@@ -49,6 +50,7 @@ class MacroAssessment {
     required this.confidence,
     this.economicCycle,
     this.inflationYoY,
+    this.officialInflation,
     required this.signalDivergence,
     required this.indicators,
     this.sectorRotation,
@@ -73,8 +75,11 @@ class MacroAssessment {
         : (status == 'RISK_OFF' ? 'Recession Watch' : 'Late-Cycle');
   }
 
-  /// Inflation YoY percentage (e.g. 2.4%, 3.1%, 1.8%)
+  /// Inflation YoY percentage (prefers official FRED CPI YoY when available)
   double get effectiveInflationYoY {
+    if (officialInflation?.cpiYoY != null) {
+      return officialInflation!.cpiYoY!;
+    }
     if (inflationYoY != null) {
       return inflationYoY!;
     }
@@ -82,6 +87,10 @@ class MacroAssessment {
         ? 2.4
         : (cyclePhase == 'Late-Cycle' ? 3.1 : 1.8);
   }
+
+  /// Whether [effectiveInflationYoY] is backed by official government CPI data.
+  bool get hasOfficialInflation =>
+      officialInflation != null && officialInflation!.hasAnySeries;
 
   /// Formatted yield curve spread in basis points (e.g. +18 bps, +2 bps, -24 bps)
   String get yieldCurveSpreadDisplay {
@@ -131,6 +140,10 @@ class MacroAssessment {
       confidence: map['confidence']?.toInt() ?? 50,
       economicCycle: map['economicCycle'],
       inflationYoY: map['inflationYoY']?.toDouble(),
+      officialInflation: map['officialInflation'] is Map
+          ? OfficialInflationData.fromMap(
+              Map<String, dynamic>.from(map['officialInflation'] as Map))
+          : null,
       signalDivergence: map['signalDivergence'] != null
           ? SignalDivergence.fromMap(
               Map<String, dynamic>.from(map['signalDivergence']))
@@ -189,6 +202,7 @@ class MacroAssessment {
     int? confidence,
     String? economicCycle,
     double? inflationYoY,
+    OfficialInflationData? officialInflation,
     SignalDivergence? signalDivergence,
     MacroIndicators? indicators,
     SectorRotation? sectorRotation,
@@ -208,6 +222,7 @@ class MacroAssessment {
       confidence: confidence ?? this.confidence,
       economicCycle: economicCycle ?? this.economicCycle,
       inflationYoY: inflationYoY ?? this.inflationYoY,
+      officialInflation: officialInflation ?? this.officialInflation,
       signalDivergence: signalDivergence ?? this.signalDivergence,
       indicators: indicators ?? this.indicators,
       sectorRotation: sectorRotation ?? this.sectorRotation,
@@ -222,6 +237,114 @@ class MacroAssessment {
       catalystUpdatedAt: catalystUpdatedAt ?? this.catalystUpdatedAt,
       sectorBreadth: sectorBreadth ?? this.sectorBreadth,
     );
+  }
+}
+
+class OfficialInflationData {
+  final double? cpiYoY;
+  final double? cpiMoM;
+  final double? cpiYoYDelta;
+  final double? coreCpiYoY;
+  final double? coreCpiMoM;
+  final double? coreCpiYoYDelta;
+  final double? corePceYoY;
+  final double? corePceMoM;
+  final double? corePceYoYDelta;
+  final double? fedFundsRate;
+  final String? fedFundsReleaseDate;
+  final double? realPolicyRate;
+  final String? cpiReleaseDate;
+  final String? coreCpiReleaseDate;
+  final String? corePceReleaseDate;
+  final String? latestReleaseDate;
+  final String source;
+  final DateTime? fetchedAt;
+  final bool isFallback;
+
+  OfficialInflationData({
+    this.cpiYoY,
+    this.cpiMoM,
+    this.cpiYoYDelta,
+    this.coreCpiYoY,
+    this.coreCpiMoM,
+    this.coreCpiYoYDelta,
+    this.corePceYoY,
+    this.corePceMoM,
+    this.corePceYoYDelta,
+    this.fedFundsRate,
+    this.fedFundsReleaseDate,
+    this.realPolicyRate,
+    this.cpiReleaseDate,
+    this.coreCpiReleaseDate,
+    this.corePceReleaseDate,
+    this.latestReleaseDate,
+    this.source = 'FRED (BLS / BEA)',
+    this.fetchedAt,
+    this.isFallback = false,
+  });
+
+  bool get hasAnySeries =>
+      cpiYoY != null || coreCpiYoY != null || corePceYoY != null;
+
+  /// Human-readable YoY direction label based on [cpiYoYDelta].
+  String? get directionLabel {
+    final delta = cpiYoYDelta;
+    if (delta == null) return null;
+    if (delta <= -0.05) return 'Cooling ↓';
+    if (delta >= 0.05) return 'Heating ↑';
+    return 'Steady →';
+  }
+
+  factory OfficialInflationData.fromMap(Map<String, dynamic> map) {
+    final fetchedRaw = map['fetchedAt'];
+    return OfficialInflationData(
+      cpiYoY: (map['cpiYoY'] as num?)?.toDouble(),
+      cpiMoM: (map['cpiMoM'] as num?)?.toDouble(),
+      cpiYoYDelta: (map['cpiYoYDelta'] as num?)?.toDouble(),
+      coreCpiYoY: (map['coreCpiYoY'] as num?)?.toDouble(),
+      coreCpiMoM: (map['coreCpiMoM'] as num?)?.toDouble(),
+      coreCpiYoYDelta: (map['coreCpiYoYDelta'] as num?)?.toDouble(),
+      corePceYoY: (map['corePceYoY'] as num?)?.toDouble(),
+      corePceMoM: (map['corePceMoM'] as num?)?.toDouble(),
+      corePceYoYDelta: (map['corePceYoYDelta'] as num?)?.toDouble(),
+      fedFundsRate: (map['fedFundsRate'] as num?)?.toDouble(),
+      fedFundsReleaseDate: map['fedFundsReleaseDate']?.toString(),
+      realPolicyRate: (map['realPolicyRate'] as num?)?.toDouble(),
+      cpiReleaseDate: map['cpiReleaseDate']?.toString(),
+      coreCpiReleaseDate: map['coreCpiReleaseDate']?.toString(),
+      corePceReleaseDate: map['corePceReleaseDate']?.toString(),
+      latestReleaseDate: map['latestReleaseDate']?.toString(),
+      source: map['source']?.toString() ?? 'FRED (BLS / BEA)',
+      fetchedAt: fetchedRaw is num
+          ? DateTime.fromMillisecondsSinceEpoch(fetchedRaw.toInt())
+          : null,
+      isFallback: map['isFallback'] == true,
+    );
+  }
+
+  Map<String, dynamic> toMap() {
+    return {
+      if (cpiYoY != null) 'cpiYoY': cpiYoY,
+      if (cpiMoM != null) 'cpiMoM': cpiMoM,
+      if (cpiYoYDelta != null) 'cpiYoYDelta': cpiYoYDelta,
+      if (coreCpiYoY != null) 'coreCpiYoY': coreCpiYoY,
+      if (coreCpiMoM != null) 'coreCpiMoM': coreCpiMoM,
+      if (coreCpiYoYDelta != null) 'coreCpiYoYDelta': coreCpiYoYDelta,
+      if (corePceYoY != null) 'corePceYoY': corePceYoY,
+      if (corePceMoM != null) 'corePceMoM': corePceMoM,
+      if (corePceYoYDelta != null) 'corePceYoYDelta': corePceYoYDelta,
+      if (fedFundsRate != null) 'fedFundsRate': fedFundsRate,
+      if (fedFundsReleaseDate != null)
+        'fedFundsReleaseDate': fedFundsReleaseDate,
+      if (realPolicyRate != null) 'realPolicyRate': realPolicyRate,
+      if (cpiReleaseDate != null) 'cpiReleaseDate': cpiReleaseDate,
+      if (coreCpiReleaseDate != null) 'coreCpiReleaseDate': coreCpiReleaseDate,
+      if (corePceReleaseDate != null) 'corePceReleaseDate': corePceReleaseDate,
+      if (latestReleaseDate != null) 'latestReleaseDate': latestReleaseDate,
+      'source': source,
+      if (fetchedAt != null) 'fetchedAt': fetchedAt!.millisecondsSinceEpoch,
+      'isFallback': isFallback,
+    };
   }
 }
 

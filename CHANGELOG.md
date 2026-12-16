@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- **Official Macroeconomic Ingestion (Government CPI & PCE via FRED API) ([#351](https://github.com/CIInc/robinhood-options-mobile/issues/351)):** Added `functions/src/fred-inflation.ts` (`getOfficialInflationData`, `fetchFredSeriesYoY`, `fetchFredLatestValue`, `computeYoYFromObservations`, `hasInflationReleaseSince`) ingesting monthly `CPIAUCSL` (Headline CPI YoY & MoM), `CPILFESL` (Core CPI YoY & MoM), `PCEPILFE` (Core PCE YoY & MoM), and `FEDFUNDS` (Effective Fed Funds Rate + derived `realPolicyRate`) via the FRED JSON API (`FRED_API_KEY` secret) with `fredgraph.csv` fallback, release-aware 30-day Firestore caching under `macroAssessment/officialInflation`, and stale-cache fallback on rate limits; integrated official inflation into `getMacroAssessment`, `macroAssessmentCron`, and authenticated `getOfficialInflation` callable in `functions/src/macro-agent.ts` / `functions/src/index.ts`; added `OfficialInflationData` (with `directionLabel`) in `lib/model/macro_assessment.dart` and surfaced official CPI/Core CPI/Core PCE (YoY + MoM), `Cooling ↓`/`Heating ↑` trend badge, `Fed Funds` & `Real Policy Rate`, `Official vs. 10Y Breakeven` spread, and BLS/BEA release dates in `MacroAssessmentDashboardWidget` and `MacroAssessmentWidget` (plus `Cycle Radar` & `Recession Watch` truncation fixes); and added unit/widget/Jest tests (`functions/tests/fred-inflation.test.ts`, `functions/tests/macro-agent.test.ts`, `test/official_inflation_test.dart`).
+
 ## [0.68.1] - 2026-12-15
 
 ### Added

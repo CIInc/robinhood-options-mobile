@@ -78,4 +78,16 @@ A dedicated dashboard view (`MacroAssessmentDashboardWidget`) expands the assess
 The **AgenticTradingProvider** now maintains a history of previous macro assessments. This enables:
 *   **Trend Visualization:** Displaying whether the market regime is improving or deteriorating.
 *   **Signal Correlation:** Analyzing how indicator changes correspond to past performance.
+
+## Official Government Inflation Ingestion (FRED)
+
+To complement market-implied **10-Year TIPS Breakeven Expectations** (`TIP`), the backend ingests official monthly US inflation releases from the St. Louis Fed **FRED API** (`functions/src/fred-inflation.ts`):
+*   **Series Tracked:** Headline CPI YoY & MoM (`CPIAUCSL`), Core CPI YoY & MoM (`CPILFESL`), Core PCE YoY & MoM (`PCEPILFE`), and Effective Fed Funds Rate (`FEDFUNDS`), plus derived **YoY Direction** (`Cooling ↓` / `Heating ↑` / `Steady →`), **Real Policy Rate** (`FEDFUNDS - Core PCE YoY`), and **Official CPI vs. 10Y TIPS Breakeven** spread.
+*   **Authentication & Fallback:** Uses the `FRED_API_KEY` Cloud Functions secret against the official FRED JSON API (`api.stlouisfed.org/fred/series/observations`), with automatic fallback to FRED CSV or stale cached data if rate limits or network errors occur.
+*   **Release-Aware 30-Day Firestore Cache:** Parsed releases and release dates are cached in Firestore at `macroAssessment/officialInflation` with a 30-day TTL (`OFFICIAL_INFLATION_TTL_MS`), automatically invalidating early whenever a scheduled 8:30 AM ET `CPI` or `PCE` release occurs after `fetchedAt` (`hasInflationReleaseSince`).
+*   **Callables & UI:** Exposed directly via the authenticated `getOfficialInflation` callable and automatically embedded into `getMacroAssessment` (`MacroAssessment.officialInflation`), surfacing official CPI YoY, Core CPI YoY, Core PCE YoY, and the latest BLS/BEA release date in `MacroAssessmentDashboardWidget` and `MacroAssessmentWidget`.
+
+![Macro Assessment Economic Cycle Radar with Official CPI](images/macro-assessment/economic-cycle-official-cpi.png)
+
+![Official Government Inflation and Policy Rate Card](images/macro-assessment/official-inflation-card.png)
 *   **Regime Transition Alerts:** Notifications when the macro score crosses key thresholds (e.g., crossing from Neutral to Risk Off).
