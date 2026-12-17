@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- feat(smart-money): add Institutional "Smart Money" vs. Retail Positioning Divergence Heatmap & Multi-Signal Convergence Scorer (#336) with `SmartMoneyConvergenceService`, `SmartMoneyDivergenceHeatmapWidget`, `FactorAlignmentService`/`PortfolioAlertService` integration, and `T+0`/`T+2`/`T+30`/`T+45` provenance badges.
+
 ## [0.75.2] - 2026-12-16
 
 ### Fixed

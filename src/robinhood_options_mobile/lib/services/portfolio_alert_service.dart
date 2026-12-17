@@ -27,6 +27,7 @@ import 'package:robinhood_options_mobile/enums.dart';
 import 'package:robinhood_options_mobile/services/feature_access_service.dart';
 import 'package:robinhood_options_mobile/services/macro_event_blackout_service.dart';
 import 'package:robinhood_options_mobile/services/risk_copilot_service.dart';
+import 'package:robinhood_options_mobile/services/smart_money_convergence_service.dart';
 import 'package:robinhood_options_mobile/services/tax_optimization_service.dart';
 
 /// Builds the Action Center feed: the ranked list of things worth acting on
@@ -87,6 +88,7 @@ class PortfolioAlertService {
     double? dayPnLPercent,
     RiskCopilotReport? riskCopilotReport,
     MacroBlackoutResult? macroBlackoutResult,
+    List<SmartMoneyConvergenceResult>? smartMoneyDivergences,
     DateTime? now,
   }) {
     final alerts = <PortfolioAlert>[];
@@ -95,6 +97,11 @@ class PortfolioAlertService {
     alerts.addAll(
         _circuitBreakerAlerts(riskCircuitBreakerConfig, dayPnL, dayPnLPercent));
     alerts.addAll(_macroCatalystAlerts(macroBlackoutResult));
+    alerts.addAll(_smartMoneyDivergenceAlerts(
+      instrumentPositions: instrumentPositions,
+      optionPositions: optionPositions,
+      divergences: smartMoneyDivergences,
+    ));
     final copilotReport = riskCopilotReport ??
         ((instrumentPositions.isNotEmpty || optionPositions.isNotEmpty)
             ? RiskCopilotService.evaluateRiskReport(
@@ -187,6 +194,64 @@ class PortfolioAlertService {
     }
 
     alerts.sort((a, b) => a.severity.index.compareTo(b.severity.index));
+    return alerts;
+  }
+
+  static List<PortfolioAlert> _smartMoneyDivergenceAlerts({
+    required List<InstrumentPosition> instrumentPositions,
+    required List<OptionAggregatePosition> optionPositions,
+    List<SmartMoneyConvergenceResult>? divergences,
+  }) {
+    if (divergences == null || divergences.isEmpty) return const [];
+    final heldSymbols = <String>{
+      for (final p in instrumentPositions)
+        if ((p.quantity ?? 0) > 0 && p.instrumentObj?.symbol != null)
+          p.instrumentObj!.symbol.toUpperCase(),
+      for (final o in optionPositions)
+        if ((o.quantity ?? 0) > 0) o.symbol.toUpperCase(),
+    };
+    if (heldSymbols.isEmpty) return const [];
+
+    final alerts = <PortfolioAlert>[];
+    for (final div in divergences) {
+      if (!div.hasMultiSignalConvergence ||
+          !heldSymbols.contains(div.symbol.toUpperCase())) {
+        continue;
+      }
+      if (div.quadrant == PositioningQuadrant.retailExitDivergence) {
+        alerts.add(
+          PortfolioAlert(
+            id: 'smart-money-exit-${div.symbol}',
+            severity: PortfolioAlertSeverity.warning,
+            icon: Icons.hub_outlined,
+            title: '${div.symbol}: Smart Money Distribution vs. Retail Buying',
+            detail:
+                '${div.alignedDatasetCount} institutional datasets show distribution '
+                '(Conv ${div.convergenceScore}/100) while retail flow is net positive.',
+            target: PortfolioAlertTarget.insights,
+            symbol: div.symbol,
+            category: 'Smart Money',
+            actionLabel: 'Inspect Flow',
+          ),
+        );
+      } else if (div.quadrant == PositioningQuadrant.smartMoneyAccumulation) {
+        alerts.add(
+          PortfolioAlert(
+            id: 'smart-money-accum-${div.symbol}',
+            severity: PortfolioAlertSeverity.info,
+            icon: Icons.hub_outlined,
+            title: '${div.symbol}: Multi-Signal Institutional Accumulation',
+            detail:
+                '${div.alignedDatasetCount} institutional datasets aligned bullish '
+                '(Conv ${div.convergenceScore}/100) while retail flow is net selling.',
+            target: PortfolioAlertTarget.insights,
+            symbol: div.symbol,
+            category: 'Smart Money',
+            actionLabel: 'Inspect Flow',
+          ),
+        );
+      }
+    }
     return alerts;
   }
 

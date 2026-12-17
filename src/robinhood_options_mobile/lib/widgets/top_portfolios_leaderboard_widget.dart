@@ -1,7 +1,9 @@
+import 'package:flutter/foundation.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:firebase_auth/firebase_auth.dart' as firebase_auth;
+import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
 import 'package:robinhood_options_mobile/constants.dart';
@@ -18,6 +20,9 @@ import 'package:robinhood_options_mobile/widgets/publish_portfolio_sheet.dart';
 import 'package:robinhood_options_mobile/widgets/sliverappbar_widget.dart';
 import 'package:robinhood_options_mobile/widgets/trader_comparison_widget.dart';
 import 'package:robinhood_options_mobile/widgets/trader_profile_widget.dart';
+import 'package:robinhood_options_mobile/widgets/ad_banner_widget.dart';
+import 'package:robinhood_options_mobile/widgets/disclaimer_widget.dart';
+import 'package:robinhood_options_mobile/widgets/web_promotion_banner_widget.dart';
 
 /// Leaderboard showcasing top-performing portfolios with time-period filters,
 /// detailed metrics, and a quantified user reputation system.
@@ -747,6 +752,14 @@ class _TopPortfoliosLeaderboardWidgetState
               );
             },
           ),
+          const SliverToBoxAdapter(child: SizedBox(height: 25.0)),
+          if (kIsWeb) const WebPromotionBannerSliver(),
+          if (!kIsWeb)
+            const SliverToBoxAdapter(
+              child: AdBannerWidget(size: AdSize.mediumRectangle),
+            ),
+          const SliverToBoxAdapter(child: SizedBox(height: 25.0)),
+          const SliverToBoxAdapter(child: DisclaimerWidget()),
           const SliverToBoxAdapter(child: SizedBox(height: 32)),
         ],
       ),

@@ -1,7 +1,9 @@
+import 'package:flutter/foundation.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:firebase_auth/firebase_auth.dart' as firebase_auth;
+import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
 import 'package:robinhood_options_mobile/enums.dart';
@@ -20,6 +22,8 @@ import 'package:robinhood_options_mobile/widgets/copy_trade_button_widget.dart';
 import 'package:robinhood_options_mobile/widgets/share_trade_idea_sheet.dart';
 import 'package:robinhood_options_mobile/widgets/sliverappbar_widget.dart';
 import 'package:robinhood_options_mobile/widgets/trader_profile_widget.dart';
+import 'package:robinhood_options_mobile/widgets/ad_banner_widget.dart';
+import 'package:robinhood_options_mobile/widgets/disclaimer_widget.dart';
 
 /// Unified Social Feed supporting followed trades, shared trade ideas,
 /// public community theses, and 1-tap strategy cloning.
@@ -647,8 +651,11 @@ class _FollowingActivityFeedWidgetState
 
             return ListView.builder(
               padding: const EdgeInsets.only(top: 8, bottom: 80),
-              itemCount: feedItems.length,
+              itemCount: feedItems.length + 1,
               itemBuilder: (context, index) {
+                if (index == feedItems.length) {
+                  return _buildFooter();
+                }
                 final item = feedItems[index];
                 if (item.idea != null) {
                   return _buildTradeIdeaCard(
@@ -808,8 +815,11 @@ class _FollowingActivityFeedWidgetState
 
         return ListView.builder(
           padding: const EdgeInsets.only(top: 8, bottom: 80),
-          itemCount: filtered.length,
+          itemCount: filtered.length + 1,
           itemBuilder: (context, index) {
+            if (index == filtered.length) {
+              return _buildFooter();
+            }
             return _buildTradeIdeaCard(
                 context, filtered[index], currentUserId, theme);
           },
@@ -918,13 +928,28 @@ class _FollowingActivityFeedWidgetState
 
         return ListView.builder(
           padding: const EdgeInsets.only(top: 8, bottom: 80),
-          itemCount: filtered.length,
+          itemCount: filtered.length + 1,
           itemBuilder: (context, index) {
+            if (index == filtered.length) {
+              return _buildFooter();
+            }
             final activity = filtered[index];
             return _buildActivityCard(context, activity, theme);
           },
         );
       },
+    );
+  }
+
+  Widget _buildFooter() {
+    return Column(
+      children: [
+        const SizedBox(height: 25.0),
+        if (!kIsWeb) const AdBannerWidget(size: AdSize.mediumRectangle),
+        const SizedBox(height: 25.0),
+        const DisclaimerWidget(),
+        const SizedBox(height: 25.0),
+      ],
     );
   }
 
