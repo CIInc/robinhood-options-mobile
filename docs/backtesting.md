@@ -11,7 +11,7 @@ Comprehensive backtesting interface for testing trading strategies on historical
 - Market index data for correlation analysis (SPY/QQQ)
 
 ### Strategy Builder
-- Configure all 15 technical indicators independently (Price Movement, RSI, Market Direction, Volume, MACD, Bollinger Bands, Stochastic, ATR, OBV, VWAP, ADX, Williams %R, Ichimoku Cloud, CCI, Parabolic SAR)
+- Configure all 19 technical indicators independently, grouped into 5 orthogonal clusters (**Trend**: Price Movement, Market Direction, MACD, ADX, Ichimoku Cloud, Parabolic SAR; **Momentum**: RSI, Stochastic, Williams %R, CCI, ROC; **Volatility**: Bollinger Bands, ATR; **Volume**: Volume, OBV, VWAP, Chaikin Money Flow; **Structure**: Fibonacci Retracements, Pivot Points) with live `|r| > 0.80` collinearity warnings and `FactorCollinearityHeatmapWidget`
 - Match live trading configuration exactly
 - **Default Templates**: Access a library of pre-configured strategies (e.g., "Momentum Master", "Trend Follower") to get started quickly.
 - Advanced parameter tuning:

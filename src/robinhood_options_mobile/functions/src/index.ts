@@ -32,6 +32,7 @@ import * as optionsFlowCron from "./options-flow-cron";
 import * as sentimentAnalysis from "./sentiment-analysis";
 import * as chatNotifications from "./chat-notifications";
 import * as macroAgent from "./macro-agent";
+import * as indicatorCollinearity from "./indicator-collinearity";
 import * as alphaFactorDiscovery from "./alpha-factor-discovery";
 import * as marketData from "./market-data";
 import * as futuresTrading from "./agentic-futures-trading";
@@ -136,6 +137,8 @@ export const getMacroAssessment = macroAgent.getMacroAssessmentCall;
 export const getMacroAiAnalysis = macroAgent.getMacroAiAnalysisCall;
 export const getMacroHistory = macroAgent.getMacroHistoryCall;
 export const getOfficialInflation = macroAgent.getOfficialInflationCall;
+export const getIndicatorCollinearity =
+  indicatorCollinearity.getIndicatorCollinearityCall;
 export const macroAssessmentCronJob = macroAgent.macroAssessmentCron;
 export const getQuotes = marketData.getQuotesCall;
 export const getFuturesSignals = futuresTrading.getFuturesSignals;
