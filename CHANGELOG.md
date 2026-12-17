@@ -7,6 +7,11 @@ All notable changes to this project will be documented in this file.
 ### Added
 - **Multi-Indicator Signal Collinearity & Alpha Redundancy Heatmap ([#305](https://github.com/CIInc/robinhood-options-mobile/issues/305)):** Added `functions/src/indicator-collinearity.ts` (`computeIndicatorCollinearityMatrix`, `computePearsonCorrelation`, `computeVifFromCorrelationMatrix`, `computeVifWeightedSignalScore`) and authenticated `getIndicatorCollinearity` callable (`functions/src/index.ts`) computing a $19 \times 19$ pairwise Pearson correlation matrix, regularized VIF weights, and `|r| > 0.80` redundancy pairs across 5 orthogonal clusters (`Trend`, `Momentum`, `Volatility`, `Volume`, `Structure`); added on-device `IndicatorCollinearityService` (`lib/services/indicator_collinearity_service.dart`) and interactive `FactorCollinearityHeatmapWidget` (`lib/widgets/factor_collinearity_heatmap_widget.dart`) in `MacroAssessmentDashboardWidget` and `BacktestingWidget`; grouped `EntryStrategiesWidget` (`lib/widgets/shared/entry_strategies_widget.dart`) indicator toggles by the 5 orthogonal clusters with live `|r| > 0.80` multicollinearity alerts; and added unit/widget/Jest tests (`functions/tests/indicator-collinearity.test.ts`, `test/factor_collinearity_test.dart`).
 
+## [0.75.2] - 2026-12-16
+
+### Fixed
+- fix(appcheck,ui): add iOS App Attest entitlement (#350) & improve Search macro card legibility
+
 ## [0.75.1] - 2026-12-16
 
 ### Changed
