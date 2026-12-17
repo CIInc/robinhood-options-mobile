@@ -10,11 +10,17 @@ import 'package:community_charts_flutter/community_charts_flutter.dart'
 import 'package:robinhood_options_mobile/enums.dart';
 import 'package:robinhood_options_mobile/model/agentic_trading_provider.dart';
 import 'package:robinhood_options_mobile/model/brokerage_user.dart';
+import 'package:robinhood_options_mobile/model/congress_trade.dart';
+import 'package:robinhood_options_mobile/model/instrument_order.dart';
+import 'package:robinhood_options_mobile/model/instrument_order_store.dart';
 import 'package:robinhood_options_mobile/model/instrument_position_store.dart';
+import 'package:robinhood_options_mobile/model/instrument_store.dart';
 import 'package:robinhood_options_mobile/model/macro_assessment.dart';
 import 'package:robinhood_options_mobile/model/option_flow_item.dart';
 import 'package:robinhood_options_mobile/model/option_position_store.dart';
 import 'package:robinhood_options_mobile/model/options_flow_store.dart';
+import 'package:robinhood_options_mobile/model/quote.dart';
+import 'package:robinhood_options_mobile/model/quote_store.dart';
 import 'package:robinhood_options_mobile/model/user.dart';
 import 'package:robinhood_options_mobile/model/whale_watch.dart';
 import 'package:robinhood_options_mobile/services/congress_trading_service.dart';
@@ -1199,29 +1205,62 @@ class MacroAssessmentDashboardWidget extends StatelessWidget {
       );
     } catch (_) {}
 
+    Set<String> watchlistSymbols = const {};
+    try {
+      watchlistSymbols = Provider.of<InstrumentStore>(context, listen: false)
+          .items
+          .map((i) => i.symbol.toUpperCase())
+          .toSet();
+    } catch (_) {}
+
     List<OptionFlowItem> flowItems = const [];
     try {
       flowItems =
           Provider.of<OptionsFlowStore>(context, listen: false).allItems;
     } catch (_) {}
 
+    List<InstrumentOrder> orders = const [];
+    List<Quote> quotes = const [];
+    try {
+      orders = Provider.of<InstrumentOrderStore>(context, listen: false).items;
+    } catch (_) {}
+    try {
+      quotes = Provider.of<QuoteStore>(context, listen: false).items;
+    } catch (_) {}
+    final observedRetailFlows =
+        SmartMoneyConvergenceService.deriveObservedRetailFlows(
+      recentOrders: orders,
+      optionsFlowItems: flowItems,
+      quotes: quotes,
+    );
+
     return StreamBuilder<WhaleWatchAggregate>(
       stream: FirestoreService().streamWhaleWatchAggregate(),
       builder: (context, snapshot) {
-        final results = SmartMoneyConvergenceService.fromWhaleWatchAggregate(
-          snapshot.data,
-          heldSymbols: heldSymbols,
-          optionsFlowItems: flowItems,
-          congressTrades: snapshot.data != null
-              ? CongressTradingService.sampleCuratedCongressTrades
-              : const [],
-        );
-        return SmartMoneyDivergenceHeatmapWidget(
-          results: results,
-          heldSymbols: heldSymbols,
-          onNavigateSymbol: brokerageUser != null
-              ? (sym) => _openSymbolFromMacro(context, sym)
-              : null,
+        return FutureBuilder<CongressTradingSnapshot>(
+          future: CongressTradingService().getTrades(
+            userPortfolioSymbols: heldSymbols.toList(),
+          ),
+          builder: (context, congressSnap) {
+            final results =
+                SmartMoneyConvergenceService.fromWhaleWatchAggregate(
+              snapshot.data,
+              heldSymbols: heldSymbols,
+              watchlistSymbols: watchlistSymbols,
+              optionsFlowItems: flowItems,
+              congressTrades: snapshot.data != null
+                  ? (congressSnap.data?.trades ?? const [])
+                  : const [],
+              observedRetailFlows: observedRetailFlows,
+            );
+            return SmartMoneyDivergenceHeatmapWidget(
+              results: results,
+              heldSymbols: heldSymbols,
+              onNavigateSymbol: brokerageUser != null
+                  ? (sym) => _openSymbolFromMacro(context, sym)
+                  : null,
+            );
+          },
         );
       },
     );

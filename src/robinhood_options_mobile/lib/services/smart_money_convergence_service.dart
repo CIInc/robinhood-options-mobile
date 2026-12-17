@@ -1,7 +1,9 @@
 import 'dart:math' as math;
 
 import 'package:robinhood_options_mobile/model/congress_trade.dart';
+import 'package:robinhood_options_mobile/model/instrument_order.dart';
 import 'package:robinhood_options_mobile/model/option_flow_item.dart';
+import 'package:robinhood_options_mobile/model/quote.dart';
 import 'package:robinhood_options_mobile/model/whale_watch.dart';
 
 enum PositioningQuadrant {
@@ -321,6 +323,79 @@ class SmartMoneyConvergenceService {
     return evaluateBatch(inputs, now: ref);
   }
 
+  /// Derives observed per-symbol retail flow scores in `[-0.95, +0.95]` from
+  /// recent filled/open retail orders ([recentOrders]), small-lot retail option
+  /// activity (`premium < $25k` in [optionsFlowItems]), and intraday quote
+  /// momentum ([quotes]).
+  static Map<String, double> deriveObservedRetailFlows({
+    List<InstrumentOrder> recentOrders = const [],
+    List<OptionFlowItem> optionsFlowItems = const [],
+    List<Quote> quotes = const [],
+  }) {
+    final orderNet = <String, double>{};
+    for (final order in recentOrders) {
+      final sym = order.instrumentObj?.symbol.trim().toUpperCase() ?? '';
+      if (sym.isEmpty) continue;
+      final side = order.side.toLowerCase();
+      if (side == 'buy') {
+        orderNet[sym] = (orderNet[sym] ?? 0.0) + 1.0;
+      } else if (side == 'sell') {
+        orderNet[sym] = (orderNet[sym] ?? 0.0) - 1.0;
+      }
+    }
+
+    final smallLotNet = <String, double>{};
+    final smallLotCount = <String, int>{};
+    for (final flow in optionsFlowItems) {
+      if (flow.premium >= 25000 || flow.sentiment == Sentiment.neutral) {
+        continue;
+      }
+      final sym = flow.symbol.trim().toUpperCase();
+      if (sym.isEmpty) continue;
+      final dir = flow.sentiment == Sentiment.bullish ? 1.0 : -1.0;
+      smallLotNet[sym] = (smallLotNet[sym] ?? 0.0) + dir;
+      smallLotCount[sym] = (smallLotCount[sym] ?? 0) + 1;
+    }
+
+    final quoteMomentum = <String, double>{};
+    for (final q in quotes) {
+      final sym = q.symbol.trim().toUpperCase();
+      if (sym.isEmpty) continue;
+      final pct = q.changePercentToday * 100.0;
+      if (pct.abs() > 0.05) {
+        quoteMomentum[sym] = (pct / 5.0).clamp(-1.0, 1.0);
+      }
+    }
+
+    final allSyms = {
+      ...orderNet.keys,
+      ...smallLotNet.keys,
+      ...quoteMomentum.keys,
+    };
+    final result = <String, double>{};
+    for (final sym in allSyms) {
+      double weighted = 0.0;
+      double totalWeight = 0.0;
+      if (orderNet.containsKey(sym)) {
+        weighted += (orderNet[sym]! / 3.0).clamp(-1.0, 1.0) * 0.50;
+        totalWeight += 0.50;
+      }
+      if (smallLotNet.containsKey(sym)) {
+        final avg = smallLotNet[sym]! / smallLotCount[sym]!;
+        weighted += avg.clamp(-1.0, 1.0) * 0.35;
+        totalWeight += 0.35;
+      }
+      if (quoteMomentum.containsKey(sym)) {
+        weighted += quoteMomentum[sym]! * 0.25;
+        totalWeight += 0.25;
+      }
+      if (totalWeight > 0) {
+        result[sym] = (weighted / totalWeight).clamp(-0.95, 0.95).toDouble();
+      }
+    }
+    return result;
+  }
+
   /// Derives live [SmartMoneyConvergenceResult] entries from a
   /// [WhaleWatchAggregate] snapshot (combining `T+0` Options Sweeps,
   /// `T+2` Form 4 `recentLargeTransactions`, `T+30` STOCK Act
@@ -332,6 +407,7 @@ class SmartMoneyConvergenceService {
     Set<String> watchlistSymbols = const {},
     List<OptionFlowItem> optionsFlowItems = const [],
     List<CongressTrade> congressTrades = const [],
+    Map<String, double> observedRetailFlows = const {},
     DateTime? now,
   }) {
     final hasWhale = aggregate != null &&
@@ -433,12 +509,12 @@ class SmartMoneyConvergenceService {
       final avgInst =
           entry.value.fold<double>(0.0, (s, e) => s + e.normalizedScore) /
               entry.value.length;
-      final retailProxy =
+      final retailScore = observedRetailFlows[entry.key] ??
           (isTracked ? 0.28 : -avgInst * 0.45).clamp(-0.85, 0.85).toDouble();
       return SmartMoneySymbolInput(
         symbol: entry.key,
         institutionalSignals: entry.value,
-        retailNetFlow: retailProxy,
+        retailNetFlow: retailScore,
         asOf: ref,
       );
     }).toList();

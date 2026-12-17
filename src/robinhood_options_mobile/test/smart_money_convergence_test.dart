@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:robinhood_options_mobile/model/instrument.dart';
 import 'package:robinhood_options_mobile/model/instrument_position.dart';
+import 'package:robinhood_options_mobile/model/option_flow_item.dart';
 import 'package:robinhood_options_mobile/model/whale_watch.dart';
 import 'package:robinhood_options_mobile/services/factor_alignment_service.dart';
 import 'package:robinhood_options_mobile/services/portfolio_alert_service.dart';
@@ -185,6 +186,44 @@ void main() {
       expect(results.first.symbol, 'AMD');
       expect(results.first.hasMultiSignalConvergence, isTrue);
       expect(results.first.alignedDatasetCount, 2);
+
+      final retailFlows =
+          SmartMoneyConvergenceService.deriveObservedRetailFlows(
+        optionsFlowItems: [
+          OptionFlowItem(
+            symbol: 'AMD',
+            lastTradeDate: now,
+            strike: 150,
+            expirationDate: now.add(const Duration(days: 14)),
+            type: 'Call',
+            spotPrice: 145,
+            premium: 8500,
+            volume: 120,
+            openInterest: 40,
+            impliedVolatility: 0.45,
+            flowType: FlowType.sweep,
+            sentiment: Sentiment.bearish,
+            details: 'Bid Side',
+            flags: const [],
+            reasons: const [],
+            isUnusual: true,
+            score: 65,
+          ),
+        ],
+      );
+      expect(retailFlows['AMD'], lessThan(0));
+
+      final withObserved = SmartMoneyConvergenceService.fromWhaleWatchAggregate(
+        agg,
+        observedRetailFlows: retailFlows,
+        now: now,
+      );
+      expect(
+          withObserved.first.retailScore, closeTo(retailFlows['AMD']!, 0.001));
+      expect(
+        withObserved.first.quadrant,
+        PositioningQuadrant.smartMoneyAccumulation,
+      );
     });
   });
 

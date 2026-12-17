@@ -4,10 +4,16 @@ import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:provider/provider.dart';
 import 'package:robinhood_options_mobile/model/brokerage_user.dart';
+import 'package:robinhood_options_mobile/model/congress_trade.dart';
+import 'package:robinhood_options_mobile/model/instrument_order.dart';
+import 'package:robinhood_options_mobile/model/instrument_order_store.dart';
 import 'package:robinhood_options_mobile/model/instrument_position_store.dart';
+import 'package:robinhood_options_mobile/model/instrument_store.dart';
 import 'package:robinhood_options_mobile/model/option_flow_item.dart';
 import 'package:robinhood_options_mobile/model/option_position_store.dart';
 import 'package:robinhood_options_mobile/model/options_flow_store.dart';
+import 'package:robinhood_options_mobile/model/quote.dart';
+import 'package:robinhood_options_mobile/model/quote_store.dart';
 import 'package:robinhood_options_mobile/model/user.dart';
 import 'package:robinhood_options_mobile/services/congress_trading_service.dart';
 import 'package:robinhood_options_mobile/services/ibrokerage_service.dart';
@@ -48,6 +54,13 @@ class _WhaleWatchDashboardWidgetState extends State<WhaleWatchDashboardWidget> {
   final NumberFormat _currencyFormat =
       NumberFormat.compactCurrency(symbol: '\$');
   final DateFormat _dateFormat = DateFormat('MMM d, yyyy');
+  late Future<CongressTradingSnapshot> _congressFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _congressFuture = CongressTradingService().getTrades();
+  }
 
   Set<String> _safeHeldSymbols(BuildContext context) {
     final held = <String>{};
@@ -76,6 +89,36 @@ class _WhaleWatchDashboardWidgetState extends State<WhaleWatchDashboardWidget> {
     } catch (_) {
       return const [];
     }
+  }
+
+  Set<String> _safeWatchlistSymbols(BuildContext context) {
+    try {
+      return Provider.of<InstrumentStore>(context, listen: false)
+          .items
+          .map((i) => i.symbol.toUpperCase())
+          .toSet();
+    } catch (_) {
+      return const {};
+    }
+  }
+
+  Map<String, double> _safeObservedRetailFlows(
+    BuildContext context,
+    List<OptionFlowItem> flowItems,
+  ) {
+    List<InstrumentOrder> orders = const [];
+    List<Quote> quotes = const [];
+    try {
+      orders = Provider.of<InstrumentOrderStore>(context, listen: false).items;
+    } catch (_) {}
+    try {
+      quotes = Provider.of<QuoteStore>(context, listen: false).items;
+    } catch (_) {}
+    return SmartMoneyConvergenceService.deriveObservedRetailFlows(
+      recentOrders: orders,
+      optionsFlowItems: flowItems,
+      quotes: quotes,
+    );
   }
 
   Future<void> _openSymbol(BuildContext context, String symbol) async {
@@ -111,95 +154,108 @@ class _WhaleWatchDashboardWidgetState extends State<WhaleWatchDashboardWidget> {
           return Center(child: Text('Error: ${snapshot.error}'));
         }
         final heldSymbols = _safeHeldSymbols(context);
+        final watchlistSymbols = _safeWatchlistSymbols(context);
         final flowItems = _safeOptionsFlow(context);
-        if (!snapshot.hasData ||
-            snapshot.data!.recentLargeTransactions.isEmpty) {
-          return ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              SmartMoneyDivergenceHeatmapWidget(
-                results: SmartMoneyConvergenceService.fromWhaleWatchAggregate(
-                  snapshot.data,
-                  heldSymbols: heldSymbols,
-                  optionsFlowItems: flowItems,
-                  congressTrades: snapshot.data != null
-                      ? CongressTradingService.sampleCuratedCongressTrades
-                      : const [],
-                ),
-                heldSymbols: heldSymbols,
-                onNavigateSymbol: (sym) => _openSymbol(context, sym),
-              ),
-              const SizedBox(height: 16),
-              const Center(
-                child: Text('No Whale Watch transactions available.'),
-              ),
-            ],
-          );
-        }
+        final observedRetailFlows =
+            _safeObservedRetailFlows(context, flowItems);
+        return FutureBuilder<CongressTradingSnapshot>(
+          future: _congressFuture,
+          builder: (context, congressSnap) {
+            final congressTrades = congressSnap.data?.trades ?? const [];
+            if (!snapshot.hasData ||
+                snapshot.data!.recentLargeTransactions.isEmpty) {
+              return ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  SmartMoneyDivergenceHeatmapWidget(
+                    results:
+                        SmartMoneyConvergenceService.fromWhaleWatchAggregate(
+                      snapshot.data,
+                      heldSymbols: heldSymbols,
+                      watchlistSymbols: watchlistSymbols,
+                      optionsFlowItems: flowItems,
+                      congressTrades:
+                          snapshot.data != null ? congressTrades : const [],
+                      observedRetailFlows: observedRetailFlows,
+                    ),
+                    heldSymbols: heldSymbols,
+                    onNavigateSymbol: (sym) => _openSymbol(context, sym),
+                  ),
+                  const SizedBox(height: 16),
+                  const Center(
+                    child: Text('No Whale Watch transactions available.'),
+                  ),
+                ],
+              );
+            }
 
-        final aggregate = snapshot.data!;
-        final divergenceResults =
-            SmartMoneyConvergenceService.fromWhaleWatchAggregate(
-          aggregate,
-          heldSymbols: heldSymbols,
-          optionsFlowItems: flowItems,
-          congressTrades: CongressTradingService.sampleCuratedCongressTrades,
-        );
-        return CustomScrollView(
-          slivers: [
-            SliverToBoxAdapter(
-              child: _buildSentimentOverview(aggregate),
-            ),
-            SliverToBoxAdapter(
-              child: Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                child: SmartMoneyDivergenceHeatmapWidget(
-                  results: divergenceResults,
-                  heldSymbols: heldSymbols,
-                  onNavigateSymbol: (sym) => _openSymbol(context, sym),
+            final aggregate = snapshot.data!;
+            final divergenceResults =
+                SmartMoneyConvergenceService.fromWhaleWatchAggregate(
+              aggregate,
+              heldSymbols: heldSymbols,
+              watchlistSymbols: watchlistSymbols,
+              optionsFlowItems: flowItems,
+              congressTrades: congressTrades,
+              observedRetailFlows: observedRetailFlows,
+            );
+            return CustomScrollView(
+              slivers: [
+                SliverToBoxAdapter(
+                  child: _buildSentimentOverview(aggregate),
                 ),
-              ),
-            ),
-            const SliverToBoxAdapter(
-              child: Divider(),
-            ),
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.all(16.0),
-                child: Text(
-                  aggregate.institutionalRankingMode == 'holdings'
-                      ? 'Top Institutional Holdings'
-                      : 'Top Institutional Accumulation',
-                  style: Theme.of(context).textTheme.titleLarge,
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                    child: SmartMoneyDivergenceHeatmapWidget(
+                      results: divergenceResults,
+                      heldSymbols: heldSymbols,
+                      onNavigateSymbol: (sym) => _openSymbol(context, sym),
+                    ),
+                  ),
                 ),
-              ),
-            ),
-            SliverToBoxAdapter(
-              child: _buildTopAccumulated(aggregate),
-            ),
-            const SliverToBoxAdapter(
-              child: Divider(),
-            ),
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.all(16.0),
-                child: Text(
-                  'Recent Whale Transactions',
-                  style: Theme.of(context).textTheme.titleLarge,
+                const SliverToBoxAdapter(
+                  child: Divider(),
                 ),
-              ),
-            ),
-            SliverList(
-              delegate: SliverChildBuilderDelegate(
-                (context, index) {
-                  final tx = aggregate.recentLargeTransactions[index];
-                  return _buildTransactionTile(tx);
-                },
-                childCount: aggregate.recentLargeTransactions.length,
-              ),
-            ),
-          ],
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16.0),
+                    child: Text(
+                      aggregate.institutionalRankingMode == 'holdings'
+                          ? 'Top Institutional Holdings'
+                          : 'Top Institutional Accumulation',
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                  ),
+                ),
+                SliverToBoxAdapter(
+                  child: _buildTopAccumulated(aggregate),
+                ),
+                const SliverToBoxAdapter(
+                  child: Divider(),
+                ),
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16.0),
+                    child: Text(
+                      'Recent Whale Transactions',
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                  ),
+                ),
+                SliverList(
+                  delegate: SliverChildBuilderDelegate(
+                    (context, index) {
+                      final tx = aggregate.recentLargeTransactions[index];
+                      return _buildTransactionTile(tx);
+                    },
+                    childCount: aggregate.recentLargeTransactions.length,
+                  ),
+                ),
+              ],
+            );
+          },
         );
       },
     );
