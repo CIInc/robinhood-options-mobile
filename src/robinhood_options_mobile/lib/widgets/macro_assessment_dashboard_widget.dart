@@ -29,6 +29,7 @@ import 'package:robinhood_options_mobile/services/firestore_service.dart';
 import 'package:robinhood_options_mobile/services/generative_service.dart';
 import 'package:robinhood_options_mobile/services/robinhood_service.dart';
 import 'package:robinhood_options_mobile/services/smart_money_convergence_service.dart';
+import 'package:robinhood_options_mobile/widgets/factor_collinearity_heatmap_widget.dart';
 import 'package:robinhood_options_mobile/widgets/instrument_widget.dart';
 import 'package:robinhood_options_mobile/widgets/macro_blackout_badge.dart';
 import 'package:robinhood_options_mobile/widgets/rebalancing_widget.dart';
@@ -800,6 +801,8 @@ class MacroAssessmentDashboardWidget extends StatelessWidget {
         ],
         const SizedBox(height: 12),
         _buildLiveSmartMoneyHeatmap(context),
+        const SizedBox(height: 12),
+        const FactorCollinearityHeatmapWidget(symbol: 'SPY'),
         if (assessment.indicators.inflationExpectations != null) ...[
           const SizedBox(height: 12),
           buildIndicatorCard(

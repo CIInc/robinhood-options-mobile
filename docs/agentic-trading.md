@@ -81,7 +81,7 @@ Background start events are recorded locally before Firebase initialization; for
 3. **TradeSignalsProvider** (`lib/model/trade_signals_provider.dart`) *[NEW]*
    - Centralized trade signal management
    - Fetches signals from Firestore with real-time listeners
-   - Provides indicator documentation for all 19 indicators (Price Movement, RSI, Market Direction, Volume, MACD, Bollinger Bands, Stochastic, ATR, OBV, VWAP, ADX, Williams %R, Ichimoku Cloud, CCI, Parabolic SAR, ROC, Chaikin Money Flow, Fibonacci Retracements, Pivot Points)
+   - Provides indicator documentation for all 19 indicators grouped by 5 orthogonal clusters: **Trend** (Price Movement, Market Direction, MACD, ADX, Ichimoku Cloud, Parabolic SAR), **Momentum** (RSI, Stochastic, Williams %R, CCI, ROC), **Volatility** (Bollinger Bands, ATR), **Volume** (Volume, OBV, VWAP, Chaikin Money Flow), and **Structure** (Fibonacci Retracements, Pivot Points)
    - Used across InstrumentWidget, SearchWidget for consistent signal display
    - **Signal Date Metadata:** Signals are enriched with a `date` field for enhanced sorting in Firestore and historical tracking.
    - Separates signal management from execution logic
@@ -1243,30 +1243,32 @@ The Entry Engine evaluates market data to detect high-probability technical setu
 
 ##### The 19 Built-In Technical Indicators
 
-The engine features 19 institutional-grade technical indicators that can be independently toggled:
+The engine features 19 institutional-grade technical indicators grouped into 5 orthogonal clusters (plus Gamma Exposure) that can be independently toggled. Selecting 1 indicator per cluster avoids `|r| > 0.80` intra-cluster redundancy:
 
-| Indicator Key | Display Label | Description & Default Condition |
-| --- | --- | --- |
-| `priceMovement` | Price Movement | Moving average crossover and short-term price trend confirmation. |
-| `momentum` | Momentum (RSI) | Relative Strength Index (14-period). Bullish when oversold or crossing above 50. |
-| `marketDirection` | Market Direction | 50 SMA vs 200 SMA trend alignment on benchmark index (`SPY`). |
-| `volume` | Volume Confirmation | Current bar volume $> 1.2\times$ 20-period Average Volume. |
-| `macd` | MACD | MACD line crossing above signal line with positive histogram expansion. |
-| `bollingerBands` | Bollinger Bands | Price bouncing off lower 2-SD band or breaking out of a low-volatility squeeze. |
-| `stochastic` | Stochastic Oscillator | %K crossing above %D from oversold territory ($< 20$). |
-| `atr` | Average True Range | Volatility expansion threshold ensuring sufficient price movement. |
-| `obv` | On-Balance Volume | Rising cumulative volume trend confirming upward price trajectory. |
-| `vwap` | VWAP | Intraday institutional benchmark; bullish when price crosses above VWAP. |
-| `adx` | Average Directional Index | Trend strength gauge; signals active trend when ADX $> 25$. |
-| `williamsR` | Williams %R | Fast momentum oscillator; signals recovery from oversold levels ($< -80$). |
-| `ichimoku` | Ichimoku Cloud | Price above Kumo Cloud with Tenkan-sen above Kijun-sen. |
-| `cci` | Commodity Channel Index | Cyclical trend indicator; bullish when crossing above $-100$ or $+100$. |
-| `parabolicSar` | Parabolic SAR | Trailing trend reversal; bullish when SAR dots flip below price candles. |
-| `roc` | Rate of Change | Momentum velocity; percentage price change over lookback window is positive. |
-| `chaikinMoneyFlow` | Chaikin Money Flow | Institutional accumulation; CMF $> 0.05$ indicates continuous buying pressure. |
-| `fibonacciRetracements`| Fibonacci Retracements | Price finding support at key mathematical ratios (38.2%, 50.0%, 61.8%). |
-| `pivotPoints` | Pivot Points | Daily structural support/resistance levels calculated from prior session data. |
-| `gammaExposure` | Gamma Exposure (GEX) | Net dealer gamma positioning; positive GEX pins volatility; negative GEX accelerates breakouts. |
+![Orthogonal Cluster Indicator Grouping](images/macro-assessment/clustered-indicators.png)
+
+| Cluster | Indicator Key | Display Label | Description & Default Condition |
+| --- | --- | --- | --- |
+| **Trend** | `priceMovement` | Price Movement | Moving average crossover and short-term price trend confirmation. |
+| **Trend** | `marketDirection` | Market Direction | 50 SMA vs 200 SMA trend alignment on benchmark index (`SPY`). |
+| **Trend** | `macd` | MACD | MACD line crossing above signal line with positive histogram expansion. |
+| **Trend** | `adx` | Average Directional Index | Trend strength gauge; signals active trend when ADX $> 25$. |
+| **Trend** | `ichimoku` | Ichimoku Cloud | Price above Kumo Cloud with Tenkan-sen above Kijun-sen. |
+| **Trend** | `parabolicSar` | Parabolic SAR | Trailing trend reversal; bullish when SAR dots flip below price candles. |
+| **Momentum** | `momentum` | Momentum (RSI) | Relative Strength Index (14-period). Bullish when oversold or crossing above 50. |
+| **Momentum** | `stochastic` | Stochastic Oscillator | %K crossing above %D from oversold territory ($< 20$). |
+| **Momentum** | `williamsR` | Williams %R | Fast momentum oscillator; signals recovery from oversold levels ($< -80$). |
+| **Momentum** | `cci` | Commodity Channel Index | Cyclical trend indicator; bullish when crossing above $-100$ or $+100$. |
+| **Momentum** | `roc` | Rate of Change | Momentum velocity; percentage price change over lookback window is positive. |
+| **Volatility** | `bollingerBands` | Bollinger Bands | Price bouncing off lower 2-SD band or breaking out of a low-volatility squeeze. |
+| **Volatility** | `atr` | Average True Range | Volatility expansion threshold ensuring sufficient price movement. |
+| **Volume** | `volume` | Volume Confirmation | Current bar volume $> 1.2\times$ 20-period Average Volume. |
+| **Volume** | `obv` | On-Balance Volume | Rising cumulative volume trend confirming upward price trajectory. |
+| **Volume** | `vwap` | VWAP | Intraday institutional benchmark; bullish when price crosses above VWAP. |
+| **Volume** | `chaikinMoneyFlow` | Chaikin Money Flow | Institutional accumulation; CMF $> 0.05$ indicates continuous buying pressure. |
+| **Structure** | `fibonacciRetracements` | Fibonacci Retracements | Price finding support at key mathematical ratios (38.2%, 50.0%, 61.8%). |
+| **Structure** | `pivotPoints` | Pivot Points | Daily structural support/resistance levels calculated from prior session data. |
+| **Options / Flow** | `gammaExposure` | Gamma Exposure (GEX) | Net dealer gamma positioning; positive GEX pins volatility; negative GEX accelerates breakouts. |
 
 ##### Strict Consensus vs. Weighted Signal Strength
 - **Strict Entry Mode (`requireAllIndicatorsGreen = true`):** Demands 100% unanimous agreement. If you enable 5 indicators, all 5 must register a green BUY signal on the same candle. This produces very few, exceptionally high-conviction trades.
