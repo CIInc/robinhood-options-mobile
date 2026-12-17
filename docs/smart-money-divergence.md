@@ -26,9 +26,12 @@ The **Smart Money Divergence** feature (**Issue #336**) cross-references institu
 
 ## App & Engine Integration
 
-- **UI Surface (`SmartMoneyDivergenceHeatmapWidget`):** Renders a 2x2 quadrant summary grid, quadrant filter chips (`All`, `Accumulation`, `Distribution`, `Crowded Long`, `Crowded Short`), symbol divergence cards with dual institutional/retail flow bars, `T+0`/`T+2`/`T+30`/`T+45` provenance chips, and a tap-to-inspect signal breakdown modal sheet. Embedded in both [`WhaleWatchDashboardWidget`](../src/robinhood_options_mobile/lib/widgets/whale_watch_dashboard_widget.dart) and [`MacroAssessmentDashboardWidget`](../src/robinhood_options_mobile/lib/widgets/macro_assessment_dashboard_widget.dart).
-- **Factor Alignment (`FactorAlignmentService`):** `FactorAlignmentInput` accepts an optional `SmartMoneyConvergenceResult? smartMoneyConvergence` to blend institutional/retail convergence into the Flow & GEX pillar.
-- **Portfolio Alerts (`PortfolioAlertService`):** `buildAlerts` accepts optional `List<SmartMoneyConvergenceResult>? smartMoneyDivergences` and emits `PortfolioAlertTarget.insights` alerts (`smart-money-exit-*` and `smart-money-accum-*`) for held positions experiencing high-convergence institutional divergence.
+- **UI Surface (`SmartMoneyDivergenceHeatmapWidget`):**
+  - **2D Quadrant Scatter Plot:** Interactive plot mapping Retail Flow ($x$) vs. Smart Money ($y$) with convergence-scaled dots and tap-to-inspect hit-testing.
+  - **Summary Grid, Filters & Cards:** 2×2 quadrant summary grid, `My Holdings` filter (tracking both stock & option positions), `Sort: Conv` / `Sort: Div` toggle, quadrant filter chips, dual institutional/retail flow bars, `T+0`/`T+2`/`T+30`/`T+45` provenance chips, `HELD` badge, `Show all` collapse toggle for large feeds, and a tap-to-inspect signal breakdown modal sheet with `View <SYMBOL>` navigation.
+  - **Live Dashboards:** Embedded in both [`WhaleWatchDashboardWidget`](../src/robinhood_options_mobile/lib/widgets/whale_watch_dashboard_widget.dart) and [`MacroAssessmentDashboardWidget`](../src/robinhood_options_mobile/lib/widgets/macro_assessment_dashboard_widget.dart), aggregating live `WhaleWatchAggregate` (`T+2` Form 4 & `T+45` 13F), `OptionsFlowStore` (`T+0` sweeps), and `CongressTradingService` (`T+30` STOCK Act) feeds via `SmartMoneyConvergenceService.fromWhaleWatchAggregate`.
+- **Factor Alignment (`FactorAlignmentService`):** `FactorAlignmentInput` accepts an optional `SmartMoneyConvergenceResult? smartMoneyConvergence` (wired via [`UnifiedConvictionWidget`](../src/robinhood_options_mobile/lib/widgets/unified_conviction_widget.dart)) to blend institutional/retail convergence into the Flow & GEX pillar.
+- **Portfolio Alerts (`PortfolioAlertService`):** `buildAlerts` accepts optional `List<SmartMoneyConvergenceResult>? smartMoneyDivergences` (wired via [`HomeWidget`](../src/robinhood_options_mobile/lib/widgets/home_widget.dart)) and emits `PortfolioAlertTarget.insights` alerts (`smart-money-exit-*` and `smart-money-accum-*`) for held positions experiencing high-convergence institutional divergence.
 
 ## Verification
 
