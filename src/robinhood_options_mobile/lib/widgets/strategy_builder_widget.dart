@@ -15,6 +15,7 @@ import 'package:robinhood_options_mobile/model/option_strategy.dart';
 import 'package:robinhood_options_mobile/model/user.dart';
 import 'package:robinhood_options_mobile/services/generative_service.dart';
 import 'package:robinhood_options_mobile/services/ibrokerage_service.dart';
+import 'package:robinhood_options_mobile/services/schwab_service.dart';
 import 'package:robinhood_options_mobile/widgets/option_chain_widget.dart';
 import 'package:robinhood_options_mobile/widgets/slide_to_confirm_widget.dart';
 import 'package:robinhood_options_mobile/constants.dart';
@@ -1641,11 +1642,55 @@ class _StrategyBuilderWidgetState extends State<StrategyBuilderWidget> {
         }).toList();
 
         if (!mounted) return;
+        final account =
+            Provider.of<AccountStore>(context, listen: false).items.first;
+        if (widget.service is SchwabService) {
+          try {
+            final preview = await (widget.service as SchwabService)
+                .previewMultiLegOptionsOrder(
+              widget.user,
+              account,
+              legs,
+              creditOrDebit,
+              price,
+              quantity,
+            );
+            if (!mounted) return;
+            if (!preview.isValid || preview.hasWarnings) {
+              final ok = await showDialog<bool>(
+                context: context,
+                builder: (ctx) => AlertDialog(
+                  title: Text(preview.isValid
+                      ? 'Schwab Order Preview'
+                      : 'Schwab Preview Rejected'),
+                  content: Text(
+                    preview.rejectMessages.isNotEmpty
+                        ? preview.rejectMessages.join('\n')
+                        : preview.warningMessages.join('\n'),
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(ctx, false),
+                      child: const Text('Cancel'),
+                    ),
+                    if (preview.isValid)
+                      FilledButton(
+                        onPressed: () => Navigator.pop(ctx, true),
+                        child: const Text('Submit Order'),
+                      ),
+                  ],
+                ),
+              );
+              if (ok != true) return;
+            }
+          } catch (e) {
+            debugPrint('Schwab multi-leg preview error: $e');
+          }
+        }
+        if (!mounted) return;
         await widget.service.placeMultiLegOptionsOrder(
           widget.user,
-          Provider.of<AccountStore>(context, listen: false)
-              .items
-              .first, // Assuming first account
+          account,
           legs,
           creditOrDebit,
           price,
