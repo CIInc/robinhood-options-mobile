@@ -2,7 +2,9 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import 'package:robinhood_options_mobile/enums.dart';
 import 'package:robinhood_options_mobile/model/agentic_trading_provider.dart';
+import 'package:robinhood_options_mobile/model/brokerage_user_store.dart';
 import 'package:robinhood_options_mobile/model/user.dart';
 import 'package:robinhood_options_mobile/services/ibrokerage_service.dart';
 import 'package:robinhood_options_mobile/widgets/agentic_trading_settings_widget.dart';
@@ -70,6 +72,18 @@ class _AutoTradeStatusBadgeWidgetState extends State<AutoTradeStatusBadgeWidget>
     super.dispose();
   }
 
+  Widget? _effectiveUserAvatar(BuildContext context) {
+    if (widget.userAvatar == null) return null;
+    try {
+      final isDemo = Provider.of<BrokerageUserStore>(context, listen: false)
+              .currentUser
+              ?.source ==
+          BrokerageSource.demo;
+      if (isDemo) return const Icon(Icons.account_circle);
+    } catch (_) {}
+    return widget.userAvatar;
+  }
+
   void _handleLongPress(BuildContext context, AgenticTradingProvider provider) {
     HapticFeedback.heavyImpact();
     final isEmergencyStop = provider.emergencyStopActivated;
@@ -119,9 +133,10 @@ class _AutoTradeStatusBadgeWidgetState extends State<AutoTradeStatusBadgeWidget>
     }
 
     if (provider == null) {
-      if (widget.userAvatar != null) {
+      final avatar = _effectiveUserAvatar(context);
+      if (avatar != null) {
         return IconButton(
-          icon: widget.userAvatar!,
+          icon: avatar,
           tooltip: 'Profile',
           onPressed: widget.onProfileTap,
         );
@@ -134,9 +149,10 @@ class _AutoTradeStatusBadgeWidgetState extends State<AutoTradeStatusBadgeWidget>
     final autoTradeEnabled = config.autoTradeEnabled;
 
     if (!autoTradeEnabled) {
-      if (widget.userAvatar != null) {
+      final avatar = _effectiveUserAvatar(context);
+      if (avatar != null) {
         return IconButton(
-          icon: widget.userAvatar!,
+          icon: avatar,
           tooltip: 'Profile',
           onPressed: widget.onProfileTap,
         );
@@ -261,12 +277,12 @@ class _AutoTradeStatusBadgeWidgetState extends State<AutoTradeStatusBadgeWidget>
             width: 22,
             height: 22,
             child: Center(
-              child: widget.userAvatar != null
+              child: _effectiveUserAvatar(context) != null
                   ? IconTheme.merge(
                       data: const IconThemeData(size: 22),
                       child: FittedBox(
                         fit: BoxFit.contain,
-                        child: widget.userAvatar!,
+                        child: _effectiveUserAvatar(context)!,
                       ),
                     )
                   : null,

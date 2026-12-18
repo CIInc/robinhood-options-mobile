@@ -3,6 +3,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:robinhood_options_mobile/main.dart';
+import 'package:robinhood_options_mobile/enums.dart';
 import 'package:robinhood_options_mobile/model/brokerage_user.dart';
 import 'package:robinhood_options_mobile/model/option_aggregate_position.dart';
 import 'package:robinhood_options_mobile/model/user.dart';
@@ -97,14 +98,15 @@ class _OptionPositionsPageWidgetState extends State<OptionPositionsPageWidget> {
               user: widget.user,
               userDocRef: widget.userDocRef,
               service: widget.service,
-              userAvatar:
-                  (auth.currentUser!.photoURL ?? widget.user?.photoUrl) == null
-                      ? const Icon(Icons.account_circle)
-                      : CircleAvatar(
-                          maxRadius: 11,
-                          backgroundImage: CachedNetworkImageProvider(
-                              (auth.currentUser!.photoURL ??
-                                  widget.user?.photoUrl)!)),
+              userAvatar: widget.brokerageUser.source == BrokerageSource.demo ||
+                      (auth.currentUser!.photoURL ?? widget.user?.photoUrl) ==
+                          null
+                  ? const Icon(Icons.account_circle)
+                  : CircleAvatar(
+                      maxRadius: 11,
+                      backgroundImage: CachedNetworkImageProvider(
+                          (auth.currentUser!.photoURL ??
+                              widget.user?.photoUrl)!)),
               onProfileTap: () {
                 showProfile(context, auth, _firestoreService, widget.analytics,
                     widget.observer, widget.brokerageUser, widget.service);

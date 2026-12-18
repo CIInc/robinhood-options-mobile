@@ -797,44 +797,54 @@ class _MultiLegSpreadBuilderSheetState
           children: [
             Row(
               children: [
-                // Buy / Sell Toggle
-                SegmentedButton<LegAction>(
-                  segments: const [
-                    ButtonSegment(value: LegAction.buy, label: Text('Buy')),
-                    ButtonSegment(value: LegAction.sell, label: Text('Sell')),
-                  ],
-                  selected: {leg.action},
-                  onSelectionChanged: (val) {
-                    setState(() {
-                      leg.action = val.first;
-                      _recalculate();
-                    });
-                  },
-                  style: const ButtonStyle(
-                    visualDensity: VisualDensity.compact,
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                Expanded(
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      // Buy / Sell Toggle
+                      SegmentedButton<LegAction>(
+                        segments: const [
+                          ButtonSegment(
+                              value: LegAction.buy, label: Text('Buy')),
+                          ButtonSegment(
+                              value: LegAction.sell, label: Text('Sell')),
+                        ],
+                        selected: {leg.action},
+                        onSelectionChanged: (val) {
+                          setState(() {
+                            leg.action = val.first;
+                            _recalculate();
+                          });
+                        },
+                        style: const ButtonStyle(
+                          visualDensity: VisualDensity.compact,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                      ),
+                      // Call / Put Toggle
+                      SegmentedButton<LegType>(
+                        segments: const [
+                          ButtonSegment(
+                              value: LegType.call, label: Text('Call')),
+                          ButtonSegment(value: LegType.put, label: Text('Put')),
+                        ],
+                        selected: {leg.type},
+                        onSelectionChanged: (val) {
+                          setState(() {
+                            leg.type = val.first;
+                            _recalculate();
+                          });
+                        },
+                        style: const ButtonStyle(
+                          visualDensity: VisualDensity.compact,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(width: 8),
-                // Call / Put Toggle
-                SegmentedButton<LegType>(
-                  segments: const [
-                    ButtonSegment(value: LegType.call, label: Text('Call')),
-                    ButtonSegment(value: LegType.put, label: Text('Put')),
-                  ],
-                  selected: {leg.type},
-                  onSelectionChanged: (val) {
-                    setState(() {
-                      leg.type = val.first;
-                      _recalculate();
-                    });
-                  },
-                  style: const ButtonStyle(
-                    visualDensity: VisualDensity.compact,
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  ),
-                ),
-                const Spacer(),
                 if (_order.legs.length > 1)
                   IconButton(
                     icon: const Icon(Icons.close, size: 18),

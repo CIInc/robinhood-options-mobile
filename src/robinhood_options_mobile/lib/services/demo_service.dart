@@ -1215,6 +1215,56 @@ class DemoService implements IBrokerageService {
         optionPositions.add(op);
       }
     }
+
+    // Include a dynamic <= 3 DTE multi-leg spread so Pin-Cliff & Weekend
+    // Assignment Margin Simulator can be explored in Demo Mode anytime.
+    final demoExp = DateTime.now()
+        .add(const Duration(days: 1))
+        .toIso8601String()
+        .split('T')
+        .first;
+    final demoSpread = OptionAggregatePosition.fromJson({
+      'id': 'demo-spy-pin-cliff-vertical',
+      'chain':
+          'https://api.robinhood.com/options/chains/demo-spy-pin-cliff-chain/',
+      'account': 'https://api.robinhood.com/accounts/5DM12345/',
+      'symbol': 'SPY',
+      'strategy': 'short_put_vertical',
+      'average_open_price': '1.4500',
+      'legs': [
+        {
+          'id': 'demo-spy-short-put',
+          'position_type': 'short',
+          'option':
+              'https://api.robinhood.com/options/instruments/demo-spy-595p/',
+          'ratio_quantity': 1,
+          'side': 'sell',
+          'expiration_date': demoExp,
+          'strike_price': '595.0000',
+          'option_type': 'put',
+        },
+        {
+          'id': 'demo-spy-long-put',
+          'position_type': 'long',
+          'option':
+              'https://api.robinhood.com/options/instruments/demo-spy-590p/',
+          'ratio_quantity': 1,
+          'side': 'buy',
+          'expiration_date': demoExp,
+          'strike_price': '590.0000',
+          'option_type': 'put',
+        },
+      ],
+      'quantity': '2.0000',
+      'intraday_average_open_price': '0.0000',
+      'intraday_quantity': '0.0000',
+      'direction': 'credit',
+      'intraday_direction': 'credit',
+      'trade_value_multiplier': '100.0000',
+      'strategy_code': 'demo-spy-pin-cliff_L2',
+    });
+    optionPositions.insert(0, demoSpread);
+
     return Future.value(optionPositions);
   }
 

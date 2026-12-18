@@ -2348,6 +2348,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
                             ? null
                             : {'excessReturn': comparison.excessReturn},
                         benchmarkSymbol: comparison?.symbol ?? 'SPY',
+                        showBalances:
+                            Provider.of<AccountStore>(context, listen: false)
+                                .showBalances,
                       );
                       final alerts =
                           PortfolioAlertService.filterAlertsByFeatureAccess(
@@ -2775,6 +2778,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
             .map((s) => s.toUpperCase())
             .toSet(),
       ),
+      showBalances:
+          Provider.of<AccountStore>(context, listen: false).showBalances,
     );
     final alerts = PortfolioAlertService.filterAlertsByFeatureAccess(
       rawAlerts,

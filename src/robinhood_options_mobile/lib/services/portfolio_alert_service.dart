@@ -26,6 +26,7 @@ import 'package:robinhood_options_mobile/model/risk_copilot_model.dart';
 import 'package:robinhood_options_mobile/enums.dart';
 import 'package:robinhood_options_mobile/services/feature_access_service.dart';
 import 'package:robinhood_options_mobile/services/macro_event_blackout_service.dart';
+import 'package:robinhood_options_mobile/services/pin_cliff_simulator_service.dart';
 import 'package:robinhood_options_mobile/services/risk_copilot_service.dart';
 import 'package:robinhood_options_mobile/services/smart_money_convergence_service.dart';
 import 'package:robinhood_options_mobile/services/tax_optimization_service.dart';
@@ -89,6 +90,7 @@ class PortfolioAlertService {
     RiskCopilotReport? riskCopilotReport,
     MacroBlackoutResult? macroBlackoutResult,
     List<SmartMoneyConvergenceResult>? smartMoneyDivergences,
+    bool showBalances = true,
     DateTime? now,
   }) {
     final alerts = <PortfolioAlert>[];
@@ -122,6 +124,7 @@ class PortfolioAlertService {
       account: account,
       unifiedAccount: unifiedAccount,
       dividendEvents: dividendEvents,
+      showBalances: showBalances,
     ));
     alerts.addAll(_earningsCalendarAlerts(
       instrumentPositions: instrumentPositions,
@@ -2969,12 +2972,86 @@ class PortfolioAlertService {
     );
   }
 
+  /// Evaluates multi-leg options (verticals, iron condors, butterflies,
+  /// calendars) within <= 3 DTE for [Short Strike, Long Strike] Pin-Cliff zones
+  /// and weekend Reg-T margin jump.
+  static PortfolioAlert? evaluateMultiLegPinCliffAlert(
+    OptionAggregatePosition pos,
+    DateTime now, {
+    Account? account,
+    UnifiedAccount? unifiedAccount,
+    double? spotPriceOverride,
+    double? atr,
+    bool showBalances = true,
+  }) {
+    final spot = spotPriceOverride ??
+        pos.instrumentObj?.quoteObj?.lastTradePrice ??
+        pos.instrumentObj?.quoteObj?.lastExtendedHoursTradePrice ??
+        pos.instrumentObj?.quoteObj?.previousClose ??
+        0.0;
+    final availableBuyingPower =
+        unifiedAccount?.buyingPower ?? account?.buyingPower;
+
+    final sim = PinCliffSimulatorService.analyzePosition(
+      position: pos,
+      spotPrice: spot,
+      availableBuyingPower: availableBuyingPower,
+      atr: atr,
+      now: now,
+    );
+    if (sim == null) return null;
+
+    final zone = sim.primaryZone;
+    final scenario = sim.currentScenario;
+    final isUrgent = sim.isSpotInPinCliff || scenario.buyingPowerDeficit > 0;
+    final id =
+        'opt-pin-cliff-${pos.id.isNotEmpty ? pos.id : sim.symbol}-${sim.dte}';
+    final zoneLabel =
+        '[\$${zone.shortStrike.toStringAsFixed(0)}, \$${zone.longStrike.toStringAsFixed(0)}]';
+    final marginJumpStr =
+        showBalances ? '\$${scenario.marginJump.toStringAsFixed(0)}' : '••••';
+    final deficitStr = showBalances
+        ? '\$${scenario.buyingPowerDeficit.toStringAsFixed(0)}'
+        : '••••';
+
+    return PortfolioAlert(
+      id: id,
+      severity: isUrgent
+          ? PortfolioAlertSeverity.critical
+          : PortfolioAlertSeverity.warning,
+      icon:
+          isUrgent ? Icons.warning_amber_rounded : Icons.crisis_alert_outlined,
+      title: '${sim.symbol} Multi-Leg Pin-Cliff (${sim.dte} DTE)',
+      detail: sim.isSpotInPinCliff
+          ? 'Spot sits inside pin-cliff zone $zoneLabel. Weekend assignment projects ${scenario.projectedUnhedgedShares.abs()} unhedged shares and +$marginJumpStr Reg-T margin jump (deficit: $deficitStr).'
+          : 'Spot is ${sim.distanceToPinPct.toStringAsFixed(1)}% from pin-cliff zone $zoneLabel. Close or roll spread before Friday 4:00 PM ET.',
+      metric: scenario.buyingPowerDeficit > 0
+          ? 'Deficit -$deficitStr'
+          : (sim.isSpotInPinCliff
+              ? 'IN PIN CLIFF'
+              : '${sim.distanceToPinPct.toStringAsFixed(1)}% to Pin'),
+      target: PortfolioAlertTarget.strategies,
+      symbol: sim.symbol,
+      category: 'Expirations',
+      actionLabel: isUrgent ? 'Close / Roll Spread' : 'Simulate Pin Cliff',
+      payload: {
+        'symbol': sim.symbol,
+        'position': pos,
+        'isPinCliff': true,
+        'dte': sim.dte,
+        'marginJump': scenario.marginJump,
+        'buyingPowerDeficit': scenario.buyingPowerDeficit,
+      },
+    );
+  }
+
   static List<PortfolioAlert> _optionExpirationAlerts(
     List<OptionAggregatePosition> optionPositions,
     DateTime now, {
     Account? account,
     UnifiedAccount? unifiedAccount,
     List<DividendPaymentEvent>? dividendEvents,
+    bool showBalances = true,
   }) {
     final alerts = <PortfolioAlert>[];
     final today = DateTime(now.year, now.month, now.day);
@@ -3010,6 +3087,18 @@ class PortfolioAlertService {
       );
       if (pinAlert != null) {
         alerts.add(pinAlert);
+      }
+
+      // 2b. Evaluate Multi-Leg <= 3 DTE Pin-Cliff & Weekend Margin Jump
+      final pinCliffAlert = evaluateMultiLegPinCliffAlert(
+        pos,
+        now,
+        account: account,
+        unifiedAccount: unifiedAccount,
+        showBalances: showBalances,
+      );
+      if (pinCliffAlert != null) {
+        alerts.add(pinCliffAlert);
       }
 
       // Only alert within the immediate expiration window (<= 3 calendar days)
