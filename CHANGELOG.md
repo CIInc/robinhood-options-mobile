@@ -4,10 +4,17 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.69.0] - 2026-12-18
+
 ### Added
 - **Multi-Leg Options Expiration "Pin Cliff" & Weekend Assignment Margin Simulator ([#364](https://github.com/CIInc/robinhood-options-mobile/issues/364)):** Added `PinCliffZone`, `PinCliffSettlementScenario`, and `PinCliffSimulationResult` (`lib/model/pin_cliff_models.dart`) plus `PinCliffSimulatorService` (`lib/services/pin_cliff_simulator_service.dart`) scanning `<= 3 DTE` multi-leg spreads (verticals, iron condors, butterflies, calendars) for `[Short Strike, Long Strike]` pin-cliff zones, Monday-open unhedged share obligations, Reg-T maintenance margin jump, and buying-power deficit; integrated `evaluateMultiLegPinCliffAlert` in `PortfolioAlertService` (`lib/services/portfolio_alert_service.dart`) and the interactive Pin-Cliff Simulator card (spot settlement slider, `AccountStore.showBalances` masking, `disableNavigation` aggregate-view guard, `Close Spread` / `Roll Spread` routing) in `OptionDefensePlaybookWidget`; and added unit/widget tests (`test/pin_cliff_simulator_test.dart`).
 - **Intraday 0DTE Volatility, Net Dealer GEX & Pin Magnetism Radar ([#304](https://github.com/CIInc/robinhood-options-mobile/issues/304)):** Added `0dte`/`1dte` expiration filtering with a 5-minute intraday cache TTL and `computePinMagnetAndCharm` (`pinMagnetStrike`, `pinMagnetStrength`, `charmDecay1h`, `charmDecay3h`, `estimatedRehedgeShares`) in `functions/src/gamma-exposure.ts`; extended `GammaExposureData` (`isIntradayStale`) in `lib/model/gamma_exposure_model.dart`; built `ZeroDteGexRadarWidget` (`lib/widgets/zero_dte_gex_radar_widget.dart`) with `0DTE`/`1DTE`/`All` filters, 250ms spot stream throttling, interactive strike bars, and charm/re-hedge meter integrated into `GammaExposureDashboardWidget` and `GammaExposureWidget`; and added unit/widget/Jest tests (`test/zero_dte_gex_test.dart`, `functions/tests/gamma-exposure-0dte.test.ts`).
 - feat(options): add Automated Systematic Options Yield Harvesting (Covered Calls & Cash-Secured Puts, #338) with `OptionsYieldHarvestingService` (`validateYieldOrder`, `scanCoveredCallCandidates`, `scanCashSecuredPutCandidates`, `evaluateDefensiveRollTriggers`), `AgenticTradingConfig` / `AgenticTradingSettingsWidget` controls, `AgenticTradingPerformanceWidget` status card, and `test/options_yield_harvesting_test.dart`.
+
+### Added
+- feat(options): Multi-Leg Pin-Cliff & Weekend Assignment Margin Simulator (#364) ([#375](https://github.com/CIInc/robinhood-options-mobile/pull/375))
+- feat(gex): Intraday 0DTE Volatility, Net Dealer GEX & Pin Magnetism Radar (#304) ([#374](https://github.com/CIInc/robinhood-options-mobile/pull/374))
+- feat(options): add Automated Systematic Options Yield Harvesting (#338) ([#373](https://github.com/CIInc/robinhood-options-mobile/pull/373))
 
 ## [0.68.2] - 2026-12-18
 
