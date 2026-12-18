@@ -686,30 +686,21 @@ class _InstrumentOptionChainWidgetState
             onPressed: () {
               _showFilterDialog(context);
             }),
-        if (FeatureAccessService.instance.isFeatureEnabled(
-          FeatureBundle.advancedTrading,
-          userRole: app_main.userRole,
-        ))
-          IconButton(
-              key: const ValueKey('spread-builder-appbar-btn'),
-              icon: const Icon(Icons.layers_outlined),
-              tooltip: 'Multi-Leg Spread Builder',
-              onPressed: () {
-                showModalBottomSheet(
-                  context: context,
-                  isScrollControlled: true,
-                  useSafeArea: true,
-                  builder: (ctx) => MultiLegSpreadBuilderSheet(
-                    instrument: instrument,
-                    service: widget.service,
-                    user: widget.brokerageUser,
-                  ),
-                );
-              }),
-        IconButton(
-            icon: const Icon(Icons.shield_outlined),
-            tooltip: 'Options Collateral & Tiers',
-            onPressed: () {
+        PopupMenuButton<String>(
+          tooltip: 'More Options',
+          onSelected: (value) {
+            if (value == 'spread_builder') {
+              showModalBottomSheet(
+                context: context,
+                isScrollControlled: true,
+                useSafeArea: true,
+                builder: (ctx) => MultiLegSpreadBuilderSheet(
+                  instrument: instrument,
+                  service: widget.service,
+                  user: widget.brokerageUser,
+                ),
+              );
+            } else if (value == 'collateral') {
               Account? currentAccount;
               try {
                 final accountStore =
@@ -743,20 +734,51 @@ class _InstrumentOptionChainWidgetState
                   ),
                 ),
               );
-            }),
-        IconButton(
-            icon: const Icon(Icons.arrow_downward),
-            tooltip: 'Scroll to Current Price',
-            onPressed: () {
-              if (instrumentPosition != null) {
-                itemScrollController.scrollTo(
-                    index:
-                        instrumentPosition! > 2 ? instrumentPosition! - 2 : 0,
-                    duration: const Duration(milliseconds: 250),
-                    curve: Curves.easeInOutCubic,
-                    alignment: 0);
-              }
-            })
+            } else if (value == 'scroll_to_price' &&
+                instrumentPosition != null) {
+              itemScrollController.scrollTo(
+                index: instrumentPosition! > 2 ? instrumentPosition! - 2 : 0,
+                duration: const Duration(milliseconds: 250),
+                curve: Curves.easeInOutCubic,
+                alignment: 0,
+              );
+            }
+          },
+          itemBuilder: (context) => [
+            if (FeatureAccessService.instance.isFeatureEnabled(
+              FeatureBundle.advancedTrading,
+              userRole: app_main.userRole,
+            ))
+              const PopupMenuItem<String>(
+                key: ValueKey('spread-builder-appbar-btn'),
+                value: 'spread_builder',
+                child: ListTile(
+                  leading: Icon(Icons.layers_outlined),
+                  title: Text('Multi-Leg Spread Builder'),
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                ),
+              ),
+            const PopupMenuItem<String>(
+              value: 'collateral',
+              child: ListTile(
+                leading: Icon(Icons.shield_outlined),
+                title: Text('Options Collateral & Tiers'),
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+              ),
+            ),
+            const PopupMenuItem<String>(
+              value: 'scroll_to_price',
+              child: ListTile(
+                leading: Icon(Icons.arrow_downward),
+                title: Text('Scroll to Current Price'),
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+              ),
+            ),
+          ],
+        ),
       ],
     ));
 
