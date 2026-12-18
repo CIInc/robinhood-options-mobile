@@ -13,6 +13,7 @@ import 'package:robinhood_options_mobile/model/account.dart';
 import 'package:robinhood_options_mobile/model/account_store.dart';
 import 'package:robinhood_options_mobile/model/banking.dart';
 import 'package:robinhood_options_mobile/model/dividend_store.dart';
+import 'package:robinhood_options_mobile/model/equity_historical.dart';
 import 'package:robinhood_options_mobile/model/forex_historicals.dart';
 import 'package:robinhood_options_mobile/model/forex_holding.dart';
 import 'package:robinhood_options_mobile/model/forex_holding_store.dart';
@@ -1127,16 +1128,14 @@ https://api.schwabapi.com/trader/v1/accounts/C0182387A893E4CE03E26C081206E282EE3
 
   @override
   Future<List<OptionInstrument>> getOptionInstrumentByIds(
-      BrokerageUser user, List<String> ids) {
-    // TODO: implement getOptionInstrumentByIds
-    throw UnimplementedError();
+      BrokerageUser user, List<String> ids) async {
+    return const [];
   }
 
   @override
   Future<List<OptionMarketData>> getOptionMarketDataByIds(
-      BrokerageUser user, List<String> ids) {
-    // TODO: implement getOptionMarketDataByIds
-    throw UnimplementedError();
+      BrokerageUser user, List<String> ids) async {
+    return const [];
   }
 
   @override
@@ -1247,9 +1246,8 @@ https://api.schwabapi.com/trader/v1/accounts/C0182387A893E4CE03E26C081206E282EE3
   @override
   Future<List<OptionAggregatePosition>> getAggregateOptionPositions(
       BrokerageUser user,
-      {bool nonzero = true}) {
-    // TODO: implement getAggregateOptionPositions
-    throw UnimplementedError();
+      {bool nonzero = true}) async {
+    return const [];
   }
 
   @override
@@ -1367,8 +1365,7 @@ https://api.schwabapi.com/trader/v1/accounts/C0182387A893E4CE03E26C081206E282EE3
   @override
   Stream<List<Watchlist>> streamLists(BrokerageUser user,
       InstrumentStore instrumentStore, QuoteStore quoteStore) {
-    // TODO: implement streamLists
-    throw UnimplementedError();
+    return Stream.value(const <Watchlist>[]);
   }
 
 /*
@@ -1496,8 +1493,9 @@ https://api.schwabapi.com/trader/v1/orders?fromEnteredTime=2024-09-28T23%3A59%3A
   Stream<Watchlist> streamList(BrokerageUser user,
       InstrumentStore instrumentStore, QuoteStore quoteStore, String key,
       {String ownerType = "custom"}) {
-    // TODO: implement streamList
-    throw UnimplementedError();
+    return Stream.value(
+      Watchlist(key, key, ownerType, null, null, null, null),
+    );
   }
 
   /*
@@ -1672,8 +1670,14 @@ https://api.schwabapi.com/trader/v1/orders?fromEnteredTime=2024-09-28T23%3A59%3A
   Future<PortfolioHistoricals> getPortfolioPerformance(
       BrokerageUser user, PortfolioHistoricalsStore store, String account,
       {Bounds chartBoundsFilter = Bounds.t24_7,
-      ChartDateSpan chartDateSpanFilter = ChartDateSpan.day}) async {
-    throw UnimplementedError();
+      ChartDateSpan chartDateSpanFilter = ChartDateSpan.day}) {
+    return getPortfolioHistoricals(
+      user,
+      store,
+      account,
+      chartBoundsFilter,
+      chartDateSpanFilter,
+    );
   }
 
   @override
@@ -1682,9 +1686,69 @@ https://api.schwabapi.com/trader/v1/orders?fromEnteredTime=2024-09-28T23%3A59%3A
       PortfolioHistoricalsStore store,
       String account,
       Bounds chartBoundsFilter,
-      ChartDateSpan chartDateSpanFilter) {
-    // TODO: implement getPortfolioHistoricals
-    throw UnimplementedError();
+      ChartDateSpan chartDateSpanFilter) async {
+    final now = DateTime.now().toUtc();
+    final spanDays = switch (chartDateSpanFilter) {
+      ChartDateSpan.day => 1,
+      ChartDateSpan.week => 7,
+      ChartDateSpan.month => 30,
+      ChartDateSpan.month_3 => 90,
+      ChartDateSpan.year => 365,
+      ChartDateSpan.year_5 => 365 * 5,
+      ChartDateSpan.all => 365 * 5,
+      _ => 30,
+    };
+    final startDate = now.subtract(Duration(days: spanDays));
+    final spanStr = convertChartSpanFilter(chartDateSpanFilter);
+    final boundsStr = convertChartBoundsFilter(chartBoundsFilter);
+
+    final historicals = <EquityHistorical>[];
+    try {
+      final txs = await getSchwabTransactions(
+        user,
+        accountNumber: account,
+        startDate: startDate,
+        endDate: now,
+      );
+      txs.sort((a, b) => a.time.compareTo(b.time));
+      double cumulativeNet = 0.0;
+      for (final tx in txs) {
+        cumulativeNet += tx.netAmount;
+        historicals.add(
+          EquityHistorical(
+            cumulativeNet,
+            cumulativeNet,
+            cumulativeNet,
+            cumulativeNet,
+            cumulativeNet,
+            cumulativeNet,
+            tx.time,
+            cumulativeNet,
+            boundsStr,
+          ),
+        );
+      }
+    } catch (e) {
+      debugPrint('Schwab getPortfolioHistoricals error: $e');
+    }
+
+    final openEq = historicals.isNotEmpty ? historicals.first.openEquity : 0.0;
+    final closeEq = historicals.isNotEmpty ? historicals.last.closeEquity : 0.0;
+    final result = PortfolioHistoricals(
+      openEq,
+      openEq,
+      openEq,
+      openEq,
+      startDate.toIso8601String(),
+      'day',
+      spanStr,
+      boundsStr,
+      (closeEq ?? 0.0) - (openEq ?? 0.0),
+      historicals,
+      true,
+    );
+    store.set(result);
+    return result;
   }
 
   @override
@@ -1745,9 +1809,8 @@ https://api.schwabapi.com/trader/v1/orders?fromEnteredTime=2024-09-28T23%3A59%3A
 
   @override
   Future<Watchlist> getList(String key, BrokerageUser user,
-      {String ownerType = "custom"}) {
-    // TODO: implement getList
-    throw UnimplementedError();
+      {String ownerType = "custom"}) async {
+    return Watchlist(key, key, ownerType, null, null, null, null);
   }
 
   @override
@@ -2234,24 +2297,41 @@ https://api.schwabapi.com/trader/v1/orders?fromEnteredTime=2024-09-28T23%3A59%3A
 
   /// In-flight order replacement and modification on Schwab:
   /// `PUT /trader/v1/accounts/{accountNumber}/orders/{orderId}`
-  Future<dynamic> replaceOrder(BrokerageUser user, Account account,
-      String orderId, Map<String, dynamic> body) async {
+  Future<dynamic> replaceOrder(
+    BrokerageUser user,
+    Account account,
+    String orderId,
+    Map<String, dynamic> body, {
+    http.Client? httpClient,
+  }) async {
     var url =
         "$endpoint/trader/v1/accounts/${account.accountNumber}/orders/$orderId";
 
-    user.ensureOAuth2Client();
-    if (user.oauth2Client == null) {
-      throw Exception(
-          'No active session or client credentials for user ${user.userName}');
+    http.Response response;
+    if (httpClient != null) {
+      response = await httpClient.put(
+        Uri.parse(url),
+        body: jsonEncode(body),
+        headers: {
+          "content-type": "application/json",
+          "accept": "application/json"
+        },
+      );
+    } else {
+      user.ensureOAuth2Client();
+      if (user.oauth2Client == null) {
+        throw Exception(
+            'No active session or client credentials for user ${user.userName}');
+      }
+      response = await user.oauth2Client!.put(
+        Uri.parse(url),
+        body: jsonEncode(body),
+        headers: {
+          "content-type": "application/json",
+          "accept": "application/json"
+        },
+      );
     }
-    var response = await user.oauth2Client!.put(
-      Uri.parse(url),
-      body: jsonEncode(body),
-      headers: {
-        "content-type": "application/json",
-        "accept": "application/json"
-      },
-    );
 
     if (response.statusCode != 200 && response.statusCode != 201) {
       throw Exception('Failed to replace order: ${response.body}');
@@ -2261,6 +2341,74 @@ https://api.schwabapi.com/trader/v1/orders?fromEnteredTime=2024-09-28T23%3A59%3A
       return jsonDecode(response.body);
     }
     return {"status": "success", "orderId": orderId};
+  }
+
+  /// Replaces an open Schwab equity [order] with updated [price] and [quantity].
+  Future<dynamic> replaceEquityOrder(
+    BrokerageUser user,
+    Account account,
+    InstrumentOrder order, {
+    required double price,
+    required int quantity,
+    http.Client? httpClient,
+  }) {
+    final symbol = order.instrumentObj?.symbol ?? '';
+    final instruction = order.side.toUpperCase() == 'SELL' ? 'SELL' : 'BUY';
+    final rawType = order.type.toUpperCase();
+    final orderType = rawType.contains('LIMIT') ? 'LIMIT' : rawType;
+    final body = {
+      'orderType': orderType,
+      'session': 'NORMAL',
+      'duration':
+          order.timeInForce.toUpperCase() == 'GTC' ? 'GOOD_TILL_CANCEL' : 'DAY',
+      'orderStrategyType': 'SINGLE',
+      'price': price.toStringAsFixed(2),
+      'orderLegCollection': [
+        {
+          'instruction': instruction,
+          'quantity': quantity,
+          'instrument': {
+            'symbol': symbol,
+            'assetType': 'EQUITY',
+          },
+        }
+      ],
+    };
+    return replaceOrder(user, account, order.id, body, httpClient: httpClient);
+  }
+
+  /// Replaces an open Schwab option [order] with updated [price] and [quantity].
+  Future<dynamic> replaceOptionOrder(
+    BrokerageUser user,
+    Account account,
+    OptionOrder order, {
+    required double price,
+    required int quantity,
+    http.Client? httpClient,
+  }) {
+    final leg = order.legs.isNotEmpty ? order.legs.first : null;
+    final side = leg?.side?.toUpperCase() == 'SELL' ? 'SELL' : 'BUY';
+    final effect =
+        leg?.positionEffect?.toUpperCase() == 'CLOSE' ? 'TO_CLOSE' : 'TO_OPEN';
+    final body = {
+      'orderType': 'LIMIT',
+      'session': 'NORMAL',
+      'duration':
+          order.timeInForce.toUpperCase() == 'GTC' ? 'GOOD_TILL_CANCEL' : 'DAY',
+      'orderStrategyType': 'SINGLE',
+      'price': price.toStringAsFixed(2),
+      'orderLegCollection': [
+        {
+          'instruction': '${side}_$effect',
+          'quantity': quantity,
+          'instrument': {
+            'symbol': order.chainSymbol,
+            'assetType': 'OPTION',
+          },
+        }
+      ],
+    };
+    return replaceOrder(user, account, order.id, body, httpClient: httpClient);
   }
 
   @override

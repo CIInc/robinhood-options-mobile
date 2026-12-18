@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:provider/provider.dart';
 import 'package:robinhood_options_mobile/constants.dart';
+import 'package:robinhood_options_mobile/model/account_store.dart';
 import 'package:robinhood_options_mobile/model/instrument_store.dart';
 import 'package:robinhood_options_mobile/model/option_order.dart';
 import 'package:robinhood_options_mobile/model/quote_store.dart';
@@ -15,6 +16,7 @@ import 'package:robinhood_options_mobile/model/instrument.dart';
 import 'package:robinhood_options_mobile/services/generative_service.dart';
 import 'package:robinhood_options_mobile/services/ibrokerage_service.dart';
 import 'package:robinhood_options_mobile/services/risk_circuit_breaker_service.dart';
+import 'package:robinhood_options_mobile/services/schwab_service.dart';
 import 'package:robinhood_options_mobile/widgets/ad_banner_widget.dart';
 import 'package:robinhood_options_mobile/widgets/disclaimer_widget.dart';
 import 'package:robinhood_options_mobile/widgets/instrument_widget.dart';
@@ -288,6 +290,13 @@ class _OptionOrderWidgetState extends State<OptionOrderWidget> {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.end,
             children: [
+              if (widget.service is SchwabService) ...[
+                OutlinedButton(
+                  onPressed: _isCancelling ? null : _showReplaceOrderDialog,
+                  child: const Text('REPLACE'),
+                ),
+                const SizedBox(width: 8),
+              ],
               FilledButton(
                   onPressed: _isCancelling
                       ? null
@@ -495,5 +504,85 @@ class _OptionOrderWidgetState extends State<OptionOrderWidget> {
         ),
       ],
     ));
+  }
+
+  Future<void> _showReplaceOrderDialog() async {
+    final priceCtrl = TextEditingController(
+      text: (widget.optionOrder.price ?? 0).toStringAsFixed(2),
+    );
+    final qtyCtrl = TextEditingController(
+      text: (widget.optionOrder.quantity ?? 1).toInt().toString(),
+    );
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Replace Option Order'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: priceCtrl,
+              keyboardType:
+                  const TextInputType.numberWithOptions(decimal: true),
+              decoration: const InputDecoration(labelText: 'Limit Price'),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: qtyCtrl,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(labelText: 'Contracts'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Replace'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final newPrice = double.tryParse(priceCtrl.text);
+    final newQty = int.tryParse(qtyCtrl.text);
+    if (newPrice == null || newPrice <= 0 || newQty == null || newQty <= 0) {
+      return;
+    }
+
+    final accountStore = Provider.of<AccountStore>(context, listen: false);
+    if (accountStore.items.isEmpty) return;
+
+    setState(() => _isCancelling = true);
+    try {
+      await (widget.service as SchwabService).replaceOptionOrder(
+        widget.brokerageUser,
+        accountStore.items.first,
+        widget.optionOrder,
+        price: newPrice,
+        quantity: newQty,
+      );
+      final riskService = RiskCircuitBreakerService();
+      await riskService.loadConfig();
+      riskService.recordOrderCancelledOrReplaced();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Option order replaced successfully')),
+      );
+      Navigator.pop(context);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error replacing option order: $e')),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isCancelling = false);
+      }
+    }
   }
 }

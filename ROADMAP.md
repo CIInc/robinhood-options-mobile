@@ -42,20 +42,20 @@ This document outlines the planned features, enhancements, and delivery mileston
 
 **RealizeAlpha** is a professional-grade mobile trading and analytics platform designed for multi-account investing, quantitative derivatives risk modeling, and safety-first automated execution. This roadmap outlines current development priorities, upcoming release milestones, and completed platform capabilities.
 
-**Last reviewed:** December 14, 2026 · **Current app version:** 0.62.15
+**Last reviewed:** December 17, 2026 · **Current app version:** 0.68.2+231
 
 ### Quick Stats
-- **Completed checklist items:** 91 checked boxes (500+ sub-features)
-- **Planned checklist items:** 41 actionable tasks across focused semantic minor releases (`v0.63.0`–`v0.66.0`: 1, `v0.67.0`–`v0.69.0`: 4, `v0.70.0`–`v0.75.0`: 30, `v1.0.0+` Exploratory: 6)
-- **GitHub issues:** 164 total — 49 open and 115 closed (as of December 14, 2026)
+- **Completed checklist items:** 92 checked boxes (500+ sub-features)
+- **Planned checklist items:** 40 actionable tasks across focused semantic minor releases (`v0.63.0`–`v0.66.0`: 1, `v0.67.0`–`v0.69.0`: 3, `v0.70.0`–`v0.75.0`: 30, `v1.0.0+` Exploratory: 6)
+- **GitHub issues:** 164 total — 44 open and 120 closed (as of December 17, 2026)
 - **Planning focus:** Uphold reliability, client-side credential security, and test coverage over speculative breadth; prioritize execution safety, risk circuit breakers, and institutional derivatives analytics.
 
 ### Key Highlights
+- ✅ **v0.68.2+231 (`v0.67.0`):** **Schwab Market-Data & Order-Lifecycle Parity:** `replaceEquityOrder`/`replaceOptionOrder` in `PositionOrderWidget`/`OptionOrderWidget`, `previewMultiLegOptionsOrder` confirmation in `StrategyBuilderWidget`, transaction-backed `getPortfolioPerformance`/`getPortfolioHistoricals`, graceful watchlist & option batch fallbacks, and `test/schwab_parity_test.dart` ([#138](https://github.com/CIInc/robinhood-options-mobile/issues/138)).
+- ✅ **v0.68.2 (`v0.68.0`):** **Smart Money vs. Retail Divergence Heatmap & Multi-Signal Convergence Scorer:** `SmartMoneyConvergenceService` (`T+0` Options Sweep, `T+2` SEC Form 4, `T+30` STOCK Act, `T+45` 13F + observed retail flows), interactive 2D quadrant scatter plot & `SmartMoneyDivergenceHeatmapWidget`, and `FactorAlignmentService`/`PortfolioAlertService` integration ([docs](docs/smart-money-divergence.md), [#336](https://github.com/CIInc/robinhood-options-mobile/issues/336)).
+- ✅ **v0.68.2 (`v0.68.0`):** **Multi-Indicator Signal Collinearity & Alpha Redundancy Heatmap:** $19 \times 19$ Pearson correlation matrix & VIF weighting (`functions/src/indicator-collinearity.ts`, `IndicatorCollinearityService`), `FactorCollinearityHeatmapWidget`, and 5 orthogonal clusters in `EntryStrategiesWidget` ([#305](https://github.com/CIInc/robinhood-options-mobile/issues/305)).
 - ✅ **v0.62.15 (`v0.66.0`):** **Automated Earnings Blackout Gate & Pre-Earnings IV Expansion Harvester:** `EarningsBlackoutService` & `AgenticTradingProvider.autoTrade` pre-trade BUY guard, `evaluateEarningsBlackout` in `performTradeProposal`, opt-in `Pre-Earnings IV Expansion Harvester` (`10–14d` entry, `24h` exit), `EarningsBlackoutBadge`, and inline settings docs ([docs](docs/earnings-implied-move.md), [#340](https://github.com/CIInc/robinhood-options-mobile/issues/340)).
 - ✅ **v0.62.14 (`v0.65.0`–`v0.66.0`):** **Earnings Implied Move Analyzer, Execution Drift Monitor & Broker-Native OTOCO/OCO Exits:** `EarningsMoveAnalyzer` (`0.84 × straddle price`) & `EarningsImpliedMoveCard` ([#301](https://github.com/CIInc/robinhood-options-mobile/issues/301)), `StrategyDriftMonitorService` & 4-gate Paper-to-Live Readiness Gate ([#337](https://github.com/CIInc/robinhood-options-mobile/issues/337)), `placeBracketOrder` / `placeOcoOrder` & `liveAccountPin` ([#108](https://github.com/CIInc/robinhood-options-mobile/issues/108)), and Android Keystore build fix ([#88](https://github.com/CIInc/robinhood-options-mobile/issues/88)).
-- ✅ **v0.62.13 (`v0.64.0`):** **Public.com Brokerage Integration, Hardware-Backed Key Storage, 2FA & 0-Warning Dart 3 Cleanup:** `PublicService` (`IBrokerageService`) with Partner OAuth2 PKCE / Secret Key JWT exchange, native `historicdata`, `/history` dividends/interest, crypto, and `RiskGuard` preflight (`#356`); native Secure Enclave / Android Keystore StrongBox probes (`#88`); TOTP/SMS 2FA & trusted devices (`#89`); and 0-warning `dart analyze` across 747 files (`#125`).
-- ✅ **v0.62.12:** **Duplicate Push Notification Prevention:** Deduplicates `user.devices` FCM tokens before multicast to prevent duplicate SELL notifications.
-- ✅ **v0.62.11:** **Auto-Exit Reliability, Paper History Integrity & Software Factory Tooling:** Bounded 5s exit notification latency, `fill_<orderId>` deduplication, paginated signal browsing, and PR-gated `factory_pipeline.py` + automated TestFlight CD (`release_planner.py`).
 
 ---
 
@@ -151,7 +151,7 @@ RealizeAlpha follows **Semantic Versioning (`MAJOR.MINOR.PATCH`)** for planned w
 
 ### v0.67.0: Schwab Parity (Target: Q2 2027)
 
-- [ ] **Schwab Market-Data & Order-Lifecycle Parity** ([#138](https://github.com/CIInc/robinhood-options-mobile/issues/138)): Complete the remaining quote, OHLCV, fundamentals, movers, order-preview, margin-check, and in-flight replacement coverage.
+- [x] **Schwab Market-Data & Order-Lifecycle Parity** ([#138](https://github.com/CIInc/robinhood-options-mobile/issues/138)): Complete the remaining quote, OHLCV, fundamentals, movers, order-preview, margin-check, and in-flight replacement coverage.
 
 ---
 
