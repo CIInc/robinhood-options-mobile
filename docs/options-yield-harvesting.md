@@ -2,7 +2,7 @@
 
 The **Options Yield Harvesting** engine (**Issue #338**) enables rules-based Covered Call and Cash-Secured Put (CSP) premium harvesting with strict defined-risk inventory guards and automated defensive roll triggers.
 
-![Options Yield Harvesting Status Card](images/options-yield-harvesting/yield-harvesting-performance.png)
+![Options Yield Harvesting Settings](images/options-yield-harvesting/yield-harvesting-settings.png)
 
 ## Core Capabilities
 
