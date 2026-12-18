@@ -1056,42 +1056,46 @@ class _InstrumentOptionChainWidgetState
       color = isDark ? Colors.grey[400]! : Colors.grey[700]!;
     }
 
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-            formatCurrency.format(
-                instrument.quoteObj!.lastExtendedHoursTradePrice ??
-                    instrument.quoteObj!.lastTradePrice),
-            style: textStyle),
-        const SizedBox(width: 8),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-          decoration: BoxDecoration(
-            color: color.withValues(alpha: 0.1),
-            borderRadius: BorderRadius.circular(4),
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerLeft,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+              formatCurrency.format(
+                  instrument.quoteObj!.lastExtendedHoursTradePrice ??
+                      instrument.quoteObj!.lastTradePrice),
+              style: textStyle),
+          const SizedBox(width: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(4),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  isPositive
+                      ? Icons.arrow_drop_up
+                      : (isNegative ? Icons.arrow_drop_down : Icons.remove),
+                  color: color,
+                  size: 18.0,
+                ),
+                Text(
+                  formatPercentage.format(changePercent.abs()),
+                  style: textStyle.copyWith(
+                      fontSize: (textStyle.fontSize ?? 14) - 2,
+                      color: color,
+                      fontWeight: FontWeight.bold),
+                ),
+              ],
+            ),
           ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                isPositive
-                    ? Icons.arrow_drop_up
-                    : (isNegative ? Icons.arrow_drop_down : Icons.remove),
-                color: color,
-                size: 18.0,
-              ),
-              Text(
-                formatPercentage.format(changePercent.abs()),
-                style: textStyle.copyWith(
-                    fontSize: (textStyle.fontSize ?? 14) - 2,
-                    color: color,
-                    fontWeight: FontWeight.bold),
-              ),
-            ],
-          ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 
@@ -1824,42 +1828,46 @@ class _OptionInstrumentItemState extends State<OptionInstrumentItem> {
       color = isDark ? Colors.grey[400]! : Colors.grey[700]!;
     }
 
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-            formatCurrency.format(
-                instrument.quoteObj!.lastExtendedHoursTradePrice ??
-                    instrument.quoteObj!.lastTradePrice),
-            style: textStyle),
-        const SizedBox(width: 8),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-          decoration: BoxDecoration(
-            color: color.withValues(alpha: 0.1),
-            borderRadius: BorderRadius.circular(4),
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerLeft,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+              formatCurrency.format(
+                  instrument.quoteObj!.lastExtendedHoursTradePrice ??
+                      instrument.quoteObj!.lastTradePrice),
+              style: textStyle),
+          const SizedBox(width: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(4),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  isPositive
+                      ? Icons.arrow_drop_up
+                      : (isNegative ? Icons.arrow_drop_down : Icons.remove),
+                  color: color,
+                  size: 18.0,
+                ),
+                Text(
+                  formatPercentage.format(changePercent.abs()),
+                  style: textStyle.copyWith(
+                      fontSize: (textStyle.fontSize ?? 14) - 2,
+                      color: color,
+                      fontWeight: FontWeight.bold),
+                ),
+              ],
+            ),
           ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                isPositive
-                    ? Icons.arrow_drop_up
-                    : (isNegative ? Icons.arrow_drop_down : Icons.remove),
-                color: color,
-                size: 18.0,
-              ),
-              Text(
-                formatPercentage.format(changePercent.abs()),
-                style: textStyle.copyWith(
-                    fontSize: (textStyle.fontSize ?? 14) - 2,
-                    color: color,
-                    fontWeight: FontWeight.bold),
-              ),
-            ],
-          ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
