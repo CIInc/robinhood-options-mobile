@@ -1,5 +1,7 @@
+import 'package:flutter/foundation.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_analytics/firebase_analytics.dart';
+import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:robinhood_options_mobile/enums.dart';
@@ -22,6 +24,9 @@ import 'package:robinhood_options_mobile/widgets/users_widget.dart';
 import 'package:robinhood_options_mobile/widgets/publish_portfolio_sheet.dart';
 import 'package:robinhood_options_mobile/widgets/share_trade_idea_sheet.dart';
 import 'package:robinhood_options_mobile/model/verified_track_record.dart';
+import 'package:robinhood_options_mobile/widgets/ad_banner_widget.dart';
+import 'package:robinhood_options_mobile/widgets/disclaimer_widget.dart';
+import 'package:robinhood_options_mobile/widgets/web_promotion_banner_widget.dart';
 
 class InvestorGroupsWidget extends StatefulWidget {
   final FirestoreService firestoreService;
@@ -925,6 +930,7 @@ class _InvestorGroupsWidgetState extends State<InvestorGroupsWidget>
                 ),
               ),
             ),
+          ..._buildFooterSlivers(),
         ],
       ),
     );
@@ -1676,9 +1682,24 @@ class _InvestorGroupsWidgetState extends State<InvestorGroupsWidget>
                 ),
               ),
             ),
+          ..._buildFooterSlivers(),
         ],
       ),
     );
+  }
+
+  List<Widget> _buildFooterSlivers() {
+    return [
+      const SliverToBoxAdapter(child: SizedBox(height: 25.0)),
+      if (kIsWeb) const WebPromotionBannerSliver(),
+      if (!kIsWeb)
+        const SliverToBoxAdapter(
+          child: AdBannerWidget(size: AdSize.mediumRectangle),
+        ),
+      const SliverToBoxAdapter(child: SizedBox(height: 25.0)),
+      const SliverToBoxAdapter(child: DisclaimerWidget()),
+      const SliverToBoxAdapter(child: SizedBox(height: 25.0)),
+    ];
   }
 
   List<InvestorGroup> _generateMockPublicGroups() {

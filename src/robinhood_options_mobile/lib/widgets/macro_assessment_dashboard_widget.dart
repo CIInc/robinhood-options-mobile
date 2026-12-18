@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
 import 'package:intl/intl.dart';
@@ -6,13 +7,33 @@ import 'package:provider/provider.dart';
 import 'dart:math' as math;
 import 'package:community_charts_flutter/community_charts_flutter.dart'
     as charts;
+import 'package:robinhood_options_mobile/enums.dart';
 import 'package:robinhood_options_mobile/model/agentic_trading_provider.dart';
 import 'package:robinhood_options_mobile/model/brokerage_user.dart';
+import 'package:robinhood_options_mobile/model/congress_trade.dart';
+import 'package:robinhood_options_mobile/model/instrument_order.dart';
+import 'package:robinhood_options_mobile/model/instrument_order_store.dart';
+import 'package:robinhood_options_mobile/model/instrument_position_store.dart';
+import 'package:robinhood_options_mobile/model/instrument_store.dart';
 import 'package:robinhood_options_mobile/model/macro_assessment.dart';
+import 'package:robinhood_options_mobile/model/option_flow_item.dart';
+import 'package:robinhood_options_mobile/model/option_position_store.dart';
+import 'package:robinhood_options_mobile/model/options_flow_store.dart';
+import 'package:robinhood_options_mobile/model/quote.dart';
+import 'package:robinhood_options_mobile/model/quote_store.dart';
 import 'package:robinhood_options_mobile/model/user.dart';
+import 'package:robinhood_options_mobile/model/whale_watch.dart';
+import 'package:robinhood_options_mobile/services/congress_trading_service.dart';
+import 'package:robinhood_options_mobile/services/demo_service.dart';
+import 'package:robinhood_options_mobile/services/firestore_service.dart';
+import 'package:robinhood_options_mobile/services/generative_service.dart';
+import 'package:robinhood_options_mobile/services/robinhood_service.dart';
+import 'package:robinhood_options_mobile/services/smart_money_convergence_service.dart';
 import 'package:robinhood_options_mobile/widgets/factor_collinearity_heatmap_widget.dart';
+import 'package:robinhood_options_mobile/widgets/instrument_widget.dart';
 import 'package:robinhood_options_mobile/widgets/macro_blackout_badge.dart';
 import 'package:robinhood_options_mobile/widgets/rebalancing_widget.dart';
+import 'package:robinhood_options_mobile/widgets/smart_money_divergence_heatmap_widget.dart';
 
 class MacroAssessmentDashboardWidget extends StatelessWidget {
   final User? user;
@@ -779,6 +800,8 @@ class MacroAssessmentDashboardWidget extends StatelessWidget {
           ),
         ],
         const SizedBox(height: 12),
+        _buildLiveSmartMoneyHeatmap(context),
+        const SizedBox(height: 12),
         const FactorCollinearityHeatmapWidget(symbol: 'SPY'),
         if (assessment.indicators.inflationExpectations != null) ...[
           const SizedBox(height: 12),
@@ -1164,6 +1187,117 @@ class MacroAssessmentDashboardWidget extends StatelessWidget {
     if (mom == null) return '';
     final sign = mom >= 0 ? '+' : '';
     return '$sign${mom.toStringAsFixed(2)}% MoM';
+  }
+
+  Widget _buildLiveSmartMoneyHeatmap(BuildContext context) {
+    final heldSymbols = <String>{};
+    try {
+      heldSymbols.addAll(
+        Provider.of<InstrumentPositionStore>(context, listen: false)
+            .items
+            .map((p) => p.instrumentObj?.symbol)
+            .whereType<String>()
+            .map((s) => s.toUpperCase()),
+      );
+    } catch (_) {}
+    try {
+      heldSymbols.addAll(
+        Provider.of<OptionPositionStore>(context, listen: false)
+            .items
+            .map((o) => o.symbol.toUpperCase()),
+      );
+    } catch (_) {}
+
+    Set<String> watchlistSymbols = const {};
+    try {
+      watchlistSymbols = Provider.of<InstrumentStore>(context, listen: false)
+          .items
+          .map((i) => i.symbol.toUpperCase())
+          .toSet();
+    } catch (_) {}
+
+    List<OptionFlowItem> flowItems = const [];
+    try {
+      flowItems =
+          Provider.of<OptionsFlowStore>(context, listen: false).allItems;
+    } catch (_) {}
+
+    List<InstrumentOrder> orders = const [];
+    List<Quote> quotes = const [];
+    try {
+      orders = Provider.of<InstrumentOrderStore>(context, listen: false).items;
+    } catch (_) {}
+    try {
+      quotes = Provider.of<QuoteStore>(context, listen: false).items;
+    } catch (_) {}
+    final observedRetailFlows =
+        SmartMoneyConvergenceService.deriveObservedRetailFlows(
+      recentOrders: orders,
+      optionsFlowItems: flowItems,
+      quotes: quotes,
+    );
+
+    return StreamBuilder<WhaleWatchAggregate>(
+      stream: FirestoreService().streamWhaleWatchAggregate(),
+      builder: (context, snapshot) {
+        return FutureBuilder<CongressTradingSnapshot>(
+          future: CongressTradingService().getTrades(
+            userPortfolioSymbols: heldSymbols.toList(),
+          ),
+          builder: (context, congressSnap) {
+            final results =
+                SmartMoneyConvergenceService.fromWhaleWatchAggregate(
+              snapshot.data,
+              heldSymbols: heldSymbols,
+              watchlistSymbols: watchlistSymbols,
+              optionsFlowItems: flowItems,
+              congressTrades: snapshot.data != null
+                  ? (congressSnap.data?.trades ?? const [])
+                  : const [],
+              observedRetailFlows: observedRetailFlows,
+            );
+            return SmartMoneyDivergenceHeatmapWidget(
+              results: results,
+              heldSymbols: heldSymbols,
+              onNavigateSymbol: brokerageUser != null
+                  ? (sym) => _openSymbolFromMacro(context, sym)
+                  : null,
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Future<void> _openSymbolFromMacro(
+    BuildContext context,
+    String symbol,
+  ) async {
+    final activeUser = brokerageUser;
+    if (activeUser == null) return;
+    final firestoreService = FirestoreService();
+    final instrument = await firestoreService.getInstrument(symbol: symbol);
+    if (instrument != null && context.mounted) {
+      final svc = activeUser.source == BrokerageSource.demo
+          ? DemoService()
+          : RobinhoodService();
+      final analytics = FirebaseAnalytics.instance;
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) => InstrumentWidget(
+            activeUser,
+            svc,
+            instrument,
+            analytics: analytics,
+            observer: FirebaseAnalyticsObserver(analytics: analytics),
+            generativeService: GenerativeService(),
+            user: user,
+            userDocRef: userDocRef,
+          ),
+        ),
+      );
+    }
   }
 
   Widget _buildOfficialInflationCard(

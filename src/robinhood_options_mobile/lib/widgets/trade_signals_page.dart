@@ -1,5 +1,7 @@
+import 'package:flutter/foundation.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_analytics/firebase_analytics.dart';
+import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:robinhood_options_mobile/constants.dart';
@@ -22,6 +24,9 @@ import 'package:firebase_auth/firebase_auth.dart' as firebase_auth;
 import 'package:robinhood_options_mobile/services/firestore_service.dart';
 import 'package:robinhood_options_mobile/widgets/sliverappbar_widget.dart';
 import 'package:robinhood_options_mobile/widgets/offline_status_banner.dart';
+import 'package:robinhood_options_mobile/widgets/ad_banner_widget.dart';
+import 'package:robinhood_options_mobile/widgets/disclaimer_widget.dart';
+import 'package:robinhood_options_mobile/widgets/web_promotion_banner_widget.dart';
 
 class TradeSignalsPage extends StatefulWidget {
   final User? user;
@@ -152,6 +157,7 @@ class _TradeSignalsPageState extends State<TradeSignalsPage> {
                       effectiveService);
                 },
               ),
+              ..._buildFooterSlivers(),
             ],
           ),
         ),
@@ -234,12 +240,27 @@ class _TradeSignalsPageState extends State<TradeSignalsPage> {
                   isSubscribed: isSubscribed,
                   onUpgrade: () => _openPaywall(context, currentUser),
                 ),
+                ..._buildFooterSlivers(),
               ],
             ),
           ),
         );
       },
     );
+  }
+
+  List<Widget> _buildFooterSlivers() {
+    return [
+      const SliverToBoxAdapter(child: SizedBox(height: 25.0)),
+      if (kIsWeb) const WebPromotionBannerSliver(),
+      if (!kIsWeb)
+        const SliverToBoxAdapter(
+          child: AdBannerWidget(size: AdSize.mediumRectangle),
+        ),
+      const SliverToBoxAdapter(child: SizedBox(height: 25.0)),
+      const SliverToBoxAdapter(child: DisclaimerWidget()),
+      const SliverToBoxAdapter(child: SizedBox(height: 25.0)),
+    ];
   }
 
   Widget _buildFreemiumBanner(BuildContext context,

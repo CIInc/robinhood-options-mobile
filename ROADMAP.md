@@ -45,8 +45,8 @@ This document outlines the planned features, enhancements, and delivery mileston
 **Last reviewed:** December 14, 2026 · **Current app version:** 0.62.15
 
 ### Quick Stats
-- **Completed checklist items:** 90 checked boxes (500+ sub-features)
-- **Planned checklist items:** 42 actionable tasks across focused semantic minor releases (`v0.63.0`–`v0.66.0`: 1, `v0.67.0`–`v0.69.0`: 5, `v0.70.0`–`v0.75.0`: 30, `v1.0.0+` Exploratory: 6)
+- **Completed checklist items:** 91 checked boxes (500+ sub-features)
+- **Planned checklist items:** 41 actionable tasks across focused semantic minor releases (`v0.63.0`–`v0.66.0`: 1, `v0.67.0`–`v0.69.0`: 4, `v0.70.0`–`v0.75.0`: 30, `v1.0.0+` Exploratory: 6)
 - **GitHub issues:** 164 total — 49 open and 115 closed (as of December 14, 2026)
 - **Planning focus:** Uphold reliability, client-side credential security, and test coverage over speculative breadth; prioritize execution safety, risk circuit breakers, and institutional derivatives analytics.
 
@@ -173,7 +173,7 @@ RealizeAlpha follows **Semantic Versioning (`MAJOR.MINOR.PATCH`)** for planned w
   - Group indicators into 5 orthogonal clusters (Trend, Momentum, Volatility, Volume, Structure) and apply VIF weighting in `agentic-trading.ts` so collinear oscillators do not artificially inflate signal confidence.
   - Surface an interactive $19 \times 19$ Factor Collinearity Heatmap in `BacktestingWidget` and `MacroAssessmentDashboardWidget`.
   - Warn when strategy indicators have correlation $> 0.80$ to eliminate redundant oscillator/trend signals and prevent curve-fitting.
-- [ ] **Institutional "Smart Money" vs. Retail Positioning Divergence Heatmap & Multi-Signal Convergence Scorer** ([#336](https://github.com/CIInc/robinhood-options-mobile/issues/336), [Tracking: #137](https://github.com/CIInc/robinhood-options-mobile/issues/137)):
+- [x] **Institutional "Smart Money" vs. Retail Positioning Divergence Heatmap & Multi-Signal Convergence Scorer** ([#336](https://github.com/CIInc/robinhood-options-mobile/issues/336), [Tracking: #137](https://github.com/CIInc/robinhood-options-mobile/issues/137), [docs](docs/smart-money-divergence.md)):
   - Contrast normalized institutional/insider flow (13F whale accumulation, SEC Form 4 open-market cluster buys, Congressional STOCK Act disclosures, unusual options sweeps) against Retail Net Buy/Sell Order Flow across portfolio and watchlist symbols.
   - Compute a deterministic Multi-Signal Convergence Score when $\ge 2$ independent institutional datasets align within a rolling 30-day window, with explicit filing-lag provenance badges (`T+0` Options Sweep, `T+2` Form 4, `T+30` STOCK Act, `T+45` 13F).
   - Integrate institutional-vs-retail divergence into `FactorAlignmentService` and `PortfolioAlertService`.

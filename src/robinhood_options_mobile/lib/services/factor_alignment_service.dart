@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'package:robinhood_options_mobile/model/unified_conviction_rating.dart';
 import 'package:robinhood_options_mobile/model/devils_advocate_model.dart';
 import 'package:robinhood_options_mobile/model/gamma_exposure_model.dart';
+import 'package:robinhood_options_mobile/services/smart_money_convergence_service.dart';
 
 class FactorAlignmentInput {
   final String symbol;
@@ -11,6 +12,7 @@ class FactorAlignmentInput {
   final GammaExposureData? gammaExposure;
   final double? optionsFlowBullishRatio; // 0.0 to 1.0
   final DevilsAdvocateAnalysis? devilsAdvocate;
+  final SmartMoneyConvergenceResult? smartMoneyConvergence;
 
   const FactorAlignmentInput({
     required this.symbol,
@@ -20,6 +22,7 @@ class FactorAlignmentInput {
     this.gammaExposure,
     this.optionsFlowBullishRatio,
     this.devilsAdvocate,
+    this.smartMoneyConvergence,
   });
 }
 
@@ -53,6 +56,7 @@ class FactorAlignmentService {
     double flowGexScore = _evaluateFlowAndGexPillar(
       gamma: input.gammaExposure,
       flowBullishRatio: input.optionsFlowBullishRatio,
+      smartMoney: input.smartMoneyConvergence,
       isBullish: isBullish,
     );
 
@@ -285,6 +289,7 @@ class FactorAlignmentService {
   static double _evaluateFlowAndGexPillar({
     GammaExposureData? gamma,
     double? flowBullishRatio,
+    SmartMoneyConvergenceResult? smartMoney,
     required bool isBullish,
   }) {
     double score = 50.0;
@@ -295,6 +300,18 @@ class FactorAlignmentService {
         score += (flowBullishRatio - 0.5) * 60.0; // 0.7 ratio -> +12 pts
       } else {
         score += (0.5 - flowBullishRatio) * 60.0;
+      }
+    }
+
+    // Institutional Smart Money convergence adjustment
+    if (smartMoney != null) {
+      final directional =
+          isBullish ? smartMoney.smartMoneyScore : -smartMoney.smartMoneyScore;
+      score += directional * 20.0;
+      if (smartMoney.hasMultiSignalConvergence) {
+        score += (directional >= 0 ? 1 : -1) *
+            (smartMoney.convergenceScore / 100.0) *
+            10.0;
       }
     }
 

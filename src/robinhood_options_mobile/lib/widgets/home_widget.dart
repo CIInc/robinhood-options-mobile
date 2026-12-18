@@ -12,6 +12,7 @@ import 'package:community_charts_flutter/community_charts_flutter.dart'
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:provider/provider.dart';
 import 'package:robinhood_options_mobile/constants.dart';
+import 'package:robinhood_options_mobile/services/smart_money_convergence_service.dart';
 import 'package:robinhood_options_mobile/enums.dart';
 import 'package:robinhood_options_mobile/extensions.dart';
 import 'package:robinhood_options_mobile/main.dart';
@@ -2331,6 +2332,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
                             widget.user?.riskCircuitBreakerConfig,
                         automatedDripConfig: widget.user?.automatedDripConfig,
                         macroBlackoutResult: _safeMacroBlackout(context),
+                        smartMoneyDivergences: SmartMoneyConvergenceService
+                            .fromWhaleWatchAggregate(
+                          null,
+                          heldSymbols: filteredStocks
+                              .map((p) => p.instrumentObj?.symbol)
+                              .whereType<String>()
+                              .map((s) => s.toUpperCase())
+                              .toSet(),
+                        ),
                         // The full metrics suite only runs once the user opens
                         // Performance, so feed the alert rules the one figure
                         // the overview computes for itself.
@@ -2756,6 +2766,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
       account: account,
       totalEquity: _totalEquity(context, account: account),
       macroBlackoutResult: _safeMacroBlackout(context),
+      smartMoneyDivergences:
+          SmartMoneyConvergenceService.fromWhaleWatchAggregate(
+        null,
+        heldSymbols: filteredStocks
+            .map((p) => p.instrumentObj?.symbol)
+            .whereType<String>()
+            .map((s) => s.toUpperCase())
+            .toSet(),
+      ),
     );
     final alerts = PortfolioAlertService.filterAlertsByFeatureAccess(
       rawAlerts,

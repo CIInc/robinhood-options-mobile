@@ -1406,24 +1406,24 @@ class _SearchWidgetState extends State<SearchWidget>
                   child: SizedBox(
                 height: 25.0,
               )),
-              if (kIsWeb) const WebPromotionBannerSliver(),
-              if (!kIsWeb) ...[
-                SliverToBoxAdapter(
-                    child: AdBannerWidget(
-                  size: AdSize.mediumRectangle,
-                  searchBanner: true,
-                )),
-              ],
-              const SliverToBoxAdapter(
-                  child: SizedBox(
-                height: 25.0,
-              )),
-              const SliverToBoxAdapter(child: DisclaimerWidget()),
-              const SliverToBoxAdapter(
-                  child: SizedBox(
-                height: 25.0,
+            ],
+            if (kIsWeb) const WebPromotionBannerSliver(),
+            if (!kIsWeb) ...[
+              SliverToBoxAdapter(
+                  child: AdBannerWidget(
+                size: AdSize.mediumRectangle,
+                searchBanner: true,
               )),
             ],
+            const SliverToBoxAdapter(
+                child: SizedBox(
+              height: 25.0,
+            )),
+            const SliverToBoxAdapter(child: DisclaimerWidget()),
+            const SliverToBoxAdapter(
+                child: SizedBox(
+              height: 25.0,
+            )),
           ],
         ),
       ),

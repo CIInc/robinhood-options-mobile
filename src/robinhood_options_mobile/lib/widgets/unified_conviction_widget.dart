@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 import 'package:robinhood_options_mobile/model/unified_conviction_rating.dart';
 import 'package:robinhood_options_mobile/services/factor_alignment_service.dart';
 import 'package:robinhood_options_mobile/services/generative_service.dart';
+import 'package:robinhood_options_mobile/services/smart_money_convergence_service.dart';
 
 class UnifiedConvictionWidget extends StatefulWidget {
   final String symbol;
@@ -79,6 +80,8 @@ class _UnifiedConvictionWidgetState extends State<UnifiedConvictionWidget> {
               direction: _direction,
               currentPrice: widget.currentPrice,
               technicalIndicators: widget.technicalIndicators,
+              smartMoneyConvergence:
+                  SmartMoneyConvergenceService.forSymbol(widget.symbol),
             ),
           );
         });
@@ -90,6 +93,8 @@ class _UnifiedConvictionWidgetState extends State<UnifiedConvictionWidget> {
               direction: _direction,
               currentPrice: widget.currentPrice,
               technicalIndicators: widget.technicalIndicators,
+              smartMoneyConvergence:
+                  SmartMoneyConvergenceService.forSymbol(widget.symbol),
             ),
           ),
         );
