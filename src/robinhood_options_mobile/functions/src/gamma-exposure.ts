@@ -24,6 +24,7 @@ const db = getFirestore();
 // GEX cache collection
 const GEX_CACHE_COLLECTION = "gamma_exposure";
 const GEX_CACHE_TTL = 4 * 60 * 60 * 1000; // 4 hours
+const INTRADAY_GEX_CACHE_TTL = 5 * 60 * 1000; // 5 minutes for 0DTE/1DTE
 
 export interface GexStrikeLevel {
   strike: number;
@@ -57,6 +58,11 @@ export interface GammaExposureData {
   expirationFilter?: string;
   gexRatio: number;
   riskFreeRate: number; // The interest rate used for calculations
+  pinMagnetStrike?: number | null;
+  pinMagnetStrength?: number;
+  charmDecay1h?: number;
+  charmDecay3h?: number;
+  estimatedRehedgeShares?: number;
   gexSensitivity?: {
     spotMinus2Pct: number;
     spotMinus1Pct: number;
@@ -609,6 +615,13 @@ export function computeGammaExposure(
     }
   }
 
+  const intradayMetrics = computePinMagnetAndCharm(
+    optionsChain,
+    gexByStrike,
+    spotPrice,
+    riskFreeRate
+  );
+
   return {
     symbol,
     spotPrice,
@@ -629,7 +642,129 @@ export function computeGammaExposure(
     updatedAt: Date.now(),
     gexRatio,
     riskFreeRate,
+    pinMagnetStrike: intradayMetrics.pinMagnetStrike,
+    pinMagnetStrength: intradayMetrics.pinMagnetStrength,
+    charmDecay1h: intradayMetrics.charmDecay1h,
+    charmDecay3h: intradayMetrics.charmDecay3h,
+    estimatedRehedgeShares: intradayMetrics.estimatedRehedgeShares,
     gexSensitivity,
+  };
+}
+
+/**
+ * Computes 4:00 PM Pin Magnet Strike and 1h/3h intraday Charm decay.
+ * @param {any} optionsChain - Options chain object.
+ * @param {GexStrikeLevel[]} gexByStrike - Aggregated GEX by strike.
+ * @param {number} spotPrice - Current underlying price.
+ * @param {number} riskFreeRate - Risk-free interest rate.
+ * @return {object} Pin magnet and charm decay metrics.
+ */
+export function computePinMagnetAndCharm(
+  optionsChain: {
+    options: Array<{
+      calls?: Array<{
+        strike: number;
+        impliedVolatility?: number;
+        openInterest?: number;
+        expiration?: Date | number;
+      }>;
+      puts?: Array<{
+        strike: number;
+        impliedVolatility?: number;
+        openInterest?: number;
+        expiration?: Date | number;
+      }>;
+      expirationDate?: Date;
+    }>;
+  },
+  gexByStrike: GexStrikeLevel[],
+  spotPrice: number,
+  riskFreeRate = 0.05
+): {
+  pinMagnetStrike: number | null;
+  pinMagnetStrength: number;
+  charmDecay1h: number;
+  charmDecay3h: number;
+  estimatedRehedgeShares: number;
+} {
+  let pinMagnetStrike: number | null = null;
+  let bestScore = -1;
+  let bestStrikeAbsGex = 0;
+  let totalAbsGex = 0;
+
+  for (const s of gexByStrike) {
+    const absGex = Math.abs(s.netGEX);
+    totalAbsGex += absGex;
+    const totalOi = s.callOI + s.putOI;
+    if (totalOi <= 0) continue;
+    const regimeWeight = s.netGEX > 0 ? s.netGEX : absGex * 0.25;
+    const score = regimeWeight * Math.log1p(totalOi);
+    if (score > bestScore) {
+      bestScore = score;
+      pinMagnetStrike = s.strike;
+      bestStrikeAbsGex = absGex;
+    }
+  }
+
+  const pinMagnetStrength = totalAbsGex > 0 ?
+    Math.min(100, Math.round((bestStrikeAbsGex / totalAbsGex) * 100)) :
+    0;
+
+  let annualCharmDelta = 0;
+  const now = Date.now();
+  const yrMs = 365 * 24 * 60 * 60 * 1000;
+
+  if (spotPrice > 0) {
+    for (const exp of optionsChain.options || []) {
+      const accumSide = (
+        list: Array<{
+          strike: number;
+          impliedVolatility?: number;
+          openInterest?: number;
+          expiration?: Date | number;
+        }>,
+        sign: number
+      ) => {
+        for (const opt of list) {
+          const oi = opt.openInterest || 0;
+          if (oi <= 0 || !opt.strike || opt.strike <= 0) continue;
+          const rawExp = opt.expiration ?? exp.expirationDate;
+          const expMs = rawExp instanceof Date ?
+            rawExp.getTime() :
+            (typeof rawExp === "number" ? rawExp : now + 0.05 * yrMs);
+          const T = Math.max((expMs - now) / yrMs, 0.002);
+          const sigma = opt.impliedVolatility && opt.impliedVolatility > 0 ?
+            opt.impliedVolatility :
+            0.3;
+          const sqrtT = Math.sqrt(T);
+          const denom = sigma * sqrtT;
+          if (denom <= 0) continue;
+          const d1 = (Math.log(spotPrice / opt.strike) +
+            (riskFreeRate + 0.5 * sigma * sigma) * T) / denom;
+          const d2 = d1 - denom;
+          const nPrime = Math.exp(-0.5 * d1 * d1) / Math.sqrt(2 * Math.PI);
+          const charm = -nPrime *
+            (2 * riskFreeRate * T - d2 * denom) / (2 * T * denom);
+          if (Number.isFinite(charm)) {
+            annualCharmDelta += sign * oi * 100 * charm;
+          }
+        }
+      };
+      accumSide(exp.calls || [], 1);
+      accumSide(exp.puts || [], -1);
+    }
+  }
+
+  const charmDecay1h = Math.round(annualCharmDelta / (365 * 24));
+  const charmDecay3h = Math.round((annualCharmDelta * 3) / (365 * 24));
+  const estimatedRehedgeShares = -charmDecay1h;
+
+  return {
+    pinMagnetStrike,
+    pinMagnetStrength,
+    charmDecay1h,
+    charmDecay3h,
+    estimatedRehedgeShares,
   };
 }
 
@@ -744,7 +879,8 @@ export function evaluateGammaExposure(
 
 const getCachedGEX = async (
   sym: string,
-  ignoreExpiration = false
+  ignoreExpiration = false,
+  ttlMs = GEX_CACHE_TTL
 ): Promise<GammaExposureData | null> => {
   try {
     const coll = GEX_CACHE_COLLECTION;
@@ -759,7 +895,7 @@ const getCachedGEX = async (
     }
     const updatedAtMs = typeof updatedAt === "number" ? updatedAt : 0;
 
-    if (!ignoreExpiration && Date.now() - updatedAtMs > GEX_CACHE_TTL) {
+    if (!ignoreExpiration && Date.now() - updatedAtMs > ttlMs) {
       logger.info(`GEX cache expired for ${sym}`);
       return null;
     }
@@ -808,7 +944,14 @@ function filterOptionsByExpiration(
     const d = expDate instanceof Date ? expDate : new Date(expDate);
     const diffTime = d.getTime() - now;
     const days = Math.round(diffTime / (1000 * 60 * 60 * 24));
+    const dayMs = 24 * 60 * 60 * 1000;
 
+    if (filter === "0dte") {
+      return diffTime >= -12 * 60 * 60 * 1000 && diffTime <= dayMs;
+    }
+    if (filter === "1dte") {
+      return diffTime > dayMs && diffTime <= 2 * dayMs;
+    }
     if (filter === "0-7") return days >= -1 && days <= 7;
     if (filter === "8-30") return days > 7 && days <= 30;
     if (filter === "30+") return days > 30;
@@ -868,9 +1011,12 @@ export async function fetchGammaExposure(
 ): Promise<GammaExposureData | null> {
   const filter = expirationFilter || "all";
   const cacheKey = filter === "all" ? symbol : `${symbol}_${filter} `;
+  const ttlMs = (filter === "0dte" || filter === "1dte") ?
+    INTRADAY_GEX_CACHE_TTL :
+    GEX_CACHE_TTL;
 
   // Check GEX cache first
-  const cached = await getCachedGEX(cacheKey);
+  const cached = await getCachedGEX(cacheKey, false, ttlMs);
   const getFallbackGEX = async (): Promise<GammaExposureData | null> => {
     if (onlyUseCache) return null;
     return getCachedGEX(cacheKey, true);
@@ -1073,13 +1219,13 @@ export const getTopGammaExposure = onCall({
         // Since getTopGammaExposure handles up to 100 symbols bulk-retrieval,
         // we specify onlyUseCache=true to prevent heavy, blocking live queries
         // that cause client DEADLINE_EXCEEDED timeouts.
-        const gexData = await fetchGammaExposure(
+        const gexData = (await fetchGammaExposure(
           symbol,
           undefined,
           "all",
           undefined,
           true
-        );
+        )) ?? (await getCachedGEX(symbol, true));
         if (gexData) {
           // Strip out huge gexByStrike to save network size transfer
           const summary = { ...gexData };
