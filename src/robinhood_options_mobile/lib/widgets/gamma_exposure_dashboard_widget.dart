@@ -17,6 +17,7 @@ import 'package:robinhood_options_mobile/model/quote.dart';
 import 'package:robinhood_options_mobile/services/ibrokerage_service.dart';
 import 'package:robinhood_options_mobile/services/generative_service.dart';
 import 'package:robinhood_options_mobile/widgets/gamma_exposure_widget.dart';
+import 'package:robinhood_options_mobile/widgets/zero_dte_gex_radar_widget.dart';
 import 'package:robinhood_options_mobile/widgets/zero_dte_squeeze_radar_widget.dart';
 import 'package:robinhood_options_mobile/widgets/instrument_widget.dart';
 import 'package:robinhood_options_mobile/widgets/indicator_documentation_widget.dart';
@@ -59,6 +60,7 @@ enum GexSortOption {
 
 enum GexDashboardView {
   gexProfile('GEX Profile'),
+  zeroDteGexPin('0DTE GEX & Pin'),
   zeroDteRadar('0DTE Squeeze Radar');
 
   final String label;
@@ -73,6 +75,8 @@ class _GammaExposureDashboardWidgetState
   final List<String> _recentSymbols = [];
   GexSortOption _selectedSortOption = GexSortOption.absNetGex;
   GexDashboardView _selectedView = GexDashboardView.gexProfile;
+  final Set<GexDashboardView> _visitedViews = {GexDashboardView.gexProfile};
+  GammaExposureData? _sharedGexData;
 
   List<GammaExposureData>? _topGexData;
   bool _loadingTopGex = false;
@@ -1180,8 +1184,13 @@ class _GammaExposureDashboardWidgetState
                     icon: Icon(Icons.layers_outlined),
                   ),
                   ButtonSegment<GexDashboardView>(
+                    value: GexDashboardView.zeroDteGexPin,
+                    label: Text('0DTE GEX & Pin'),
+                    icon: Icon(Icons.track_changes_rounded),
+                  ),
+                  ButtonSegment<GexDashboardView>(
                     value: GexDashboardView.zeroDteRadar,
-                    label: Text('0DTE Squeeze Radar'),
+                    label: Text('0DTE Squeeze'),
                     icon: Icon(Icons.radar_rounded),
                   ),
                 ],
@@ -1189,6 +1198,7 @@ class _GammaExposureDashboardWidgetState
                 onSelectionChanged: (Set<GexDashboardView> newSelection) {
                   setState(() {
                     _selectedView = newSelection.first;
+                    _visitedViews.add(_selectedView);
                   });
                 },
               ),
@@ -1196,27 +1206,67 @@ class _GammaExposureDashboardWidgetState
             const SizedBox(height: 16),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16.0),
-              child: _selectedView == GexDashboardView.gexProfile
-                  ? GammaExposureWidget(
-                      symbol: _activeSymbol,
-                      spotPrice: _activeInstrument?.symbol == _activeSymbol
-                          ? (_activeQuote?.lastTradePrice ??
-                              _activeInstrument?.quoteObj?.lastTradePrice)
-                          : null,
-                      generativeService: widget.generativeService,
-                    )
-                  : ZeroDteSqueezeRadarWidget(
-                      symbol: _activeSymbol,
-                      spotPrice: _activeInstrument?.symbol == _activeSymbol
-                          ? (_activeQuote?.lastTradePrice ??
-                              _activeInstrument?.quoteObj?.lastTradePrice)
-                          : null,
-                      onOpenGexAnalysis: () {
-                        setState(() {
-                          _selectedView = GexDashboardView.gexProfile;
-                        });
-                      },
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (_visitedViews.contains(GexDashboardView.gexProfile))
+                    Offstage(
+                      offstage: _selectedView != GexDashboardView.gexProfile,
+                      child: GammaExposureWidget(
+                        symbol: _activeSymbol,
+                        spotPrice: _activeInstrument?.symbol == _activeSymbol
+                            ? (_activeQuote?.lastTradePrice ??
+                                _activeInstrument?.quoteObj?.lastTradePrice)
+                            : null,
+                        generativeService: widget.generativeService,
+                        onDataLoaded: (data) {
+                          Future.microtask(() {
+                            if (!mounted) return;
+                            setState(() => _sharedGexData = data);
+                          });
+                        },
+                      ),
                     ),
+                  if (_visitedViews.contains(GexDashboardView.zeroDteGexPin))
+                    Offstage(
+                      offstage: _selectedView != GexDashboardView.zeroDteGexPin,
+                      child: ZeroDteGexRadarWidget(
+                        symbol: _activeSymbol,
+                        spotPrice: _activeInstrument?.symbol == _activeSymbol
+                            ? (_activeQuote?.lastTradePrice ??
+                                _activeInstrument?.quoteObj?.lastTradePrice)
+                            : null,
+                        onDataLoaded: (data) {
+                          Future.microtask(() {
+                            if (!mounted) return;
+                            setState(() => _sharedGexData = data);
+                          });
+                        },
+                      ),
+                    ),
+                  if (_visitedViews.contains(GexDashboardView.zeroDteRadar))
+                    Offstage(
+                      offstage: _selectedView != GexDashboardView.zeroDteRadar,
+                      child: ZeroDteSqueezeRadarWidget(
+                        symbol: _activeSymbol,
+                        spotPrice: _activeInstrument?.symbol == _activeSymbol
+                            ? (_activeQuote?.lastTradePrice ??
+                                _activeInstrument?.quoteObj?.lastTradePrice)
+                            : null,
+                        gexData: _sharedGexData?.symbol == _activeSymbol
+                            ? _sharedGexData
+                            : null,
+                        scrollable: false,
+                        onOpenGexAnalysis: () {
+                          setState(() {
+                            _selectedView = GexDashboardView.gexProfile;
+                            _visitedViews.add(_selectedView);
+                          });
+                        },
+                      ),
+                    ),
+                ],
+              ),
             ),
             const SizedBox(height: 32),
             Padding(

@@ -1,10 +1,12 @@
 import 'dart:math';
-import 'package:cloud_functions/cloud_functions.dart';
 import 'package:material_ui/material_ui.dart';
 import '../model/gamma_exposure_model.dart';
+import '../services/gamma_exposure_repository.dart';
 import '../services/generative_service.dart';
 import '../services/yahoo_service.dart';
 import 'indicator_documentation_widget.dart';
+import 'zero_dte_gex_radar_widget.dart';
+import 'zero_dte_squeeze_radar_widget.dart';
 
 /// Displays Gamma Exposure (GEX) analysis for a given symbol.
 ///
@@ -14,12 +16,14 @@ class GammaExposureWidget extends StatefulWidget {
   final String symbol;
   final double? spotPrice;
   final GenerativeService? generativeService;
+  final ValueChanged<GammaExposureData>? onDataLoaded;
 
   const GammaExposureWidget({
     super.key,
     required this.symbol,
     this.spotPrice,
     this.generativeService,
+    this.onDataLoaded,
   });
 
   @override
@@ -370,6 +374,8 @@ class _GammaExposureWidgetState extends State<GammaExposureWidget> {
       return DateTime.fromMillisecondsSinceEpoch((d as int) * 1000);
     }).where((date) {
       final days = date.difference(now).inDays;
+      if (_selectedFilter == '0dte') return days >= -1 && days <= 0;
+      if (_selectedFilter == '1dte') return days == 1;
       if (_selectedFilter == '0-7') return days >= -1 && days <= 7;
       if (_selectedFilter == '8-30') return days > 7 && days <= 30;
       if (_selectedFilter == '30+') return days > 30;
@@ -403,16 +409,39 @@ class _GammaExposureWidgetState extends State<GammaExposureWidget> {
     }
 
     final gexData = _computeGexFromChains(widget.symbol, spotPrice, chains);
+    GammaExposureRepository.putMemoryCache(
+      widget.symbol,
+      gexData,
+      expirationFilter: _selectedFilter,
+    );
     if (mounted) {
       setState(() {
         _data = gexData;
         _isClientFallback = true;
         _loading = false;
       });
+      widget.onDataLoaded?.call(gexData);
     }
   }
 
   Future<void> _fetchGEX() async {
+    final memCached = GammaExposureRepository.getCachedMemory(
+      widget.symbol,
+      expirationFilter: _selectedFilter,
+    );
+    if (memCached != null) {
+      if (mounted) {
+        setState(() {
+          _data = memCached;
+          _error = null;
+          _isClientFallback = false;
+          _loading = false;
+        });
+        widget.onDataLoaded?.call(memCached);
+      }
+      return;
+    }
+
     setState(() {
       _loading = true;
       _error = null;
@@ -421,28 +450,37 @@ class _GammaExposureWidgetState extends State<GammaExposureWidget> {
       _isClientFallback = false;
       _selectedStrike = null;
     });
-    try {
-      final callable =
-          FirebaseFunctions.instance.httpsCallable('getGammaExposure');
-      final result = await callable.call<Map<String, dynamic>>({
-        'symbol': widget.symbol,
-        if (widget.spotPrice != null) 'spotPrice': widget.spotPrice,
-        'expirationFilter': _selectedFilter,
-      });
 
-      final responseMap = Map<String, dynamic>.from(result.data as Map);
-      if (responseMap['status'] == 'ok' && responseMap['data'] != null) {
-        final data = GammaExposureData.fromJson(
-            Map<String, dynamic>.from(responseMap['data'] as Map));
+    final fsCached = await GammaExposureRepository.readFirestoreSnapshot(
+      widget.symbol,
+      expirationFilter: _selectedFilter,
+    );
+    if (fsCached != null && mounted) {
+      setState(() {
+        _data = fsCached;
+        _loading = false;
+      });
+      widget.onDataLoaded?.call(fsCached);
+      if (!fsCached.isStaleAt(DateTime.now())) return;
+    }
+
+    try {
+      final data = await GammaExposureRepository.fetchRemote(
+        widget.symbol,
+        spotPrice: widget.spotPrice,
+        expirationFilter: _selectedFilter,
+      );
+      if (data != null) {
         if (mounted) {
           setState(() {
             _data = data;
             _loading = false;
           });
+          widget.onDataLoaded?.call(data);
         }
-      } else {
+      } else if (_data == null) {
         debugPrint(
-            'Server GEX returned error status, try using client-side fallback...');
+            'Server GEX returned null, try using client-side fallback...');
         await _fetchGEXClientSide();
       }
     } catch (e) {
@@ -1491,6 +1529,8 @@ class _GammaExposureWidgetState extends State<GammaExposureWidget> {
     final theme = Theme.of(context);
     final filterLabels = {
       'all': 'All Expirations',
+      '0dte': '0DTE (Today)',
+      '1dte': '1DTE (Tomorrow)',
       '0-7': '0-7 Days (0DTE/Weekly)',
       '8-30': '8-30 Days (Monthly)',
       '30+': '30+ Days (Leaps)',
@@ -2534,23 +2574,56 @@ class _GexSensitivityCurvePainter extends CustomPainter {
 }
 
 /// Full-page wrapper for GEX widget.
-class GammaExposurePage extends StatelessWidget {
+class GammaExposurePage extends StatefulWidget {
   final String symbol;
   final double? spotPrice;
   final GenerativeService? generativeService;
+  final bool initialShowZeroDteRadar;
 
   const GammaExposurePage({
     super.key,
     required this.symbol,
     this.spotPrice,
     this.generativeService,
+    this.initialShowZeroDteRadar = false,
   });
+
+  @override
+  State<GammaExposurePage> createState() => _GammaExposurePageState();
+}
+
+class _GammaExposurePageState extends State<GammaExposurePage> {
+  // 0: GEX Profile, 1: 0DTE GEX & Pin, 2: 0DTE Squeeze
+  late int _selectedSegment;
+  late final Set<int> _visitedSegments;
+  GammaExposureData? _sharedGexData;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedSegment = widget.initialShowZeroDteRadar ? 1 : 0;
+    _visitedSegments = {_selectedSegment};
+  }
+
+  void _onGexDataLoaded(GammaExposureData data) {
+    Future.microtask(() {
+      if (!mounted) return;
+      setState(() => _sharedGexData = data);
+    });
+  }
+
+  void _selectSegment(int index) {
+    setState(() {
+      _selectedSegment = index;
+      _visitedSegments.add(index);
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text('Gamma Exposure — $symbol'),
+        title: Text('Gamma Exposure — ${widget.symbol}'),
         actions: [
           IconButton(
             icon: const Icon(Icons.help_outline),
@@ -2580,10 +2653,63 @@ class GammaExposurePage extends StatelessWidget {
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
-        child: GammaExposureWidget(
-          symbol: symbol,
-          spotPrice: spotPrice,
-          generativeService: generativeService,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SegmentedButton<int>(
+              segments: const [
+                ButtonSegment<int>(
+                  value: 0,
+                  label: Text('GEX Profile'),
+                  icon: Icon(Icons.layers_outlined),
+                ),
+                ButtonSegment<int>(
+                  value: 1,
+                  label: Text('0DTE GEX & Pin'),
+                  icon: Icon(Icons.track_changes_rounded),
+                ),
+                ButtonSegment<int>(
+                  value: 2,
+                  label: Text('0DTE Squeeze'),
+                  icon: Icon(Icons.radar_rounded),
+                ),
+              ],
+              selected: {_selectedSegment},
+              onSelectionChanged: (selection) =>
+                  _selectSegment(selection.first),
+            ),
+            const SizedBox(height: 16),
+            if (_visitedSegments.contains(0))
+              Offstage(
+                offstage: _selectedSegment != 0,
+                child: GammaExposureWidget(
+                  symbol: widget.symbol,
+                  spotPrice: widget.spotPrice,
+                  generativeService: widget.generativeService,
+                  onDataLoaded: _onGexDataLoaded,
+                ),
+              ),
+            if (_visitedSegments.contains(1))
+              Offstage(
+                offstage: _selectedSegment != 1,
+                child: ZeroDteGexRadarWidget(
+                  symbol: widget.symbol,
+                  spotPrice: widget.spotPrice,
+                  onDataLoaded: _onGexDataLoaded,
+                ),
+              ),
+            if (_visitedSegments.contains(2))
+              Offstage(
+                offstage: _selectedSegment != 2,
+                child: ZeroDteSqueezeRadarWidget(
+                  symbol: widget.symbol,
+                  spotPrice: widget.spotPrice,
+                  gexData: _sharedGexData,
+                  scrollable: false,
+                  onOpenGexAnalysis: () => _selectSegment(0),
+                ),
+              ),
+          ],
         ),
       ),
     );

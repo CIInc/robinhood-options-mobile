@@ -9,7 +9,7 @@
 Retail and semi-professional traders often manage fragmented accounts (taxable brokerage, Traditional/Roth IRAs, futures, crypto/forex) without unified risk visibility, tax-lot coordination, or disciplined execution guardrails. RealizeAlpha bridges that gap by combining:
 
 1. **Unified Multi-Account Portfolio Intelligence:** Real-time aggregation, progressive disclosure, benchmark-relative performance attribution, and cross-account tax optimization.
-2. **Institutional Derivatives & Quantitative Research:** On-device and cloud-backed Gamma Exposure (GEX), 3D Implied Volatility surfaces, 0DTE squeeze radar, options flow smart flags, event studies, and multi-regime strategy backtesting.
+2. **Institutional Derivatives & Quantitative Research:** On-device and cloud-backed Gamma Exposure (GEX), intraday `0DTE`/`1DTE` GEX & Pin Magnetism Radar (4:00 PM Pin Magnet, Zero Gamma Flip, 1h/3h Charm Decay), 3D Implied Volatility surfaces, 0DTE squeeze radar, options flow smart flags, event studies, and multi-regime strategy backtesting.
 3. **Disciplined, Human-Centered Automation & AI Coaching:** A 19-indicator signal correlation engine, autonomous/semi-autonomous agentic trading with 5-tier GEX sequential exits, adversarial thesis stress-testing (AI Devil's Advocate), post-trade behavioral diagnostics, and hard account risk circuit breakers.
 
 ---
