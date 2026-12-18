@@ -42,7 +42,7 @@ This document outlines the planned features, enhancements, and delivery mileston
 
 **RealizeAlpha** is a professional-grade mobile trading and analytics platform designed for multi-account investing, quantitative derivatives risk modeling, and safety-first automated execution. This roadmap outlines current development priorities, upcoming release milestones, and completed platform capabilities.
 
-**Last reviewed:** December 17, 2026 · **Current app version:** 0.68.2+231
+**Last reviewed:** December 17, 2026 · **Current app version:** 0.68.2+232
 
 ### Quick Stats
 - **Completed checklist items:** 93 checked boxes (500+ sub-features)
@@ -52,10 +52,10 @@ This document outlines the planned features, enhancements, and delivery mileston
 
 ### Key Highlights
 - ✅ **v0.69.0:** **Intraday 0DTE Volatility, Net Dealer GEX & Pin Magnetism Radar:** `0dte`/`1dte` filtering with 5m intraday cache TTL, `computePinMagnetAndCharm` (`pinMagnetStrike`, 1h/3h Charm decay, MM re-hedge flow) in `functions/src/gamma-exposure.ts`, `ZeroDteGexRadarWidget` with 250ms stream throttling & `GammaExposureDashboardWidget` integration ([docs](docs/zero-dte-gex-radar.md), [#304](https://github.com/CIInc/robinhood-options-mobile/issues/304)).
-- ✅ **v0.68.2+231 (`v0.67.0`):** **Schwab Market-Data & Order-Lifecycle Parity:** `replaceEquityOrder`/`replaceOptionOrder` in `PositionOrderWidget`/`OptionOrderWidget`, `previewMultiLegOptionsOrder` confirmation in `StrategyBuilderWidget`, transaction-backed `getPortfolioPerformance`/`getPortfolioHistoricals`, graceful watchlist & option batch fallbacks, and `test/schwab_parity_test.dart` ([#138](https://github.com/CIInc/robinhood-options-mobile/issues/138)).
+- ✅ **v0.69.0:** **Automated Systematic Options Yield Harvesting (Covered Calls & CSPs):** `OptionsYieldHarvestingService` (`>= 100`-share overbought Covered Calls, `100%`-cash CSPs at support, naked call block, `OptionDefensePlaybook` roll triggers at `|Δ| >= 0.50` or `DTE <= 7`), `AgenticTradingProvider` cycle wiring, `AgenticTradingSettingsWidget` & `AgenticTradingPerformanceWidget` (`Scan Yield`, Paper Mode inventory, tappable roll playbook), and backend `riskguardTask` yield validation ([docs](docs/options-yield-harvesting.md), [#338](https://github.com/CIInc/robinhood-options-mobile/issues/338)).
+- ✅ **v0.68.2+232 (`v0.67.0`):** **Schwab Market-Data & Order-Lifecycle Parity:** `replaceEquityOrder`/`replaceOptionOrder` in `PositionOrderWidget`/`OptionOrderWidget`, `previewMultiLegOptionsOrder` confirmation in `StrategyBuilderWidget`, transaction-backed `getPortfolioPerformance`/`getPortfolioHistoricals`, graceful watchlist & option batch fallbacks, and `test/schwab_parity_test.dart` ([#138](https://github.com/CIInc/robinhood-options-mobile/issues/138)).
 - ✅ **v0.68.2 (`v0.68.0`):** **Smart Money vs. Retail Divergence Heatmap & Multi-Signal Convergence Scorer:** `SmartMoneyConvergenceService` (`T+0` Options Sweep, `T+2` SEC Form 4, `T+30` STOCK Act, `T+45` 13F + observed retail flows), interactive 2D quadrant scatter plot & `SmartMoneyDivergenceHeatmapWidget`, and `FactorAlignmentService`/`PortfolioAlertService` integration ([docs](docs/smart-money-divergence.md), [#336](https://github.com/CIInc/robinhood-options-mobile/issues/336)).
 - ✅ **v0.68.2 (`v0.68.0`):** **Multi-Indicator Signal Collinearity & Alpha Redundancy Heatmap:** $19 \times 19$ Pearson correlation matrix & VIF weighting (`functions/src/indicator-collinearity.ts`, `IndicatorCollinearityService`), `FactorCollinearityHeatmapWidget`, and 5 orthogonal clusters in `EntryStrategiesWidget` ([#305](https://github.com/CIInc/robinhood-options-mobile/issues/305)).
-- ✅ **v0.62.15 (`v0.66.0`):** **Automated Earnings Blackout Gate & Pre-Earnings IV Expansion Harvester:** `EarningsBlackoutService` & `AgenticTradingProvider.autoTrade` pre-trade BUY guard, `evaluateEarningsBlackout` in `performTradeProposal`, opt-in `Pre-Earnings IV Expansion Harvester` (`10–14d` entry, `24h` exit), `EarningsBlackoutBadge`, and inline settings docs ([docs](docs/earnings-implied-move.md), [#340](https://github.com/CIInc/robinhood-options-mobile/issues/340)).
 
 ---
 
@@ -182,7 +182,7 @@ RealizeAlpha follows **Semantic Versioning (`MAJOR.MINOR.PATCH`)** for planned w
 
 ### v0.69.0: Options Yield & 0DTE Analytics (Target: Q2 2027)
 
-- [ ] **Automated Systematic Options Yield Harvesting (Covered Calls & Cash-Secured Puts)** ([#338](https://github.com/CIInc/robinhood-options-mobile/issues/338), [Tracking: #109](https://github.com/CIInc/robinhood-options-mobile/issues/109), [#137](https://github.com/CIInc/robinhood-options-mobile/issues/137)):
+- [x] **Automated Systematic Options Yield Harvesting (Covered Calls & Cash-Secured Puts)** ([#338](https://github.com/CIInc/robinhood-options-mobile/issues/338), [Tracking: #109](https://github.com/CIInc/robinhood-options-mobile/issues/109), [#137](https://github.com/CIInc/robinhood-options-mobile/issues/137), [docs](docs/options-yield-harvesting.md)):
   - Scan held equity inventory ($\ge 100$ shares) for technical overbought extremes ($RSI > 70$) to automatically write delta $0.20-0.30$ covered calls ($21-45$ DTE, annualized yield $\ge 12\%$).
   - Systematically evaluate cash-secured put (CSP) writing at key support / Pivot levels on qualified BUY setups when cash balance supports full assignment.
   - Enforce automated defensive roll triggers if short legs are tested, integrating with the Multi-Leg Options Defense Playbook.

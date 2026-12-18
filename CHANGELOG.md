@@ -6,6 +6,7 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 - **Intraday 0DTE Volatility, Net Dealer GEX & Pin Magnetism Radar ([#304](https://github.com/CIInc/robinhood-options-mobile/issues/304)):** Added `0dte`/`1dte` expiration filtering with a 5-minute intraday cache TTL and `computePinMagnetAndCharm` (`pinMagnetStrike`, `pinMagnetStrength`, `charmDecay1h`, `charmDecay3h`, `estimatedRehedgeShares`) in `functions/src/gamma-exposure.ts`; extended `GammaExposureData` (`isIntradayStale`) in `lib/model/gamma_exposure_model.dart`; built `ZeroDteGexRadarWidget` (`lib/widgets/zero_dte_gex_radar_widget.dart`) with `0DTE`/`1DTE`/`All` filters, 250ms spot stream throttling, interactive strike bars, and charm/re-hedge meter integrated into `GammaExposureDashboardWidget` and `GammaExposureWidget`; and added unit/widget/Jest tests (`test/zero_dte_gex_test.dart`, `functions/tests/gamma-exposure-0dte.test.ts`).
+- feat(options): add Automated Systematic Options Yield Harvesting (Covered Calls & Cash-Secured Puts, #338) with `OptionsYieldHarvestingService` (`validateYieldOrder`, `scanCoveredCallCandidates`, `scanCashSecuredPutCandidates`, `evaluateDefensiveRollTriggers`), `AgenticTradingConfig` / `AgenticTradingSettingsWidget` controls, `AgenticTradingPerformanceWidget` status card, and `test/options_yield_harvesting_test.dart`.
 
 ## [0.68.2] - 2026-12-18
 
