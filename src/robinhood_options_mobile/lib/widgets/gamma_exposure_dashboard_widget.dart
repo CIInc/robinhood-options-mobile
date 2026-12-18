@@ -1011,7 +1011,7 @@ class _GammaExposureDashboardWidgetState
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Gamma Exposure Dashboard'),
+        title: Text('GEX — $_activeSymbol'),
         actions: [
           IconButton(
             icon: const Icon(Icons.help_outline),
