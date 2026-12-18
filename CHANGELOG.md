@@ -8,17 +8,11 @@ All notable changes to this project will be documented in this file.
 - feat(smart-money): add Institutional "Smart Money" vs. Retail Positioning Divergence Heatmap & Multi-Signal Convergence Scorer (#336) with `SmartMoneyConvergenceService`, `SmartMoneyDivergenceHeatmapWidget`, `FactorAlignmentService`/`PortfolioAlertService` integration, and `T+0`/`T+2`/`T+30`/`T+45` provenance badges.
 - **Multi-Indicator Signal Collinearity & Alpha Redundancy Heatmap ([#305](https://github.com/CIInc/robinhood-options-mobile/issues/305)):** Added `functions/src/indicator-collinearity.ts` (`computeIndicatorCollinearityMatrix`, `computePearsonCorrelation`, `computeVifFromCorrelationMatrix`, `computeVifWeightedSignalScore`) and authenticated `getIndicatorCollinearity` callable (`functions/src/index.ts`) computing a $19 \times 19$ pairwise Pearson correlation matrix, regularized VIF weights, and `|r| > 0.80` redundancy pairs across 5 orthogonal clusters (`Trend`, `Momentum`, `Volatility`, `Volume`, `Structure`); added on-device `IndicatorCollinearityService` (`lib/services/indicator_collinearity_service.dart`) and interactive `FactorCollinearityHeatmapWidget` (`lib/widgets/factor_collinearity_heatmap_widget.dart`) in `MacroAssessmentDashboardWidget` and `BacktestingWidget`; grouped `EntryStrategiesWidget` (`lib/widgets/shared/entry_strategies_widget.dart`) indicator toggles by the 5 orthogonal clusters with live `|r| > 0.80` multicollinearity alerts; and added unit/widget/Jest tests (`functions/tests/indicator-collinearity.test.ts`, `test/factor_collinearity_test.dart`).
 
-## [0.75.2] - 2026-12-16
-
 ### Fixed
 - fix(appcheck,ui): add iOS App Attest entitlement (#350) & improve Search macro card legibility
 
-## [0.75.1] - 2026-12-16
-
 ### Changed
 - chore(appcheck): activate debug App Check providers in kDebugMode & mark #351 complete (#350)
-
-## [0.75.0] - 2026-12-16
 
 ### Added
 - **Official Macroeconomic Ingestion (Government CPI & PCE via FRED API) ([#351](https://github.com/CIInc/robinhood-options-mobile/issues/351)):** Added `functions/src/fred-inflation.ts` (`getOfficialInflationData`, `fetchFredSeriesYoY`, `fetchFredLatestValue`, `computeYoYFromObservations`, `hasInflationReleaseSince`) ingesting monthly `CPIAUCSL` (Headline CPI YoY & MoM), `CPILFESL` (Core CPI YoY & MoM), `PCEPILFE` (Core PCE YoY & MoM), and `FEDFUNDS` (Effective Fed Funds Rate + derived `realPolicyRate`) via the FRED JSON API (`FRED_API_KEY` secret) with `fredgraph.csv` fallback, release-aware 30-day Firestore caching under `macroAssessment/officialInflation`, and stale-cache fallback on rate limits; integrated official inflation into `getMacroAssessment`, `macroAssessmentCron`, and authenticated `getOfficialInflation` callable in `functions/src/macro-agent.ts` / `functions/src/index.ts`; added `OfficialInflationData` (with `directionLabel`) in `lib/model/macro_assessment.dart` and surfaced official CPI/Core CPI/Core PCE (YoY + MoM), `Cooling ↓`/`Heating ↑` trend badge, `Fed Funds` & `Real Policy Rate`, `Official vs. 10Y Breakeven` spread, and BLS/BEA release dates in `MacroAssessmentDashboardWidget` and `MacroAssessmentWidget` (plus `Cycle Radar` & `Recession Watch` truncation fixes); and added unit/widget/Jest tests (`functions/tests/fred-inflation.test.ts`, `functions/tests/macro-agent.test.ts`, `test/official_inflation_test.dart`).
