@@ -958,6 +958,15 @@ class _AgenticTradingSettingsWidgetState
       preEarningsIvEntryMinDays: configSource.preEarningsIvEntryMinDays,
       preEarningsIvEntryMaxDays: configSource.preEarningsIvEntryMaxDays,
       preEarningsIvExitHoursBefore: configSource.preEarningsIvExitHoursBefore,
+      coveredCallHarvestingEnabled: configSource.coveredCallHarvestingEnabled,
+      cashSecuredPutHarvestingEnabled:
+          configSource.cashSecuredPutHarvestingEnabled,
+      yieldTargetDeltaMin: configSource.yieldTargetDeltaMin,
+      yieldTargetDeltaMax: configSource.yieldTargetDeltaMax,
+      yieldMinDte: configSource.yieldMinDte,
+      yieldMaxDte: configSource.yieldMaxDte,
+      yieldMinAnnualizedPercent: configSource.yieldMinAnnualizedPercent,
+      yieldAutoRollEnabled: configSource.yieldAutoRollEnabled,
       requireApproval: configSource.requireApproval,
       tradeStrategyTemplateId: _selectedTemplateId,
     );
@@ -7116,7 +7125,279 @@ class _AgenticTradingSettingsWidgetState
             agenticTradingProvider.updateConfig(newConfig, widget.userDocRef);
           },
         ),
+        const SizedBox(height: 12),
+        _buildSwitchListTile(
+          'coveredCallHarvestingEnabled',
+          'Systematic Covered Call Yield Harvesting',
+          'Write Δ${agenticTradingProvider.config.yieldTargetDeltaMin.toStringAsFixed(2)}–${agenticTradingProvider.config.yieldTargetDeltaMax.toStringAsFixed(2)} calls (${agenticTradingProvider.config.yieldMinDte}–${agenticTradingProvider.config.yieldMaxDte}d, ≥${agenticTradingProvider.config.yieldMinAnnualizedPercent.toStringAsFixed(0)}% ann.) on ≥100-share lots when overbought.',
+          agenticTradingProvider,
+          defaultValue: false,
+          value: agenticTradingProvider.config.coveredCallHarvestingEnabled,
+          titleWidget: _buildSettingsHelpTitle(
+            context,
+            'Systematic Covered Call Yield Harvesting',
+            'Learn about Systematic Covered Call Yield Harvesting',
+            () => _showCoveredCallHelpDialog(context),
+          ),
+          onChanged: (value) {
+            final newConfig = _createFullConfigFromSettings(
+              agenticTradingProvider,
+              baseConfig: agenticTradingProvider.config.copyWith(
+                coveredCallHarvestingEnabled: value,
+              ),
+            );
+            agenticTradingProvider.updateConfig(newConfig, widget.userDocRef);
+          },
+        ),
+        _buildSwitchListTile(
+          'cashSecuredPutHarvestingEnabled',
+          'Systematic Cash-Secured Put (CSP) Harvesting',
+          'Write 100%-cash-collateralized puts at support/pivot levels on qualified BUY setups.',
+          agenticTradingProvider,
+          defaultValue: false,
+          value: agenticTradingProvider.config.cashSecuredPutHarvestingEnabled,
+          titleWidget: _buildSettingsHelpTitle(
+            context,
+            'Systematic Cash-Secured Put (CSP) Harvesting',
+            'Learn about Cash-Secured Put Harvesting',
+            () => _showCashSecuredPutHelpDialog(context),
+          ),
+          onChanged: (value) {
+            final newConfig = _createFullConfigFromSettings(
+              agenticTradingProvider,
+              baseConfig: agenticTradingProvider.config.copyWith(
+                cashSecuredPutHarvestingEnabled: value,
+              ),
+            );
+            agenticTradingProvider.updateConfig(newConfig, widget.userDocRef);
+          },
+        ),
+        if (agenticTradingProvider.config.coveredCallHarvestingEnabled ||
+            agenticTradingProvider.config.cashSecuredPutHarvestingEnabled) ...[
+          _buildSwitchListTile(
+            'yieldAutoRollEnabled',
+            'Defensive Short-Leg Roll Triggers',
+            'Trigger Options Defense Playbook roll alerts when |Δ| ≥ 0.50 or DTE ≤ 7.',
+            agenticTradingProvider,
+            defaultValue: true,
+            value: agenticTradingProvider.config.yieldAutoRollEnabled,
+            titleWidget: _buildSettingsHelpTitle(
+              context,
+              'Defensive Short-Leg Roll Triggers',
+              'Learn about Defensive Short-Leg Roll Triggers',
+              () => _showYieldRollHelpDialog(context),
+            ),
+            onChanged: (value) {
+              final newConfig = _createFullConfigFromSettings(
+                agenticTradingProvider,
+                baseConfig: agenticTradingProvider.config.copyWith(
+                  yieldAutoRollEnabled: value,
+                ),
+              );
+              agenticTradingProvider.updateConfig(newConfig, widget.userDocRef);
+            },
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                for (final targetYield in [8.0, 12.0, 18.0, 24.0])
+                  ChoiceChip(
+                    label: Text('Min ${targetYield.toStringAsFixed(0)}% Ann.'),
+                    selected: (agenticTradingProvider
+                                    .config.yieldMinAnnualizedPercent -
+                                targetYield)
+                            .abs() <
+                        0.5,
+                    onSelected: (_) {
+                      final newConfig = _createFullConfigFromSettings(
+                        agenticTradingProvider,
+                        baseConfig: agenticTradingProvider.config.copyWith(
+                          yieldMinAnnualizedPercent: targetYield,
+                        ),
+                      );
+                      agenticTradingProvider.updateConfig(
+                        newConfig,
+                        widget.userDocRef,
+                      );
+                    },
+                  ),
+              ],
+            ),
+          ),
+        ],
       ],
+    );
+  }
+
+  Widget _buildSettingsHelpTitle(
+    BuildContext context,
+    String title,
+    String tooltip,
+    VoidCallback onTap,
+  ) {
+    final theme = Theme.of(context);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Flexible(
+          child: Text(
+            title,
+            style: TextStyle(
+              fontWeight: FontWeight.w600,
+              fontSize: 15,
+              color: theme.colorScheme.onSurface,
+            ),
+          ),
+        ),
+        const SizedBox(width: 6),
+        Tooltip(
+          message: tooltip,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.all(2.0),
+              child: Icon(
+                Icons.info_outline,
+                size: 16,
+                color: theme.colorScheme.primary,
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  void _showCoveredCallHelpDialog(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        icon: Icon(Icons.auto_graph, color: colorScheme.primary, size: 28),
+        title: const Text('Systematic Covered Call Harvesting'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _buildRegimeExplanationRow(
+                ctx,
+                icon: Icons.inventory_2_outlined,
+                color: Colors.green,
+                title: '100-Share Backing & Naked Call Block',
+                description:
+                    'Requires ≥100 uncovered shares per contract after subtracting shares already backing existing short calls.',
+              ),
+              const SizedBox(height: 10),
+              _buildRegimeExplanationRow(
+                ctx,
+                icon: Icons.trending_up,
+                color: Colors.orange,
+                title: 'Overbought Trigger & Strike Selection',
+                description:
+                    'Scans OTM calls (Δ 0.20–0.30, 21–45 DTE, ≥min annualized yield) when RSI > 70 or price tests the upper Bollinger Band.',
+              ),
+              const SizedBox(height: 10),
+              _buildRegimeExplanationRow(
+                ctx,
+                icon: Icons.event_available,
+                color: Colors.red,
+                title: 'Ex-Dividend Early Assignment Guard',
+                description:
+                    'Flags short calls when an ex-dividend date falls before expiration and remaining extrinsic value is ≤ 1.25× the dividend.',
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Got it'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showCashSecuredPutHelpDialog(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        icon: Icon(Icons.shield_outlined, color: colorScheme.primary, size: 28),
+        title: const Text('Cash-Secured Put (CSP) Harvesting'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _buildRegimeExplanationRow(
+                ctx,
+                icon: Icons.account_balance_wallet_outlined,
+                color: Colors.green,
+                title: '100% Cash Collateral Requirement',
+                description:
+                    'Uninvested cash must fully cover strike × 100 × contracts; margin-leveraged naked puts are blocked.',
+              ),
+              const SizedBox(height: 10),
+              _buildRegimeExplanationRow(
+                ctx,
+                icon: Icons.support_outlined,
+                color: Colors.blue,
+                title: 'Support & Pivot Anchoring',
+                description:
+                    'Targets Δ 0.20–0.30 OTM puts (21–45 DTE) at or below key support/pivot levels on qualified BUY setups.',
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Got it'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showYieldRollHelpDialog(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        icon: Icon(Icons.sync_alt, color: colorScheme.primary, size: 28),
+        title: const Text('Defensive Short-Leg Roll Triggers'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _buildRegimeExplanationRow(
+                ctx,
+                icon: Icons.warning_amber_rounded,
+                color: Colors.orange,
+                title: 'Roll Thresholds (|Δ| ≥ 0.50 or DTE ≤ 7)',
+                description:
+                    'Evaluates active short calls and CSPs with the Options Defense Playbook and surfaces roll alerts in Auto-Trade Performance.',
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Got it'),
+          ),
+        ],
+      ),
     );
   }
 

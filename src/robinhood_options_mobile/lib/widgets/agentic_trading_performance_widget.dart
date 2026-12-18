@@ -4,10 +4,15 @@ import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
 import 'package:robinhood_options_mobile/model/account_store.dart';
 import 'package:robinhood_options_mobile/model/agentic_trading_provider.dart';
+import 'package:robinhood_options_mobile/model/instrument_position.dart';
+import 'package:robinhood_options_mobile/model/instrument_position_store.dart';
+import 'package:robinhood_options_mobile/model/option_aggregate_position.dart';
+import 'package:robinhood_options_mobile/model/option_position_store.dart';
 import 'package:robinhood_options_mobile/model/strategy_archetype.dart';
 import 'package:robinhood_options_mobile/model/trade_lifecycle_event.dart';
 import 'package:robinhood_options_mobile/model/user.dart';
 import 'package:robinhood_options_mobile/services/ibrokerage_service.dart';
+import 'package:robinhood_options_mobile/services/options_yield_harvesting_service.dart';
 import 'package:robinhood_options_mobile/services/strategy_drift_monitor_service.dart';
 import 'package:robinhood_options_mobile/utils/analytics_utils.dart';
 import 'package:robinhood_options_mobile/widgets/analytics_style_card.dart';
@@ -313,16 +318,23 @@ class _AgenticTradingPerformanceWidgetState
       child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          if (allHistory.isEmpty)
+          if (allHistory.isEmpty) ...[
+            _buildYieldHarvestingStatusCard(
+              context,
+              provider,
+              colorScheme,
+              showBalances: showBalances,
+            ),
+            const SizedBox(height: 12),
             Padding(
-                padding: const EdgeInsets.only(top: 60),
+                padding: const EdgeInsets.only(top: 32),
                 child: _buildEmptyState(
                   'No trade history yet',
                   'Auto-trades will appear here once executed',
                   Icons.show_chart,
                   colorScheme,
-                ))
-          else ...[
+                )),
+          ] else ...[
             _buildFilterChips(allHistory, colorScheme),
             const SizedBox(height: 12),
             _buildPerformanceSummaryCard(
@@ -332,6 +344,13 @@ class _AgenticTradingPerformanceWidgetState
             ),
             const SizedBox(height: 12),
             _buildExecutionDriftCard(provider, colorScheme),
+            const SizedBox(height: 12),
+            _buildYieldHarvestingStatusCard(
+              context,
+              provider,
+              colorScheme,
+              showBalances: showBalances,
+            ),
             const SizedBox(height: 12),
             _buildPnLTrendChart(history, colorScheme),
             const SizedBox(height: 12),
@@ -818,6 +837,120 @@ class _AgenticTradingPerformanceWidgetState
               color: colorScheme.onSurface.withValues(alpha: 0.5),
             ),
           ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildYieldHarvestingStatusCard(
+    BuildContext context,
+    AgenticTradingProvider provider,
+    ColorScheme colorScheme, {
+    required bool showBalances,
+  }) {
+    List<InstrumentPosition> equityPositions = const [];
+    List<OptionAggregatePosition> optionPositions = const [];
+    try {
+      equityPositions =
+          Provider.of<InstrumentPositionStore>(context, listen: false).items;
+    } catch (_) {}
+    try {
+      optionPositions =
+          Provider.of<OptionPositionStore>(context, listen: false).items;
+    } catch (_) {}
+
+    final coveredEligible = equityPositions
+        .where((p) => (p.quantity ?? 0) >= 100)
+        .map((p) => p.instrumentObj?.symbol ?? '')
+        .where((s) => s.isNotEmpty)
+        .toSet();
+    final triggers =
+        OptionsYieldHarvestingService.evaluateDefensiveRollTriggers(
+      optionPositions: optionPositions,
+    );
+    final rollCount = triggers.where((t) => t.requiresRoll).length;
+    final config = provider.config;
+
+    return AnalyticsStyleCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _buildCardHeader(
+            Icons.auto_graph_rounded,
+            'Options Yield Harvesting',
+            colorScheme,
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              Chip(
+                label: Text(
+                  config.coveredCallHarvestingEnabled
+                      ? 'Covered Calls: ON'
+                      : 'Covered Calls: OFF',
+                  style: const TextStyle(fontSize: 11),
+                ),
+                visualDensity: VisualDensity.compact,
+              ),
+              Chip(
+                label: Text(
+                  config.cashSecuredPutHarvestingEnabled
+                      ? 'CSPs: ON'
+                      : 'CSPs: OFF',
+                  style: const TextStyle(fontSize: 11),
+                ),
+                visualDensity: VisualDensity.compact,
+              ),
+              Chip(
+                label: Text(
+                  'Min ${config.yieldMinAnnualizedPercent.toStringAsFixed(0)}% Ann.',
+                  style: const TextStyle(fontSize: 11),
+                ),
+                visualDensity: VisualDensity.compact,
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(
+            '100+ Share Lots: ${coveredEligible.isEmpty ? "None" : coveredEligible.join(", ")} · '
+            'Active Short Legs: ${triggers.length}'
+            '${rollCount > 0 ? " ($rollCount roll alert${rollCount == 1 ? "" : "s"})" : ""}',
+            style: TextStyle(
+              fontSize: 12,
+              color: colorScheme.onSurfaceVariant,
+            ),
+          ),
+          if (triggers.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            ...triggers.take(3).map(
+                  (t) => Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Row(
+                      children: [
+                        Icon(
+                          t.requiresRoll
+                              ? Icons.warning_amber_rounded
+                              : Icons.check_circle_outline,
+                          size: 16,
+                          color: t.requiresRoll ? Colors.orange : Colors.green,
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            showBalances
+                                ? '${t.symbol} · ${t.reason}'
+                                : '${t.symbol} · ••••',
+                            style: const TextStyle(fontSize: 12),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+          ],
         ],
       ),
     );

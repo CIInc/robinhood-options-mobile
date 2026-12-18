@@ -142,6 +142,14 @@ class AgenticTradingConfig {
   int preEarningsIvEntryMinDays;
   int preEarningsIvEntryMaxDays;
   int preEarningsIvExitHoursBefore;
+  bool coveredCallHarvestingEnabled;
+  bool cashSecuredPutHarvestingEnabled;
+  double yieldTargetDeltaMin;
+  double yieldTargetDeltaMax;
+  int yieldMinDte;
+  int yieldMaxDte;
+  double yieldMinAnnualizedPercent;
+  bool yieldAutoRollEnabled;
   bool requireApproval;
   int checkIntervalMinutes;
   int autoTradeCooldownMinutes;
@@ -184,6 +192,14 @@ class AgenticTradingConfig {
     this.preEarningsIvEntryMinDays = 10,
     this.preEarningsIvEntryMaxDays = 14,
     this.preEarningsIvExitHoursBefore = 24,
+    this.coveredCallHarvestingEnabled = false,
+    this.cashSecuredPutHarvestingEnabled = false,
+    this.yieldTargetDeltaMin = 0.20,
+    this.yieldTargetDeltaMax = 0.30,
+    this.yieldMinDte = 21,
+    this.yieldMaxDte = 45,
+    this.yieldMinAnnualizedPercent = 12.0,
+    this.yieldAutoRollEnabled = true,
     this.requireApproval = false,
     this.tradeStrategyTemplateId,
   });
@@ -234,6 +250,19 @@ class AgenticTradingConfig {
             (json['preEarningsIvEntryMaxDays'] as num?)?.toInt() ?? 14,
         preEarningsIvExitHoursBefore =
             (json['preEarningsIvExitHoursBefore'] as num?)?.toInt() ?? 24,
+        coveredCallHarvestingEnabled =
+            json['coveredCallHarvestingEnabled'] as bool? ?? false,
+        cashSecuredPutHarvestingEnabled =
+            json['cashSecuredPutHarvestingEnabled'] as bool? ?? false,
+        yieldTargetDeltaMin =
+            (json['yieldTargetDeltaMin'] as num?)?.toDouble() ?? 0.20,
+        yieldTargetDeltaMax =
+            (json['yieldTargetDeltaMax'] as num?)?.toDouble() ?? 0.30,
+        yieldMinDte = (json['yieldMinDte'] as num?)?.toInt() ?? 21,
+        yieldMaxDte = (json['yieldMaxDte'] as num?)?.toInt() ?? 45,
+        yieldMinAnnualizedPercent =
+            (json['yieldMinAnnualizedPercent'] as num?)?.toDouble() ?? 12.0,
+        yieldAutoRollEnabled = json['yieldAutoRollEnabled'] as bool? ?? true,
         requireApproval = json['requireApproval'] as bool? ?? false,
         tradeStrategyTemplateId = json['selectedTemplateId'] as String?,
         strategyConfig = json['strategyConfig'] != null
@@ -270,6 +299,14 @@ class AgenticTradingConfig {
       'preEarningsIvEntryMinDays': preEarningsIvEntryMinDays,
       'preEarningsIvEntryMaxDays': preEarningsIvEntryMaxDays,
       'preEarningsIvExitHoursBefore': preEarningsIvExitHoursBefore,
+      'coveredCallHarvestingEnabled': coveredCallHarvestingEnabled,
+      'cashSecuredPutHarvestingEnabled': cashSecuredPutHarvestingEnabled,
+      'yieldTargetDeltaMin': yieldTargetDeltaMin,
+      'yieldTargetDeltaMax': yieldTargetDeltaMax,
+      'yieldMinDte': yieldMinDte,
+      'yieldMaxDte': yieldMaxDte,
+      'yieldMinAnnualizedPercent': yieldMinAnnualizedPercent,
+      'yieldAutoRollEnabled': yieldAutoRollEnabled,
       'requireApproval': requireApproval,
       'selectedTemplateId': tradeStrategyTemplateId,
     };
@@ -313,6 +350,14 @@ class AgenticTradingConfig {
     int? preEarningsIvEntryMinDays,
     int? preEarningsIvEntryMaxDays,
     int? preEarningsIvExitHoursBefore,
+    bool? coveredCallHarvestingEnabled,
+    bool? cashSecuredPutHarvestingEnabled,
+    double? yieldTargetDeltaMin,
+    double? yieldTargetDeltaMax,
+    int? yieldMinDte,
+    int? yieldMaxDte,
+    double? yieldMinAnnualizedPercent,
+    bool? yieldAutoRollEnabled,
     bool? requireApproval,
     String? selectedTemplateId,
   }) {
@@ -358,6 +403,17 @@ class AgenticTradingConfig {
           preEarningsIvEntryMaxDays ?? this.preEarningsIvEntryMaxDays,
       preEarningsIvExitHoursBefore:
           preEarningsIvExitHoursBefore ?? this.preEarningsIvExitHoursBefore,
+      coveredCallHarvestingEnabled:
+          coveredCallHarvestingEnabled ?? this.coveredCallHarvestingEnabled,
+      cashSecuredPutHarvestingEnabled: cashSecuredPutHarvestingEnabled ??
+          this.cashSecuredPutHarvestingEnabled,
+      yieldTargetDeltaMin: yieldTargetDeltaMin ?? this.yieldTargetDeltaMin,
+      yieldTargetDeltaMax: yieldTargetDeltaMax ?? this.yieldTargetDeltaMax,
+      yieldMinDte: yieldMinDte ?? this.yieldMinDte,
+      yieldMaxDte: yieldMaxDte ?? this.yieldMaxDte,
+      yieldMinAnnualizedPercent:
+          yieldMinAnnualizedPercent ?? this.yieldMinAnnualizedPercent,
+      yieldAutoRollEnabled: yieldAutoRollEnabled ?? this.yieldAutoRollEnabled,
       requireApproval: requireApproval ?? this.requireApproval,
       tradeStrategyTemplateId: selectedTemplateId ?? tradeStrategyTemplateId,
     );
