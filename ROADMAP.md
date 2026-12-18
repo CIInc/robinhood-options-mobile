@@ -46,8 +46,8 @@ This document outlines the planned features, enhancements, and delivery mileston
 
 ### Quick Stats
 - **Completed checklist items:** 93 checked boxes (500+ sub-features)
-- **Planned checklist items:** 39 actionable tasks across focused semantic minor releases (`v0.63.0`–`v0.66.0`: 1, `v0.67.0`–`v0.69.0`: 2, `v0.70.0`–`v0.75.0`: 30, `v1.0.0+` Exploratory: 6)
-- **GitHub issues:** 164 total — 44 open and 120 closed (as of December 17, 2026)
+- **Planned checklist items:** 42 actionable tasks across focused semantic minor releases (`v0.63.0`–`v0.66.0`: 1, `v0.67.0`–`v0.69.0`: 2, `v0.70.0`–`v0.75.0`: 33, `v1.0.0+` Exploratory: 6)
+- **GitHub issues:** 167 total — 46 open and 121 closed (as of December 17, 2026)
 - **Planning focus:** Uphold reliability, client-side credential security, and test coverage over speculative breadth; prioritize execution safety, risk circuit breakers, and institutional derivatives analytics.
 
 ### Key Highlights
@@ -209,6 +209,10 @@ RealizeAlpha follows **Semantic Versioning (`MAJOR.MINOR.PATCH`)** for planned w
   - Enforce `AccountStore.showBalances` masking (`%`-only mode and instant App Group dollar scrubbing) across `HomeWidgetService` and `LiveActivityService`, while extending iOS Live Activities & Dynamic Island to active Auto-Trade ATR trailing stops and 0DTE expiration countdowns.
 - [ ] **Investor Groups 2.0 Verifiable `%`-Only Thesis Outcome Tracker & 1-Tap Paper/Backtest Replay** ([#366](https://github.com/CIInc/robinhood-options-mobile/issues/366), [Tracking: #31](https://github.com/CIInc/robinhood-options-mobile/issues/31), [#76](https://github.com/CIInc/robinhood-options-mobile/issues/76)):
   - Track live `%` outcome progression (*Active*, *Target Reached*, *Invalidated*, *Expired*) and benchmark-relative `%` alpha vs. `SPY` on `InvestorGroupAnalysisBoardWidget` theses without exposing dollar balances, with 1-tap `Test in Backtest / Paper` strategy template replay.
+- [ ] **Interactive Multi-Leg Payoff, Theta Curve & Pin-Cliff Visual Chart** ([#376](https://github.com/CIInc/robinhood-options-mobile/issues/376)):
+  - Build `SpreadPayoffChartWidget` plotting expiration vs. $T+0$ Black-Scholes payoff curves across strikes with shaded `[Short Strike, Long Strike]` pin-cliff zones inside `MultiLegSpreadBuilderSheet` and `OptionDefensePlaybookWidget`.
+- [ ] **Public.com Options Chain, Multi-Leg Preview & Order-Replace Parity** ([#378](https://github.com/CIInc/robinhood-options-mobile/issues/378), [Tracking: #138](https://github.com/CIInc/robinhood-options-mobile/issues/138)):
+  - Extend `PublicService` behind `IBrokerageService` with options chain/Greeks retrieval, pre-submit single/multi-leg order preview, and order-replace parity.
 
 ---
 
@@ -227,6 +231,8 @@ RealizeAlpha follows **Semantic Versioning (`MAJOR.MINOR.PATCH`)** for planned w
   - Convert Risk Parity or custom target weight drift into concrete, validated Buy/Sell limit orders across connected Robinhood and Schwab accounts.
   - Support configurable minimum trade thresholds, cash reserve buffers, and tax-aware lot selection (prioritizing high-cost lots in taxable accounts).
   - Provide a dry-run staging sheet with per-order toggles, estimated execution values, and sequential execution with circuit breaker verification.
+- [ ] **GEX, Smart-Money & Earnings-Blackout Regime Backtest Calibration** ([#377](https://github.com/CIInc/robinhood-options-mobile/issues/377), [Tracking: #137](https://github.com/CIInc/robinhood-options-mobile/issues/137)):
+  - Add optional GEX Gamma Flip, Smart Money Convergence, and Earnings Blackout regime-gate toggles to `BacktestingWidget` and `functions/src/backtesting.ts` ($O(1)$ space) with win-rate, Sharpe, and drawdown delta attribution.
 
 ---
 
