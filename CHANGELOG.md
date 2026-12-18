@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- feat(options): add Automated Systematic Options Yield Harvesting (Covered Calls & Cash-Secured Puts, #338) with `OptionsYieldHarvestingService` (`validateYieldOrder`, `scanCoveredCallCandidates`, `scanCashSecuredPutCandidates`, `evaluateDefensiveRollTriggers`), `AgenticTradingConfig` / `AgenticTradingSettingsWidget` controls, `AgenticTradingPerformanceWidget` status card, and `test/options_yield_harvesting_test.dart`.
+
 ## [0.68.2] - 2026-12-18
 
 ### Added

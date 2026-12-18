@@ -9,7 +9,10 @@ import 'package:cloud_functions/cloud_functions.dart';
 import 'package:robinhood_options_mobile/enums.dart';
 import 'package:robinhood_options_mobile/model/instrument.dart';
 import 'package:robinhood_options_mobile/model/instrument_position.dart';
+import 'package:robinhood_options_mobile/model/option_aggregate_position.dart';
+import 'package:robinhood_options_mobile/model/option_instrument.dart';
 import 'package:robinhood_options_mobile/model/quote.dart';
+import 'package:robinhood_options_mobile/services/options_yield_harvesting_service.dart';
 import 'package:robinhood_options_mobile/utils/market_hours.dart';
 import 'package:provider/provider.dart';
 import 'package:robinhood_options_mobile/model/brokerage_user_store.dart';
@@ -132,6 +135,110 @@ class AgenticTradingProvider with ChangeNotifier {
   bool _hasExplicitUiMode = false;
   bool _isDisposed = false;
   final Map<String, (DateTime?, String?, DateTime)> _earningsCache = {};
+  List<YieldHarvestCandidate> _yieldCandidates = const [];
+  List<YieldDefenseTrigger> _yieldDefenseTriggers = const [];
+  DateTime? _lastYieldEvaluationAt;
+
+  List<YieldHarvestCandidate> get yieldCandidates =>
+      List.unmodifiable(_yieldCandidates);
+  List<YieldDefenseTrigger> get yieldDefenseTriggers =>
+      List.unmodifiable(_yieldDefenseTriggers);
+  DateTime? get lastYieldEvaluationAt => _lastYieldEvaluationAt;
+
+  /// Evaluates covered call / cash-secured put candidates and defensive roll
+  /// triggers from current equity, option, and buying-power state, caching
+  /// results on [yieldCandidates] and [yieldDefenseTriggers].
+  Future<
+      ({
+        List<YieldHarvestCandidate> candidates,
+        List<YieldDefenseTrigger> triggers,
+      })> evaluateYieldHarvestingOpportunities({
+    required List<InstrumentPosition> equityPositions,
+    required List<OptionAggregatePosition> optionPositions,
+    required double availableCash,
+    Map<String, List<OptionInstrument>> optionChainsBySymbol = const {},
+    Map<String, double> spotPricesBySymbol = const {},
+    Map<String, double> rsiBySymbol = const {},
+    Map<String, double> supportPricesBySymbol = const {},
+    DateTime? now,
+  }) async {
+    final triggers =
+        OptionsYieldHarvestingService.evaluateDefensiveRollTriggers(
+      optionPositions: optionPositions,
+      now: now,
+    );
+
+    final candidates = <YieldHarvestCandidate>[];
+    if (_config.coveredCallHarvestingEnabled) {
+      for (final pos in equityPositions) {
+        if ((pos.quantity ?? 0) < 100) continue;
+        final symbol = (pos.instrumentObj?.symbol ?? '').toUpperCase();
+        if (symbol.isEmpty) continue;
+        final chain = optionChainsBySymbol[symbol];
+        final spot = spotPricesBySymbol[symbol] ??
+            pos.instrumentObj?.quoteObj?.lastTradePrice ??
+            0.0;
+        if (chain == null || chain.isEmpty || spot <= 0) continue;
+        candidates.addAll(
+          OptionsYieldHarvestingService.scanCoveredCallCandidates(
+            symbol: symbol,
+            spotPrice: spot,
+            optionChain: chain,
+            equityPositions: equityPositions,
+            existingOptionPositions: optionPositions,
+            rsi: rsiBySymbol[symbol],
+            minDelta: _config.yieldTargetDeltaMin,
+            maxDelta: _config.yieldTargetDeltaMax,
+            minDte: _config.yieldMinDte,
+            maxDte: _config.yieldMaxDte,
+            minAnnualizedYieldPercent: _config.yieldMinAnnualizedPercent,
+            now: now,
+          ),
+        );
+      }
+    }
+
+    if (_config.cashSecuredPutHarvestingEnabled && availableCash > 0) {
+      for (final entry in optionChainsBySymbol.entries) {
+        final symbol = entry.key.toUpperCase();
+        final spot = spotPricesBySymbol[symbol] ?? 0.0;
+        if (entry.value.isEmpty || spot <= 0) continue;
+        candidates.addAll(
+          OptionsYieldHarvestingService.scanCashSecuredPutCandidates(
+            symbol: symbol,
+            spotPrice: spot,
+            supportOrPivotPrice: supportPricesBySymbol[symbol] ?? spot,
+            availableCash: availableCash,
+            optionChain: entry.value,
+            minDelta: _config.yieldTargetDeltaMin,
+            maxDelta: _config.yieldTargetDeltaMax,
+            minDte: _config.yieldMinDte,
+            maxDte: _config.yieldMaxDte,
+            minAnnualizedYieldPercent: _config.yieldMinAnnualizedPercent,
+            now: now,
+          ),
+        );
+      }
+    }
+
+    candidates.sort(
+      (a, b) => b.annualizedYieldPercent.compareTo(a.annualizedYieldPercent),
+    );
+    _yieldCandidates = candidates;
+    _yieldDefenseTriggers = triggers;
+    _lastYieldEvaluationAt = now ?? DateTime.now();
+
+    final rollAlerts = triggers.where((t) => t.requiresRoll).length;
+    if (candidates.isNotEmpty || rollAlerts > 0) {
+      _log(
+        '🌾 Yield Harvest scan: ${candidates.length} candidate(s), '
+        '$rollAlerts defensive roll alert(s)',
+      );
+    }
+    if (!_isDisposed) notifyListeners();
+    return (candidates: candidates, triggers: triggers);
+  }
+
   @visibleForTesting
   Future<List<dynamic>> Function(String symbol)? earningsLookupOverride;
   @visibleForTesting
@@ -1666,6 +1773,24 @@ class AgenticTradingProvider with ChangeNotifier {
         quoteStore: quoteStore,
         requireFreshQuotes: cycleDependencies.requireFreshQuotes,
       );
+
+      if (_config.coveredCallHarvestingEnabled ||
+          _config.cashSecuredPutHarvestingEnabled) {
+        final yieldEquity = _config.paperTradingMode
+            ? paperTradingStore.positions
+            : cycleDependencies.instrumentPositionStore.items;
+        final yieldOptions = _config.paperTradingMode
+            ? paperTradingStore.optionPositions
+            : cycleDependencies.optionPositionStore.items;
+        final yieldCash = _config.paperTradingMode
+            ? paperTradingStore.cashBalance
+            : (selectedAccount?.buyingPower ?? 0.0);
+        await evaluateYieldHarvestingOpportunities(
+          equityPositions: yieldEquity,
+          optionPositions: yieldOptions,
+          availableCash: yieldCash,
+        );
+      }
 
       // A blocked cycle (market closed, daily limit, cooldown) never evaluated
       // these signals, so they must stay eligible for the next cycle.
