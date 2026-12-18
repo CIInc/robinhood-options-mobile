@@ -7,7 +7,9 @@ import 'package:robinhood_options_mobile/model/agentic_trading_provider.dart';
 import 'package:robinhood_options_mobile/model/instrument_position.dart';
 import 'package:robinhood_options_mobile/model/instrument_position_store.dart';
 import 'package:robinhood_options_mobile/model/option_aggregate_position.dart';
+import 'package:robinhood_options_mobile/model/option_defense_models.dart';
 import 'package:robinhood_options_mobile/model/option_position_store.dart';
+import 'package:robinhood_options_mobile/model/paper_trading_store.dart';
 import 'package:robinhood_options_mobile/model/strategy_archetype.dart';
 import 'package:robinhood_options_mobile/model/trade_lifecycle_event.dart';
 import 'package:robinhood_options_mobile/model/user.dart';
@@ -848,16 +850,46 @@ class _AgenticTradingPerformanceWidgetState
     ColorScheme colorScheme, {
     required bool showBalances,
   }) {
+    final isPaper = provider.config.paperTradingMode;
     List<InstrumentPosition> equityPositions = const [];
     List<OptionAggregatePosition> optionPositions = const [];
-    try {
-      equityPositions =
-          Provider.of<InstrumentPositionStore>(context, listen: false).items;
-    } catch (_) {}
-    try {
-      optionPositions =
-          Provider.of<OptionPositionStore>(context, listen: false).items;
-    } catch (_) {}
+    double availableCash = 0.0;
+
+    if (isPaper) {
+      try {
+        final paperStore =
+            Provider.of<PaperTradingStore>(context, listen: false);
+        equityPositions = paperStore.positions;
+        optionPositions = paperStore.optionPositions;
+        availableCash = paperStore.cashBalance;
+      } catch (_) {
+        try {
+          equityPositions =
+              Provider.of<InstrumentPositionStore>(context, listen: false)
+                  .items;
+        } catch (_) {}
+        try {
+          optionPositions =
+              Provider.of<OptionPositionStore>(context, listen: false).items;
+        } catch (_) {}
+      }
+    } else {
+      try {
+        equityPositions =
+            Provider.of<InstrumentPositionStore>(context, listen: false).items;
+      } catch (_) {}
+      try {
+        final accounts =
+            Provider.of<AccountStore>(context, listen: false).items;
+        if (accounts.isNotEmpty) {
+          availableCash = accounts.first.buyingPower ?? 0.0;
+        }
+      } catch (_) {}
+      try {
+        optionPositions =
+            Provider.of<OptionPositionStore>(context, listen: false).items;
+      } catch (_) {}
+    }
 
     final coveredEligible = equityPositions
         .where((p) => (p.quantity ?? 0) >= 100)
@@ -875,16 +907,50 @@ class _AgenticTradingPerformanceWidgetState
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _buildCardHeader(
-            Icons.auto_graph_rounded,
-            'Options Yield Harvesting',
-            colorScheme,
+          Row(
+            children: [
+              Expanded(
+                child: _buildCardHeader(
+                  Icons.auto_graph_rounded,
+                  'Options Yield Harvesting',
+                  colorScheme,
+                ),
+              ),
+              TextButton.icon(
+                onPressed: () async {
+                  await provider.evaluateYieldHarvestingOpportunities(
+                    equityPositions: equityPositions,
+                    optionPositions: optionPositions,
+                    availableCash: availableCash,
+                  );
+                  if (!context.mounted) return;
+                  _showYieldCandidatesSheet(
+                    context,
+                    provider,
+                    coveredEligible: coveredEligible,
+                    availableCash: availableCash,
+                    showBalances: showBalances,
+                  );
+                },
+                icon: const Icon(Icons.radar_rounded, size: 16),
+                label: const Text('Scan Yield'),
+                style: TextButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 10),
           Wrap(
             spacing: 8,
             runSpacing: 6,
             children: [
+              if (isPaper)
+                const Chip(
+                  label: Text('Paper Mode', style: TextStyle(fontSize: 11)),
+                  visualDensity: VisualDensity.compact,
+                ),
               Chip(
                 label: Text(
                   config.coveredCallHarvestingEnabled
@@ -925,34 +991,259 @@ class _AgenticTradingPerformanceWidgetState
           if (triggers.isNotEmpty) ...[
             const SizedBox(height: 8),
             ...triggers.take(3).map(
-                  (t) => Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: Row(
-                      children: [
-                        Icon(
-                          t.requiresRoll
-                              ? Icons.warning_amber_rounded
-                              : Icons.check_circle_outline,
-                          size: 16,
-                          color: t.requiresRoll ? Colors.orange : Colors.green,
-                        ),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: Text(
-                            showBalances
-                                ? '${t.symbol} · ${t.reason}'
-                                : '${t.symbol} · ••••',
-                            style: const TextStyle(fontSize: 12),
-                            overflow: TextOverflow.ellipsis,
+                  (t) => InkWell(
+                    borderRadius: BorderRadius.circular(6),
+                    onTap: t.requiresRoll
+                        ? () => _showYieldDefensePlaybookSheet(
+                              context,
+                              t,
+                              optionPositions,
+                              availableCash: availableCash,
+                              showBalances: showBalances,
+                            )
+                        : null,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: Row(
+                        children: [
+                          Icon(
+                            t.requiresRoll
+                                ? Icons.warning_amber_rounded
+                                : Icons.check_circle_outline,
+                            size: 16,
+                            color:
+                                t.requiresRoll ? Colors.orange : Colors.green,
                           ),
-                        ),
-                      ],
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              showBalances
+                                  ? '${t.symbol} · ${t.reason}'
+                                  : '${t.symbol} · ••••',
+                              style: const TextStyle(fontSize: 12),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          if (t.requiresRoll)
+                            Icon(
+                              Icons.chevron_right_rounded,
+                              size: 16,
+                              color: colorScheme.onSurfaceVariant,
+                            ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
           ],
         ],
       ),
+    );
+  }
+
+  void _showYieldCandidatesSheet(
+    BuildContext context,
+    AgenticTradingProvider provider, {
+    required Set<String> coveredEligible,
+    required double availableCash,
+    required bool showBalances,
+  }) {
+    final candidates = provider.yieldCandidates;
+    final triggers = provider.yieldDefenseTriggers;
+    final currency = NumberFormat.simpleCurrency();
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (sheetCtx) {
+        final theme = Theme.of(sheetCtx);
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Yield Harvesting Scan',
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  '100+ Share Lots: ${coveredEligible.isEmpty ? "None" : coveredEligible.join(", ")} · '
+                  'CSP Cash: ${showBalances ? currency.format(availableCash) : "••••"}',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                if (candidates.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    child: Text(
+                      'No cached option chains matched your active delta '
+                      '(${provider.config.yieldTargetDeltaMin.toStringAsFixed(2)}–'
+                      '${provider.config.yieldTargetDeltaMax.toStringAsFixed(2)}), '
+                      'DTE (${provider.config.yieldMinDte}–'
+                      '${provider.config.yieldMaxDte}d), and '
+                      '${provider.config.yieldMinAnnualizedPercent.toStringAsFixed(0)}% '
+                      'annualized yield filters. Run an Auto-Trading cycle or '
+                      'open a symbol option chain to populate quotes.',
+                      style: theme.textTheme.bodyMedium,
+                    ),
+                  )
+                else
+                  Flexible(
+                    child: ListView.separated(
+                      shrinkWrap: true,
+                      itemCount: candidates.length,
+                      separatorBuilder: (_, __) => const Divider(height: 1),
+                      itemBuilder: (_, idx) {
+                        final c = candidates[idx];
+                        final stratLabel =
+                            c.strategy == YieldStrategyType.coveredCall
+                                ? 'Covered Call'
+                                : 'Cash-Secured Put';
+                        return ListTile(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(
+                            '${c.symbol} · $stratLabel @ '
+                            '${showBalances ? currency.format(c.strike) : "••••"}',
+                            style: const TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                          subtitle: Text(
+                            '${c.dte}d DTE · Δ ${c.delta.toStringAsFixed(2)} · '
+                            'Credit ${showBalances ? currency.format(c.totalPremium) : "••••"}',
+                          ),
+                          trailing: Text(
+                            '${c.annualizedYieldPercent.toStringAsFixed(1)}% ann.',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              color: theme.colorScheme.primary,
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                if (triggers.any((t) => t.requiresRoll)) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    'Active Roll Alerts (${triggers.where((t) => t.requiresRoll).length})',
+                    style: theme.textTheme.labelLarge,
+                  ),
+                  const SizedBox(height: 4),
+                  ...triggers.where((t) => t.requiresRoll).take(3).map(
+                        (t) => Padding(
+                          padding: const EdgeInsets.only(top: 4),
+                          child: Text(
+                            '• ${t.symbol}: ${showBalances ? t.reason : "••••"}',
+                            style: theme.textTheme.bodySmall,
+                          ),
+                        ),
+                      ),
+                ],
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  void _showYieldDefensePlaybookSheet(
+    BuildContext context,
+    YieldDefenseTrigger trigger,
+    List<OptionAggregatePosition> optionPositions, {
+    required double availableCash,
+    required bool showBalances,
+  }) {
+    OptionAggregatePosition? matchedPos;
+    for (final pos in optionPositions) {
+      if ((pos.symbol).toUpperCase() == trigger.symbol.toUpperCase()) {
+        matchedPos = pos;
+        break;
+      }
+    }
+    final OptionDefensePlaybook? playbook =
+        (matchedPos != null && matchedPos.optionInstrument != null)
+            ? OptionDefensePlaybook.analyze(
+                position: matchedPos,
+                optionInstrument: matchedPos.optionInstrument!,
+                availableBuyingPower: availableCash,
+              )
+            : null;
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (sheetCtx) {
+        final theme = Theme.of(sheetCtx);
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${trigger.symbol} Defensive Roll Playbook',
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  showBalances
+                      ? trigger.reason
+                      : 'Roll alert active (balances masked)',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: Colors.orange.shade700,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                if (playbook != null) ...[
+                  Text(
+                    playbook.threat.statusTitle,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    playbook.threat.statusDescription,
+                    style: theme.textTheme.bodySmall,
+                  ),
+                  const SizedBox(height: 10),
+                  ...playbook.actions.take(3).map(
+                        (action) => ListTile(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          leading: const Icon(Icons.shield_outlined, size: 18),
+                          title: Text(action.title),
+                          subtitle: Text(
+                            action.rationale,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ),
+                ] else
+                  Text(
+                    'Recommended Action: Roll Up & Out for net credit to '
+                    '21–45 DTE (0.20–0.30 |Δ|) or buy to close to avoid '
+                    'early assignment.',
+                    style: theme.textTheme.bodyMedium,
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 

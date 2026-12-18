@@ -1,3 +1,4 @@
+import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -12,6 +13,7 @@ import 'package:robinhood_options_mobile/model/option_aggregate_position.dart';
 import 'package:robinhood_options_mobile/model/option_instrument.dart';
 import 'package:robinhood_options_mobile/model/option_marketdata.dart';
 import 'package:robinhood_options_mobile/model/option_position_store.dart';
+import 'package:robinhood_options_mobile/model/paper_trading_store.dart';
 import 'package:robinhood_options_mobile/services/options_yield_harvesting_service.dart';
 import 'package:robinhood_options_mobile/widgets/agentic_trading_performance_widget.dart';
 
@@ -328,6 +330,61 @@ void main() {
       expect(roundTrip.yieldTargetDeltaMax, 0.28);
       expect(roundTrip.yieldMinAnnualizedPercent, 15.0);
     });
+
+    test('AgenticTradingProvider caches yield candidates and roll triggers',
+        () async {
+      final provider = AgenticTradingProvider(analytics: _FakeAnalytics());
+      final firestore = FakeFirebaseFirestore();
+      await firestore.collection('users').doc('u1').set({});
+      await provider.updateConfig(
+        provider.config.copyWith(
+          coveredCallHarvestingEnabled: true,
+          cashSecuredPutHarvestingEnabled: true,
+          yieldMinAnnualizedPercent: 12.0,
+        ),
+        firestore.collection('users').doc('u1'),
+      );
+      final exp30 = now.add(const Duration(days: 30));
+      final call25 = _makeOption(
+        symbol: 'AAPL',
+        type: 'call',
+        strike: 220,
+        exp: exp30,
+        delta: 0.25,
+        bid: 3.20,
+      );
+      final testedCall = _makeShortOptionPos(
+        'NVDA',
+        _makeOption(
+          symbol: 'NVDA',
+          type: 'call',
+          strike: 140,
+          exp: now.add(const Duration(days: 5)),
+          delta: 0.56,
+          bid: 4.5,
+        ),
+        1,
+      );
+
+      final result = await provider.evaluateYieldHarvestingOpportunities(
+        equityPositions: [_makeEquityPos('AAPL', 100)],
+        optionPositions: [testedCall],
+        availableCash: 50000,
+        optionChainsBySymbol: {
+          'AAPL': [call25],
+        },
+        spotPricesBySymbol: {'AAPL': 200},
+        rsiBySymbol: {'AAPL': 74},
+        now: now,
+      );
+
+      expect(result.candidates.length, 1);
+      expect(provider.yieldCandidates.length, 1);
+      expect(provider.yieldCandidates.first.symbol, 'AAPL');
+      expect(provider.yieldDefenseTriggers.length, 1);
+      expect(provider.yieldDefenseTriggers.first.requiresRoll, isTrue);
+      expect(provider.lastYieldEvaluationAt, now);
+    });
   });
 
   group('AgenticTradingPerformanceWidget Yield Card', () {
@@ -356,9 +413,101 @@ void main() {
       expect(find.text('Options Yield Harvesting'), findsOneWidget);
       expect(find.textContaining('Covered Calls:'), findsOneWidget);
       expect(find.textContaining('100+ Share Lots: NVDA'), findsOneWidget);
+      expect(find.text('Scan Yield'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets(
+        'supports Paper Mode inventory, Scan Yield sheet, and Roll Playbook',
+        (tester) async {
+      final posStore = InstrumentPositionStore();
+      final optStore = OptionPositionStore();
+      final accountStore = AccountStore();
+      final testedCall = _makeShortOptionPos(
+        'AAPL',
+        _makeOption(
+          symbol: 'AAPL',
+          type: 'call',
+          strike: 225,
+          exp: DateTime.now().add(const Duration(days: 4)),
+          delta: 0.62,
+          bid: 5.0,
+        ),
+        1,
+      );
+      final paperStore = _FakePaperTradingStore(
+        positions: [_makeEquityPos('AAPL', 100)],
+        optionPositions: [testedCall],
+        cashBalance: 25000,
+      );
+      final provider = AgenticTradingProvider(analytics: _FakeAnalytics());
+      final firestore = FakeFirebaseFirestore();
+      await firestore.collection('users').doc('u1').set({});
+      await provider.updateConfig(
+        provider.config.copyWith(
+          paperTradingMode: true,
+          coveredCallHarvestingEnabled: true,
+        ),
+        firestore.collection('users').doc('u1'),
+      );
+
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider.value(value: accountStore),
+            ChangeNotifierProvider.value(value: posStore),
+            ChangeNotifierProvider.value(value: optStore),
+            ChangeNotifierProvider<PaperTradingStore>.value(value: paperStore),
+            ChangeNotifierProvider.value(value: provider),
+          ],
+          child: const MaterialApp(
+            home: AgenticTradingPerformanceWidget(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Paper Mode'), findsOneWidget);
+      expect(find.textContaining('100+ Share Lots: AAPL'), findsOneWidget);
+      expect(find.textContaining('1 roll alert'), findsOneWidget);
+
+      await tester.tap(find.text('Scan Yield'));
+      await tester.pumpAndSettle();
+      expect(find.text('Yield Harvesting Scan'), findsOneWidget);
+      await tester.tapAt(const Offset(20, 20));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.textContaining('AAPL · |Δ|'));
+      await tester.pumpAndSettle();
+      expect(find.text('AAPL Defensive Roll Playbook'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   });
 }
 
-class _FakeAnalytics extends Fake implements FirebaseAnalytics {}
+class _FakeAnalytics extends Fake implements FirebaseAnalytics {
+  @override
+  Future<void> logEvent({
+    required String name,
+    Map<String, Object>? parameters,
+    List<AnalyticsEventItem>? items,
+    AnalyticsCallOptions? callOptions,
+  }) async {}
+}
+
+class _FakePaperTradingStore extends Fake
+    with ChangeNotifier
+    implements PaperTradingStore {
+  @override
+  final List<InstrumentPosition> positions;
+  @override
+  final List<OptionAggregatePosition> optionPositions;
+  @override
+  final double cashBalance;
+
+  _FakePaperTradingStore({
+    required this.positions,
+    required this.optionPositions,
+    required this.cashBalance,
+  });
+}
