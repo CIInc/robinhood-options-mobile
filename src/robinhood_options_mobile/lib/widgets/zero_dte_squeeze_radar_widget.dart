@@ -17,6 +17,7 @@ class ZeroDteSqueezeRadarWidget extends StatefulWidget {
   final ZeroDteSqueezeRadarResult? precomputedResult;
   final VoidCallback? onOpenGexAnalysis;
   final VoidCallback? onOpenFlow;
+  final bool scrollable;
 
   const ZeroDteSqueezeRadarWidget({
     super.key,
@@ -27,6 +28,7 @@ class ZeroDteSqueezeRadarWidget extends StatefulWidget {
     this.precomputedResult,
     this.onOpenGexAnalysis,
     this.onOpenFlow,
+    this.scrollable = true,
   });
 
   @override
@@ -84,23 +86,27 @@ class _ZeroDteSqueezeRadarWidgetState extends State<ZeroDteSqueezeRadarWidget> {
     final theme = Theme.of(context);
     final riskColor = _result.riskLevel.color(context);
 
+    final content = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _buildProbabilityGaugeCard(context, theme, riskColor),
+        const SizedBox(height: 16),
+        _build0DteFlowVelocityCard(context, theme),
+        const SizedBox(height: 16),
+        _buildDealerFlipPanel(context, theme),
+        const SizedBox(height: 16),
+        _buildContributingFactorsCard(context, theme),
+        const SizedBox(height: 16),
+        _buildQuickActionButtons(context, theme),
+        const SizedBox(height: 24),
+      ],
+    );
+
+    if (!widget.scrollable) return content;
+
     return SingleChildScrollView(
       padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12.0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _buildProbabilityGaugeCard(context, theme, riskColor),
-          const SizedBox(height: 16),
-          _build0DteFlowVelocityCard(context, theme),
-          const SizedBox(height: 16),
-          _buildDealerFlipPanel(context, theme),
-          const SizedBox(height: 16),
-          _buildContributingFactorsCard(context, theme),
-          const SizedBox(height: 16),
-          _buildQuickActionButtons(context, theme),
-          const SizedBox(height: 24),
-        ],
-      ),
+      child: content,
     );
   }
 
@@ -125,19 +131,25 @@ class _ZeroDteSqueezeRadarWidgetState extends State<ZeroDteSqueezeRadarWidget> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Row(
-                  children: [
-                    Icon(Icons.radar_rounded, color: riskColor, size: 22),
-                    const SizedBox(width: 8),
-                    Text(
-                      '${widget.symbol} 0DTE SQUEEZE RADAR',
-                      style: theme.textTheme.labelLarge?.copyWith(
-                        fontWeight: FontWeight.bold,
-                        letterSpacing: 0.8,
+                Expanded(
+                  child: Row(
+                    children: [
+                      Icon(Icons.radar_rounded, color: riskColor, size: 22),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          '${widget.symbol} 0DTE SQUEEZE RADAR',
+                          style: theme.textTheme.labelLarge?.copyWith(
+                            fontWeight: FontWeight.bold,
+                            letterSpacing: 0.8,
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
+                const SizedBox(width: 8),
                 Container(
                   padding:
                       const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
@@ -405,12 +417,16 @@ class _ZeroDteSqueezeRadarWidgetState extends State<ZeroDteSqueezeRadarWidget> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  'Dealer Gamma Flip & Regimes',
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.bold,
+                Expanded(
+                  child: Text(
+                    'Dealer Gamma Flip & Regimes',
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
+                const SizedBox(width: 8),
                 Container(
                   padding:
                       const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
@@ -530,15 +546,20 @@ class _ZeroDteSqueezeRadarWidgetState extends State<ZeroDteSqueezeRadarWidget> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                factor.title,
-                style: TextStyle(
-                  fontWeight: FontWeight.w600,
-                  fontSize: 13,
-                  color:
-                      factor.isTriggered ? color : theme.colorScheme.onSurface,
+              Expanded(
+                child: Text(
+                  factor.title,
+                  style: TextStyle(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 13,
+                    color: factor.isTriggered
+                        ? color
+                        : theme.colorScheme.onSurface,
+                  ),
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
+              const SizedBox(width: 8),
               Text(
                 '${factor.score.toStringAsFixed(0)} / ${factor.maxScore.toStringAsFixed(0)} pts',
                 style: TextStyle(
@@ -630,10 +651,13 @@ class _ZeroDteSqueezeRadarWidgetState extends State<ZeroDteSqueezeRadarWidget> {
               children: [
                 Icon(icon, size: 14, color: color ?? theme.colorScheme.primary),
                 const SizedBox(width: 6),
-                Text(
-                  label,
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
+                Expanded(
+                  child: Text(
+                    label,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
               ],

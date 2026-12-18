@@ -161,6 +161,104 @@ export function getCurrentPosition(portfolioState: any,
 }
 
 /**
+ * Validates covered call share coverage and cash-secured put collateral
+ * for yield-harvesting option proposals.
+ * @param {any} proposal - Proposed yield trade details.
+ * @param {any} portfolioState - Current portfolio state.
+ * @return {object|null} Rejection or approval result, or null if not yield.
+ */
+export function validateYieldProposal(proposal: any, portfolioState: any): {
+  approved: boolean;
+  reason: string;
+  metrics: Record<string, any>;
+} | null {
+  const strategy = String(
+    proposal?.yieldStrategy || proposal?.strategy || ""
+  ).toLowerCase();
+  if (strategy !== "covered_call" && strategy !== "cash_secured_put") {
+    return null;
+  }
+
+  const symbol = String(proposal?.symbol || "").toUpperCase();
+  const contracts = Number(proposal?.contracts ?? proposal?.quantity ?? 0);
+  const strike = Number(proposal?.strike ?? proposal?.price ?? 0);
+  const cash = Number(
+    portfolioState?.buyingPower ?? portfolioState?.cashAvailable ?? 0
+  );
+  const metrics: Record<string, any> = {
+    yieldStrategy: strategy,
+    contracts,
+    strike,
+    cashAvailable: cash,
+  };
+
+  if (!Number.isFinite(contracts) || contracts < 1) {
+    return {
+      approved: false,
+      reason: "Minimum yield order size is 1 contract",
+      metrics,
+    };
+  }
+
+  if (strategy === "covered_call") {
+    const heldShares = getCurrentPosition(portfolioState, symbol);
+    const committedShares = Number(
+      portfolioState?.committedShortCallShares?.[symbol] ??
+        (typeof portfolioState?.[symbol] === "object" ?
+          portfolioState[symbol]?.committedCallShares :
+          0) ??
+        0
+    );
+    const uncoveredShares = Math.max(0, heldShares - committedShares);
+    const requiredShares = contracts * 100;
+    metrics.heldShares = heldShares;
+    metrics.committedShares = committedShares;
+    metrics.uncoveredShares = uncoveredShares;
+    metrics.requiredShares = requiredShares;
+
+    if (uncoveredShares < requiredShares) {
+      return {
+        approved: false,
+        reason: `Naked call blocked: ${symbol} has ${uncoveredShares} ` +
+          `uncovered shares (< ${requiredShares} required)`,
+        metrics,
+      };
+    }
+
+    return {
+      approved: true,
+      reason: `Covered call validated (${requiredShares} shares covered)`,
+      metrics,
+    };
+  }
+
+  if (!Number.isFinite(strike) || strike <= 0) {
+    return {
+      approved: false,
+      reason: "Invalid strike price for cash-secured put",
+      metrics,
+    };
+  }
+
+  const requiredCash = strike * 100 * contracts;
+  metrics.requiredCashCollateral = requiredCash;
+  if (cash < requiredCash) {
+    return {
+      approved: false,
+      reason: `Insufficient CSP collateral: need $${requiredCash.toFixed(2)}` +
+        `, available $${cash.toFixed(2)}`,
+      metrics,
+    };
+  }
+
+  return {
+    approved: true,
+    reason: `Cash-secured put validated ($${requiredCash.toFixed(2)} reserved)`,
+    metrics,
+  };
+}
+
+/**
  * Assesses a proposed trade against predefined risk parameters.
  * @param {object} proposal - The proposed trade details
  * (symbol, quantity, price, action).
@@ -189,6 +287,11 @@ export async function assessTrade(proposal: any,
   const action = proposal?.action || "BUY";
 
   const metrics: any = {};
+
+  const yieldValidation = validateYieldProposal(proposal, portfolioState);
+  if (yieldValidation !== null) {
+    return yieldValidation;
+  }
 
   // Check for sufficient funds (Cash Check)
   const cash = Number(portfolioState?.buyingPower ??

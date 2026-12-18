@@ -146,6 +146,11 @@ class GammaExposureData {
   final double? plusGex; // positive GEX target
   final double gexRatio; // call GEX relative ratio
   final double riskFreeRate; // interest rate used
+  final double? pinMagnetStrike; // 4:00 PM peak gamma/OI magnet strike
+  final int pinMagnetStrength; // 0-100 pin concentration score
+  final double charmDecay1h; // projected 1h dealer delta decay (shares)
+  final double charmDecay3h; // projected 3h dealer delta decay (shares)
+  final double estimatedRehedgeShares; // projected 1h MM re-hedge flow
   final GexSensitivity? gexSensitivity;
 
   const GammaExposureData({
@@ -169,6 +174,11 @@ class GammaExposureData {
     this.plusGex,
     this.gexRatio = 0.5,
     this.riskFreeRate = 0.05,
+    this.pinMagnetStrike,
+    this.pinMagnetStrength = 0,
+    this.charmDecay1h = 0.0,
+    this.charmDecay3h = 0.0,
+    this.estimatedRehedgeShares = 0.0,
     this.gexSensitivity,
   });
 
@@ -210,6 +220,12 @@ class GammaExposureData {
       plusGex: (json['plusGex'] as num?)?.toDouble(),
       gexRatio: (json['gexRatio'] as num?)?.toDouble() ?? 0.5,
       riskFreeRate: (json['riskFreeRate'] as num?)?.toDouble() ?? 0.05,
+      pinMagnetStrike: (json['pinMagnetStrike'] as num?)?.toDouble(),
+      pinMagnetStrength: (json['pinMagnetStrength'] as num?)?.toInt() ?? 0,
+      charmDecay1h: (json['charmDecay1h'] as num?)?.toDouble() ?? 0.0,
+      charmDecay3h: (json['charmDecay3h'] as num?)?.toDouble() ?? 0.0,
+      estimatedRehedgeShares:
+          (json['estimatedRehedgeShares'] as num?)?.toDouble() ?? 0.0,
       gexSensitivity: json['gexSensitivity'] != null
           ? GexSensitivity.fromJson(
               Map<String, dynamic>.from(json['gexSensitivity'] as Map))
@@ -242,8 +258,23 @@ class GammaExposureData {
         if (plusGex != null) 'plusGex': plusGex,
         'gexRatio': gexRatio,
         'riskFreeRate': riskFreeRate,
+        if (pinMagnetStrike != null) 'pinMagnetStrike': pinMagnetStrike,
+        'pinMagnetStrength': pinMagnetStrength,
+        'charmDecay1h': charmDecay1h,
+        'charmDecay3h': charmDecay3h,
+        'estimatedRehedgeShares': estimatedRehedgeShares,
         if (gexSensitivity != null) 'gexSensitivity': gexSensitivity!.toJson(),
       };
+
+  /// Returns whether this intraday GEX snapshot is older than [maxAge].
+  bool isIntradayStale({
+    DateTime? now,
+    Duration maxAge = const Duration(minutes: 5),
+  }) {
+    if (updatedAt <= 0) return true;
+    final ref = now ?? DateTime.now();
+    return ref.millisecondsSinceEpoch - updatedAt > maxAge.inMilliseconds;
+  }
 
   /// Returns the strikes closest to spot price, useful for focused chart view.
   List<GexStrikeLevel> get nearMoneyStrikes {
