@@ -46,8 +46,8 @@ This document outlines the planned features, enhancements, and delivery mileston
 
 ### Quick Stats
 - **Completed checklist items:** 93 checked boxes (500+ sub-features)
-- **Planned checklist items:** 42 actionable tasks across focused semantic minor releases (`v0.63.0`–`v0.66.0`: 1, `v0.67.0`–`v0.69.0`: 2, `v0.70.0`–`v0.75.0`: 33, `v1.0.0+` Exploratory: 6)
-- **GitHub issues:** 167 total — 46 open and 121 closed (as of December 17, 2026)
+- **Planned checklist items:** 44 actionable tasks across focused semantic minor releases (`v0.63.0`–`v0.66.0`: 1, `v0.67.0`–`v0.69.0`: 2, `v0.70.0`–`v0.75.0`: 35, `v1.0.0+` Exploratory: 6)
+- **GitHub issues:** 169 total — 48 open and 121 closed (as of December 17, 2026)
 - **Planning focus:** Uphold reliability, client-side credential security, and test coverage over speculative breadth; prioritize execution safety, risk circuit breakers, and institutional derivatives analytics.
 
 ### Key Highlights
@@ -213,6 +213,8 @@ RealizeAlpha follows **Semantic Versioning (`MAJOR.MINOR.PATCH`)** for planned w
   - Build `SpreadPayoffChartWidget` plotting expiration vs. $T+0$ Black-Scholes payoff curves across strikes with shaded `[Short Strike, Long Strike]` pin-cliff zones inside `MultiLegSpreadBuilderSheet` and `OptionDefensePlaybookWidget`.
 - [ ] **Public.com Options Chain, Multi-Leg Preview & Order-Replace Parity** ([#378](https://github.com/CIInc/robinhood-options-mobile/issues/378), [Tracking: #138](https://github.com/CIInc/robinhood-options-mobile/issues/138)):
   - Extend `PublicService` behind `IBrokerageService` with options chain/Greeks retrieval, pre-submit single/multi-leg order preview, and order-replace parity.
+- [ ] **Extended-Hours Bid-Ask Spread & Overnight Gap-Risk Execution Guard** ([#380](https://github.com/CIInc/robinhood-options-mobile/issues/380)):
+  - Add reusable spread-width `%` warning badges and configurable max-spread guardrails in `TradeInstrumentWidget` and `OptionChainWidget` alongside `RiskCircuitBreakerService`.
 
 ---
 
@@ -233,6 +235,8 @@ RealizeAlpha follows **Semantic Versioning (`MAJOR.MINOR.PATCH`)** for planned w
   - Provide a dry-run staging sheet with per-order toggles, estimated execution values, and sequential execution with circuit breaker verification.
 - [ ] **GEX, Smart-Money & Earnings-Blackout Regime Backtest Calibration** ([#377](https://github.com/CIInc/robinhood-options-mobile/issues/377), [Tracking: #137](https://github.com/CIInc/robinhood-options-mobile/issues/137)):
   - Add optional GEX Gamma Flip, Smart Money Convergence, and Earnings Blackout regime-gate toggles to `BacktestingWidget` and `functions/src/backtesting.ts` ($O(1)$ space) with win-rate, Sharpe, and drawdown delta attribution.
+- [ ] **Portfolio-Wide Historical Macro Shock Replay (Equity + Options + Futures)** ([#379](https://github.com/CIInc/robinhood-options-mobile/issues/379), [Tracking: #303](https://github.com/CIInc/robinhood-options-mobile/issues/303)):
+  - Deterministic on-device stress replay aggregating equity, option, and futures P&L plus Reg-T margin impact across historical macro regimes (`AccountStore.showBalances` masked).
 
 ---
 
