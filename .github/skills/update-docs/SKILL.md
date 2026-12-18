@@ -46,10 +46,15 @@ Optional parameters:
    - Group entries: **Added**, **Changed**, **Fixed**, **Removed**, **Security**, **Performance**.
    - Reference associated GitHub issues `([#<num>](https://github.com/CIInc/robinhood-options-mobile/issues/<num>))`.
 
-5. **Update Feature Docs & PRODUCT.md**:
+5. **Update Feature Docs, Screenshots & PRODUCT.md**:
    - Add or update dedicated feature guides in `docs/` (architecture, algorithms, configuration, operational guides).
    - Update `PRODUCT.md` with new domain models, services, and architectural additions.
    - Update technical parameters, code examples, and mermaid diagrams.
+   - **Visual Docs & Screenshots (UI / User-Facing Changes):**
+     - Capture sanitized multi-state screenshots from the running simulator/device (using Demo Mode or redacted views) under `docs/images/<feature-slug>/` covering key user states (primary view, interactive filters/modals, and key indicators), keeping raw temporary artifacts untracked.
+     - Embed those screenshots in `docs/<feature>.md` with descriptive captions, UI element callouts, and user-workflow explanations.
+     - Embed the committed `raw.githubusercontent.com` screenshot URLs in both the PR description and a comment on the linked GitHub issue.
+     - **Privacy & PII Gate:** Always remove, mask, or blur out any sensitive information (account numbers, real balances, user avatars/emails, tokens, or PII) before committing or posting.
 
 6. **Update ROADMAP.md & Synchronize GitHub Issues**:
    - Mark completed features done (`- [x]`) and ensure GitHub issue links are present.
