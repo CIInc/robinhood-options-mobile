@@ -10,14 +10,17 @@ import 'package:intl/intl.dart';
 //import 'package:charts_flutter/flutter.dart' as charts;
 import 'package:community_charts_flutter/community_charts_flutter.dart'
     as charts;
+import 'package:provider/provider.dart';
 import 'package:robinhood_options_mobile/constants.dart';
 import 'package:robinhood_options_mobile/enums.dart';
 import 'package:robinhood_options_mobile/extensions.dart';
+import 'package:robinhood_options_mobile/model/account_store.dart';
 import 'package:robinhood_options_mobile/model/option_aggregate_position.dart';
 import 'package:robinhood_options_mobile/model/brokerage_user.dart';
 import 'package:robinhood_options_mobile/model/user.dart';
 import 'package:robinhood_options_mobile/services/generative_service.dart';
 import 'package:robinhood_options_mobile/services/ibrokerage_service.dart';
+import 'package:robinhood_options_mobile/services/pin_cliff_simulator_service.dart';
 import 'package:robinhood_options_mobile/widgets/ad_banner_widget.dart';
 import 'package:robinhood_options_mobile/widgets/chart_bar_widget.dart';
 import 'package:robinhood_options_mobile/widgets/chart_pie_widget.dart';
@@ -645,6 +648,9 @@ class _OptionPositionsWidgetState extends State<OptionPositionsWidget> {
           ),
         ],
         if (widget.showList) ...[
+          SliverToBoxAdapter(
+            child: _buildPinCliffPortfolioBanner(context),
+          ),
           widget.brokerageUser.optionsView == OptionsView.list
               ? SliverList(
                   // delegate: SliverChildListDelegate(widgets),
@@ -705,6 +711,106 @@ class _OptionPositionsWidgetState extends State<OptionPositionsWidget> {
     final limit = widget.chartRowLimit;
     if (limit == null || rows.length <= limit) return rows;
     return rows.take(limit).toList();
+  }
+
+  Widget _buildPinCliffPortfolioBanner(BuildContext context) {
+    final pinResults = PinCliffSimulatorService.scanPortfolio(
+      positions: widget.filteredOptionPositions,
+    );
+    if (pinResults.isEmpty) return const SizedBox.shrink();
+
+    final top = pinResults.first;
+    final zone = top.primaryZone;
+    bool showBalances = true;
+    try {
+      showBalances =
+          Provider.of<AccountStore>(context, listen: false).showBalances;
+    } catch (_) {}
+    final jumpText = showBalances
+        ? '+\$${top.currentScenario.marginJump.toStringAsFixed(0)}'
+        : '••••';
+    final theme = Theme.of(context);
+    final accent =
+        top.isSpotInPinCliff ? Colors.deepOrange : theme.colorScheme.primary;
+
+    OptionAggregatePosition? matchedPos;
+    for (final p in widget.filteredOptionPositions) {
+      if (p.symbol == top.symbol && p.legs.length >= 2) {
+        matchedPos = p;
+        break;
+      }
+    }
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+      child: Card(
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(color: accent.withValues(alpha: 0.45)),
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: (matchedPos != null &&
+                  matchedPos.instrumentObj != null &&
+                  matchedPos.optionInstrument != null)
+              ? () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => OptionDefensePlaybookWidget(
+                        user: widget.brokerageUser,
+                        service: widget.service,
+                        instrument: matchedPos!.instrumentObj!,
+                        optionPosition: matchedPos,
+                        optionInstrument: matchedPos.optionInstrument!,
+                        analytics: widget.analytics,
+                        observer: widget.observer,
+                        generativeService: widget.generativeService,
+                        appUser: widget.user,
+                        userDocRef: widget.userDocRef,
+                        initialIsPaperTrade: widget.brokerageUser.source ==
+                            BrokerageSource.paper,
+                        disableNavigation: widget.disableNavigation,
+                      ),
+                    ),
+                  );
+                }
+              : null,
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Row(
+              children: [
+                Icon(Icons.vertical_align_center_rounded,
+                    color: accent, size: 20),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Pin-Cliff Radar · ${pinResults.length} spread(s) <= 3 DTE',
+                        style: theme.textTheme.labelLarge?.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '${top.symbol} [\$${zone.shortStrike.toStringAsFixed(0)}–\$${zone.longStrike.toStringAsFixed(0)}] · Reg-T Jump $jumpText',
+                        style: theme.textTheme.bodySmall,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
+                ),
+                const Icon(Icons.chevron_right_rounded, size: 18),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   /// Opens the full ledger.
@@ -954,6 +1060,8 @@ class _OptionPositionsWidgetState extends State<OptionPositionsWidget> {
                                               initialIsPaperTrade:
                                                   widget.brokerageUser.source ==
                                                       BrokerageSource.paper,
+                                              disableNavigation:
+                                                  widget.disableNavigation,
                                             ),
                                           ),
                                         );

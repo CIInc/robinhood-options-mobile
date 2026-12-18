@@ -17,3 +17,11 @@ Defined-risk multi-leg option spreads (verticals, iron condors, butterflies, cal
    - Provides a Friday 4:00 PM spot settlement slider across `[sliderMinSpot, sliderMaxSpot]`, `AccountStore.showBalances` masking, consolidated `Semantics` labels, `320px`-safe layouts, and 1-tap `Close Spread` / `Roll Spread` routing (disabled with an explanatory `SnackBar` in aggregate multi-account view).
 4. **Action Center Alerts (`PortfolioAlertService`):**
    - `evaluateMultiLegPinCliffAlert` surfaces prioritized Pin-Cliff alerts in the Action Center with `showBalances` masking.
+5. **Portfolio-Wide `<= 3 DTE` Pin-Cliff Scanner (`OptionPositionsWidget`):**
+   - Surfaces a prioritized `Pin-Cliff Radar` banner above the option ledger showing spreads within `<= 3 DTE`, `[Short Strike, Long Strike]` zone, and projected Reg-T margin jump.
+
+## Visual Walkthrough
+
+![Pin-Cliff Radar Banner](images/pin-cliff-simulator/pin-cliff-banner.png)
+
+*Portfolio-wide `Pin-Cliff Radar` banner in `OptionPositionsWidget` highlighting the `<= 3 DTE` `SPY [$595–$590]` vertical spread and projected `+$28,750` Reg-T margin jump.*

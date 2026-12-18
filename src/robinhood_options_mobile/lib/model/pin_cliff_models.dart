@@ -7,6 +7,8 @@ class PinCliffZone {
   final double longStrike;
   final int contracts;
   final double spreadMaxLoss;
+  final bool isCalendarOrDiagonal;
+  final int residualWingDte;
 
   const PinCliffZone({
     required this.optionType,
@@ -14,6 +16,8 @@ class PinCliffZone {
     required this.longStrike,
     required this.contracts,
     required this.spreadMaxLoss,
+    this.isCalendarOrDiagonal = false,
+    this.residualWingDte = 0,
   });
 
   double get lowerBound => min(shortStrike, longStrike);
@@ -81,6 +85,7 @@ class PinCliffSimulationResult {
   final PinCliffSettlementScenario currentScenario;
   final double sliderMinSpot;
   final double sliderMaxSpot;
+  final DateTime? expirationDate;
 
   const PinCliffSimulationResult({
     required this.symbol,
@@ -95,5 +100,19 @@ class PinCliffSimulationResult {
     required this.currentScenario,
     required this.sliderMinSpot,
     required this.sliderMaxSpot,
+    this.expirationDate,
   });
+
+  /// On 0DTE, returns remaining duration until the 5:30 PM ET contrarian
+  /// exercise cutoff, or `null` if not 0DTE or already past cutoff.
+  Duration? timeUntilExerciseCutoff({DateTime? now}) {
+    if (dte != 0) return null;
+    final ref = (now ?? DateTime.now()).toUtc();
+    // 5:30 PM ET is 22:30 UTC (EST) / 21:30 UTC (EDT); use 22:30 UTC as
+    // conservative standard-time cutoff if timezone db is unavailable.
+    final cutoffUtc = DateTime.utc(ref.year, ref.month, ref.day, 22, 30);
+    final remaining = cutoffUtc.difference(ref);
+    if (remaining.isNegative) return Duration.zero;
+    return remaining;
+  }
 }

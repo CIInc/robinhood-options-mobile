@@ -1046,6 +1046,28 @@ class _OptionDefensePlaybookWidgetState
                     ),
                     visualDensity: VisualDensity.compact,
                   ),
+                  if (zone.isCalendarOrDiagonal)
+                    Chip(
+                      label: Text(
+                        'Long wing +${zone.residualWingDte}d DTE',
+                        style: const TextStyle(fontSize: 11),
+                      ),
+                      visualDensity: VisualDensity.compact,
+                    ),
+                  if (pinCliff.dte == 0)
+                    Chip(
+                      label: Text(
+                        () {
+                          final rem = pinCliff.timeUntilExerciseCutoff();
+                          if (rem == null || rem == Duration.zero) {
+                            return '5:30 PM ET Cutoff Passed';
+                          }
+                          return '5:30 PM ET Cutoff: ${rem.inHours}h ${rem.inMinutes % 60}m';
+                        }(),
+                        style: const TextStyle(fontSize: 11),
+                      ),
+                      visualDensity: VisualDensity.compact,
+                    ),
                 ],
               ),
               const SizedBox(height: 8),

@@ -90,6 +90,7 @@ class PortfolioAlertService {
     RiskCopilotReport? riskCopilotReport,
     MacroBlackoutResult? macroBlackoutResult,
     List<SmartMoneyConvergenceResult>? smartMoneyDivergences,
+    bool showBalances = true,
     DateTime? now,
   }) {
     final alerts = <PortfolioAlert>[];
@@ -123,6 +124,7 @@ class PortfolioAlertService {
       account: account,
       unifiedAccount: unifiedAccount,
       dividendEvents: dividendEvents,
+      showBalances: showBalances,
     ));
     alerts.addAll(_earningsCalendarAlerts(
       instrumentPositions: instrumentPositions,
@@ -3049,6 +3051,7 @@ class PortfolioAlertService {
     Account? account,
     UnifiedAccount? unifiedAccount,
     List<DividendPaymentEvent>? dividendEvents,
+    bool showBalances = true,
   }) {
     final alerts = <PortfolioAlert>[];
     final today = DateTime(now.year, now.month, now.day);
@@ -3092,6 +3095,7 @@ class PortfolioAlertService {
         now,
         account: account,
         unifiedAccount: unifiedAccount,
+        showBalances: showBalances,
       );
       if (pinCliffAlert != null) {
         alerts.add(pinCliffAlert);

@@ -26,6 +26,7 @@ class PinCliffSimulatorService {
       final spot = spotPricesBySymbol[sym] ??
           pos.instrumentObj?.quoteObj?.lastTradePrice ??
           pos.optionInstrument?.strikePrice ??
+          (pos.legs.isNotEmpty ? pos.legs.first.strikePrice : null) ??
           0.0;
       final res = analyzePosition(
         position: pos,
@@ -97,13 +98,18 @@ class PinCliffSimulatorService {
         final sStrike = sLeg.strikePrice;
         if (sStrike == null || sStrike <= 0) continue;
 
-        // Match nearest protective long wing (higher call strike or lower put strike).
+        // Match nearest protective long wing (same-exp higher call / lower put,
+        // or back-month calendar/diagonal wing at same or protective strike).
         OptionLeg? wing;
         for (final lLeg in longLegs) {
           final lStrike = lLeg.strikePrice;
           if (lStrike == null || lStrike <= 0) continue;
-          final validWing =
-              optionType == 'call' ? lStrike > sStrike : lStrike < sStrike;
+          final isCalendar = sLeg.expirationDate != null &&
+              lLeg.expirationDate != null &&
+              lLeg.expirationDate!.isAfter(sLeg.expirationDate!);
+          final validWing = isCalendar
+              ? (optionType == 'call' ? lStrike >= sStrike : lStrike <= sStrike)
+              : (optionType == 'call' ? lStrike > sStrike : lStrike < sStrike);
           if (!validWing) continue;
           if (wing == null ||
               (lStrike - sStrike).abs() <
@@ -115,6 +121,11 @@ class PinCliffSimulatorService {
 
         final contracts = (baseContracts * max(1, sLeg.ratioQuantity)).toInt();
         final width = (wing.strikePrice! - sStrike).abs();
+        final residualDte = (sLeg.expirationDate != null &&
+                wing.expirationDate != null &&
+                wing.expirationDate!.isAfter(sLeg.expirationDate!))
+            ? wing.expirationDate!.difference(sLeg.expirationDate!).inDays
+            : 0;
         zones.add(
           PinCliffZone(
             optionType: optionType,
@@ -122,6 +133,8 @@ class PinCliffSimulatorService {
             longStrike: wing.strikePrice!,
             contracts: contracts,
             spreadMaxLoss: width * 100.0 * contracts,
+            isCalendarOrDiagonal: residualDte > 0,
+            residualWingDte: residualDte,
           ),
         );
       }
@@ -160,6 +173,7 @@ class PinCliffSimulatorService {
       currentScenario: currentScenario,
       sliderMinSpot: max(0.01, min(minStrike, spotPrice) - pad),
       sliderMaxSpot: max(maxStrike, spotPrice) + pad,
+      expirationDate: nearestExp,
     );
   }
 

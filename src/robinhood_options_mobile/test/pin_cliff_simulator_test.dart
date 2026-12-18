@@ -251,6 +251,45 @@ void main() {
       expect(maskedAlert!.title, contains('AAPL Multi-Leg Pin-Cliff'));
       expect(maskedAlert.detail, contains('••••'));
     });
+
+    test('supports calendar/diagonal residual wings & 0DTE 5:30 PM ET cutoff',
+        () {
+      final expToday = DateTime(2026, 12, 17, 16, 0);
+      final expNextWeek = now.add(const Duration(days: 7));
+      final cal = _spread(
+        symbol: 'SPY',
+        strategy: 'calendar_call_spread',
+        legs: [
+          _leg(
+              id: 's1',
+              optionType: 'call',
+              positionType: 'short',
+              strike: 600,
+              exp: expToday),
+          _leg(
+              id: 'l1',
+              optionType: 'call',
+              positionType: 'long',
+              strike: 600,
+              exp: expNextWeek),
+        ],
+        qty: 1,
+      );
+
+      final sim = PinCliffSimulatorService.analyzePosition(
+        position: cal,
+        spotPrice: 599.0,
+        now: now,
+      );
+      expect(sim, isNotNull);
+      expect(sim!.dte, 0);
+      expect(sim.primaryZone.isCalendarOrDiagonal, isTrue);
+      expect(sim.primaryZone.residualWingDte, 6);
+      final cutoff = sim.timeUntilExerciseCutoff(
+        now: DateTime.utc(2026, 12, 17, 20, 30),
+      );
+      expect(cutoff, const Duration(hours: 2));
+    });
   });
 
   group('OptionDefensePlaybookWidget Pin-Cliff Simulator UI', () {
