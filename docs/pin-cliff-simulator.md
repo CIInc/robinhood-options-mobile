@@ -1,0 +1,19 @@
+# Multi-Leg Options Expiration "Pin Cliff" & Weekend Assignment Margin Simulator
+
+**Feature Status:** Implemented (`v0.69.0`, [Issue #364](https://github.com/CIInc/robinhood-options-mobile/issues/364))
+
+## Overview
+
+Defined-risk multi-leg option spreads (verticals, iron condors, butterflies, calendars) within `<= 3 DTE` face discontinuous Friday 4:00 PM ET pin-cliff risk: if the underlying settles between the short and long strikes, the short leg assigns into unhedged weekend share or cash obligations while the long protective wing expires worthless.
+
+## Key Capabilities
+
+1. **Pin-Cliff Zone Detection (`PinCliffSimulatorService`):**
+   - Scans multi-leg `OptionAggregatePosition`s (`legs.length >= 2`, `0 <= DTE <= 3`) to pair each short leg with its protective long wing (`[Short Strike, Long Strike]`).
+   - Computes distance-to-pin (`%` and ATR multiples) and handles multi-zone strategies such as Iron Condors.
+2. **Weekend Assignment & Reg-T Margin Projection:**
+   - Projects Monday-open unhedged share obligations (`contracts * 100`), notional value, Reg-T maintenance margin (`25%` long / `30%` short), margin jump above defined spread max loss, and buying-power deficit.
+3. **Interactive Playbook Simulator (`OptionDefensePlaybookWidget`):**
+   - Provides a Friday 4:00 PM spot settlement slider across `[sliderMinSpot, sliderMaxSpot]`, `AccountStore.showBalances` masking, consolidated `Semantics` labels, `320px`-safe layouts, and 1-tap `Close Spread` / `Roll Spread` routing (disabled with an explanatory `SnackBar` in aggregate multi-account view).
+4. **Action Center Alerts (`PortfolioAlertService`):**
+   - `evaluateMultiLegPinCliffAlert` surfaces prioritized Pin-Cliff alerts in the Action Center with `showBalances` masking.

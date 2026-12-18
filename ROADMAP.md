@@ -45,12 +45,13 @@ This document outlines the planned features, enhancements, and delivery mileston
 **Last reviewed:** December 17, 2026 · **Current app version:** 0.68.2+231
 
 ### Quick Stats
-- **Completed checklist items:** 92 checked boxes (500+ sub-features)
-- **Planned checklist items:** 40 actionable tasks across focused semantic minor releases (`v0.63.0`–`v0.66.0`: 1, `v0.67.0`–`v0.69.0`: 3, `v0.70.0`–`v0.75.0`: 30, `v1.0.0+` Exploratory: 6)
+- **Completed checklist items:** 93 checked boxes (500+ sub-features)
+- **Planned checklist items:** 39 actionable tasks across focused semantic minor releases (`v0.63.0`–`v0.66.0`: 1, `v0.67.0`–`v0.69.0`: 2, `v0.70.0`–`v0.75.0`: 30, `v1.0.0+` Exploratory: 6)
 - **GitHub issues:** 164 total — 44 open and 120 closed (as of December 17, 2026)
 - **Planning focus:** Uphold reliability, client-side credential security, and test coverage over speculative breadth; prioritize execution safety, risk circuit breakers, and institutional derivatives analytics.
 
 ### Key Highlights
+- ✅ **v0.69.0:** **Multi-Leg Options Expiration "Pin Cliff" & Weekend Assignment Margin Simulator:** `PinCliffSimulatorService` (`<= 3 DTE` multi-leg `[Short Strike, Long Strike]` zones, Monday-open unhedged notional & Reg-T margin jump), `PortfolioAlertService.evaluateMultiLegPinCliffAlert`, and interactive `OptionDefensePlaybookWidget` simulator card ([docs](docs/pin-cliff-simulator.md), [#364](https://github.com/CIInc/robinhood-options-mobile/issues/364)).
 - ✅ **v0.68.2+231 (`v0.67.0`):** **Schwab Market-Data & Order-Lifecycle Parity:** `replaceEquityOrder`/`replaceOptionOrder` in `PositionOrderWidget`/`OptionOrderWidget`, `previewMultiLegOptionsOrder` confirmation in `StrategyBuilderWidget`, transaction-backed `getPortfolioPerformance`/`getPortfolioHistoricals`, graceful watchlist & option batch fallbacks, and `test/schwab_parity_test.dart` ([#138](https://github.com/CIInc/robinhood-options-mobile/issues/138)).
 - ✅ **v0.68.2 (`v0.68.0`):** **Smart Money vs. Retail Divergence Heatmap & Multi-Signal Convergence Scorer:** `SmartMoneyConvergenceService` (`T+0` Options Sweep, `T+2` SEC Form 4, `T+30` STOCK Act, `T+45` 13F + observed retail flows), interactive 2D quadrant scatter plot & `SmartMoneyDivergenceHeatmapWidget`, and `FactorAlignmentService`/`PortfolioAlertService` integration ([docs](docs/smart-money-divergence.md), [#336](https://github.com/CIInc/robinhood-options-mobile/issues/336)).
 - ✅ **v0.68.2 (`v0.68.0`):** **Multi-Indicator Signal Collinearity & Alpha Redundancy Heatmap:** $19 \times 19$ Pearson correlation matrix & VIF weighting (`functions/src/indicator-collinearity.ts`, `IndicatorCollinearityService`), `FactorCollinearityHeatmapWidget`, and 5 orthogonal clusters in `EntryStrategiesWidget` ([#305](https://github.com/CIInc/robinhood-options-mobile/issues/305)).
@@ -190,7 +191,7 @@ RealizeAlpha follows **Semantic Versioning (`MAJOR.MINOR.PATCH`)** for planned w
   - Isolate 0DTE/1DTE options contracts to compute real-time strike-by-strike Gamma Exposure (GEX) and intraday Zero Gamma / Gamma Flip levels.
   - Pinpoint the 4:00 PM Pin Magnet Strike (highest gamma concentration and open interest driving market-maker hedging compression).
   - Track intraday Charm decay and expected market-maker re-hedging flows over 1–3 hour windows with 250ms stream throttling.
-- [ ] **Multi-Leg Options Expiration "Pin Cliff" & Weekend Assignment Margin Simulator** ([#364](https://github.com/CIInc/robinhood-options-mobile/issues/364), [Tracking: #271](https://github.com/CIInc/robinhood-options-mobile/issues/271), [#304](https://github.com/CIInc/robinhood-options-mobile/issues/304)):
+- [x] **Multi-Leg Options Expiration "Pin Cliff" & Weekend Assignment Margin Simulator** ([#364](https://github.com/CIInc/robinhood-options-mobile/issues/364), [Tracking: #271](https://github.com/CIInc/robinhood-options-mobile/issues/271), [#304](https://github.com/CIInc/robinhood-options-mobile/issues/304), [docs](docs/pin-cliff-simulator.md)):
   - Scan multi-leg spreads (verticals, iron condors, butterflies, calendars) within `<= 3 DTE` for `[Short Strike, Long Strike]` Friday 4:00 PM ET pin-cliff zones where the short leg assigns into unhedged weekend share obligations while the long protective wing expires worthless.
   - Project Monday-open Reg-T margin shock and buying-power deficit in `OptionDefensePlaybookWidget` and `PortfolioAlertService` with 1-tap `Close Spread` / `Roll Spread` defense routing.
 

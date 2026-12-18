@@ -2,15 +2,19 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
+import 'package:provider/provider.dart';
+import 'package:robinhood_options_mobile/model/account_store.dart';
 import 'package:robinhood_options_mobile/model/brokerage_user.dart';
 import 'package:robinhood_options_mobile/model/instrument.dart';
 import 'package:robinhood_options_mobile/model/option_aggregate_position.dart';
 import 'package:robinhood_options_mobile/model/option_defense_models.dart';
 import 'package:robinhood_options_mobile/model/option_instrument.dart';
 import 'package:robinhood_options_mobile/model/option_roll_models.dart';
+import 'package:robinhood_options_mobile/model/pin_cliff_models.dart';
 import 'package:robinhood_options_mobile/model/user.dart';
 import 'package:robinhood_options_mobile/services/generative_service.dart';
 import 'package:robinhood_options_mobile/services/ibrokerage_service.dart';
+import 'package:robinhood_options_mobile/services/pin_cliff_simulator_service.dart';
 import 'package:robinhood_options_mobile/services/risk_circuit_breaker_service.dart';
 import 'package:robinhood_options_mobile/widgets/option_roll_assistant_widget.dart';
 import 'package:robinhood_options_mobile/widgets/trade_option_widget.dart';
@@ -32,6 +36,9 @@ class OptionDefensePlaybookWidget extends StatefulWidget {
   final DateTime? exDividendDate;
   final double? upcomingDividendAmount;
   final double? availableBuyingPower;
+  final bool disableNavigation;
+  final bool? showBalances;
+  final double? atr;
 
   const OptionDefensePlaybookWidget({
     super.key,
@@ -51,6 +58,9 @@ class OptionDefensePlaybookWidget extends StatefulWidget {
     this.exDividendDate,
     this.upcomingDividendAmount,
     this.availableBuyingPower,
+    this.disableNavigation = false,
+    this.showBalances,
+    this.atr,
   });
 
   @override
@@ -63,6 +73,8 @@ class _OptionDefensePlaybookWidgetState
   final NumberFormat _currencyFormat = NumberFormat.simpleCurrency();
 
   late OptionDefensePlaybook _playbook;
+  PinCliffSimulationResult? _pinCliff;
+  double? _simulatedSpot;
 
   @override
   void initState() {
@@ -84,6 +96,13 @@ class _OptionDefensePlaybookWidgetState
       upcomingDividendAmount: widget.upcomingDividendAmount,
       availableBuyingPower: widget.availableBuyingPower,
     );
+    _pinCliff = PinCliffSimulatorService.analyzePosition(
+      position: widget.optionPosition,
+      spotPrice: spotPrice ?? widget.optionInstrument.strikePrice ?? 0.0,
+      availableBuyingPower: widget.availableBuyingPower,
+      atr: widget.atr,
+    );
+    _simulatedSpot = _pinCliff?.spotPrice;
   }
 
   @override
@@ -165,6 +184,8 @@ class _OptionDefensePlaybookWidgetState
             // Critical Hazard Callout Card (Ex-Dividend or Pin Risk / Margin Shock)
             if (threat.isExDivEarlyAssignmentRisk || threat.isPinRisk)
               _buildCriticalHazardCard(context, threat),
+
+            if (_pinCliff != null) _buildPinCliffSimulatorCard(context, theme),
 
             // 1. Threat Status Header Banner
             Container(
@@ -865,6 +886,16 @@ class _OptionDefensePlaybookWidgetState
   }
 
   void _navigateToRollAssistant(RollPreset? preset) {
+    if (widget.disableNavigation) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Spread roll actions are disabled in aggregate multi-account view.',
+          ),
+        ),
+      );
+      return;
+    }
     Navigator.push(
       context,
       MaterialPageRoute(
@@ -889,6 +920,16 @@ class _OptionDefensePlaybookWidgetState
   }
 
   void _navigateToTradeOption({String positionType = 'Buy'}) {
+    if (widget.disableNavigation) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Spread order actions are disabled in aggregate multi-account view.',
+          ),
+        ),
+      );
+      return;
+    }
     Navigator.push(
       context,
       MaterialPageRoute(
@@ -902,6 +943,175 @@ class _OptionDefensePlaybookWidgetState
           positionType: positionType,
           initialIsPaperTrade: widget.initialIsPaperTrade,
           riskCircuitBreakerService: widget.riskCircuitBreakerService,
+        ),
+      ),
+    );
+  }
+
+  bool _resolveShowBalances(BuildContext context) {
+    if (widget.showBalances != null) return widget.showBalances!;
+    try {
+      return Provider.of<AccountStore>(context, listen: false).showBalances;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  Widget _buildPinCliffSimulatorCard(BuildContext context, ThemeData theme) {
+    final pinCliff = _pinCliff!;
+    final showBalances = _resolveShowBalances(context);
+    final simSpot = (_simulatedSpot ?? pinCliff.spotPrice)
+        .clamp(pinCliff.sliderMinSpot, pinCliff.sliderMaxSpot);
+    final scenario = PinCliffSimulatorService.simulateAtSpot(
+      zones: pinCliff.zones,
+      simulatedSpot: simSpot,
+      availableBuyingPower: widget.availableBuyingPower,
+    );
+    final zone = pinCliff.primaryZone;
+    final accent = scenario.isInPinCliffZone
+        ? Colors.deepOrange
+        : theme.colorScheme.primary;
+
+    final marginJumpText =
+        showBalances ? _currencyFormat.format(scenario.marginJump) : '••••';
+    final deficitText = showBalances
+        ? _currencyFormat.format(scenario.buyingPowerDeficit)
+        : '••••';
+    final notionalText = showBalances
+        ? _currencyFormat.format(scenario.projectedShareNotional)
+        : '••••';
+    final sharesText =
+        showBalances ? '${scenario.projectedUnhedgedShares.abs()} sh' : '••••';
+
+    return Semantics(
+      container: true,
+      label: '${pinCliff.symbol} Pin-Cliff Simulator: zone '
+          '${_currencyFormat.format(zone.shortStrike)} to '
+          '${_currencyFormat.format(zone.longStrike)}, '
+          'projected Reg-T margin jump $marginJumpText, '
+          'buying power deficit $deficitText.',
+      child: Card(
+        margin: const EdgeInsets.only(bottom: 16),
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: BorderSide(color: accent.withValues(alpha: 0.45)),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(Icons.vertical_align_center_rounded,
+                      size: 18, color: accent),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Pin-Cliff & Weekend Margin Simulator',
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    '${pinCliff.dte} DTE',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      fontWeight: FontWeight.bold,
+                      color: accent,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                children: [
+                  Chip(
+                    label: Text(
+                      'Zone: ${_currencyFormat.format(zone.shortStrike)}–${_currencyFormat.format(zone.longStrike)}',
+                      style: const TextStyle(fontSize: 11),
+                    ),
+                    visualDensity: VisualDensity.compact,
+                  ),
+                  Chip(
+                    label: Text(
+                      'Dist: ${pinCliff.distanceToPinPct.toStringAsFixed(1)}%'
+                      '${pinCliff.distanceToPinAtr != null ? ' (${pinCliff.distanceToPinAtr!.toStringAsFixed(1)}x ATR)' : ''}',
+                      style: const TextStyle(fontSize: 11),
+                    ),
+                    visualDensity: VisualDensity.compact,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Simulated Fri 4PM Spot: ${_currencyFormat.format(simSpot)}'
+                '${scenario.isInPinCliffZone ? ' (IN PIN CLIFF)' : ' (Wing Intact)'}',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  fontWeight: FontWeight.w600,
+                  color: accent,
+                ),
+              ),
+              Slider(
+                value: simSpot,
+                min: pinCliff.sliderMinSpot,
+                max: pinCliff.sliderMaxSpot,
+                onChanged: (v) => setState(() => _simulatedSpot = v),
+              ),
+              Wrap(
+                spacing: 12,
+                runSpacing: 6,
+                children: [
+                  Text('Unhedged: $sharesText ($notionalText)',
+                      style: theme.textTheme.bodySmall),
+                  Text('Reg-T Jump: +$marginJumpText',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      )),
+                  Text('BP Deficit: -$deficitText',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: scenario.buyingPowerDeficit > 0
+                            ? Colors.redAccent
+                            : theme.colorScheme.onSurfaceVariant,
+                        fontWeight: FontWeight.w600,
+                      )),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  FilledButton.icon(
+                    onPressed: () => _navigateToTradeOption(
+                      positionType: widget.optionPosition.direction == 'credit'
+                          ? 'Buy'
+                          : 'Sell',
+                    ),
+                    icon: const Icon(Icons.close_rounded, size: 16),
+                    label: const Text('Close Spread'),
+                    style: FilledButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                    ),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () =>
+                        _navigateToRollAssistant(RollPreset.rollOut),
+                    icon: const Icon(Icons.sync_alt_rounded, size: 16),
+                    label: const Text('Roll Spread'),
+                    style: OutlinedButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );
