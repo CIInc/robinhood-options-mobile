@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.68.2] - 2026-12-18
+
 ### Added
 - feat(schwab): complete Schwab Market-Data & Order-Lifecycle Parity (`v0.67.0`, #138) with `replaceEquityOrder`/`replaceOptionOrder` in `PositionOrderWidget`/`OptionOrderWidget`, `previewMultiLegOptionsOrder` pre-submit confirmation in `StrategyBuilderWidget`, transaction-backed `getPortfolioPerformance`/`getPortfolioHistoricals`, graceful watchlist & option batch fallbacks, and `test/schwab_parity_test.dart`.
 - feat(smart-money): add Institutional "Smart Money" vs. Retail Positioning Divergence Heatmap & Multi-Signal Convergence Scorer (#336) with `SmartMoneyConvergenceService`, `SmartMoneyDivergenceHeatmapWidget`, `FactorAlignmentService`/`PortfolioAlertService` integration, and `T+0`/`T+2`/`T+30`/`T+45` provenance badges.
@@ -20,6 +22,11 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 - feat(macro): ingest official CPI, Core CPI, Core PCE & FEDFUNDS via FRED (#351) ([#369](https://github.com/CIInc/robinhood-options-mobile/pull/369))
+
+### Added
+- feat(schwab): complete Schwab Market-Data & Order-Lifecycle Parity (v0.67.0, #138) ([#372](https://github.com/CIInc/robinhood-options-mobile/pull/372))
+- feat(smart-money): Smart Money vs. Retail Divergence Heatmap & Multi-Signal Convergence Scorer (#336) ([#371](https://github.com/CIInc/robinhood-options-mobile/pull/371))
+- feat(analytics): add multi-indicator collinearity heatmap, VIF engine & 5-cluster grouping (#305) ([#370](https://github.com/CIInc/robinhood-options-mobile/pull/370))
 
 ## [0.68.1] - 2026-12-15
 
