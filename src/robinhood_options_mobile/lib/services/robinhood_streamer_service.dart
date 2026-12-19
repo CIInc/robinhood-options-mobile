@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:uuid/uuid.dart';
 import 'package:robinhood_options_mobile/model/brokerage_user.dart';
 import 'package:robinhood_options_mobile/services/robinhood_service.dart';
 import 'package:robinhood_options_mobile/utils/stream_throttle_transformer.dart';
@@ -306,6 +307,8 @@ class RobinhoodStreamerService {
   RobinhoodStreamingToken? _streamingToken;
   RobinhoodStreamerState _state = RobinhoodStreamerState.disconnected;
   int _reconnectAttempts = 0;
+  int _connectGeneration = 0;
+  bool _authRetryUsed = false;
   bool _disposed = false;
   bool _isPaused = false;
   bool _feedChannelOpen = false;
@@ -424,8 +427,7 @@ class RobinhoodStreamerService {
   static Future<RobinhoodStreamingToken?> _defaultTokenFetcher(
     BrokerageUser user,
   ) async {
-    final sessionId =
-        '${DateTime.now().microsecondsSinceEpoch.toRadixString(16)}-0000-4000-8000-000000000001';
+    final sessionId = const Uuid().v4();
     final url =
         'https://api.robinhood.com/marketdata/token/v1/?session_id=$sessionId&session_type=blackwidow';
     final res = await RobinhoodService.getJson(user, url);
@@ -451,24 +453,34 @@ class RobinhoodStreamerService {
   /// `FEED` channel → active subscriptions).
   Future<void> connect(BrokerageUser user) async {
     if (_disposed) return;
+    final previousUser = _user;
+    if (previousUser != null && previousUser.userName != user.userName) {
+      _streamingToken = null;
+    }
     _user = user;
     _isPaused = false;
+    _authRetryUsed = false;
+    _activeInstances.add(this);
     _reconnectTimer?.cancel();
+    final generation = ++_connectGeneration;
     _setState(RobinhoodStreamerState.connecting);
 
     try {
       user.ensureOAuth2Client();
-      final oauthToken = user.oauth2Client?.credentials.accessToken;
-      if (oauthToken == null || oauthToken.isEmpty) {
-        throw StateError('No active Robinhood OAuth session.');
-      }
-
       if (_streamingToken == null || _streamingToken!.isExpired) {
         _streamingToken = await _tokenFetcher(user);
       }
+      if (_disposed || _isPaused || generation != _connectGeneration) return;
+
       final dxToken = _streamingToken;
       if (dxToken == null) {
         throw StateError('Failed to obtain Robinhood streaming token.');
+      }
+
+      // Read OAuth token AFTER token fetch so refreshed credentials are used.
+      final oauthToken = user.oauth2Client?.credentials.accessToken;
+      if (oauthToken == null || oauthToken.isEmpty) {
+        throw StateError('No active Robinhood OAuth session.');
       }
 
       final socket = await _socketConnector(
@@ -478,11 +490,17 @@ class RobinhoodStreamerService {
           'Authorization': 'Bearer $oauthToken',
         },
       );
+      if (_disposed || _isPaused || generation != _connectGeneration) {
+        await socket.close();
+        return;
+      }
+
+      // Close any previous socket before installing the replacement.
+      await _socketSubscription?.cancel();
+      await _socket?.close();
       _socket = socket;
       _feedChannelOpen = false;
-      _reconnectAttempts = 0;
 
-      _socketSubscription?.cancel();
       _socketSubscription = socket.stream.listen(
         _handleMessage,
         onError: _handleSocketError,
@@ -558,14 +576,17 @@ class RobinhoodStreamerService {
         } else if (authState == 'UNAUTHORIZED') {
           // If server asks for auth before SETUP finishes, resend once if token ready
           final dxToken = _streamingToken;
-          if (dxToken != null && !dxToken.isExpired) {
+          if (dxToken != null && !dxToken.isExpired && !_authRetryUsed) {
+            _authRetryUsed = true;
             _sendFrame({
               'type': 'AUTH',
               'channel': 0,
               'token': dxToken.token,
             });
           } else {
+            _streamingToken = null;
             _setState(RobinhoodStreamerState.error);
+            _scheduleReconnect();
           }
         }
         break;
@@ -573,6 +594,8 @@ class RobinhoodStreamerService {
         final channel = msg['channel'];
         if (channel == feedChannelId) {
           _feedChannelOpen = true;
+          _reconnectAttempts = 0;
+          _authRetryUsed = false;
           _sendFeedSetup();
           _setState(RobinhoodStreamerState.connected);
           _resubscribeAll();
@@ -876,6 +899,54 @@ class RobinhoodStreamerService {
     }
   }
 
+  void unsubscribeOptions(Iterable<String> symbols) {
+    final removed = <String>[];
+    for (final raw in symbols) {
+      final sym = raw.trim().toUpperCase();
+      if (_optionSymbols.remove(sym)) {
+        removed.add(sym);
+      }
+    }
+    if (removed.isNotEmpty && _feedChannelOpen) {
+      _sendSubscriptionRemove([
+        for (final s in removed) {'type': 'Quote', 'symbol': s},
+        for (final s in removed) {'type': 'Trade', 'symbol': s},
+        for (final s in removed) {'type': 'Greeks', 'symbol': s},
+      ]);
+    }
+  }
+
+  void unsubscribeFutures(Iterable<String> symbols) {
+    final removed = <String>[];
+    for (final raw in symbols) {
+      final sym = raw.trim().toUpperCase();
+      if (_futuresSymbols.remove(sym)) {
+        removed.add(sym);
+      }
+    }
+    if (removed.isNotEmpty && _feedChannelOpen) {
+      _sendSubscriptionRemove([
+        for (final s in removed) {'type': 'Quote', 'symbol': s},
+        for (final s in removed) {'type': 'Trade', 'symbol': s},
+      ]);
+    }
+  }
+
+  void unsubscribeCandles(Iterable<String> symbols) {
+    final removed = <String>[];
+    for (final raw in symbols) {
+      final sym = raw.trim();
+      if (_candleSymbols.remove(sym)) {
+        removed.add(sym);
+      }
+    }
+    if (removed.isNotEmpty && _feedChannelOpen) {
+      _sendSubscriptionRemove([
+        for (final s in removed) {'type': 'Candle', 'symbol': s},
+      ]);
+    }
+  }
+
   void _resubscribeAll() {
     final adds = <Map<String, dynamic>>[
       for (final s in _equitySymbols) {'type': 'Quote', 'symbol': s},
@@ -980,9 +1051,13 @@ class RobinhoodStreamerService {
   }
 
   Future<void> disconnect() async {
+    _connectGeneration++;
     _keepaliveTimer?.cancel();
     _reconnectTimer?.cancel();
     _feedChannelOpen = false;
+    _user = null;
+    _streamingToken = null;
+    _activeInstances.remove(this);
     await _socketSubscription?.cancel();
     _socketSubscription = null;
     await _socket?.close();

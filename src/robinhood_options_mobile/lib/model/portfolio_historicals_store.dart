@@ -100,10 +100,14 @@ class PortfolioHistoricalsStore extends ChangeNotifier {
       return;
     }
     bool updated = false;
+    final staleCutoff = DateTime.now().subtract(const Duration(days: 3));
     for (int i = 0; i < _items.length; i++) {
       final series = _items[i];
       if (series.equityHistoricals.isEmpty) continue;
       final last = series.equityHistoricals.last;
+      if (last.beginsAt != null && last.beginsAt!.isBefore(staleCutoff)) {
+        continue;
+      }
       final prevClose = last.adjustedCloseEquity ?? last.closeEquity;
       if (prevClose != null && (equity - prevClose).abs() < 0.005) {
         continue;

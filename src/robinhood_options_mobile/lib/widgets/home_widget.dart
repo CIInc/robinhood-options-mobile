@@ -1756,6 +1756,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
     super.didUpdateWidget(oldWidget);
     final userChanged = widget.brokerageUser != oldWidget.brokerageUser;
     if (userChanged || widget.service != oldWidget.service) {
+      _stopRobinhoodStreamer();
       if (userChanged) {
         account = null;
         futuresAccountId = null;
@@ -3539,6 +3540,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
                 account!.accountNumber,
                 chartBoundsFilter: chartBoundsFilter,
                 chartDateSpanFilter: ChartDateSpan.hour);
+            if (mounted) {
+              _resetRobinhoodLiveBaseline();
+            }
           });
 
           newRandom = (random.nextDouble() * maxDelay).toInt();
@@ -4069,6 +4073,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
           if (symbols.length < 15) symbols.add(s);
         }
       }
+      final desiredSet = symbols.toSet();
+      final stale = streamer.subscribedEquitySymbols
+          .where((s) => !desiredSet.contains(s))
+          .toList();
+      if (stale.isNotEmpty) {
+        streamer.unsubscribeEquities(stale);
+      }
       if (symbols.isNotEmpty) {
         streamer.subscribeEquities(symbols);
         streamer.subscribeCandles(['${symbols.first}{=5m}']);
@@ -4325,11 +4336,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
     return ValueListenableBuilder<int>(
       valueListenable: _rhBadgeRevision,
       builder: (context, _, __) {
+        final showBalances = Provider.of<AccountStore>(context).showBalances;
+        final deltaText = showBalances && _rhLastLiveDelta.abs() >= 0.005
+            ? ', Δ ${_rhLastLiveDelta >= 0 ? '+' : '-'}\$${_rhLastLiveDelta.abs().toStringAsFixed(2)}'
+            : '';
         final (Color color, String label) = switch (_rhStreamerState) {
           RobinhoodStreamerState.connected => (
               Colors.green,
               _rhLiveTickCount > 0
-                  ? 'Live (${_connectedRefreshInterval.inSeconds}s sync) • $_rhLiveTickCount ticks ($_rhTradeTickCount trades${_rhLastTickSymbol != null ? ', last $_rhLastTickSymbol' : ''}${_rhLastLiveDelta.abs() >= 0.005 ? ', Δ ${_rhLastLiveDelta >= 0 ? '+' : '-'}\$${_rhLastLiveDelta.abs().toStringAsFixed(2)}' : ''})'
+                  ? 'Live (${_connectedRefreshInterval.inSeconds}s sync) • $_rhLiveTickCount ticks ($_rhTradeTickCount trades${_rhLastTickSymbol != null ? ', last $_rhLastTickSymbol' : ''}$deltaText)'
                   : 'Live (${_connectedRefreshInterval.inSeconds}s sync)',
             ),
           RobinhoodStreamerState.connecting ||
