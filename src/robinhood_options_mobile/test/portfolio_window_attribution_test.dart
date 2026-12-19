@@ -247,6 +247,53 @@ void main() {
       expect(result.portfolioDollarChange, closeTo(100.0, 0.001));
       expect(result.gainers.single.contributionDollar, closeTo(100.0, 0.001));
     });
+
+    test('accounts for long and short futures with contract multipliers', () {
+      final mesLong = {
+        'contractId': 'fut-mes',
+        'quantity': 2,
+        'contract': {
+          'rootSymbol': 'MES',
+          'symbol': '/MESU26',
+          'multiplier': '5',
+        },
+      }; // +10 pts * 2 * $5 = +$100
+      final mnqShort = {
+        'contractId': 'fut-mnq',
+        'quantity': -1,
+        'contract': {
+          'rootSymbol': 'MNQ',
+          'symbol': '/MNQU26',
+          'multiplier': '2',
+        },
+      }; // -20 pts * -1 * $2 = +$40
+
+      final result = PortfolioWindowAttributionService.computeAttribution(
+        startTime: t0,
+        endTime: t1,
+        startEquity: 20000,
+        endEquity: 20140,
+        equityPositions: const [],
+        optionPositions: const [],
+        futuresPositions: [mesLong, mnqShort],
+        symbolHistoricals: const {},
+        futuresHistoricals: {
+          'fut-mes': [_bar(t0, 6000, 6000), _bar(t1, 6005, 6010)],
+          'fut-mnq': [_bar(t0, 21000, 21000), _bar(t1, 20990, 20980)],
+        },
+      );
+
+      expect(result.gainers.length, 2);
+      final mes = result.gainers.firstWhere((c) => c.symbol == 'MES');
+      final mnq = result.gainers.firstWhere((c) => c.symbol == 'MNQ');
+      expect(mes.assetType, WindowContributorAssetType.future);
+      expect(mes.contributionDollar, closeTo(100.0, 0.001));
+      expect(mes.isShort, isFalse);
+      expect(mnq.assetType, WindowContributorAssetType.future);
+      expect(mnq.contributionDollar, closeTo(40.0, 0.001));
+      expect(mnq.isShort, isTrue);
+      expect(result.residualDollar, closeTo(0.0, 0.001));
+    });
   });
 
   group('PortfolioHistoricalsSelectionStore range state', () {

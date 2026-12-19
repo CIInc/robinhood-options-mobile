@@ -10,6 +10,7 @@ import 'package:robinhood_options_mobile/enums.dart';
 import 'package:robinhood_options_mobile/model/account_store.dart';
 import 'package:robinhood_options_mobile/model/brokerage_user.dart';
 import 'package:robinhood_options_mobile/model/dividend_store.dart';
+import 'package:robinhood_options_mobile/model/futures_position_store.dart';
 import 'package:robinhood_options_mobile/model/instrument_historicals_store.dart';
 import 'package:robinhood_options_mobile/model/instrument_order_store.dart';
 import 'package:robinhood_options_mobile/model/instrument_position_store.dart';
@@ -156,6 +157,15 @@ class _PortfolioWindowAttributionSheetState
       final eqStore =
           Provider.of<InstrumentPositionStore>(context, listen: false);
       final optStore = Provider.of<OptionPositionStore>(context, listen: false);
+      List<dynamic> futuresPositions = const [];
+      try {
+        futuresPositions =
+            Provider.of<FuturesPositionStore>(context, listen: false)
+                .items
+                .toList();
+      } catch (_) {
+        // Optional in isolated widget tests without FuturesPositionStore.
+      }
       final divStore = Provider.of<DividendStore>(context, listen: false);
       final instOrderStore =
           Provider.of<InstrumentOrderStore>(context, listen: false);
@@ -175,6 +185,7 @@ class _PortfolioWindowAttributionSheetState
         bounds: widget.bounds,
         equityPositions: eqStore.items.toList(),
         optionPositions: optStore.items.toList(),
+        futuresPositions: futuresPositions,
         dividends: divStore.items.toList(),
         instrumentOrders: instOrderStore.items.toList(),
         optionOrders: optOrderStore.items.toList(),
@@ -484,8 +495,11 @@ class _PortfolioWindowAttributionSheetState
         : '••••••';
     final movePct =
         '${item.priceChangePercent >= 0 ? '+' : ''}${formatPercentage.format(item.priceChangePercent)}';
-    final assetBadge =
-        item.assetType == WindowContributorAssetType.option ? 'OPT' : 'STK';
+    final assetBadge = switch (item.assetType) {
+      WindowContributorAssetType.option => 'OPT',
+      WindowContributorAssetType.future => 'FUT',
+      WindowContributorAssetType.stock => 'STK',
+    };
 
     final canOpenDetail = widget.service != null &&
         widget.analytics != null &&

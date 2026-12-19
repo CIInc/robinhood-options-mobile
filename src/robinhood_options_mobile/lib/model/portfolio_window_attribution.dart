@@ -4,6 +4,7 @@ import 'package:robinhood_options_mobile/model/option_aggregate_position.dart';
 enum WindowContributorAssetType {
   stock,
   option,
+  future,
 }
 
 class PortfolioWindowContributor {
@@ -19,6 +20,7 @@ class PortfolioWindowContributor {
   final bool isShort;
   final InstrumentPosition? instrumentPosition;
   final OptionAggregatePosition? optionPosition;
+  final Map<String, dynamic>? futurePosition;
 
   const PortfolioWindowContributor({
     required this.symbol,
@@ -33,6 +35,7 @@ class PortfolioWindowContributor {
     this.isShort = false,
     this.instrumentPosition,
     this.optionPosition,
+    this.futurePosition,
   });
 
   bool get isGain => contributionDollar >= 0;

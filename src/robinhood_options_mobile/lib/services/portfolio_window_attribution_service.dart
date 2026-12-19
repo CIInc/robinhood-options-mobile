@@ -33,8 +33,10 @@ class PortfolioWindowAttributionService {
     required double endEquity,
     required List<InstrumentPosition> equityPositions,
     required List<OptionAggregatePosition> optionPositions,
+    List<dynamic> futuresPositions = const [],
     required Map<String, List<InstrumentHistorical>> symbolHistoricals,
     Map<String, List<InstrumentHistorical>> optionHistoricals = const {},
+    Map<String, List<InstrumentHistorical>> futuresHistoricals = const {},
     String benchmarkSymbol = defaultBenchmarkSymbol,
     List<InstrumentHistorical> benchmarkBars = const [],
     List<dynamic> dividends = const [],
@@ -159,6 +161,73 @@ class PortfolioWindowAttributionService {
           contributionShareOfPortfolio: shareOfPortfolio,
           isShort: isShort,
           optionPosition: pos,
+        ),
+      );
+    }
+
+    // 2.5. Futures positions contribution
+    for (final raw in futuresPositions) {
+      if (raw is! Map) continue;
+      final contractId = raw['contractId']?.toString().trim() ?? '';
+      if (contractId.isEmpty) continue;
+
+      final qty = parseDouble(raw['quantity']) ?? 0.0;
+      if (qty.abs() < 1e-9) continue;
+
+      final bars = futuresHistoricals[contractId];
+      final pricePair = _resolveStartEndPrices(
+        bars ?? const [],
+        normalizedStart,
+        normalizedEnd,
+      );
+      if (pricePair == null) {
+        missing++;
+        continue;
+      }
+
+      final contract = raw['contract'];
+      final product = raw['product'];
+      final parsedMultiplier = contract is Map
+          ? (parseDouble(contract['multiplier']) ?? 0.0)
+          : (parseDouble(raw['multiplier']) ?? 0.0);
+      final multiplier = parsedMultiplier > 0 ? parsedMultiplier : 1.0;
+
+      final startPrice = pricePair.$1;
+      final endPrice = pricePair.$2;
+      final delta = endPrice - startPrice;
+      final isShort = qty < 0;
+      final contributionDollar = delta * qty * multiplier;
+      final priceChangePct = startPrice > 0 ? delta / startPrice : 0.0;
+      final shareOfPortfolio =
+          safeStartBasis > 0 ? contributionDollar / safeStartBasis : 0.0;
+
+      final displaySymbol = (contract is Map
+              ? (contract['rootSymbol'] ?? contract['symbol'])
+              : (product is Map ? product['symbol'] : null))
+          ?.toString()
+          .trim()
+          .toUpperCase();
+      final symbol = (displaySymbol != null && displaySymbol.isNotEmpty)
+          ? displaySymbol
+          : contractId;
+      final displayName = (contract is Map
+              ? (contract['displayName'] ?? contract['symbol'] ?? symbol)
+              : symbol)
+          .toString();
+
+      contributors.add(
+        PortfolioWindowContributor(
+          symbol: symbol,
+          displayName: displayName,
+          assetType: WindowContributorAssetType.future,
+          quantity: qty,
+          startPrice: startPrice,
+          endPrice: endPrice,
+          priceChangePercent: priceChangePct,
+          contributionDollar: contributionDollar,
+          contributionShareOfPortfolio: shareOfPortfolio,
+          isShort: isShort,
+          futurePosition: Map<String, dynamic>.from(raw),
         ),
       );
     }
@@ -329,6 +398,7 @@ class PortfolioWindowAttributionService {
     required Bounds bounds,
     required List<InstrumentPosition> equityPositions,
     required List<OptionAggregatePosition> optionPositions,
+    List<dynamic> futuresPositions = const [],
     List<dynamic> dividends = const [],
     List<InstrumentOrder> instrumentOrders = const [],
     List<OptionOrder> optionOrders = const [],
@@ -336,6 +406,7 @@ class PortfolioWindowAttributionService {
   }) async {
     final symbolHistoricals = <String, List<InstrumentHistorical>>{};
     final optionHistoricals = <String, List<InstrumentHistorical>>{};
+    final futuresHistoricals = <String, List<InstrumentHistorical>>{};
     int missingCount = 0;
 
     // Prioritize top equity positions by current market value
@@ -406,6 +477,36 @@ class PortfolioWindowAttributionService {
       }),
     );
 
+    // Fetch futures historicals per contract ID (capped for responsiveness)
+    final futureContractIds = <String>{};
+    for (final raw in futuresPositions) {
+      if (raw is! Map) continue;
+      final id = raw['contractId']?.toString().trim() ?? '';
+      if (id.isNotEmpty) {
+        futureContractIds.add(id);
+      }
+    }
+
+    await Future.wait(
+      futureContractIds.take(maxConcurrentSymbols).map((contractId) async {
+        try {
+          final futHist = await service
+              .getFuturesHistoricals(
+                user,
+                contractId,
+                chartDateSpanFilter: chartDateSpan,
+                chartBoundsFilter: bounds,
+              )
+              .timeout(const Duration(seconds: 8));
+          if (futHist != null && futHist.historicals.isNotEmpty) {
+            futuresHistoricals[contractId] = futHist.historicals;
+          }
+        } catch (_) {
+          // Leave missing; futures without bars count in missingSymbolsCount.
+        }
+      }),
+    );
+
     final benchmarkBars =
         symbolHistoricals[benchmarkSymbol.toUpperCase()] ?? const [];
 
@@ -416,8 +517,10 @@ class PortfolioWindowAttributionService {
       endEquity: endEquity,
       equityPositions: equityPositions,
       optionPositions: optionPositions,
+      futuresPositions: futuresPositions,
       symbolHistoricals: symbolHistoricals,
       optionHistoricals: optionHistoricals,
+      futuresHistoricals: futuresHistoricals,
       benchmarkSymbol: benchmarkSymbol.toUpperCase(),
       benchmarkBars: benchmarkBars,
       dividends: dividends,
