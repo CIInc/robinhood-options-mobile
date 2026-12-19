@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- **Public.com Options Chain, Multi-Leg Preview & Order-Replace Parity ([#378](https://github.com/CIInc/robinhood-options-mobile/issues/378)):** Extended `PublicService` (`lib/services/public_service.dart`) behind `IBrokerageService` with `getOptionInstrumentByIds` (OSI parsing + batched Greeks enrichment via `getOptionMarketDataByIds`), `refreshOptionMarketData` (updating `OptionInstrumentStore` and `OptionPositionStore`), `getStrategyOptionChain` (`SINGLE`, `VERTICAL`, and `STRADDLE` assemblies returning `SchwabStrategyChain` with net Greeks and `isIndex` detection), `previewSingleLegOptionsOrder` (`preflight/single-leg`) and `previewMultiLegOptionsOrder` (`preflight/multi-leg`), typed `replaceEquityOrder` and `replaceOptionOrder` (handling both single-leg and multi-leg `OptionOrder` replacements via `PUT /userapigateway/trading/{accountId}/orders/{orderId}`), and 7 mocked-HTTP unit tests (`test/public_options_parity_test.dart`).
+
+### Changed
+- **Public.com Order Execution & Replacement Safety Guards ([#378](https://github.com/CIInc/robinhood-options-mobile/issues/378)):** Injected optional `RiskCircuitBreakerService` into `PublicService` to enforce `_enforceRiskCircuitBreaker` on `placeInstrumentOrder`, `placeOptionsOrder`, `placeMultiLegOptionsOrder`, and `replaceOrder`; enforced preflight `RiskGuard` (`previewOrder` + `_enforcePreflightRiskGuard`) inside `replaceOrder` prior to submitting order replacements; and extracted shared `_buildSingleLegOptionOrderPayload` / `_buildMultiLegOptionOrderPayload` builders with 2–6 leg validation while preserving `SecureTokenStorage` credential isolation.
+
 ## [0.69.0] - 2026-12-18
 
 ### Added
