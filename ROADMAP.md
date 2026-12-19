@@ -46,8 +46,8 @@ This document outlines the planned features, enhancements, and delivery mileston
 **Last reviewed:** December 19, 2026 · **Current app version:** 0.70.0+234
 
 ### Quick Stats
-- **Completed checklist items:** 104 checked boxes (500+ sub-features)
-- **Planned checklist items:** 43 actionable tasks across focused semantic minor releases (`v0.63.0`–`v0.66.0`: 1, `v0.67.0`–`v0.70.0`: 0, `v0.71.0`–`v0.76.0`: 36, `v1.0.0+` Exploratory: 6)
+- **Completed checklist items:** 105 checked boxes (500+ sub-features)
+- **Planned checklist items:** 42 actionable tasks across focused semantic minor releases (`v0.63.0`–`v0.66.0`: 1, `v0.67.0`–`v0.70.0`: 0, `v0.71.0`–`v0.76.0`: 35, `v1.0.0+` Exploratory: 6)
 - **GitHub issues:** 173 total — 46 open and 127 closed (as of December 19, 2026)
 - **Planning focus:** Uphold reliability, client-side credential security, and test coverage over speculative breadth; prioritize execution safety, risk circuit breakers, and institutional derivatives analytics.
 
@@ -229,7 +229,7 @@ RealizeAlpha follows **Semantic Versioning (`MAJOR.MINOR.PATCH`)** for planned w
   - Track live `%` outcome progression (*Active*, *Target Reached*, *Invalidated*, *Expired*) and benchmark-relative `%` alpha vs. `SPY` on `InvestorGroupAnalysisBoardWidget` theses without exposing dollar balances, with 1-tap `Test in Backtest / Paper` strategy template replay.
 - [ ] **Interactive Multi-Leg Payoff, Theta Curve & Pin-Cliff Visual Chart** ([#376](https://github.com/CIInc/robinhood-options-mobile/issues/376)):
   - Build `SpreadPayoffChartWidget` plotting expiration vs. $T+0$ Black-Scholes payoff curves across strikes with shaded `[Short Strike, Long Strike]` pin-cliff zones inside `MultiLegSpreadBuilderSheet` and `OptionDefensePlaybookWidget`.
-- [ ] **Extended-Hours Bid-Ask Spread & Overnight Gap-Risk Execution Guard** ([#380](https://github.com/CIInc/robinhood-options-mobile/issues/380)):
+- [x] **Extended-Hours Bid-Ask Spread & Overnight Gap-Risk Execution Guard** ([#380](https://github.com/CIInc/robinhood-options-mobile/issues/380), [PR #389](https://github.com/CIInc/robinhood-options-mobile/pull/389), [docs](docs/risk-circuit-breakers.md)):
   - Add reusable spread-width `%` warning badges and configurable max-spread guardrails in `TradeInstrumentWidget` and `OptionChainWidget` alongside `RiskCircuitBreakerService`.
 - [ ] **Unified Ex-Dividend, Earnings Blackout & Short-Option Assignment Calendar** ([#381](https://github.com/CIInc/robinhood-options-mobile/issues/381)):
   - Chronological on-device catalyst timeline combining ex-dividend dates, earnings blackouts, and `<= 3 DTE` short-option/pin-cliff expirations with 1-tap `Roll Ahead of Ex-Div` / `Defense Playbook` routing (`AccountStore.showBalances` masked).
