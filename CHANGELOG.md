@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- **Software Factory Token Budget Profiles & Rolling Weekly Run Cap ([docs](docs/software-factory.md)):** Added vendor-neutral `budget_profile` (`eco` default, `balanced`, `max`), `role_model_for(role)`, and optional rolling 7-day `weekly_run_limit` guard (`count_recent_runs` / `check_weekly_run_budget`) in `.github/skills/software-factory/scripts/factory_pipeline.py` so weekly/session credit allowances stretch across AI vendors (`Google AI / Gemini`, `Anthropic / Claude`, `OpenAI / Codex`, or local/BYOK); surfaced `Runs (Last 7 Days)` and `Budget Profile` in `metrics_summary.py`; documented vendor-specific options and token-hygiene rules in `.github/skills/software-factory/SKILL.md` and `docs/software-factory.md`; and added unit tests in `test_factory_helpers.py`.
+
 ## [0.71.0] - 2026-12-19
 
 ### Added

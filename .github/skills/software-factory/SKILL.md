@@ -27,11 +27,11 @@ Optional parameters passed as text or key-value pairs:
 - `focus`: Optional product or architectural area (e.g., `"agentic trading"`, `"portfolio greeks"`, `"v0.62.x"`).
 - `auto_ideate`: `"when_empty"` (default), `true`, or `false`. `"when_empty"` skips upfront ideation when `ROADMAP.md` already has actionable items and runs Ideation automatically only when Triage finds 0 actionable tasks matching `focus` (or when `stages="ideate"`).
 - `model_tiering`: `"auto"` (default) or `"inherit"`. `"auto"` routes roles using `budget_profile`; `"inherit"` forces every role onto the active session model.
-- `budget_profile`: `"eco"` (default), `"balanced"`, or `"max"` (designed for **Google AI Pro weekly credits**).
-  - **`eco` (default):** Routes `Ideation`, `Triage`, `Reconciler`, and `Lifecycle` to `"flash"`, reserving `"inherit"` strictly for `Maker` and `Critic`. Defaults `max_iterations` to `1` per run so weekly credits stretch across more PRs.
+- `budget_profile`: `"eco"` (default), `"balanced"`, or `"max"` (vendor-neutral presets for rolling weekly/session credit or quota budgets).
+  - **`eco` (default):** Routes `Ideation`, `Triage`, `Reconciler`, and `Lifecycle` to `"flash"`, reserving `"inherit"` strictly for `Maker` and `Critic`. Defaults `max_iterations` to `1` per run so weekly credits/quotas stretch across more PRs.
   - **`balanced`:** Routes `Triage`, `Reconciler`, and `Lifecycle` to `"flash"`, keeping `Ideation`, `Maker`, and `Critic` on `"inherit"`. Defaults `max_iterations` to `3` in `autonomous` mode.
-  - **`max`:** Keeps all roles on `"inherit"` (highest credit burn).
-- `weekly_run_limit`: Optional rolling 7-day cap on non-dry-run factory executions (`0` = unlimited, default). When `.agents/.factory_metrics.json` reaches the limit, `factory_pipeline.py` exits cleanly with **zero agent calls** to protect remaining Google AI Pro weekly credits.
+  - **`max`:** Keeps all roles on `"inherit"` (highest token/credit burn).
+- `weekly_run_limit`: Optional rolling 7-day cap on non-dry-run factory executions (`0` = unlimited, default). When `.agents/.factory_metrics.json` reaches the limit, `factory_pipeline.py` exits cleanly with **zero agent calls** to protect remaining weekly budget/credits.
 - `dry_run`: `true` or `false` (default: `false`). Simulates a cycle without writing files, run state, metrics, issues, or commits. Under `run_workflow` the dry-run logs candidate tasks, target files, companion tests, and applicable invariants; standalone CLI runs use stub agents and cannot implement work.
 - `resume`: `true` or `false`. In `autonomous` mode, unfinished healthy run state (`0 < iteration < max_iterations` and circuit breaker clear) resumes by default (`--fresh` / `--no-resume` starts clean); `interactive` defaults to starting fresh (`--resume` opts in).
 - `release_cadence`: `milestone` (default), `batch_size`, or `manual`. Release preparation is a separate `software-release` invocation after feature work is merged. Once verified, it publishes a release PR without a separate pre-publication approval; a human must merge it. The factory runner does not create or merge release PRs.
@@ -39,9 +39,18 @@ Optional parameters passed as text or key-value pairs:
 
 ---
 
-## Token & Weekly Credit Hygiene (Google AI Pro)
+## Token Budget & AI Vendor Tiering Options
 
-To stretch weekly Google AI Pro credits without compromising safety invariants:
+The factory defaults to `budget_profile="eco"` to preserve rolling weekly/session quotas across AI vendors without weakening safety invariants:
+
+| AI Vendor / Plan Style | Low-Cost Tier (`Ideation`, `Triage`, `Reconciler`, `Lifecycle`) | High-Reasoning Tier (`Maker`, `Critic`) | Recommended Profile & Guard |
+|---|---|---|---|
+| **Google AI / Gemini** | Fast tier (`flash` / `flash-lite`) | Pro / active session model (`inherit`) | `budget_profile="eco"` + `weekly_run_limit=5` (for weekly credit plans) |
+| **Anthropic / Claude** | Haiku / fast tier (host-mapped from `flash`) | Sonnet / Opus (`inherit`) | `budget_profile="eco"` + `max_iterations=1` (for rolling window limits) |
+| **OpenAI / Codex** | Mini / fast tier (host-mapped from `flash`) | Reasoning / flagship (`inherit`) | `budget_profile="balanced"` or `"eco"` + `weekly_run_limit` (for capped weekly/credit tiers) |
+| **Local / Unlimited / BYOK** | Active model (`inherit`) | Active model (`inherit`) | `budget_profile="max"` or `model_tiering="inherit"` |
+
+### Token & Credit Hygiene Rules
 1. **Default to `budget_profile="eco"`**: Run one high-signal PR per invocation (`max_iterations=1`, `max_parallel=1`), keep low-risk orchestration (`Ideation`, `Triage`, `Reconciler`, `Lifecycle`) on `"flash"`, and reserve `"inherit"` for `Maker` and `Critic`.
 2. **Gate Autonomous Batches**: Set `weekly_run_limit` (for example `weekly_run_limit=5`) and preview scope with `dry_run=true` before running unattended cycles. Check rolling 7-day usage via `python3 .github/skills/software-factory/scripts/factory_pipeline.py --metrics`.
 3. **Read Narrowly**: Use `rg -n` and targeted line-range reads (`StartLine`/`EndLine`) instead of loading multi-thousand-line files (e.g., `instrument_widget.dart`, `demo_service.dart`, `robinhood_service.dart`) in full.

@@ -172,7 +172,7 @@ def role_model(preferred):
 def role_model_for(role):
     """Return the token-budget-aware model tier for a named factory role.
 
-    Profiles (tailored for Google AI Pro weekly credits):
+    Profiles (vendor-neutral presets for rolling weekly/session budgets):
     - eco: only Maker and Critic use 'inherit'; Ideation/Triage/Reconciler/Lifecycle use 'flash'.
     - balanced: Ideation, Maker, and Critic use 'inherit'; Triage/Reconciler/Lifecycle use 'flash'.
     - max: all roles use 'inherit'.
@@ -1072,7 +1072,7 @@ async def run_pipeline():
             log(
                 f"Weekly credit guard reached ({used_runs}/{active_limit} "
                 "non-dry-run factory runs in the last 7 days). Skipping agent "
-                "execution to preserve Google AI Pro weekly credits."
+                "execution to preserve remaining weekly budget/credits."
             )
             return
 

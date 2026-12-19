@@ -99,11 +99,35 @@ call_tool("run_workflow",
 
 | Capability | Enforcement |
 |---|---|
-| Companion-test path heuristic, task-plan shape/count/path-overlap validation, config validation (`auto_ideate="when_empty"`, `model_tiering`), unfinished-run auto-resume (`--fresh` override), PR merge/rejection gate + `main` fast-forward sync, pre-flight Flutter runtime detection, host-side `verify_maker_outputs` (screenshot existence, format/analyze/tests), unexpected-file rollback, run-state atomic persistence, metrics summary, sticky PR comment / webhook formatting, changelog prefix categorization | **Deterministic code** (`factory_pipeline.py`, `metrics_summary.py`), helper-tested |
+| Companion-test path heuristic, task-plan shape/count/path-overlap validation, config validation (`auto_ideate="when_empty"`, `model_tiering`, `budget_profile`, `weekly_run_limit`), rolling 7-day credit guard, unfinished-run auto-resume (`--fresh` override), PR merge/rejection gate + `main` fast-forward sync, pre-flight Flutter runtime detection, host-side `verify_maker_outputs` (screenshot existence, format/analyze/tests), unexpected-file rollback, run-state atomic persistence, metrics summary (including `Runs (Last 7 Days)`), sticky PR comment / webhook formatting, changelog prefix categorization | **Deterministic code** (`factory_pipeline.py`, `metrics_summary.py`), helper-tested |
 | Context schema/PII validation at ingestion and in CI, Python syntax, roadmap bounds, plaintext-token scan, no committed live context | **Deterministic code + CI** (`factory_pipeline.py`, `validate_context.py`, `software-factory-verify.yml`) |
 | Dart formatting/analyzer and impacted Flutter tests (or full suite on manual opt-in); Cloud Functions lint/build/tests | **CI** (`software-factory-verify.yml`) |
 | Ideation, rubric scoring, deduplication judgment, file selection, running-app Demo/Paper screenshots, release grouping & version bump | **Agent-guided** under an injected `run_workflow` host |
 | Model fallback on quota exhaustion, release blackout around macro events | **Manual / planned** — not automated today |
+
+---
+
+## 1.3 Token Budget & AI Vendor Tiering
+
+The factory supports vendor-neutral **budget profiles** and an optional **rolling 7-day run cap** (`--budget-profile=` / `--weekly-run-limit=`) so teams can manage weekly credit or quota allowances across AI providers without weakening safety invariants:
+
+| Profile | `Ideation` | `Triage` / `Reconciler` / `Lifecycle` | `Maker` / `Critic` | Default `max_iterations` |
+|---|---|---|---|---|
+| **`eco` (default)** | `flash` | `flash` | `inherit` | `1` |
+| **`balanced`** | `inherit` | `flash` | `inherit` | `3` (`autonomous`) / `1` (`interactive`) |
+| **`max`** | `inherit` | `inherit` | `inherit` | `3` (`autonomous`) / `1` (`interactive`) |
+
+- Setting `model_tiering="inherit"` overrides any profile and forces all roles onto the active session model.
+- Setting `weekly_run_limit=<N>` (`N > 0`) stops new runs cleanly with **zero agent calls** once `.agents/.factory_metrics.json` records `N` non-dry-run executions in the last 7 days. View rolling usage with `./scripts/factory.sh metrics` (or `factory_pipeline.py --metrics`).
+
+### AI Vendor-Specific Options
+
+| AI Vendor / Plan Style | Fast Tier (`flash`) Mapping | High-Reasoning Tier (`inherit`) Mapping | Recommended Configuration |
+|---|---|---|---|
+| **Google AI / Gemini** | Fast tier (`flash` / `flash-lite`) | Pro / active session model | `budget_profile="eco"`, `weekly_run_limit=5` |
+| **Anthropic / Claude** | Haiku / fast tier (host-mapped) | Sonnet / Opus | `budget_profile="eco"`, `max_iterations=1` |
+| **OpenAI / Codex** | Mini / fast tier (host-mapped) | Reasoning / flagship | `budget_profile="balanced"` or `"eco"`, `weekly_run_limit` |
+| **Local / Unlimited / BYOK** | Active model | Active model | `budget_profile="max"` or `model_tiering="inherit"` |
 
 ---
 
