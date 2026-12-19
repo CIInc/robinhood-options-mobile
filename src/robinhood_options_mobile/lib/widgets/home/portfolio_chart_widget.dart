@@ -38,6 +38,7 @@ class PortfolioChartWidget extends StatefulWidget {
   final GenerativeService? generativeService;
   final User? user;
   final DocumentReference<User>? userDocRef;
+  final Widget? liveStatusIndicator;
 
   const PortfolioChartWidget({
     super.key,
@@ -52,6 +53,7 @@ class PortfolioChartWidget extends StatefulWidget {
     this.generativeService,
     this.user,
     this.userDocRef,
+    this.liveStatusIndicator,
   });
 
   @override
@@ -704,16 +706,26 @@ class _PortfolioChartWidgetState extends State<PortfolioChartWidget> {
                               Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Text(
-                                    'PORTFOLIO VALUE',
-                                    style: TextStyle(
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.w800,
-                                      letterSpacing: 1.1,
-                                      color: Theme.of(context)
-                                          .colorScheme
-                                          .onSurfaceVariant,
-                                    ),
+                                  Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        'PORTFOLIO VALUE',
+                                        style: TextStyle(
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.w800,
+                                          letterSpacing: 1.1,
+                                          color: Theme.of(context)
+                                              .colorScheme
+                                              .onSurfaceVariant,
+                                        ),
+                                      ),
+                                      if (widget.liveStatusIndicator !=
+                                          null) ...[
+                                        const SizedBox(width: 6),
+                                        widget.liveStatusIndicator!,
+                                      ],
+                                    ],
                                   ),
                                   const SizedBox(height: 4),
                                   SizedBox(

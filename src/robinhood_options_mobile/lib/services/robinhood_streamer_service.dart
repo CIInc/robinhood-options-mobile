@@ -180,6 +180,24 @@ class RobinhoodFuturesQuoteUpdate {
   });
 }
 
+class RobinhoodCryptoQuoteUpdate {
+  final String symbol;
+  final double? bidPrice;
+  final double? askPrice;
+  final double? lastPrice;
+  final double? volume;
+  final DateTime timestamp;
+
+  const RobinhoodCryptoQuoteUpdate({
+    required this.symbol,
+    this.bidPrice,
+    this.askPrice,
+    this.lastPrice,
+    this.volume,
+    required this.timestamp,
+  });
+}
+
 class RobinhoodChartBarUpdate {
   final String symbol;
   final double? open;
@@ -269,6 +287,7 @@ class RobinhoodStreamerService {
   final Set<String> _equitySymbols = {};
   final Set<String> _optionSymbols = {};
   final Set<String> _futuresSymbols = {};
+  final Set<String> _cryptoSymbols = {};
   final Set<String> _candleSymbols = {};
 
   // Cached compact event field ordering per DXLink event type
@@ -303,6 +322,8 @@ class RobinhoodStreamerService {
       StreamController<RobinhoodOptionQuoteUpdate>.broadcast();
   final _futuresQuoteController =
       StreamController<RobinhoodFuturesQuoteUpdate>.broadcast();
+  final _cryptoQuoteController =
+      StreamController<RobinhoodCryptoQuoteUpdate>.broadcast();
   final _chartBarController =
       StreamController<RobinhoodChartBarUpdate>.broadcast();
   final _rawMessageController =
@@ -322,6 +343,7 @@ class RobinhoodStreamerService {
   Set<String> get subscribedEquitySymbols => Set.unmodifiable(_equitySymbols);
   Set<String> get subscribedOptionSymbols => Set.unmodifiable(_optionSymbols);
   Set<String> get subscribedFuturesSymbols => Set.unmodifiable(_futuresSymbols);
+  Set<String> get subscribedCryptoSymbols => Set.unmodifiable(_cryptoSymbols);
   Set<String> get subscribedCandleSymbols => Set.unmodifiable(_candleSymbols);
 
   Stream<RobinhoodStreamerState> get stateChanges => _stateController.stream;
@@ -331,6 +353,8 @@ class RobinhoodStreamerService {
       _optionQuoteController.stream;
   Stream<RobinhoodFuturesQuoteUpdate> get futuresQuotes =>
       _futuresQuoteController.stream;
+  Stream<RobinhoodCryptoQuoteUpdate> get cryptoQuotes =>
+      _cryptoQuoteController.stream;
   Stream<RobinhoodChartBarUpdate> get chartBars => _chartBarController.stream;
   Stream<Map<String, dynamic>> get rawMessages => _rawMessageController.stream;
 
@@ -356,6 +380,15 @@ class RobinhoodStreamerService {
   Stream<RobinhoodFuturesQuoteUpdate> get throttledFuturesQuotes =>
       futuresQuotes.transform(
         StreamThrottleTransformer<RobinhoodFuturesQuoteUpdate>(
+          throttleWindow,
+          keySelector: (u) => u.symbol,
+        ),
+      );
+
+  /// Rate-limited crypto quotes (250ms per pair).
+  Stream<RobinhoodCryptoQuoteUpdate> get throttledCryptoQuotes =>
+      cryptoQuotes.transform(
+        StreamThrottleTransformer<RobinhoodCryptoQuoteUpdate>(
           throttleWindow,
           keySelector: (u) => u.symbol,
         ),
@@ -607,6 +640,7 @@ class RobinhoodStreamerService {
 
     final isOption = _isOptionSymbol(symbol);
     final isFuture = _isFuturesSymbol(symbol);
+    final isCrypto = _isCryptoSymbol(symbol);
 
     switch (eventType) {
       case 'Quote':
@@ -614,7 +648,14 @@ class RobinhoodStreamerService {
         final ask = _toDouble(map['askPrice']);
         final bidSize = _toInt(map['bidSize']);
         final askSize = _toInt(map['askSize']);
-        if (isOption) {
+        if (isCrypto) {
+          _cryptoQuoteController.add(RobinhoodCryptoQuoteUpdate(
+            symbol: symbol,
+            bidPrice: bid,
+            askPrice: ask,
+            timestamp: now,
+          ));
+        } else if (isOption) {
           final mark =
               (bid != null && ask != null) ? (bid + ask) / 2.0 : (bid ?? ask);
           _optionQuoteController.add(RobinhoodOptionQuoteUpdate(
@@ -645,7 +686,14 @@ class RobinhoodStreamerService {
       case 'Trade':
         final price = _toDouble(map['price']);
         final vol = _toDouble(map['dayVolume'] ?? map['volume']);
-        if (isOption) {
+        if (isCrypto) {
+          _cryptoQuoteController.add(RobinhoodCryptoQuoteUpdate(
+            symbol: symbol,
+            lastPrice: price,
+            volume: vol,
+            timestamp: now,
+          ));
+        } else if (isOption) {
           _optionQuoteController.add(RobinhoodOptionQuoteUpdate(
             symbol: symbol,
             lastPrice: price,
@@ -751,6 +799,24 @@ class RobinhoodStreamerService {
     }
   }
 
+  /// Subscribes to live 24/7 crypto `Quote` and `Trade` updates
+  /// (Robinhood Legend DXLink uses `<BASE>/USD:CXBITS`, e.g. `BTC/USD:CXBITS`).
+  void subscribeCrypto(Iterable<String> symbols) {
+    final added = <String>[];
+    for (final raw in symbols) {
+      final sym = raw.trim().toUpperCase();
+      if (sym.isNotEmpty && _cryptoSymbols.add(sym)) {
+        added.add(sym);
+      }
+    }
+    if (added.isNotEmpty && _feedChannelOpen && !_isPaused) {
+      _sendSubscriptionAdd([
+        for (final s in added) {'type': 'Quote', 'symbol': s},
+        for (final s in added) {'type': 'Trade', 'symbol': s},
+      ]);
+    }
+  }
+
   /// Subscribes to live DXLink `Candle` updates (e.g., `AAPL{=5m}`).
   void subscribeCandles(Iterable<String> symbols) {
     final added = <String>[];
@@ -792,6 +858,8 @@ class RobinhoodStreamerService {
       for (final s in _optionSymbols) {'type': 'Greeks', 'symbol': s},
       for (final s in _futuresSymbols) {'type': 'Quote', 'symbol': s},
       for (final s in _futuresSymbols) {'type': 'Trade', 'symbol': s},
+      for (final s in _cryptoSymbols) {'type': 'Quote', 'symbol': s},
+      for (final s in _cryptoSymbols) {'type': 'Trade', 'symbol': s},
       for (final s in _candleSymbols) {'type': 'Candle', 'symbol': s},
     ];
     if (adds.isNotEmpty) {
@@ -829,6 +897,8 @@ class RobinhoodStreamerService {
         for (final s in _optionSymbols) {'type': 'Greeks', 'symbol': s},
         for (final s in _futuresSymbols) {'type': 'Quote', 'symbol': s},
         for (final s in _futuresSymbols) {'type': 'Trade', 'symbol': s},
+        for (final s in _cryptoSymbols) {'type': 'Quote', 'symbol': s},
+        for (final s in _cryptoSymbols) {'type': 'Trade', 'symbol': s},
         for (final s in _candleSymbols) {'type': 'Candle', 'symbol': s},
       ];
       if (removes.isNotEmpty) {
@@ -902,6 +972,7 @@ class RobinhoodStreamerService {
     await _equityQuoteController.close();
     await _optionQuoteController.close();
     await _futuresQuoteController.close();
+    await _cryptoQuoteController.close();
     await _chartBarController.close();
     await _rawMessageController.close();
   }
@@ -914,6 +985,13 @@ class RobinhoodStreamerService {
   static final RegExp _optionSymbolsRegex = RegExp(r'^[A-Z]{1,6}\d{6}[CP]\d+$');
 
   static bool _isFuturesSymbol(String symbol) => symbol.startsWith('/');
+
+  bool _isCryptoSymbol(String symbol) {
+    final upper = symbol.toUpperCase();
+    return _cryptoSymbols.contains(upper) ||
+        upper.contains('/USD') ||
+        upper.contains('-USD');
+  }
 
   static double? _toDouble(dynamic value) {
     if (value == null) return null;

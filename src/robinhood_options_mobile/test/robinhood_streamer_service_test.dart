@@ -5,6 +5,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:oauth2/oauth2.dart' as oauth2;
 import 'package:robinhood_options_mobile/enums.dart';
 import 'package:robinhood_options_mobile/model/brokerage_user.dart';
+import 'package:robinhood_options_mobile/model/equity_historical.dart';
+import 'package:robinhood_options_mobile/model/portfolio_historicals.dart';
+import 'package:robinhood_options_mobile/model/portfolio_historicals_store.dart';
 import 'package:robinhood_options_mobile/services/robinhood_streamer_service.dart';
 
 class _FakeSocket implements RobinhoodStreamerSocket {
@@ -104,6 +107,7 @@ void main() {
       service.subscribeEquities(['AAPL']);
       service.subscribeOptions(['.AAPL261218C250']);
       service.subscribeFutures(['/MESZ26']);
+      service.subscribeCrypto(['BTC/USD']);
       service.subscribeCandles(['AAPL{=5m}']);
 
       await service.connect(_rhUser(accessToken: 'rh-oauth-token'));
@@ -143,11 +147,12 @@ void main() {
       expect(socket.sent[3]['type'], 'FEED_SETUP');
       expect(socket.sent[4]['type'], 'FEED_SUBSCRIPTION');
       final adds = socket.sent[4]['add'] as List<dynamic>;
-      expect(adds.length, 8); // 2 AAPL + 3 option + 2 futures + 1 candle
+      expect(adds.length,
+          10); // 2 AAPL + 3 option + 2 futures + 2 crypto + 1 candle
     });
 
     test(
-        'parses COMPACT and FULL FEED_DATA for equity, option, futures, candle',
+        'parses COMPACT and FULL FEED_DATA for equity, option, futures, crypto, candle',
         () async {
       final socket = _FakeSocket();
       final service = RobinhoodStreamerService(
@@ -162,24 +167,43 @@ void main() {
       final equities = <RobinhoodEquityQuoteUpdate>[];
       final options = <RobinhoodOptionQuoteUpdate>[];
       final futures = <RobinhoodFuturesQuoteUpdate>[];
+      final cryptos = <RobinhoodCryptoQuoteUpdate>[];
       final candles = <RobinhoodChartBarUpdate>[];
 
       service.equityQuotes.listen(equities.add);
       service.optionQuotes.listen(options.add);
       service.futuresQuotes.listen(futures.add);
+      service.cryptoQuotes.listen(cryptos.add);
       service.chartBars.listen(candles.add);
 
+      service.subscribeCrypto(['BTC/USD']);
       await service.connect(_rhUser());
 
-      // COMPACT Quote & Trade for equity + futures
+      // COMPACT Quote & Trade for equity + futures + crypto
       socket.pushJson({
         'type': 'FEED_DATA',
         'channel': 1,
         'data': [
           'Quote',
-          ['AAPL', 225.10, 225.20, 100, 200, '/MESZ26', 6010.0, 6010.25, 5, 8],
+          [
+            'AAPL',
+            225.10,
+            225.20,
+            100,
+            200,
+            '/MESZ26',
+            6010.0,
+            6010.25,
+            5,
+            8,
+            'BTC/USD',
+            95000.0,
+            95010.0,
+            1,
+            2,
+          ],
           'Trade',
-          ['AAPL', 225.15, 50, 1234567],
+          ['AAPL', 225.15, 50, 1234567, 'BTC/USD', 95005.0, 0.25, 1234568],
         ],
       });
 
@@ -193,11 +217,17 @@ void main() {
         ],
       });
 
-      // FULL Candle event
+      // FULL crypto Trade & Candle events
       socket.pushJson({
         'type': 'FEED_DATA',
         'channel': 1,
         'data': [
+          {
+            'eventType': 'Trade',
+            'eventSymbol': 'ETH-USD',
+            'price': 3400.5,
+            'dayVolume': 12.5,
+          },
           {
             'eventType': 'Candle',
             'eventSymbol': 'AAPL{=5m}',
@@ -220,6 +250,15 @@ void main() {
 
       expect(futures.single.symbol, '/MESZ26');
       expect(futures.single.askPrice, 6010.25);
+
+      expect(cryptos.length, 3);
+      expect(cryptos[0].symbol, 'BTC/USD');
+      expect(cryptos[0].bidPrice, 95000.0);
+      expect(cryptos[0].askPrice, 95010.0);
+      expect(cryptos[1].symbol, 'BTC/USD');
+      expect(cryptos[1].lastPrice, 95005.0);
+      expect(cryptos[2].symbol, 'ETH-USD');
+      expect(cryptos[2].lastPrice, 3400.5);
 
       expect(options.single.symbol, '.AAPL261218C250');
       expect(options.single.delta, 0.45);
@@ -260,6 +299,68 @@ void main() {
       expect(service.state, RobinhoodStreamerState.connected);
       expect(socket.sent.last['type'], 'FEED_SUBSCRIPTION');
       expect(socket.sent.last['add'], isNotEmpty);
+    });
+  });
+
+  group('PortfolioHistoricalsStore.setLiveEquityValue', () {
+    test('idempotently updates latest point without cumulative drift', () {
+      final store = PortfolioHistoricalsStore();
+      final p0 = EquityHistorical(
+        1000,
+        1000,
+        1000,
+        1000,
+        800,
+        800,
+        DateTime.utc(2026, 12, 18, 14, 30),
+        0,
+        'reg',
+      );
+      final p1 = EquityHistorical(
+        1000,
+        1010,
+        1000,
+        1010,
+        800,
+        810,
+        DateTime.utc(2026, 12, 18, 15, 0),
+        10,
+        'reg',
+      );
+      store.add(PortfolioHistoricals(
+        1000,
+        1000,
+        1000,
+        1000,
+        null,
+        '5minute',
+        'day',
+        '24_7',
+        10,
+        [p0, p1],
+        false,
+      ));
+
+      int notifications = 0;
+      store.addListener(() => notifications++);
+
+      final beforeRef = store.items.first;
+      store.setLiveEquityValue(1022.50);
+      expect(notifications, 1);
+      expect(identical(beforeRef, store.items.first), isFalse);
+      final updated = store.items.first.equityHistoricals.last;
+      expect(updated.adjustedCloseEquity, closeTo(1022.50, 0.001));
+      expect(updated.closeEquity, closeTo(1022.50, 0.001));
+      expect(updated.closeMarketValue, closeTo(822.50, 0.001));
+      expect(updated.netReturn, closeTo(22.50, 0.001));
+
+      // Calling again with same value (idempotent) does not notify or drift
+      store.setLiveEquityValue(1022.50);
+      expect(notifications, 1);
+
+      // Sub-penny noise does not notify
+      store.setLiveEquityValue(1022.501);
+      expect(notifications, 1);
     });
   });
 }

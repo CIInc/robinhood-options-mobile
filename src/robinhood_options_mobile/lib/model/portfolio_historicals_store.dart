@@ -91,6 +91,58 @@ class PortfolioHistoricalsStore extends ChangeNotifier {
     }
   }
 
+  /// Idempotently sets the latest point's equity on every cached
+  /// [PortfolioHistoricals] series to [equity] (computed as
+  /// `restBaselineEquity + sum(liveTradeDelta)`), avoiding cumulative drift
+  /// between REST re-anchors.
+  void setLiveEquityValue(double equity) {
+    if (_items.isEmpty || equity.isNaN || equity.isInfinite || equity <= 0) {
+      return;
+    }
+    bool updated = false;
+    for (int i = 0; i < _items.length; i++) {
+      final series = _items[i];
+      if (series.equityHistoricals.isEmpty) continue;
+      final last = series.equityHistoricals.last;
+      final prevClose = last.adjustedCloseEquity ?? last.closeEquity;
+      if (prevClose != null && (equity - prevClose).abs() < 0.005) {
+        continue;
+      }
+      final diff = prevClose != null ? (equity - prevClose) : 0.0;
+      final updatedBars = List<EquityHistorical>.from(series.equityHistoricals);
+      updatedBars[updatedBars.length - 1] = EquityHistorical(
+        last.adjustedOpenEquity,
+        equity,
+        last.openEquity,
+        equity,
+        last.openMarketValue,
+        last.closeMarketValue != null ? last.closeMarketValue! + diff : null,
+        last.beginsAt,
+        last.netReturn != null ? last.netReturn! + diff : null,
+        last.session,
+      );
+      // Emit a new PortfolioHistoricals instance so Selector<..., PortfolioHistoricals?>
+      // detects the change and rebuilds PortfolioChartWidget immediately.
+      _items[i] = PortfolioHistoricals(
+        series.adjustedOpenEquity,
+        series.adjustedPreviousCloseEquity,
+        series.openEquity,
+        series.previousCloseEquity,
+        series.openTime,
+        series.interval,
+        series.span,
+        series.bounds,
+        series.totalReturn,
+        updatedBars,
+        series.useNewHp,
+      );
+      updated = true;
+    }
+    if (updated) {
+      notifyListeners();
+    }
+  }
+
   void notify() {
     notifyListeners();
   }

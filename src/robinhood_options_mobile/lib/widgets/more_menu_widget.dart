@@ -95,7 +95,7 @@ class _MoreMenuBottomSheetState extends State<MoreMenuBottomSheet> {
           SwitchListTile(
             //leading: Icon(Icons.functions),
             title: const Text("Refresh Market Data"),
-            subtitle: const Text("Periodically update latest prices"),
+            subtitle: const Text("Stream live prices & sync balances"),
             value: widget.brokerageUser!.refreshEnabled,
             onChanged: (bool value) {
               setState(() {
