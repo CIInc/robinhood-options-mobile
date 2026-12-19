@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- **Portfolio Chart Drag-Range Selection & Window Attribution ([#383](https://github.com/CIInc/robinhood-options-mobile/pull/383)):** Added zero-latency horizontal drag-range selection aligned to `TimeSeriesChart`'s `domainAxis` bounds (`_DomainResolverChartBehavior`), extended `PortfolioHistoricalsSelectionStore` with drag range state, and built `PortfolioWindowAttribution` / `PortfolioWindowAttributionService` / `PortfolioWindowAttributionSheet` providing on-device attribution across Stocks & ETFs (with intra-window/closed order reconstruction), Options (`100x`), Futures (contract multipliers, 24/7 bounds), Crypto (24/7 bounds), Dividends, Interest, `SPY` benchmark comparison, Eastern-to-UTC timestamp conversion for `useNewHp` charts, previous-close anchoring, per-asset-class Reconciliation subtotals, tap-through navigation, `AccountStore.showBalances` masking, optional privacy-preserving AI Summary, and unit/widget tests (`test/portfolio_window_attribution_test.dart`).
+- Updated `AGENTS.md` with live `flutter_dart-mcp-server` simulator inspection instructions.
+
 ## [0.69.0] - 2026-12-18
 
 ### Added
