@@ -1219,7 +1219,6 @@ class PaperTradingStore extends ChangeNotifier {
     String positionEffect = 'auto',
     String? trailType,
     double? trailValue,
-    bool allowShort = true,
   }) async {
     final price = marketPrice ??
         optionInstrument.optionMarketData?.adjustedMarkPrice ??

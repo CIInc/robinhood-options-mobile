@@ -170,6 +170,7 @@ class FakePaperTradingStore extends ChangeNotifier
     required String side,
     String? orderType,
     String? orderId,
+    bool allowShort = true,
   }) async {
     print("EXECUTED STOCK ORDER IN FAKE STORE - Side: $side, Qty: $quantity");
     executedStock = true;
@@ -247,6 +248,7 @@ class FakePaperTradingStore extends ChangeNotifier
     String timeInForce = 'gtc',
     String? trailType,
     double? trailValue,
+    bool allowShort = true,
   }) async {
     print("SUBMITTED STOCK ORDER IN FAKE STORE - Side: $side, Qty: $quantity");
     executedStock = true;
