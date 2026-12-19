@@ -667,22 +667,52 @@ class PublicService extends IBrokerageService {
           ? _parseDouble((pos['costBasis'] as Map)['unitCost'], currentPrice)
           : currentPrice;
 
-      if (type == 'OPTION') {
+      if (type == 'OPTION' ||
+          type == 'OPTIONS' ||
+          type == 'EQUITY_OPTION' ||
+          type == 'INDEX_OPTION') {
         final parsed = _parseOsiSymbol(symbol);
         final optionType = parsed?.type ?? 'call';
         final strike = parsed?.strike ?? 0.0;
         final exp = parsed?.expiration ?? DateTime.now();
         final underlying = parsed?.underlying ?? symbol;
+        final currentValue = _parseDouble(pos['currentValue']);
+        final markPerShare = lastPriceRaw != null
+            ? _parseDouble(lastPriceRaw)
+            : (currentValue != 0 && quantity.abs() > 0
+                ? currentValue.abs() / (quantity.abs() * 100.0)
+                : 0.0);
+        final costBasisMap = pos['costBasis'] is Map
+            ? Map<String, dynamic>.from(pos['costBasis'] as Map)
+            : const <String, dynamic>{};
+        final totalCostRaw = costBasisMap['totalCost'] != null
+            ? _parseDouble(costBasisMap['totalCost'])
+            : 0.0;
+        final avgContractCost = totalCostRaw.abs() > 0 && quantity.abs() > 0
+            ? totalCostRaw.abs() / quantity.abs()
+            : costBasis * 100.0;
+        final dailyGainMap = pos['positionDailyGain'] is Map
+            ? Map<String, dynamic>.from(pos['positionDailyGain'] as Map)
+            : const <String, dynamic>{};
+        final dailyGainVal = dailyGainMap['gainValue'] != null
+            ? _parseDouble(dailyGainMap['gainValue'])
+            : 0.0;
+        final prevClosePerShare = (markPerShare > 0 &&
+                quantity.abs() > 0 &&
+                dailyGainMap.containsKey('gainValue'))
+            ? (markPerShare - (dailyGainVal / (quantity.abs() * 100.0)))
+            : markPerShare;
+
         final optPos = OptionAggregatePosition(
           '$endpoint/userapigateway/trading/${account.accountNumber}/positions/$symbol',
           symbol,
           account.url,
           underlying,
           'long_$optionType',
-          costBasis,
+          avgContractCost,
           const [],
           quantity,
-          costBasis,
+          avgContractCost,
           quantity,
           'debit',
           'debit',
@@ -709,7 +739,40 @@ class PublicService extends IBrokerageService {
           null,
           'long_$optionType',
           'short_$optionType',
-        );
+        )..optionMarketData = OptionMarketData(
+            markPerShare,
+            markPerShare,
+            0,
+            markPerShare,
+            0,
+            strike,
+            markPerShare,
+            '$endpoint/userapigateway/marketdata/options/$symbol',
+            symbol,
+            markPerShare,
+            0,
+            markPerShare,
+            markPerShare,
+            0,
+            null,
+            prevClosePerShare,
+            0,
+            underlying,
+            symbol,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+          );
         optionPositionStore?.addOrUpdate(optPos);
       } else if (type == 'EQUITY' || type == 'ETF' || type == 'CRYPTO') {
         final instPos = InstrumentPosition(
@@ -786,16 +849,22 @@ class PublicService extends IBrokerageService {
       return store;
     }
     for (final account in user.accounts) {
-      final portfolioJson = await _authorizedRequest(
-        user,
-        'GET',
-        '/userapigateway/trading/${account.accountNumber}/portfolio/v2',
-      );
-      _syncPositionsFromPortfolio(
-        portfolioJson,
-        account,
-        instrumentPositionStore: store,
-      );
+      try {
+        final portfolioJson = await _authorizedRequest(
+          user,
+          'GET',
+          '/userapigateway/trading/${account.accountNumber}/portfolio/v2',
+        );
+        _syncPositionsFromPortfolio(
+          portfolioJson,
+          account,
+          instrumentPositionStore: store,
+        );
+      } catch (e) {
+        debugPrint(
+          'PublicService.getStockPositionStore skipped ${account.accountNumber}: $e',
+        );
+      }
     }
     return store;
   }
@@ -809,16 +878,22 @@ class PublicService extends IBrokerageService {
     DocumentReference? userDoc,
   }) async {
     for (final account in user.accounts) {
-      final portfolioJson = await _authorizedRequest(
-        user,
-        'GET',
-        '/userapigateway/trading/${account.accountNumber}/portfolio/v2',
-      );
-      _syncPositionsFromPortfolio(
-        portfolioJson,
-        account,
-        optionPositionStore: store,
-      );
+      try {
+        final portfolioJson = await _authorizedRequest(
+          user,
+          'GET',
+          '/userapigateway/trading/${account.accountNumber}/portfolio/v2',
+        );
+        _syncPositionsFromPortfolio(
+          portfolioJson,
+          account,
+          optionPositionStore: store,
+        );
+      } catch (e) {
+        debugPrint(
+          'PublicService.getOptionPositionStore skipped ${account.accountNumber}: $e',
+        );
+      }
     }
     return store;
   }

@@ -1495,11 +1495,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
           _loadScopedOptionPositions(requestedUser, generation);
       futureStockPositions =
           _loadScopedStockPositions(requestedUser, generation);
-    } else if (widget.brokerageUser!.source == BrokerageSource.schwab) {
+    } else if (widget.brokerageUser!.source == BrokerageSource.schwab ||
+        widget.brokerageUser!.source == BrokerageSource.public) {
       final instrumentPositionStore =
           Provider.of<InstrumentPositionStore>(context, listen: false);
       final optionPositionStore =
           Provider.of<OptionPositionStore>(context, listen: false);
+      final forexHoldingStore =
+          Provider.of<ForexHoldingStore>(context, listen: false);
 
       futureStockPositions = (futureAccounts ?? Future.value(<Account>[]))
           .catchError((_) => <Account>[])
@@ -1526,6 +1529,21 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
         debugPrint('Error loading option positions: $error');
         return optionPositionStore;
       });
+
+      if (widget.brokerageUser!.source == BrokerageSource.public) {
+        futureNummusHoldings = (futureAccounts ?? Future.value(<Account>[]))
+            .catchError((_) => <Account>[])
+            .then<List<ForexHolding>>((accounts) async {
+          if (accounts.isEmpty ||
+              !_isCurrentSingleAccountLoad(requestedUser, generation)) {
+            return forexHoldingStore.items.toList();
+          }
+          return _loadScopedForexHoldings(requestedUser, generation);
+        }).catchError((error) {
+          debugPrint('Error loading crypto holdings: $error');
+          return forexHoldingStore.items.toList();
+        });
+      }
     } else if (widget.brokerageUser!.source == BrokerageSource.fidelity) {
       futureStockPositions =
           _loadScopedStockPositions(requestedUser, generation);
