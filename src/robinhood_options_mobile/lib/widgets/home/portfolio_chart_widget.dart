@@ -256,6 +256,16 @@ class _PortfolioChartWidgetState extends State<PortfolioChartWidget> {
             activeRangeStart != null &&
             activeRangeEnd != null;
 
+        final hasDistinctEquitySeries = allHistoricals.any((element) {
+          final eq = element.openEquity;
+          final adj = element.adjustedOpenEquity;
+          return eq != null &&
+              eq > 0 &&
+              (adj == null || (eq - adj).abs() >= 0.01);
+        });
+        final hasMarketValueSeries = allHistoricals.any((element) =>
+            element.openMarketValue != null && element.openMarketValue! > 0);
+
         TimeSeriesChart historicalChart = TimeSeriesChart(
           [
             charts.Series<EquityHistorical, DateTime>(
@@ -270,7 +280,7 @@ class _PortfolioChartWidgetState extends State<PortfolioChartWidget> {
                   : '••••••',
               data: allHistoricals,
             ),
-            if (allHistoricals.any((element) => element.openEquity! > 0)) ...[
+            if (hasDistinctEquitySeries) ...[
               charts.Series<EquityHistorical, DateTime>(
                   id: 'Equity',
                   colorFn: (_, __) => charts.MaterialPalette.green.shadeDefault,
@@ -279,9 +289,7 @@ class _PortfolioChartWidgetState extends State<PortfolioChartWidget> {
                       history.openEquity,
                   data: allHistoricals),
             ],
-            if (allHistoricals.any((element) =>
-                element.openMarketValue != null &&
-                element.openMarketValue! > 0)) ...[
+            if (hasMarketValueSeries) ...[
               charts.Series<EquityHistorical, DateTime>(
                   id: 'Market Value',
                   colorFn: (_, __) => charts.MaterialPalette.red.shadeDefault,
@@ -304,9 +312,7 @@ class _PortfolioChartWidgetState extends State<PortfolioChartWidget> {
           onDomainResolverReady: (resolver) {
             _domainResolver = resolver;
           },
-          seriesLegend: (allHistoricals
-                      .any((element) => element.openEquity! > 0) ||
-                  allHistoricals.any((element) => element.openMarketValue! > 0))
+          seriesLegend: (hasDistinctEquitySeries || hasMarketValueSeries)
               ? charts.SeriesLegend(
                   horizontalFirst: true,
                   position: charts.BehaviorPosition.top,
