@@ -423,6 +423,7 @@ flowchart TD
 1. **Developer & Team Messaging Digests (`developer_brief.json`)**:
    - Integrates conversation digests from Slack, Microsoft Teams, WhatsApp, and Discord.
    - Converts high-priority architectural discussions and temporary workarounds into structured candidate proposals.
+   - **WhatsApp Export Collector (Option B, local compaction):** Use `.agents/context/scripts/collect_whatsapp_digest.py` to parse an exported `.txt` or `.zip` chat, anonymize senders (`Dev A`, `Dev B`, …), scrub PII/tokens/balances before summarization, generate a compaction-style agent prompt (`--mode prompt`) or invoke a CLI summarizer (`--mode command --summarizer-cmd "..."`), and fail-closed validate into `.agents/context/developer_brief.json` via `validate_context.py` (never staging verbatim transcripts).
 2. **Production Crash Telemetry (`telemetry_crashes.json`)**:
    - Ingests high-velocity crash and exception clusters from Firebase Crashlytics and GCP Cloud Logging.
    - Passed to the Ideation agent, which is instructed to propose high-severity crash clusters as hotfix candidates (with stack trace and file) ahead of feature work.
