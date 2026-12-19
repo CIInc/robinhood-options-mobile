@@ -363,6 +363,106 @@ class PortfolioHistoricals {
         }
       }
     }
+    // Robinhood's 1H/1D performance labels are time-only (no date) in Eastern
+    // Time. Unwrap midnight crossings monotonically, then align the series end
+    // date to current Eastern Time so devices in earlier timezones (e.g. CT/PT)
+    // do not stamp post-midnight ET bars with yesterday's local date.
+    if ((span == 'hour' || span == 'day') && equityHistoricals.isNotEmpty) {
+      int dayOffset = 0;
+      DateTime? prevAdjusted;
+      for (int i = 0; i < equityHistoricals.length; i++) {
+        final bar = equityHistoricals[i];
+        final raw = bar.beginsAt;
+        if (raw == null) continue;
+        var adjusted = raw.add(Duration(days: dayOffset));
+        if (prevAdjusted != null &&
+            prevAdjusted.difference(adjusted) > const Duration(hours: 6)) {
+          dayOffset += 1;
+          adjusted = raw.add(Duration(days: dayOffset));
+        }
+        if (dayOffset != 0) {
+          equityHistoricals[i] = EquityHistorical(
+            bar.adjustedOpenEquity,
+            bar.adjustedCloseEquity,
+            bar.openEquity,
+            bar.closeEquity,
+            bar.openMarketValue,
+            bar.closeMarketValue,
+            adjusted,
+            bar.netReturn,
+            bar.session,
+          );
+        }
+        prevAdjusted = adjusted;
+      }
+
+      // Align the last bar to Eastern Time date (handles CT/PT behind midnight ET).
+      final lastDate = equityHistoricals.last.beginsAt;
+      if (lastDate != null) {
+        final nowUtc = DateTime.now().toUtc();
+        final etOffsetHours = _easternUtcOffsetHours(nowUtc);
+        final etNow = nowUtc.add(Duration(hours: etOffsetHours));
+        final etWallNow = DateTime(
+          etNow.year,
+          etNow.month,
+          etNow.day,
+          etNow.hour,
+          etNow.minute,
+          etNow.second,
+        );
+        final diff = etWallNow.difference(lastDate);
+        int alignDays = 0;
+        if (diff > const Duration(hours: 12)) {
+          alignDays = (diff.inHours + 12) ~/ 24;
+        } else if (diff < const Duration(hours: -12)) {
+          alignDays = -(((-diff.inHours) + 12) ~/ 24);
+        }
+        // Never allow a closing bar to land in the future (e.g. Saturday noon ET
+        // seeing Friday 4 PM closing bar initially parsed with Saturday's date).
+        final candidateLast = lastDate.add(Duration(days: alignDays));
+        if (candidateLast.isAfter(etWallNow.add(const Duration(minutes: 15)))) {
+          alignDays -= 1;
+        }
+        for (int i = 0; i < equityHistoricals.length; i++) {
+          final bar = equityHistoricals[i];
+          if (bar.beginsAt == null) continue;
+          final alignedEt = bar.beginsAt!.add(Duration(days: alignDays));
+          // Convert ET wall-clock timestamp to UTC, then to the device's local timezone.
+          final localTime = DateTime.utc(
+            alignedEt.year,
+            alignedEt.month,
+            alignedEt.day,
+            alignedEt.hour,
+            alignedEt.minute,
+            alignedEt.second,
+          ).subtract(Duration(hours: etOffsetHours)).toLocal();
+          equityHistoricals[i] = EquityHistorical(
+            bar.adjustedOpenEquity,
+            bar.adjustedCloseEquity,
+            bar.openEquity,
+            bar.closeEquity,
+            bar.openMarketValue,
+            bar.closeMarketValue,
+            localTime,
+            bar.netReturn,
+            bar.session,
+          );
+        }
+      }
+    }
+  }
+
+  /// Exact US Eastern UTC offset (-4 EDT, -5 EST) using 2nd Sunday of March
+  /// through 1st Sunday of November transitions.
+  static int _easternUtcOffsetHours(DateTime utc) {
+    final year = utc.year;
+    final marchFirst = DateTime.utc(year, 3, 1);
+    final dstStartDay = 1 + ((7 - marchFirst.weekday) % 7) + 7; // 2nd Sunday
+    final novFirst = DateTime.utc(year, 11, 1);
+    final dstEndDay = 1 + ((7 - novFirst.weekday) % 7); // 1st Sunday
+    final dstStartUtc = DateTime.utc(year, 3, dstStartDay, 7); // 2 AM EST
+    final dstEndUtc = DateTime.utc(year, 11, dstEndDay, 6); // 2 AM EDT
+    return (!utc.isBefore(dstStartUtc) && utc.isBefore(dstEndUtc)) ? -4 : -5;
   }
 
   void add(EquityHistorical item) {

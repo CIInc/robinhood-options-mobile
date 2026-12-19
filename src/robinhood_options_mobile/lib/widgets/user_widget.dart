@@ -1510,7 +1510,7 @@ class _UserWidgetState extends State<UserWidget> {
                                             "Refresh Market Data",
                                           ),
                                           subtitle: const Text(
-                                              "Periodically update latest prices"),
+                                              "Stream live prices & sync balances"),
                                           value: widget
                                               .brokerageUser!.refreshEnabled,
                                           onChanged: (bool value) async {

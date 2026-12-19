@@ -21,6 +21,7 @@ import 'package:robinhood_options_mobile/model/instrument_store.dart';
 import 'package:robinhood_options_mobile/model/option_historicals.dart';
 import 'package:robinhood_options_mobile/model/option_historicals_store.dart';
 import 'package:robinhood_options_mobile/model/option_instrument.dart';
+import 'package:robinhood_options_mobile/model/option_marketdata.dart';
 import 'package:robinhood_options_mobile/model/option_instrument_store.dart';
 import 'package:robinhood_options_mobile/model/option_order.dart';
 import 'package:robinhood_options_mobile/model/option_order_store.dart';
@@ -42,6 +43,7 @@ import 'package:robinhood_options_mobile/model/instrument.dart';
 import 'package:robinhood_options_mobile/services/firestore_service.dart';
 import 'package:robinhood_options_mobile/services/generative_service.dart';
 import 'package:robinhood_options_mobile/services/ibrokerage_service.dart';
+import 'package:robinhood_options_mobile/services/robinhood_streamer_service.dart';
 import 'package:robinhood_options_mobile/widgets/chart_time_series_widget.dart';
 import 'package:robinhood_options_mobile/widgets/option_chain_widget.dart';
 import 'package:robinhood_options_mobile/widgets/option_defense_playbook_widget.dart';
@@ -98,6 +100,7 @@ class _OptionInstrumentWidgetState extends State<OptionInstrumentWidget> {
   InstrumentHistorical? selection;
 
   Timer? refreshTriggerTime;
+  StreamSubscription<RobinhoodOptionQuoteUpdate>? _rhOptionTickSub;
 
   @override
   void initState() {
@@ -1647,12 +1650,98 @@ class _OptionInstrumentWidgetState extends State<OptionInstrumentWidget> {
     });
   }
 
+  void _attachRobinhoodStreamIfAvailable() {
+    if (_rhOptionTickSub != null) return;
+    if (!widget.brokerageUser.refreshEnabled ||
+        widget.brokerageUser.source != BrokerageSource.robinhood) {
+      return;
+    }
+    final rhStreamer = RobinhoodStreamerService.activeInstance;
+    if (rhStreamer == null || !rhStreamer.isConnected) return;
+    final dxSym = RobinhoodStreamerService.formatOptionSymbol(
+      chainSymbol: widget.optionInstrument.chainSymbol,
+      expirationDate: widget.optionInstrument.expirationDate,
+      strikePrice: widget.optionInstrument.strikePrice,
+      type: widget.optionInstrument.type,
+    );
+    if (dxSym == null) return;
+    rhStreamer.subscribeOptions([dxSym]);
+    _rhOptionTickSub = rhStreamer.throttledOptionQuotes.listen((tick) {
+      if (!mounted) return;
+      if (tick.symbol.trim().toUpperCase() != dxSym.toUpperCase()) return;
+      final existing = widget.optionInstrument.optionMarketData;
+      if (existing == null) return;
+      final nextLast = tick.lastPrice ?? existing.lastTradePrice;
+      final nextDelta = tick.delta ?? existing.delta;
+      final nextIv = tick.impliedVolatility ?? existing.impliedVolatility;
+      if (nextLast == existing.lastTradePrice &&
+          nextDelta == existing.delta &&
+          nextIv == existing.impliedVolatility) {
+        return;
+      }
+      widget.optionInstrument.optionMarketData = OptionMarketData(
+        existing.adjustedMarkPrice,
+        tick.askPrice ?? existing.askPrice,
+        existing.askSize,
+        tick.bidPrice ?? existing.bidPrice,
+        existing.bidSize,
+        existing.breakEvenPrice,
+        existing.highPrice,
+        existing.instrument,
+        existing.instrumentId,
+        nextLast,
+        existing.lastTradeSize,
+        existing.lowPrice,
+        tick.markPrice ?? existing.markPrice,
+        existing.openInterest,
+        existing.previousCloseDate,
+        existing.previousClosePrice,
+        existing.volume,
+        existing.symbol,
+        existing.occSymbol,
+        existing.chanceOfProfitLong,
+        existing.chanceOfProfitShort,
+        nextDelta,
+        tick.gamma ?? existing.gamma,
+        nextIv,
+        tick.rho ?? existing.rho,
+        tick.theta ?? existing.theta,
+        tick.vega ?? existing.vega,
+        existing.highFillRateBuyPrice,
+        existing.highFillRateSellPrice,
+        existing.lowFillRateBuyPrice,
+        existing.lowFillRateSellPrice,
+        tick.timestamp,
+      );
+      Provider.of<OptionInstrumentStore>(context, listen: false)
+          .addOrUpdate(widget.optionInstrument);
+    }, onDone: () {
+      _rhOptionTickSub = null;
+    });
+  }
+
   void _startRefreshTimer() {
+    _attachRobinhoodStreamIfAvailable();
     // Start listening to clipboard
     refreshTriggerTime = Timer.periodic(
       const Duration(milliseconds: 15000),
       (timer) async {
         if (widget.brokerageUser.refreshEnabled) {
+          _attachRobinhoodStreamIfAvailable();
+          final rhStreamer = RobinhoodStreamerService.activeInstance;
+          if (widget.brokerageUser.source == BrokerageSource.robinhood &&
+              rhStreamer != null &&
+              rhStreamer.isConnected) {
+            final dxSym = RobinhoodStreamerService.formatOptionSymbol(
+              chainSymbol: widget.optionInstrument.chainSymbol,
+              expirationDate: widget.optionInstrument.expirationDate,
+              strikePrice: widget.optionInstrument.strikePrice,
+              type: widget.optionInstrument.type,
+            );
+            if (dxSym != null) {
+              rhStreamer.subscribeOptions([dxSym]);
+            }
+          }
           await widget.service.getOptionHistoricals(
               widget.brokerageUser,
               Provider.of<OptionHistoricalsStore>(context, listen: false),
@@ -1672,6 +1761,8 @@ class _OptionInstrumentWidgetState extends State<OptionInstrumentWidget> {
   }
 
   void _stopRefreshTimer() {
+    _rhOptionTickSub?.cancel();
+    _rhOptionTickSub = null;
     if (refreshTriggerTime != null) {
       refreshTriggerTime!.cancel();
     }

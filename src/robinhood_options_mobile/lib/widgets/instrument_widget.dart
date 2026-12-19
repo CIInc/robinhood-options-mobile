@@ -38,6 +38,7 @@ import 'package:robinhood_options_mobile/services/feature_access_service.dart';
 import 'package:robinhood_options_mobile/services/firestore_service.dart';
 import 'package:robinhood_options_mobile/services/generative_service.dart';
 import 'package:robinhood_options_mobile/services/ibrokerage_service.dart';
+import 'package:robinhood_options_mobile/services/robinhood_streamer_service.dart';
 import 'package:robinhood_options_mobile/widgets/animated_price_text.dart';
 import 'package:robinhood_options_mobile/utils/market_hours.dart';
 import 'package:robinhood_options_mobile/widgets/ad_banner_widget.dart';
@@ -429,6 +430,7 @@ class _InstrumentWidgetState extends State<InstrumentWidget> {
   InstrumentTradeWarnings? _instrumentWarnings;
 
   Timer? refreshTriggerTime;
+  StreamSubscription<RobinhoodEquityQuoteUpdate>? _rhEquityTickSub;
   final GlobalKey tradeSignalKey = GlobalKey();
   final GlobalKey _shareButtonKey = GlobalKey();
   final GlobalKey _categoryHeaderKey = GlobalKey();
@@ -1645,12 +1647,61 @@ class _InstrumentWidgetState extends State<InstrumentWidget> {
     );
   }
 
+  void _attachRobinhoodStreamIfAvailable() {
+    if (_rhEquityTickSub != null) return;
+    if (!widget.brokerageUser.refreshEnabled ||
+        widget.brokerageUser.source != BrokerageSource.robinhood) {
+      return;
+    }
+    final rhStreamer = RobinhoodStreamerService.activeInstance;
+    if (rhStreamer == null || !rhStreamer.isConnected) return;
+    final targetSym = widget.instrument.symbol.trim().toUpperCase();
+    if (targetSym.isEmpty) return;
+    rhStreamer.subscribeEquities([targetSym]);
+    _rhEquityTickSub = rhStreamer.throttledEquityQuotes.listen((tick) {
+      if (!mounted) return;
+      if (tick.symbol.trim().toUpperCase() != targetSym) return;
+      final tradePrice = tick.lastPrice;
+      if (tradePrice == null || tradePrice <= 0) return;
+      final quoteStore = Provider.of<QuoteStore>(context, listen: false);
+      final existing = widget.instrument.quoteObj ??
+          quoteStore.items.firstWhereOrNull(
+            (q) => q.symbol.trim().toUpperCase() == targetSym,
+          );
+      if (existing == null || existing.lastTradePrice == tradePrice) return;
+      final updated = Quote(
+        askPrice: tick.askPrice ?? existing.askPrice,
+        askSize: tick.askSize ?? existing.askSize,
+        bidPrice: tick.bidPrice ?? existing.bidPrice,
+        bidSize: tick.bidSize ?? existing.bidSize,
+        lastTradePrice: tradePrice,
+        lastExtendedHoursTradePrice: existing.lastExtendedHoursTradePrice,
+        previousClose: existing.previousClose,
+        adjustedPreviousClose: existing.adjustedPreviousClose,
+        previousCloseDate: existing.previousCloseDate,
+        symbol: existing.symbol,
+        tradingHalted: existing.tradingHalted,
+        hasTraded: existing.hasTraded,
+        lastTradePriceSource: existing.lastTradePriceSource,
+        updatedAt: tick.timestamp,
+        instrument: existing.instrument,
+        instrumentId: existing.instrumentId,
+      );
+      widget.instrument.quoteObj = updated;
+      quoteStore.addOrUpdate(updated);
+    }, onDone: () {
+      _rhEquityTickSub = null;
+    });
+  }
+
   void _startRefreshTimer() {
+    _attachRobinhoodStreamIfAvailable();
     // Start listening to clipboard
     refreshTriggerTime = Timer.periodic(
       const Duration(milliseconds: 15000),
       (timer) async {
         if (widget.brokerageUser.refreshEnabled) {
+          _attachRobinhoodStreamIfAvailable();
           await widget.service.getInstrumentHistoricals(
               widget.brokerageUser,
               Provider.of<InstrumentHistoricalsStore>(context, listen: false),
@@ -1659,10 +1710,19 @@ class _InstrumentWidgetState extends State<InstrumentWidget> {
               chartDateSpanFilter: chartDateSpanFilter);
 
           if (!mounted) return;
-          await widget.service.refreshQuote(
-              widget.brokerageUser,
-              Provider.of<QuoteStore>(context, listen: false),
-              widget.instrument.symbol);
+          final rhStreamer = RobinhoodStreamerService.activeInstance;
+          final isRhLive =
+              widget.brokerageUser.source == BrokerageSource.robinhood &&
+                  rhStreamer != null &&
+                  rhStreamer.isConnected;
+          if (isRhLive) {
+            rhStreamer.subscribeEquities([widget.instrument.symbol]);
+          } else {
+            await widget.service.refreshQuote(
+                widget.brokerageUser,
+                Provider.of<QuoteStore>(context, listen: false),
+                widget.instrument.symbol);
+          }
 
           /*
           if (futureHistoricals != null) {
@@ -1677,6 +1737,8 @@ class _InstrumentWidgetState extends State<InstrumentWidget> {
   }
 
   void _stopRefreshTimer() {
+    _rhEquityTickSub?.cancel();
+    _rhEquityTickSub = null;
     if (refreshTriggerTime != null) {
       refreshTriggerTime!.cancel();
     }

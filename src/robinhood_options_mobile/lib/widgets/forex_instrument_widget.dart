@@ -27,6 +27,7 @@ import 'package:robinhood_options_mobile/model/user.dart';
 import 'package:robinhood_options_mobile/services/firestore_service.dart';
 import 'package:robinhood_options_mobile/services/generative_service.dart';
 import 'package:robinhood_options_mobile/services/ibrokerage_service.dart';
+import 'package:robinhood_options_mobile/services/robinhood_streamer_service.dart';
 import 'package:robinhood_options_mobile/model/forex_order.dart';
 import 'package:robinhood_options_mobile/widgets/ad_banner_widget.dart';
 import 'package:robinhood_options_mobile/widgets/forex_orders_widget.dart';
@@ -94,6 +95,7 @@ class _ForexInstrumentWidgetState extends State<ForexInstrumentWidget>
 
   //_ForexInstrumentWidgetState();
   Timer? refreshTriggerTime;
+  StreamSubscription<RobinhoodCryptoQuoteUpdate>? _rhCryptoTickSub;
 
   @override
   bool get wantKeepAlive => true;
@@ -463,17 +465,96 @@ class _ForexInstrumentWidgetState extends State<ForexInstrumentWidget>
     });
   }
 
+  void _attachRobinhoodStreamIfAvailable() {
+    if (_rhCryptoTickSub != null) return;
+    if (!widget.brokerageUser.refreshEnabled ||
+        widget.brokerageUser.source != BrokerageSource.robinhood) {
+      return;
+    }
+    final rhStreamer = RobinhoodStreamerService.activeInstance;
+    if (rhStreamer == null || !rhStreamer.isConnected) return;
+    final code = widget.holding.currencyCode.trim().toUpperCase();
+    if (code.isEmpty) return;
+    final pair = code.contains(':')
+        ? code
+        : '${code.contains('/') || code.contains('-') ? code : '$code/USD'}:CXBITS';
+    rhStreamer.subscribeCrypto([pair]);
+    _rhCryptoTickSub = rhStreamer.throttledCryptoQuotes.listen((tick) {
+      if (!mounted) return;
+      final tickCode = tick.symbol
+          .toUpperCase()
+          .split('/')
+          .first
+          .split('-')
+          .first
+          .split(':')
+          .first;
+      if (tickCode != code) return;
+      final tradePrice = tick.lastPrice;
+      if (tradePrice == null || tradePrice <= 0) return;
+      final existing = widget.holding.quoteObj;
+      if (existing == null) return;
+      if (existing.markPrice != null) {
+        final prevMark = existing.markPrice!;
+        final movedMeaningfully = prevMark < 1.0
+            ? (prevMark > 0 &&
+                (tradePrice - prevMark).abs() / prevMark >= 0.0005)
+            : (tradePrice - prevMark).abs() >= 0.01;
+        if (!movedMeaningfully) {
+          return;
+        }
+      }
+      final updated = ForexQuote(
+        tick.askPrice ?? existing.askPrice,
+        tick.bidPrice ?? existing.bidPrice,
+        tradePrice,
+        existing.highPrice,
+        existing.lowPrice,
+        existing.openPrice,
+        existing.symbol,
+        existing.id,
+        tick.volume ?? existing.volume,
+        tick.timestamp,
+      );
+      widget.holding.quoteObj = updated;
+      Provider.of<ForexHoldingStore>(context, listen: false)
+          .update(widget.holding);
+      setState(() {
+        futureQuote = Future.value(updated);
+      });
+    }, onDone: () {
+      _rhCryptoTickSub = null;
+    });
+  }
+
   void _startRefreshTimer() {
+    _attachRobinhoodStreamIfAvailable();
     // Start listening to clipboard
     refreshTriggerTime = Timer.periodic(
       const Duration(milliseconds: 15000),
       (timer) async {
         if (widget.brokerageUser.refreshEnabled) {
+          _attachRobinhoodStreamIfAvailable();
           if (widget.holding.historicalsObj != null) {
             setState(() {
               widget.holding.historicalsObj = null;
               futureHistoricals = null;
             });
+          }
+          final rhStreamer = RobinhoodStreamerService.activeInstance;
+          final isRhLive =
+              widget.brokerageUser.source == BrokerageSource.robinhood &&
+                  rhStreamer != null &&
+                  rhStreamer.isConnected;
+          if (isRhLive) {
+            final code = widget.holding.currencyCode.trim().toUpperCase();
+            if (code.isNotEmpty) {
+              final pair = code.contains(':')
+                  ? code
+                  : '${code.contains('/') || code.contains('-') ? code : '$code/USD'}:CXBITS';
+              rhStreamer.subscribeCrypto([pair]);
+            }
+            return;
           }
           var holdings = await widget.service.refreshNummusHoldings(
               widget.brokerageUser,
@@ -493,6 +574,8 @@ class _ForexInstrumentWidgetState extends State<ForexInstrumentWidget>
   }
 
   void _stopRefreshTimer() {
+    _rhCryptoTickSub?.cancel();
+    _rhCryptoTickSub = null;
     if (refreshTriggerTime != null) {
       refreshTriggerTime!.cancel();
     }

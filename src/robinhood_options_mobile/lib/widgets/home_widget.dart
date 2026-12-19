@@ -47,6 +47,7 @@ import 'package:robinhood_options_mobile/model/instrument_position_store.dart';
 import 'package:robinhood_options_mobile/model/option_marketdata.dart';
 import 'package:robinhood_options_mobile/model/paper_trading_store.dart';
 import 'package:robinhood_options_mobile/model/forex_quote.dart';
+import 'package:robinhood_options_mobile/model/option_instrument.dart';
 import 'package:robinhood_options_mobile/model/user.dart';
 import 'package:robinhood_options_mobile/model/user_info.dart';
 import 'package:robinhood_options_mobile/services/feature_access_service.dart';
@@ -56,6 +57,9 @@ import 'package:robinhood_options_mobile/services/ibrokerage_service.dart';
 import 'package:robinhood_options_mobile/services/demo_service.dart';
 import 'package:robinhood_options_mobile/services/plaid_service.dart';
 import 'package:robinhood_options_mobile/services/robinhood_service.dart';
+import 'package:robinhood_options_mobile/services/robinhood_streamer_service.dart';
+import 'package:robinhood_options_mobile/model/schwab_streamer_models.dart';
+import 'package:robinhood_options_mobile/services/schwab_streamer_service.dart';
 import 'package:robinhood_options_mobile/services/schwab_service.dart';
 import 'package:robinhood_options_mobile/services/yahoo_service.dart';
 // import 'package:robinhood_options_mobile/utils/ai.dart';
@@ -235,6 +239,35 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
   //Stream<StockPositionStore>? positionStoreStream;
   Future<OptionPositionStore>? futureOptionPositions;
   int _accountLoadGeneration = 0;
+
+  // Live foreground DXLink streaming (Robinhood Legend)
+  RobinhoodStreamerService? _rhStreamer;
+  StreamSubscription<RobinhoodStreamerState>? _rhStreamerStateSub;
+  StreamSubscription<RobinhoodEquityQuoteUpdate>? _rhEquityTickSub;
+  StreamSubscription<RobinhoodOptionQuoteUpdate>? _rhOptionTickSub;
+  StreamSubscription<RobinhoodFuturesQuoteUpdate>? _rhFuturesTickSub;
+  StreamSubscription<RobinhoodCryptoQuoteUpdate>? _rhCryptoTickSub;
+  StreamSubscription<RobinhoodChartBarUpdate>? _rhCandleSub;
+  StreamSubscription<SchwabStreamerState>? _schwabStateSub;
+  StreamSubscription<SchwabEquityQuoteUpdate>? _schwabEquityTickSub;
+  RobinhoodStreamerState _rhStreamerState = RobinhoodStreamerState.disconnected;
+  int _rhLiveTickCount = 0;
+  int _rhTradeTickCount = 0;
+  String? _rhLastTickSymbol;
+  bool _rhPulseActive = false;
+  Timer? _rhPulseTimer;
+  Timer? _rhChartFlushTimer;
+  bool _rhChartFlushPending = false;
+  final ValueNotifier<int> _rhBadgeRevision = ValueNotifier<int>(0);
+  final Map<String, InstrumentPosition> _rhEquityPositionIndex = {};
+  final Map<String, String> _rhOptionSymbolIndex = {};
+  final Set<String> _rhOwnedEquitySymbols = {};
+
+  // Drift-free REST-anchored live valuation state
+  double? _rhBaselineEquity;
+  double _rhLastLiveDelta = 0.0;
+  final Map<String, double> _rhBaselinePrice = {};
+  final Map<String, double> _rhLatestTradePrice = {};
   //Stream<OptionPositionStore>? optionPositionStoreStream;
 
   // Future<List<dynamic>>? futureFuturesAccounts;
@@ -264,7 +297,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
   List<String> cryptoFilters = <String>[];
   List<bool> hasQuantityFilters = [true, false];
 
+  static const Duration _fallbackRefreshInterval = Duration(seconds: 15);
+  static const Duration _connectedRefreshInterval = Duration(seconds: 60);
   Timer? refreshTriggerTime;
+  Duration _currentRefreshInterval = _fallbackRefreshInterval;
   AppLifecycleState? _notification;
   bool _lastAggregateMode = false;
   String? _lastSelectedAccountNumber;
@@ -1318,6 +1354,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
     );
     if (_isCurrentSingleAccountRequest(user, generation, accountNumber)) {
       targetStore.set(historicals);
+      if (span == chartDateSpanFilter) {
+        _resetRobinhoodLiveBaseline();
+      }
     }
     return historicals;
   }
@@ -1556,11 +1595,18 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
     futureOptionPositions?.then((_) {
       if (_isCurrentSingleAccountLoad(requestedUser, generation)) {
         _persistCurrentPortfolioSnapshot();
+        _syncRobinhoodStreamSubscriptions();
       }
     });
     futureStockPositions?.then((_) {
       if (_isCurrentSingleAccountLoad(requestedUser, generation)) {
         _persistCurrentPortfolioSnapshot();
+        _syncRobinhoodStreamSubscriptions();
+      }
+    });
+    futureNummusHoldings?.then((_) {
+      if (_isCurrentSingleAccountLoad(requestedUser, generation)) {
+        _syncRobinhoodStreamSubscriptions();
       }
     });
   }
@@ -1711,6 +1757,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
     super.didUpdateWidget(oldWidget);
     final userChanged = widget.brokerageUser != oldWidget.brokerageUser;
     if (userChanged || widget.service != oldWidget.service) {
+      _stopRobinhoodStreamer();
       if (userChanged) {
         account = null;
         futuresAccountId = null;
@@ -1719,6 +1766,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
       _updatePaperStoreBinding();
       _loadData();
     }
+    _syncRobinhoodStreamerForRefreshSetting();
   }
 
   @override
@@ -2002,6 +2050,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
     _loadData();
     _loadMarketIndices();
     _startRefreshTimer();
+    _startRobinhoodStreamerIfApplicable();
     WidgetsBinding.instance.addObserver(this);
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -2031,6 +2080,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
     } catch (_) {}
     _accountStore?.removeListener(_handleAccountStoreChanged);
     _paperStore?.removeListener(_syncPaperPositions);
+    _stopRobinhoodStreamer();
+    _rhBadgeRevision.dispose();
     _analyticsController?.dispose();
     _scrollController.dispose();
     WidgetsBinding.instance.removeObserver(this);
@@ -2289,6 +2340,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
                   generativeService: widget.generativeService,
                   user: widget.user,
                   userDocRef: widget.userDoc,
+                  liveStatusIndicator: (widget.brokerageUser?.source ==
+                              BrokerageSource.robinhood ||
+                          widget.brokerageUser?.source ==
+                              BrokerageSource.schwab)
+                      ? _buildRobinhoodStreamBadge(context)
+                      : null,
                 ),
               ),
             ),
@@ -2301,16 +2358,18 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
           // sit directly under the value and chart so the first screen answers
           // the question on its own.
           SliverToBoxAdapter(
-            child: FutureBuilder<BenchmarkComparison?>(
-              future: futureBenchmarkComparison,
-              builder: (context, snapshot) => PortfolioHeroStatsWidget(
-                account: account,
-                totalEquity: _totalEquity(context, account: account),
-                benchmark: snapshot.data,
-                onBenchmarkTap: () => PortfolioNavigator.openSection(
-                  context,
-                  PortfolioSection.performance,
-                  _sectionContext(account),
+            child: Consumer<PortfolioHistoricalsStore>(
+              builder: (context, _, __) => FutureBuilder<BenchmarkComparison?>(
+                future: futureBenchmarkComparison,
+                builder: (context, snapshot) => PortfolioHeroStatsWidget(
+                  account: account,
+                  totalEquity: _totalEquity(context, account: account),
+                  benchmark: snapshot.data,
+                  onBenchmarkTap: () => PortfolioNavigator.openSection(
+                    context,
+                    PortfolioSection.performance,
+                    _sectionContext(account),
+                  ),
                 ),
               ),
             ),
@@ -2961,6 +3020,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
       }
       Provider.of<FuturesPositionStore>(context, listen: false)
           .set(loaded.isNotEmpty ? loaded : requestStore.items.toList());
+      _syncRobinhoodStreamSubscriptions();
     } else if (mounted &&
         user != null &&
         requestedAccountNumber != null &&
@@ -2971,20 +3031,35 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
     }
   }
 
+  Duration _desiredRefreshInterval() {
+    if (widget.brokerageUser?.source == BrokerageSource.robinhood &&
+        _rhStreamerState == RobinhoodStreamerState.connected) {
+      return _connectedRefreshInterval;
+    }
+    return _fallbackRefreshInterval;
+  }
+
   void _startRefreshTimer() {
-    // Start listening to clipboard
+    _stopRefreshTimer();
+    _currentRefreshInterval = _desiredRefreshInterval();
     refreshTriggerTime = Timer.periodic(
-      const Duration(milliseconds: 15000),
+      _currentRefreshInterval,
       (timer) async {
         await _refresh();
       },
     );
   }
 
-  void _stopRefreshTimer() {
-    if (refreshTriggerTime != null) {
-      refreshTriggerTime!.cancel();
+  void _updateRefreshTimerInterval() {
+    final desired = _desiredRefreshInterval();
+    if (desired != _currentRefreshInterval && mounted) {
+      _startRefreshTimer();
     }
+  }
+
+  void _stopRefreshTimer() {
+    refreshTriggerTime?.cancel();
+    refreshTriggerTime = null;
   }
 
   Widget _buildAggregateBanner(BuildContext context) {
@@ -3432,8 +3507,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
   }
 
   Future<void> _refresh() async {
+    _syncRobinhoodStreamerForRefreshSetting();
     var random = Random();
-    final maxDelay = 15000;
+    final isStreamingConnected =
+        widget.brokerageUser?.source == BrokerageSource.robinhood &&
+            _rhStreamerState == RobinhoodStreamerState.connected;
+    final maxDelay = isStreamingConnected ? 5000 : 15000;
     if (widget.brokerageUser != null &&
         widget.brokerageUser!.refreshEnabled &&
         (_notification == null || _notification == AppLifecycleState.resumed)) {
@@ -3449,32 +3528,50 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
           //     Provider.of<AccountStore>(context, listen: false),
           //     Provider.of<PortfolioStore>(context, listen: false),
           //     Provider.of<OptionPositionStore>(context, listen: false));
+          final requestedUser = widget.brokerageUser!;
+          final requestedAccountNumber = account!.accountNumber;
+          final requestGeneration = _accountLoadGeneration;
           var newRandom = (random.nextDouble() * maxDelay).toInt();
           debugPrint('getPortfolioHistoricals scheduled in $newRandom');
           Future.delayed(Duration(milliseconds: newRandom), () async {
-            if (!mounted) return;
+            if (!mounted ||
+                widget.brokerageUser?.refreshEnabled != true ||
+                !_isCurrentSingleAccountRequest(
+                  requestedUser,
+                  requestGeneration,
+                  requestedAccountNumber,
+                )) {
+              return;
+            }
             // Always fetch hour data for real-time updates
-            await widget.service!.getPortfolioPerformance(
-                widget.brokerageUser!,
+            final freshHour = await widget.service!.getPortfolioPerformance(
+                requestedUser,
                 Provider.of<PortfolioHistoricalsStore>(context, listen: false),
-                account!.accountNumber,
+                requestedAccountNumber,
                 chartBoundsFilter: chartBoundsFilter,
                 chartDateSpanFilter: ChartDateSpan.hour);
-            // await widget.service!.getPortfolioHistoricals(
-            //     widget.brokerageUser!,
-            //     Provider.of<PortfolioHistoricalsStore>(context, listen: false),
-            //     account!.accountNumber,
-            //     chartBoundsFilter,
-            //     // Use the faster increment hour chart to append to the day chart.
-            //     chartDateSpanFilter == ChartDateSpan.day
-            //         ? ChartDateSpan.hour
-            //         : chartDateSpanFilter);
+            if (mounted &&
+                _isCurrentSingleAccountRequest(
+                  requestedUser,
+                  requestGeneration,
+                  requestedAccountNumber,
+                )) {
+              final freshLast = freshHour.equityHistoricals.isNotEmpty
+                  ? freshHour.equityHistoricals.last
+                  : null;
+              _resetRobinhoodLiveBaseline(
+                anchorEquity:
+                    freshLast?.adjustedCloseEquity ?? freshLast?.closeEquity,
+              );
+            }
           });
 
           newRandom = (random.nextDouble() * maxDelay).toInt();
           debugPrint('refreshFutures scheduled in $newRandom');
           Future.delayed(Duration(milliseconds: newRandom), () async {
-            if (!mounted) return;
+            if (!mounted || widget.brokerageUser?.refreshEnabled != true) {
+              return;
+            }
             // setState(() {
             if (futuresAccountId == null && account != null) {
               var accounts = await (widget.service! as RobinhoodService)
@@ -3489,7 +3586,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
         var newRandom = (random.nextDouble() * maxDelay).toInt();
         debugPrint('refreshOptionMarketData scheduled in $newRandom');
         Future.delayed(Duration(milliseconds: newRandom), () async {
-          if (!mounted) return;
+          if (!mounted || widget.brokerageUser?.refreshEnabled != true) return;
           await widget.service!.refreshOptionMarketData(
               widget.brokerageUser!,
               Provider.of<OptionPositionStore>(context, listen: false),
@@ -3499,7 +3596,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
         newRandom = (random.nextDouble() * maxDelay).toInt();
         debugPrint('refreshPositionQuote scheduled in $newRandom');
         Future.delayed(Duration(milliseconds: newRandom), () async {
-          if (!mounted) return;
+          if (!mounted || widget.brokerageUser?.refreshEnabled != true) return;
           await widget.service!.refreshPositionQuote(
               widget.brokerageUser!,
               Provider.of<InstrumentPositionStore>(context, listen: false),
@@ -3509,7 +3606,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
         newRandom = (random.nextDouble() * maxDelay).toInt();
         debugPrint('getPortfolios scheduled in $newRandom');
         Future.delayed(Duration(milliseconds: newRandom), () async {
-          if (!mounted) return;
+          if (!mounted || widget.brokerageUser?.refreshEnabled != true) return;
           await widget.service!.getPortfolios(widget.brokerageUser!,
               Provider.of<PortfolioStore>(context, listen: false));
         });
@@ -3517,7 +3614,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
         newRandom = (random.nextDouble() * maxDelay).toInt();
         debugPrint('refreshNummusHoldings scheduled in $newRandom');
         Future.delayed(Duration(milliseconds: newRandom), () async {
-          if (!mounted) return;
+          if (!mounted || widget.brokerageUser?.refreshEnabled != true) return;
           await widget.service!.refreshNummusHoldings(
             widget.brokerageUser!,
             Provider.of<ForexHoldingStore>(context, listen: false),
@@ -3668,6 +3765,694 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
       optionFilters = settings['optionFilters'];
       positionFilters = settings['positionFilters'];
     });
+  }
+
+  void _syncRobinhoodStreamerForRefreshSetting() {
+    final user = widget.brokerageUser;
+    if (user == null || _isAggregateMode() || !user.refreshEnabled) {
+      if (_rhStreamer != null || _schwabEquityTickSub != null) {
+        _stopRobinhoodStreamer();
+        if (mounted) {
+          _rhStreamerState = RobinhoodStreamerState.paused;
+          _rhBadgeRevision.value++;
+        }
+        _updateRefreshTimerInterval();
+      }
+      return;
+    }
+    if (user.source == BrokerageSource.schwab) {
+      _attachSchwabStreamerIfAvailable();
+      return;
+    }
+    if (user.source != BrokerageSource.robinhood) {
+      if (_rhStreamer != null) {
+        _stopRobinhoodStreamer();
+      }
+      return;
+    }
+    if (_rhStreamer == null) {
+      _startRobinhoodStreamerIfApplicable();
+    }
+  }
+
+  void _attachSchwabStreamerIfAvailable() {
+    if (_schwabEquityTickSub != null) return;
+    final instances = SchwabStreamerService.activeInstances;
+    if (instances.isEmpty) {
+      _rhStreamerState = RobinhoodStreamerState.disconnected;
+      return;
+    }
+    final schwab = instances.first;
+    _schwabStateSub = schwab.stateChanges.listen((s) {
+      if (!mounted) return;
+      _rhStreamerState = switch (s) {
+        SchwabStreamerState.connected => RobinhoodStreamerState.connected,
+        SchwabStreamerState.connecting ||
+        SchwabStreamerState.authenticating =>
+          RobinhoodStreamerState.connecting,
+        SchwabStreamerState.error => RobinhoodStreamerState.error,
+        SchwabStreamerState.disconnected => RobinhoodStreamerState.disconnected,
+      };
+      _rhBadgeRevision.value++;
+      _updateRefreshTimerInterval();
+    });
+    _schwabEquityTickSub = schwab.throttledEquityQuotes.listen((tick) {
+      if (!mounted) return;
+      final price = tick.lastPrice;
+      final sym = tick.symbol.toUpperCase();
+      if (price != null && price > 0 && sym.isNotEmpty) {
+        _rhTradeTickCount++;
+        _triggerRhBadgePulse();
+        _recordLiveTradePrice('EQ:$sym', price);
+      }
+      _rhLastTickSymbol = sym;
+      _rhLiveTickCount++;
+      _rhBadgeRevision.value++;
+    });
+  }
+
+  void _startRobinhoodStreamerIfApplicable() {
+    final user = widget.brokerageUser;
+    if (user == null ||
+        user.source != BrokerageSource.robinhood ||
+        _isAggregateMode()) {
+      return;
+    }
+    if (!user.refreshEnabled) {
+      _rhStreamerState = RobinhoodStreamerState.paused;
+      return;
+    }
+    if (_rhStreamer != null) return;
+    final streamer = RobinhoodStreamerService();
+    _rhStreamer = streamer;
+    _rhStreamerStateSub = streamer.stateChanges.listen((state) {
+      if (!mounted) return;
+      _rhStreamerState = state;
+      _rhBadgeRevision.value++;
+      _updateRefreshTimerInterval();
+    });
+    _rhEquityTickSub = streamer.throttledEquityQuotes.listen((tick) {
+      if (!mounted) return;
+      try {
+        final tradePrice = tick.lastPrice;
+        final sym = tick.symbol.toUpperCase();
+        if (tradePrice != null && tradePrice > 0) {
+          final quoteStore = Provider.of<QuoteStore>(context, listen: false);
+          final existing = quoteStore.items.firstWhereOrNull(
+            (q) => q.symbol.toUpperCase() == sym,
+          );
+          if (existing != null && existing.lastTradePrice != tradePrice) {
+            final updated = Quote(
+              askPrice: tick.askPrice ?? existing.askPrice,
+              askSize: tick.askSize ?? existing.askSize,
+              bidPrice: tick.bidPrice ?? existing.bidPrice,
+              bidSize: tick.bidSize ?? existing.bidSize,
+              lastTradePrice: tradePrice,
+              lastExtendedHoursTradePrice: existing.lastExtendedHoursTradePrice,
+              previousClose: existing.previousClose,
+              adjustedPreviousClose: existing.adjustedPreviousClose,
+              previousCloseDate: existing.previousCloseDate,
+              symbol: existing.symbol,
+              tradingHalted: existing.tradingHalted,
+              hasTraded: existing.hasTraded,
+              lastTradePriceSource: existing.lastTradePriceSource,
+              updatedAt: tick.timestamp,
+              instrument: existing.instrument,
+              instrumentId: existing.instrumentId,
+            );
+            quoteStore.addOrUpdate(updated);
+            // O(1) lookup via cached symbol index
+            final indexedPos = _rhEquityPositionIndex[sym];
+            if (indexedPos != null && indexedPos.instrumentObj != null) {
+              indexedPos.instrumentObj!.quoteObj = updated;
+              final eqStore =
+                  Provider.of<InstrumentPositionStore>(context, listen: false);
+              eqStore.update(indexedPos);
+            }
+          }
+          _rhTradeTickCount++;
+          _triggerRhBadgePulse();
+          _recordLiveTradePrice('EQ:$sym', tradePrice);
+        }
+        _rhLastTickSymbol = sym;
+      } catch (_) {}
+      _rhLiveTickCount++;
+      _rhBadgeRevision.value++;
+    });
+    _rhOptionTickSub = streamer.throttledOptionQuotes.listen((tick) {
+      if (!mounted) return;
+      try {
+        final sym = tick.symbol.toUpperCase();
+        // Track Trade-only last prints (never mix bid/ask markPrice midpoints)
+        final tradePrice = tick.lastPrice;
+        if (tradePrice != null && tradePrice > 0) {
+          _rhTradeTickCount++;
+          _triggerRhBadgePulse();
+          _recordLiveTradePrice('OPT:$sym', tradePrice);
+        }
+        // Propagate live trade price & Greeks into OptionPositionStore so
+        // OptionPositionsWidget and PortfolioAllocationWidget update live.
+        final instId = _rhOptionSymbolIndex[sym];
+        if (instId != null) {
+          final optStore =
+              Provider.of<OptionPositionStore>(context, listen: false);
+          final agg = optStore.items.firstWhereOrNull(
+            (p) => p.optionInstrument?.id == instId,
+          );
+          final existing = agg?.optionInstrument?.optionMarketData;
+          if (agg != null && existing != null) {
+            final nextLast = tradePrice ?? existing.lastTradePrice;
+            final nextDelta = tick.delta ?? existing.delta;
+            final nextIv = tick.impliedVolatility ?? existing.impliedVolatility;
+            final changed = (nextLast != existing.lastTradePrice) ||
+                (nextDelta != existing.delta) ||
+                (nextIv != existing.impliedVolatility);
+            if (changed) {
+              agg.optionInstrument!.optionMarketData = OptionMarketData(
+                existing.adjustedMarkPrice,
+                tick.askPrice ?? existing.askPrice,
+                existing.askSize,
+                tick.bidPrice ?? existing.bidPrice,
+                existing.bidSize,
+                existing.breakEvenPrice,
+                existing.highPrice,
+                existing.instrument,
+                existing.instrumentId,
+                nextLast,
+                existing.lastTradeSize,
+                existing.lowPrice,
+                tick.markPrice ?? existing.markPrice,
+                existing.openInterest,
+                existing.previousCloseDate,
+                existing.previousClosePrice,
+                existing.volume,
+                existing.symbol,
+                existing.occSymbol,
+                existing.chanceOfProfitLong,
+                existing.chanceOfProfitShort,
+                nextDelta,
+                tick.gamma ?? existing.gamma,
+                nextIv,
+                tick.rho ?? existing.rho,
+                tick.theta ?? existing.theta,
+                tick.vega ?? existing.vega,
+                existing.highFillRateBuyPrice,
+                existing.highFillRateSellPrice,
+                existing.lowFillRateBuyPrice,
+                existing.lowFillRateSellPrice,
+                tick.timestamp,
+              );
+              optStore.update(agg);
+            }
+          }
+        }
+        _rhLastTickSymbol = sym;
+      } catch (_) {}
+      _rhLiveTickCount++;
+      _rhBadgeRevision.value++;
+    });
+    _rhCandleSub = streamer.chartBars.listen((bar) {
+      if (!mounted) return;
+      final close = bar.close;
+      if (close != null && close > 0) {
+        _rhLastTickSymbol = bar.symbol;
+      }
+      _rhLiveTickCount++;
+      _rhBadgeRevision.value++;
+    });
+    _rhFuturesTickSub = streamer.throttledFuturesQuotes.listen((tick) {
+      if (!mounted) return;
+      try {
+        final tradePrice = tick.lastPrice;
+        final sym = _normalizeFuturesBaseSymbol(tick.symbol);
+        if (tradePrice != null && tradePrice > 0 && sym.isNotEmpty) {
+          _rhTradeTickCount++;
+          _recordLiveTradePrice('FUT:$sym', tradePrice);
+          // Update FuturesPositionStore only when the trade price actually changed
+          final futStore =
+              Provider.of<FuturesPositionStore>(context, listen: false);
+          bool changed = false;
+          final updatedItems = futStore.items.map((item) {
+            if (item is Map && item['contract'] is Map) {
+              final contract = item['contract'] as Map;
+              final itemSym = _normalizeFuturesBaseSymbol(
+                contract['symbol']?.toString() ?? '',
+              );
+              if (itemSym == sym && item['lastTradePrice'] != tradePrice) {
+                changed = true;
+                final copy = Map<String, dynamic>.from(item);
+                copy['lastTradePrice'] = tradePrice;
+                final qty =
+                    double.tryParse(copy['quantity']?.toString() ?? '') ?? 0.0;
+                final mult =
+                    double.tryParse(contract['multiplier']?.toString() ?? '') ??
+                        1.0;
+                final avg =
+                    double.tryParse(copy['avgTradePrice']?.toString() ?? '');
+                if (avg != null) {
+                  copy['openPnlCalc'] = (tradePrice - avg) * qty * mult;
+                  copy['notionalValue'] = tradePrice * qty.abs() * mult;
+                }
+                final prevClose = copy['previousClosePrice'];
+                final realized =
+                    double.tryParse(copy['realizedPnl']?.toString() ?? '') ??
+                        0.0;
+                if (prevClose is double) {
+                  copy['dayPnlCalc'] =
+                      (tradePrice - prevClose) * qty * mult + realized;
+                }
+                return copy;
+              }
+            }
+            return item;
+          }).toList();
+          if (changed) {
+            futStore.set(updatedItems);
+          }
+        }
+        _rhLastTickSymbol = tick.symbol.toUpperCase();
+      } catch (_) {}
+      _rhLiveTickCount++;
+      _rhBadgeRevision.value++;
+    });
+    _rhCryptoTickSub = streamer.throttledCryptoQuotes.listen((tick) {
+      if (!mounted) return;
+      try {
+        final tradePrice = tick.lastPrice;
+        final sym = tick.symbol.toUpperCase();
+        final code = sym.split('/').first.split('-').first.split(':').first;
+        if (tradePrice != null && tradePrice > 0) {
+          // Update ForexHoldingStore only when the trade price moves meaningfully
+          final forexStore =
+              Provider.of<ForexHoldingStore>(context, listen: false);
+          final holding = forexStore.items.firstWhereOrNull(
+            (h) => h.currencyCode.trim().toUpperCase() == code,
+          );
+          if (holding != null && holding.quoteObj != null) {
+            final existing = holding.quoteObj!;
+            final prevMark = existing.markPrice;
+            final movedMeaningfully = prevMark == null ||
+                (prevMark < 1.0
+                    ? (prevMark > 0 &&
+                        (tradePrice - prevMark).abs() / prevMark >= 0.0005)
+                    : (tradePrice - prevMark).abs() >= 0.01);
+            if (movedMeaningfully) {
+              holding.quoteObj = ForexQuote(
+                tick.askPrice ?? existing.askPrice,
+                tick.bidPrice ?? existing.bidPrice,
+                tradePrice,
+                existing.highPrice,
+                existing.lowPrice,
+                existing.openPrice,
+                existing.symbol,
+                existing.id,
+                tick.volume ?? existing.volume,
+                tick.timestamp,
+              );
+              forexStore.update(holding);
+            }
+          }
+          _rhTradeTickCount++;
+          _recordLiveTradePrice('CRYPTO:$code', tradePrice);
+        }
+        _rhLastTickSymbol = sym;
+      } catch (_) {}
+      _rhLiveTickCount++;
+      _rhBadgeRevision.value++;
+    });
+    streamer.connect(user);
+    _syncRobinhoodStreamSubscriptions();
+  }
+
+  void _syncRobinhoodStreamSubscriptions() {
+    final streamer = _rhStreamer;
+    if (streamer == null || !mounted) return;
+    try {
+      final eqStore =
+          Provider.of<InstrumentPositionStore>(context, listen: false);
+      _rhEquityPositionIndex.clear();
+      final symbols = <String>[];
+      for (final p in eqStore.items) {
+        final s = p.instrumentObj?.symbol.trim().toUpperCase() ?? '';
+        if (s.isNotEmpty) {
+          _rhEquityPositionIndex[s] = p;
+          if (symbols.length < 15) symbols.add(s);
+        }
+      }
+      final desiredSet = symbols.toSet();
+      final stale =
+          _rhOwnedEquitySymbols.where((s) => !desiredSet.contains(s)).toList();
+      if (stale.isNotEmpty) {
+        streamer.unsubscribeEquities(stale);
+        _rhOwnedEquitySymbols.removeAll(stale);
+      }
+      if (symbols.isNotEmpty) {
+        _rhOwnedEquitySymbols.addAll(desiredSet);
+        streamer.subscribeEquities(symbols);
+        streamer.subscribeCandles(['${symbols.first}{=5m}']);
+      }
+    } catch (_) {}
+    try {
+      final optStore = Provider.of<OptionPositionStore>(context, listen: false);
+      _rhOptionSymbolIndex.clear();
+      final optSymbols = <String>[];
+      for (final agg in optStore.items) {
+        final inst = agg.optionInstrument;
+        if (inst == null) continue;
+        final dxSym = _formatDxLinkOptionSymbol(inst);
+        if (dxSym != null && _rhOptionSymbolIndex.length < 10) {
+          _rhOptionSymbolIndex[dxSym] = inst.id;
+          optSymbols.add(dxSym);
+        }
+      }
+      if (optSymbols.isNotEmpty) {
+        streamer.subscribeOptions(optSymbols);
+      }
+    } catch (_) {}
+    try {
+      final futStore =
+          Provider.of<FuturesPositionStore>(context, listen: false);
+      final futSymbols = <String>[];
+      for (final item in futStore.items) {
+        if (item is Map && item['contract'] is Map) {
+          final sym = item['contract']['symbol']?.toString().trim() ?? '';
+          if (sym.isNotEmpty) futSymbols.add(sym);
+        }
+      }
+      if (futSymbols.isNotEmpty) {
+        streamer.subscribeFutures(futSymbols.take(10));
+      }
+    } catch (_) {}
+    try {
+      final forexStore = Provider.of<ForexHoldingStore>(context, listen: false);
+      final cryptoSymbols = forexStore.items
+          .where((h) => (h.quantity ?? 0).abs() > 1e-9)
+          .map((h) => h.currencyCode.trim().toUpperCase())
+          .where((c) => c.isNotEmpty)
+          .map((c) {
+            if (c.contains(':')) return c;
+            final base = c.contains('/') || c.contains('-') ? c : '$c/USD';
+            return '$base:CXBITS';
+          })
+          .take(10)
+          .toList();
+      if (cryptoSymbols.isNotEmpty) {
+        streamer.subscribeCrypto(cryptoSymbols);
+      }
+    } catch (_) {}
+  }
+
+  void _recordLiveTradePrice(
+    String key,
+    double price, {
+    double maxDeviation = 0.05,
+  }) {
+    if (price.isNaN || price.isInfinite || price <= 0) return;
+
+    // Anchor baseline equity to the active chart span's REST snapshot
+    final histStore =
+        Provider.of<PortfolioHistoricalsStore>(context, listen: false);
+    if (_rhBaselineEquity == null && histStore.items.isNotEmpty) {
+      final activeSpan = convertChartSpanFilter(chartDateSpanFilter);
+      final activeSeries = histStore.items.firstWhereOrNull(
+            (s) => s.span == activeSpan,
+          ) ??
+          histStore.items.first;
+      final last = activeSeries.equityHistoricals.isNotEmpty
+          ? activeSeries.equityHistoricals.last
+          : null;
+      _rhBaselineEquity = last?.adjustedCloseEquity ?? last?.closeEquity;
+    }
+
+    final baseline = _rhBaselinePrice[key];
+    if (baseline == null) {
+      _rhBaselinePrice[key] = price;
+      _rhLatestTradePrice[key] = price;
+      return;
+    }
+
+    // Guard against bad/stale outlier prints (> maxDeviation from session baseline)
+    if ((price - baseline).abs() / baseline > maxDeviation) {
+      return;
+    }
+
+    _rhLatestTradePrice[key] = price;
+    // Coalesce chart repaints to at most 1 Hz during bursts
+    _scheduleChartFlush();
+  }
+
+  void _scheduleChartFlush() {
+    _rhChartFlushPending = true;
+    if (_rhChartFlushTimer != null) return;
+    _rhChartFlushTimer = Timer(const Duration(seconds: 1), () {
+      _rhChartFlushTimer = null;
+      if (!mounted || !_rhChartFlushPending) return;
+      _rhChartFlushPending = false;
+      try {
+        final histStore =
+            Provider.of<PortfolioHistoricalsStore>(context, listen: false);
+        _recomputeLivePortfolioEquity(histStore);
+      } catch (_) {}
+    });
+  }
+
+  void _triggerRhBadgePulse() {
+    _rhPulseActive = true;
+    _rhPulseTimer?.cancel();
+    _rhPulseTimer = Timer(const Duration(milliseconds: 180), () {
+      if (!mounted) return;
+      _rhPulseActive = false;
+      _rhBadgeRevision.value++;
+    });
+  }
+
+  String? _formatDxLinkOptionSymbol(OptionInstrument inst) {
+    return RobinhoodStreamerService.formatOptionSymbol(
+      chainSymbol: inst.chainSymbol,
+      expirationDate: inst.expirationDate,
+      strikePrice: inst.strikePrice,
+      type: inst.type,
+    );
+  }
+
+  void _recomputeLivePortfolioEquity(PortfolioHistoricalsStore histStore) {
+    final baseEquity = _rhBaselineEquity;
+    if (baseEquity == null || baseEquity <= 0) return;
+
+    double totalDelta = 0.0;
+
+    // Equities (scoped to the selected account)
+    final selectedAccountNumber = account?.accountNumber;
+    try {
+      final eqStore =
+          Provider.of<InstrumentPositionStore>(context, listen: false);
+      for (final pos in eqStore.items) {
+        if (selectedAccountNumber != null &&
+            pos.accountNumber != selectedAccountNumber) {
+          continue;
+        }
+        final sym = (pos.instrumentObj?.symbol ?? '').trim().toUpperCase();
+        if (sym.isEmpty) continue;
+        final key = 'EQ:$sym';
+        final base = _rhBaselinePrice[key];
+        final latest = _rhLatestTradePrice[key];
+        if (base == null || latest == null) continue;
+        totalDelta += (latest - base) * (pos.quantity ?? 0.0);
+      }
+    } catch (_) {}
+
+    // Futures (using explicit contract multiplier)
+    try {
+      final futStore =
+          Provider.of<FuturesPositionStore>(context, listen: false);
+      for (final raw in futStore.items) {
+        if (raw is! Map) continue;
+        final contract = raw['contract'];
+        if (contract is! Map) continue;
+        final sym = _normalizeFuturesBaseSymbol(
+          contract['symbol']?.toString() ?? '',
+        );
+        if (sym.isEmpty) continue;
+        final key = 'FUT:$sym';
+        final base = _rhBaselinePrice[key];
+        final latest = _rhLatestTradePrice[key];
+        if (base == null || latest == null) continue;
+        final qty = double.tryParse(raw['quantity']?.toString() ?? '0') ?? 0.0;
+        final mult =
+            double.tryParse(contract['multiplier']?.toString() ?? '1') ?? 1.0;
+        totalDelta += (latest - base) * qty * (mult > 0 ? mult : 1.0);
+      }
+    } catch (_) {}
+
+    // Crypto (24/7 holdings)
+    try {
+      final forexStore = Provider.of<ForexHoldingStore>(context, listen: false);
+      for (final holding in forexStore.items) {
+        final qty = holding.quantity ?? 0.0;
+        if (qty.abs() < 1e-9) continue;
+        final code = holding.currencyCode.trim().toUpperCase();
+        if (code.isEmpty) continue;
+        final key = 'CRYPTO:$code';
+        final base = _rhBaselinePrice[key];
+        final latest = _rhLatestTradePrice[key];
+        if (base == null || latest == null) continue;
+        totalDelta += (latest - base) * qty;
+      }
+    } catch (_) {}
+
+    // Options (contract multiplier, typically 100x; scoped to selected account)
+    try {
+      final optStore = Provider.of<OptionPositionStore>(context, listen: false);
+      for (final agg in optStore.items) {
+        if (selectedAccountNumber != null &&
+            agg.account.isNotEmpty &&
+            !agg.account.contains(selectedAccountNumber)) {
+          continue;
+        }
+        // Only apply live deltas for single-leg option positions (multi-leg
+        // spreads populate optionInstrument from legs.first only).
+        if (agg.legs.length != 1) continue;
+        final inst = agg.optionInstrument;
+        if (inst == null) continue;
+        final dxSym = _formatDxLinkOptionSymbol(inst);
+        if (dxSym == null) continue;
+        final key = 'OPT:$dxSym';
+        final base = _rhBaselinePrice[key];
+        final latest = _rhLatestTradePrice[key];
+        if (base == null || latest == null) continue;
+        final mult = agg.tradeValueMultiplier ?? 100.0;
+        final sign = agg.direction == 'credit' ? -1.0 : 1.0;
+        final qty = (agg.quantity ?? 0.0) * sign;
+        totalDelta += (latest - base) * qty * mult;
+      }
+    } catch (_) {}
+
+    _rhLastLiveDelta = totalDelta;
+    histStore.setLiveEquityValue(baseEquity + totalDelta);
+    _rhBadgeRevision.value++;
+  }
+
+  String _normalizeFuturesBaseSymbol(String symbol) {
+    final upper = symbol.trim().toUpperCase();
+    final colonIndex = upper.indexOf(':');
+    return colonIndex == -1 ? upper : upper.substring(0, colonIndex);
+  }
+
+  void _resetRobinhoodLiveBaseline({double? anchorEquity}) {
+    _rhBaselineEquity =
+        (anchorEquity != null && anchorEquity > 0) ? anchorEquity : null;
+    _rhLastLiveDelta = 0.0;
+    _rhBaselinePrice.clear();
+    _rhLatestTradePrice.clear();
+  }
+
+  void _stopRobinhoodStreamer() {
+    _rhStreamerStateSub?.cancel();
+    _rhStreamerStateSub = null;
+    _rhEquityTickSub?.cancel();
+    _rhEquityTickSub = null;
+    _rhOptionTickSub?.cancel();
+    _rhOptionTickSub = null;
+    _rhFuturesTickSub?.cancel();
+    _rhFuturesTickSub = null;
+    _rhCryptoTickSub?.cancel();
+    _rhCryptoTickSub = null;
+    _rhCandleSub?.cancel();
+    _rhCandleSub = null;
+    _schwabStateSub?.cancel();
+    _schwabStateSub = null;
+    _schwabEquityTickSub?.cancel();
+    _schwabEquityTickSub = null;
+    _rhPulseTimer?.cancel();
+    _rhPulseTimer = null;
+    _rhChartFlushTimer?.cancel();
+    _rhChartFlushTimer = null;
+    _rhChartFlushPending = false;
+    _rhStreamer?.dispose();
+    _rhStreamer = null;
+    _rhOwnedEquitySymbols.clear();
+    _resetRobinhoodLiveBaseline();
+  }
+
+  Widget _buildRobinhoodStreamBadge(BuildContext context) {
+    return ValueListenableBuilder<int>(
+      valueListenable: _rhBadgeRevision,
+      builder: (context, _, __) {
+        final showBalances = Provider.of<AccountStore>(context).showBalances;
+        final deltaText = showBalances && _rhLastLiveDelta.abs() >= 0.005
+            ? ', Δ ${_rhLastLiveDelta >= 0 ? '+' : '-'}\$${_rhLastLiveDelta.abs().toStringAsFixed(2)}'
+            : '';
+        final (Color color, String label) = switch (_rhStreamerState) {
+          RobinhoodStreamerState.connected => (
+              Colors.green,
+              _rhLiveTickCount > 0
+                  ? 'Live (${_connectedRefreshInterval.inSeconds}s sync) • $_rhLiveTickCount ticks ($_rhTradeTickCount trades${_rhLastTickSymbol != null ? ', last $_rhLastTickSymbol' : ''}$deltaText)'
+                  : 'Live (${_connectedRefreshInterval.inSeconds}s sync)',
+            ),
+          RobinhoodStreamerState.connecting ||
+          RobinhoodStreamerState.authenticating ||
+          RobinhoodStreamerState.reconnecting =>
+            (Colors.amber, 'Connecting…'),
+          RobinhoodStreamerState.paused => (
+              Colors.grey,
+              widget.brokerageUser?.refreshEnabled == false
+                  ? 'Off (Refresh Market Data disabled)'
+                  : 'Paused',
+            ),
+          RobinhoodStreamerState.error ||
+          RobinhoodStreamerState.disconnected =>
+            (
+              Colors.grey,
+              'REST (${_fallbackRefreshInterval.inSeconds}s fallback)'
+            ),
+        };
+        return Semantics(
+          label: 'Market data feed status: $label',
+          button: true,
+          child: Tooltip(
+            message: label,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(12),
+              onTap: () {
+                HapticFeedback.selectionClick();
+                ScaffoldMessenger.of(context)
+                  ..removeCurrentSnackBar()
+                  ..showSnackBar(
+                    SnackBar(
+                      content: Text('Market data feed: $label'),
+                      behavior: SnackBarBehavior.floating,
+                      duration: const Duration(seconds: 2),
+                    ),
+                  );
+              },
+              child: Padding(
+                padding: const EdgeInsets.all(4),
+                child: AnimatedScale(
+                  scale: _rhPulseActive ? 1.35 : 1.0,
+                  duration: const Duration(milliseconds: 120),
+                  child: Container(
+                    width: 8,
+                    height: 8,
+                    decoration: BoxDecoration(
+                      color: color,
+                      shape: BoxShape.circle,
+                      boxShadow: [
+                        BoxShadow(
+                          color: color.withValues(
+                              alpha: _rhPulseActive ? 0.75 : 0.45),
+                          blurRadius: _rhPulseActive ? 7 : 4,
+                          spreadRadius: _rhPulseActive ? 2 : 1,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
   }
 
   /*
