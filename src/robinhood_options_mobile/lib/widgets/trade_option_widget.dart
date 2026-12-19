@@ -24,7 +24,9 @@ import 'package:robinhood_options_mobile/services/ibrokerage_service.dart';
 import 'package:robinhood_options_mobile/services/tax_optimization_service.dart';
 import 'package:robinhood_options_mobile/model/schwab_order_preview.dart';
 import 'package:robinhood_options_mobile/main.dart' as app_main;
+import 'package:robinhood_options_mobile/services/extended_hours_liquidity_guard.dart';
 import 'package:robinhood_options_mobile/services/feature_access_service.dart';
+import 'package:robinhood_options_mobile/widgets/extended_hours_liquidity_badge.dart';
 import 'package:robinhood_options_mobile/services/schwab_service.dart';
 import 'package:robinhood_options_mobile/services/risk_circuit_breaker_service.dart';
 import 'package:robinhood_options_mobile/widgets/schwab_order_preview_card.dart';
@@ -82,6 +84,28 @@ class _TradeOptionWidgetState extends State<TradeOptionWidget> {
   String? _riskGuardWarning;
   SchwabOrderPreview? _schwabPreview;
   PreTradeWashSaleRisk? _preTradeWashSaleRisk;
+  late RiskCircuitBreakerService _riskCircuitBreakerService;
+
+  SpreadLiquidityAssessment _evaluateSpreadLiquidity() {
+    final md = widget.optionInstrument?.optionMarketData;
+    return _riskCircuitBreakerService.evaluateSpreadLiquidity(
+      bidPrice: md?.bidPrice,
+      askPrice: md?.askPrice,
+      isOption: true,
+      isPaperTrade: _isPaperTrade,
+      quantity: double.tryParse(quantityCtl.text),
+    );
+  }
+
+  void _applyLimitAtMidpoint(SpreadLiquidityAssessment assessment) {
+    final mid = assessment.midpoint;
+    if (mid == null || !mid.isFinite || mid <= 0) return;
+    setState(() {
+      orderType = 'Limit';
+      priceCtl.text = mid.toStringAsFixed(2);
+      _updateEstimates();
+    });
+  }
 
   @override
   void initState() {
@@ -89,6 +113,8 @@ class _TradeOptionWidgetState extends State<TradeOptionWidget> {
     positionType = widget.positionType;
     _isPaperTrade = widget.user.source == BrokerageSource.paper ||
         widget.initialIsPaperTrade;
+    _riskCircuitBreakerService =
+        widget.riskCircuitBreakerService ?? RiskCircuitBreakerService();
     widget.analytics.logScreenView(screenName: 'Trade Option');
 
     double price = widget.optionInstrument?.optionMarketData?.markPrice ?? 0.0;
@@ -108,6 +134,11 @@ class _TradeOptionWidgetState extends State<TradeOptionWidget> {
         context.read<OrderTemplateStore>().loadTemplates(user.uid);
       }
       _evaluatePreTradeWashSaleRisk();
+      if (widget.riskCircuitBreakerService == null) {
+        _riskCircuitBreakerService.loadConfig().then((_) {
+          if (mounted) setState(() {});
+        });
+      }
     });
   }
 
@@ -461,11 +492,20 @@ class _TradeOptionWidgetState extends State<TradeOptionWidget> {
 
   Widget _buildForm(BuildContext context) {
     final theme = Theme.of(context);
+    final spreadAssessment = _evaluateSpreadLiquidity();
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16.0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (spreadAssessment.shouldShowBanner) ...[
+            ExtendedHoursLiquidityBanner(
+              assessment: spreadAssessment,
+              orderType: orderType,
+              onSwitchToLimit: () => _applyLimitAtMidpoint(spreadAssessment),
+            ),
+            const SizedBox(height: 8),
+          ],
           // Order Side (Buy/Sell)
           SegmentedButton<String>(
             segments: const [
@@ -843,6 +883,23 @@ class _TradeOptionWidgetState extends State<TradeOptionWidget> {
             const SizedBox(height: 12),
             _buildPreTradeWashSaleBanner(context, _preTradeWashSaleRisk!),
           ],
+          Builder(
+            builder: (context) {
+              final spreadAssessment = _evaluateSpreadLiquidity();
+              if (!spreadAssessment.shouldShowBanner) {
+                return const SizedBox.shrink();
+              }
+              return Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: ExtendedHoursLiquidityBanner(
+                  assessment: spreadAssessment,
+                  orderType: orderType,
+                  onSwitchToLimit: () =>
+                      _applyLimitAtMidpoint(spreadAssessment),
+                ),
+              );
+            },
+          ),
           if (_riskGuardWarning != null) ...[
             const SizedBox(height: 16),
             Container(
@@ -1037,6 +1094,29 @@ class _TradeOptionWidgetState extends State<TradeOptionWidget> {
                   Expanded(
                     child: Text(
                       "Order cannot be placed due to Schwab validation rejections. Please edit your order.",
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: theme.colorScheme.onErrorContainer,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            )
+          else if (_evaluateSpreadLiquidity().blocked)
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: theme.colorScheme.errorContainer,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                children: [
+                  Icon(Icons.block, color: theme.colorScheme.onErrorContainer),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      "Live option order blocked by wide bid-ask spread guardrail. Edit your order or wait for tighter liquidity.",
                       style: theme.textTheme.bodyMedium?.copyWith(
                         color: theme.colorScheme.onErrorContainer,
                         fontWeight: FontWeight.bold,
@@ -1411,6 +1491,25 @@ class _TradeOptionWidgetState extends State<TradeOptionWidget> {
 
     if (_isPaperTrade) {
       await _placePaperOrder();
+      return;
+    }
+
+    final spreadAssessment = _evaluateSpreadLiquidity();
+    if (spreadAssessment.blocked) {
+      if (mounted) {
+        setState(() {
+          placingOrder = false;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              spreadAssessment.warningMessage ??
+                  'Live option order blocked by wide bid-ask spread guardrail.',
+            ),
+            backgroundColor: Theme.of(context).colorScheme.error,
+          ),
+        );
+      }
       return;
     }
 

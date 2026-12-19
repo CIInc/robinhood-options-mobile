@@ -65,6 +65,15 @@ class RiskCircuitBreakerConfig {
   /// Recent trade sizes (notionals) in dollars used to compute the baseline average
   List<double> recentTradeSizes;
 
+  /// Maximum allowed equity bid-ask spread width (% of midpoint) before warning or blocking
+  double? maxBidAskSpreadPercent;
+
+  /// Maximum allowed option bid-ask spread width (% of midpoint) before warning or blocking
+  double? maxOptionBidAskSpreadPercent;
+
+  /// When true and risk circuit breakers are enabled, block live orders whose spread exceeds the threshold
+  bool blockOrdersOnWideSpread;
+
   RiskCircuitBreakerConfig({
     this.enabled = false,
     this.maxDailyLossAmount,
@@ -87,6 +96,9 @@ class RiskCircuitBreakerConfig {
     this.baselineTradeSize,
     List<DateTime>? recentCancelTimestamps,
     List<double>? recentTradeSizes,
+    this.maxBidAskSpreadPercent = 2.0,
+    this.maxOptionBidAskSpreadPercent = 10.0,
+    this.blockOrdersOnWideSpread = false,
   })  : recentCancelTimestamps = recentCancelTimestamps ?? [],
         recentTradeSizes = recentTradeSizes ?? [];
 
@@ -171,7 +183,16 @@ class RiskCircuitBreakerConfig {
             ? (json['recentTradeSizes'] as List)
                 .map((e) => (e as num).toDouble())
                 .toList()
-            : [];
+            : [],
+        maxBidAskSpreadPercent = json.containsKey('maxBidAskSpreadPercent')
+            ? (json['maxBidAskSpreadPercent'] as num?)?.toDouble()
+            : 2.0,
+        maxOptionBidAskSpreadPercent =
+            json.containsKey('maxOptionBidAskSpreadPercent')
+                ? (json['maxOptionBidAskSpreadPercent'] as num?)?.toDouble()
+                : 10.0,
+        blockOrdersOnWideSpread =
+            (json['blockOrdersOnWideSpread'] as bool?) ?? false;
 
   Map<String, dynamic> toJson() {
     return {
@@ -197,6 +218,9 @@ class RiskCircuitBreakerConfig {
       'recentCancelTimestamps':
           recentCancelTimestamps.map((e) => e.toIso8601String()).toList(),
       'recentTradeSizes': recentTradeSizes,
+      'maxBidAskSpreadPercent': maxBidAskSpreadPercent,
+      'maxOptionBidAskSpreadPercent': maxOptionBidAskSpreadPercent,
+      'blockOrdersOnWideSpread': blockOrdersOnWideSpread,
     };
   }
 
@@ -222,6 +246,9 @@ class RiskCircuitBreakerConfig {
     double? baselineTradeSize,
     List<DateTime>? recentCancelTimestamps,
     List<double>? recentTradeSizes,
+    double? maxBidAskSpreadPercent,
+    double? maxOptionBidAskSpreadPercent,
+    bool? blockOrdersOnWideSpread,
   }) {
     return RiskCircuitBreakerConfig(
       enabled: enabled ?? this.enabled,
@@ -251,6 +278,12 @@ class RiskCircuitBreakerConfig {
       recentCancelTimestamps:
           recentCancelTimestamps ?? List.from(this.recentCancelTimestamps),
       recentTradeSizes: recentTradeSizes ?? List.from(this.recentTradeSizes),
+      maxBidAskSpreadPercent:
+          maxBidAskSpreadPercent ?? this.maxBidAskSpreadPercent,
+      maxOptionBidAskSpreadPercent:
+          maxOptionBidAskSpreadPercent ?? this.maxOptionBidAskSpreadPercent,
+      blockOrdersOnWideSpread:
+          blockOrdersOnWideSpread ?? this.blockOrdersOnWideSpread,
     );
   }
 }

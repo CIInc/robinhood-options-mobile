@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- **Extended-Hours Bid-Ask Spread & Overnight Gap-Risk Execution Guard ([#380](https://github.com/CIInc/robinhood-options-mobile/issues/380), [docs](docs/risk-circuit-breakers.md)):** Added reusable `ExtendedHoursLiquidityGuard` (`lib/services/extended_hours_liquidity_guard.dart`) and `SpreadLiquidityBadge` / `ExtendedHoursLiquidityBanner` (`lib/widgets/extended_hours_liquidity_badge.dart`) with `MarketHours` session awareness, overnight gap-risk detection, estimated half-spread crossing cost (`1x` equity / `100x` options), 1-tap `Set Limit @ $<midpoint>` action, consolidated `Semantics`, and `320px` overflow safety; extended `RiskCircuitBreakerConfig` and `RiskCircuitBreakerService` with `maxBidAskSpreadPercent` (default `2.0%`), `maxOptionBidAskSpreadPercent` (default `10.0%`), `blockOrdersOnWideSpread` (default `false`), and `evaluateSpreadLiquidity()` (bypassed and labeled for Paper trades); wired live `RobinhoodStreamerService.throttledEquityQuotes` updates, banners, and live-order blocking into `TradeInstrumentWidget` (plus fixed faint AppBar subtitle color on light mode) and `TradeOptionWidget`; added `Wrap`-safe inline spread badges, indicative/closed-market session chip, and `Hide wide spreads (>10%)` filter toggle into `InstrumentOptionChainWidget`; added configuration controls in `RiskCircuitBreakerSettingsWidget`; and added unit/widget tests (`test/extended_hours_liquidity_guard_test.dart`).
+
 ## [0.75.0] - 2026-12-19
 
 ### Added
