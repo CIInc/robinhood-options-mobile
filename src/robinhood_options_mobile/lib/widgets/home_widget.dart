@@ -2278,11 +2278,17 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
                   key: ValueKey(
                       'portfolio-chart-${_isAggregateMode() ? 'all' : "${widget.brokerageUser?.userName ?? ""}-${Provider.of<AccountStore>(context, listen: false).selectedAccountNumber ?? ""}"}'),
                   brokerageUser: widget.brokerageUser!,
+                  service: widget.service,
                   chartDateSpanFilter: chartDateSpanFilter,
                   chartBoundsFilter: chartBoundsFilter,
                   onFilterChanged: (span, bounds) {
                     resetChart(span, bounds);
                   },
+                  analytics: widget.analytics,
+                  observer: widget.observer,
+                  generativeService: widget.generativeService,
+                  user: widget.user,
+                  userDocRef: widget.userDoc,
                 ),
               ),
             ),

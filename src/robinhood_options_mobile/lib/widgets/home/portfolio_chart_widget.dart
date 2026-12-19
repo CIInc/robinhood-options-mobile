@@ -17,22 +17,41 @@ import 'package:robinhood_options_mobile/model/portfolio_historicals_selection_s
 import 'package:robinhood_options_mobile/model/portfolio_historicals_store.dart';
 import 'package:robinhood_options_mobile/widgets/animated_price_text.dart';
 import 'package:robinhood_options_mobile/widgets/chart_time_series_widget.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_analytics/firebase_analytics.dart';
+import 'package:robinhood_options_mobile/model/user.dart';
+import 'package:robinhood_options_mobile/services/generative_service.dart';
+import 'package:robinhood_options_mobile/services/ibrokerage_service.dart';
+import 'package:robinhood_options_mobile/services/portfolio_window_attribution_service.dart';
 import 'package:robinhood_options_mobile/widgets/home/full_screen_portfolio_chart_widget.dart';
+import 'package:robinhood_options_mobile/widgets/portfolio/analytics/portfolio_window_attribution_sheet.dart';
 
 class PortfolioChartWidget extends StatefulWidget {
   final BrokerageUser brokerageUser;
+  final IBrokerageService? service;
   final ChartDateSpan chartDateSpanFilter;
   final Bounds chartBoundsFilter;
   final Function(ChartDateSpan, Bounds) onFilterChanged;
   final bool isFullScreen;
+  final FirebaseAnalytics? analytics;
+  final FirebaseAnalyticsObserver? observer;
+  final GenerativeService? generativeService;
+  final User? user;
+  final DocumentReference<User>? userDocRef;
 
   const PortfolioChartWidget({
     super.key,
     required this.brokerageUser,
+    this.service,
     required this.chartDateSpanFilter,
     required this.chartBoundsFilter,
     required this.onFilterChanged,
     this.isFullScreen = false,
+    this.analytics,
+    this.observer,
+    this.generativeService,
+    this.user,
+    this.userDocRef,
   });
 
   @override
@@ -44,6 +63,7 @@ class _PortfolioChartWidgetState extends State<PortfolioChartWidget> {
   late ChartDateSpan _chartDateSpanFilter;
   late Bounds _chartBoundsFilter;
   bool _showCandles = false;
+  DateTime? Function(double dx)? _domainResolver;
 
   @override
   void initState() {
@@ -227,8 +247,13 @@ class _PortfolioChartWidgetState extends State<PortfolioChartWidget> {
           changePercentInPeriod = 0.0;
         }
 
-        var provider = Provider.of<PortfolioHistoricalsSelectionStore>(context,
-            listen: false);
+        var provider = Provider.of<PortfolioHistoricalsSelectionStore>(context);
+        final activeRangeStart = provider.normalizedRangeStart;
+        final activeRangeEnd = provider.normalizedRangeEnd;
+        final isRangeActive = provider.isRangeActive &&
+            activeRangeStart != null &&
+            activeRangeEnd != null;
+
         TimeSeriesChart historicalChart = TimeSeriesChart(
           [
             charts.Series<EquityHistorical, DateTime>(
@@ -265,12 +290,18 @@ class _PortfolioChartWidgetState extends State<PortfolioChartWidget> {
             ]
           ],
           key: ValueKey('portfolio-history-$showBalances'),
-          animate: shouldAnimate,
+          animate:
+              shouldAnimate && !provider.rangeSelectionMode && !isRangeActive,
           zeroBound: false,
           open: open,
           close: close,
           showRangeAnnotationValues: showBalances,
           hidePrimaryMeasureAxisValues: !showBalances,
+          domainRangeStart: isRangeActive ? activeRangeStart.beginsAt : null,
+          domainRangeEnd: isRangeActive ? activeRangeEnd.beginsAt : null,
+          onDomainResolverReady: (resolver) {
+            _domainResolver = resolver;
+          },
           seriesLegend: (allHistoricals
                       .any((element) => element.openEquity! > 0) ||
                   allHistoricals.any((element) => element.openMarketValue! > 0))
@@ -287,7 +318,14 @@ class _PortfolioChartWidgetState extends State<PortfolioChartWidget> {
             if (model?.hasAnySelection ?? false) {
               HapticFeedback.selectionClick();
             }
-            provider.selectionChanged(model?.selectedDatum.first.datum);
+            final datum = (model?.selectedDatum.isNotEmpty ?? false)
+                ? model!.selectedDatum.first.datum as EquityHistorical?
+                : null;
+            if (provider.rangeSelectionMode && datum != null) {
+              provider.selectRangePoint(datum);
+            } else {
+              provider.selectionChanged(datum);
+            }
           },
           symbolRenderer: TextSymbolRenderer(() {
             firstHistorical = dataToShow.equityHistoricals[0];
@@ -329,7 +367,14 @@ class _PortfolioChartWidgetState extends State<PortfolioChartWidget> {
           Consumer<PortfolioHistoricalsSelectionStore>(
               builder: (context, value, child) {
             var selection = value.selection;
-            if (selection != null) {
+            final rStart = value.normalizedRangeStart;
+            final rEnd = value.normalizedRangeEnd;
+            if (value.isRangeActive && rStart != null && rEnd != null) {
+              final rOpen = rStart.adjustedOpenEquity ?? open;
+              final rClose = rEnd.adjustedCloseEquity ?? close;
+              changeInPeriod = rClose - rOpen;
+              changePercentInPeriod = rOpen > 0 ? (rClose / rOpen) - 1 : 0.0;
+            } else if (selection != null) {
               changeInPeriod = selection.adjustedCloseEquity! - open;
               changePercentInPeriod =
                   open > 0 ? selection.adjustedCloseEquity! / open - 1 : 0.0;
@@ -822,7 +867,11 @@ class _PortfolioChartWidgetState extends State<PortfolioChartWidget> {
                           ? Candlesticks(
                               candles: _generateCandles(allHistoricals),
                             )
-                          : historicalChart,
+                          : _wrapWithDragRangeSelector(
+                              child: historicalChart,
+                              historicals: allHistoricals,
+                              provider: provider,
+                            ),
                       if (showBalances)
                         Positioned(
                           top: 0,
@@ -848,7 +897,11 @@ class _PortfolioChartWidgetState extends State<PortfolioChartWidget> {
                         child: Padding(
                           padding:
                               const EdgeInsets.fromLTRB(10.0, 0.0, 10.0, 10.0),
-                          child: historicalChart,
+                          child: _wrapWithDragRangeSelector(
+                            child: historicalChart,
+                            historicals: allHistoricals,
+                            provider: provider,
+                          ),
                         )),
                     Positioned(
                       top: 0,
@@ -862,9 +915,15 @@ class _PortfolioChartWidgetState extends State<PortfolioChartWidget> {
                               builder: (context) =>
                                   FullScreenPortfolioChartWidget(
                                 brokerageUser: widget.brokerageUser,
+                                service: widget.service,
                                 chartDateSpanFilter: widget.chartDateSpanFilter,
                                 chartBoundsFilter: widget.chartBoundsFilter,
                                 onFilterChanged: widget.onFilterChanged,
+                                analytics: widget.analytics,
+                                observer: widget.observer,
+                                generativeService: widget.generativeService,
+                                user: widget.user,
+                                userDocRef: widget.userDocRef,
                               ),
                             ),
                           );
@@ -873,6 +932,90 @@ class _PortfolioChartWidgetState extends State<PortfolioChartWidget> {
                     ),
                   ],
                 ),
+          Padding(
+            padding:
+                const EdgeInsets.symmetric(horizontal: 10.0, vertical: 2.0),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                FilterChip(
+                  avatar: const Icon(Icons.date_range_rounded, size: 16),
+                  label: Text(
+                    provider.rangeSelectionMode
+                        ? (isRangeActive ? 'Range selected' : 'Drag to select')
+                        : 'Select range',
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                  selected: provider.rangeSelectionMode,
+                  visualDensity: VisualDensity.compact,
+                  onSelected: (selected) {
+                    HapticFeedback.selectionClick();
+                    provider.setRangeSelectionMode(selected);
+                  },
+                ),
+                ActionChip(
+                  avatar: const Icon(Icons.insights_rounded, size: 16),
+                  label: const Text(
+                    'Why it moved?',
+                    style: TextStyle(fontSize: 12),
+                  ),
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () {
+                    HapticFeedback.lightImpact();
+                    final startPt =
+                        isRangeActive ? activeRangeStart : firstHistorical!;
+                    final endPt = isRangeActive
+                        ? activeRangeEnd
+                        : (provider.selection ?? lastHistorical!);
+                    if (startPt.beginsAt == null || endPt.beginsAt == null) {
+                      return;
+                    }
+                    final rawStart = startPt.beginsAt!;
+                    final rawEnd = endPt.beginsAt!;
+                    final utcStart = (dataToShow.useNewHp == true)
+                        ? PortfolioWindowAttributionService
+                            .easternWallClockToUtc(rawStart)
+                        : rawStart.toUtc();
+                    final utcEnd = (dataToShow.useNewHp == true)
+                        ? PortfolioWindowAttributionService
+                            .easternWallClockToUtc(rawEnd)
+                        : rawEnd.toUtc();
+                    PortfolioWindowAttributionSheet.show(
+                      context,
+                      brokerageUser: widget.brokerageUser,
+                      service: widget.service,
+                      startTime: utcStart,
+                      endTime: utcEnd,
+                      startEquity: startPt.adjustedOpenEquity ?? open,
+                      endEquity: endPt.adjustedCloseEquity ?? close,
+                      chartDateSpan: _chartDateSpanFilter,
+                      bounds: _chartBoundsFilter,
+                      analytics: widget.analytics,
+                      observer: widget.observer,
+                      generativeService: widget.generativeService,
+                      user: widget.user,
+                      userDocRef: widget.userDocRef,
+                    );
+                  },
+                ),
+                if (isRangeActive)
+                  ActionChip(
+                    avatar: const Icon(Icons.close_rounded, size: 14),
+                    label: const Text(
+                      'Clear',
+                      style: TextStyle(fontSize: 12),
+                    ),
+                    visualDensity: VisualDensity.compact,
+                    onPressed: () {
+                      HapticFeedback.selectionClick();
+                      provider.clearRange(exitMode: true);
+                    },
+                  ),
+              ],
+            ),
+          ),
           SizedBox(
               height: 56,
               child: ListView.builder(
@@ -901,6 +1044,73 @@ class _PortfolioChartWidgetState extends State<PortfolioChartWidget> {
     );
   }
 
+  Widget _wrapWithDragRangeSelector({
+    required Widget child,
+    required List<EquityHistorical> historicals,
+    required PortfolioHistoricalsSelectionStore provider,
+  }) {
+    if (!provider.rangeSelectionMode || historicals.isEmpty) {
+      return child;
+    }
+
+    EquityHistorical pointForDx(double dx, double width) {
+      final resolver = _domainResolver;
+      if (resolver != null) {
+        final domainTime = resolver(dx);
+        if (domainTime != null) {
+          EquityHistorical nearest = historicals.first;
+          int bestDiff = -1;
+          for (final bar in historicals) {
+            final ts = bar.beginsAt;
+            if (ts == null) continue;
+            final diff = (ts.difference(domainTime).inMilliseconds).abs();
+            if (bestDiff < 0 || diff < bestDiff) {
+              bestDiff = diff;
+              nearest = bar;
+            }
+          }
+          return nearest;
+        }
+      }
+      final safeWidth = width <= 0 ? 1.0 : width;
+      final ratio = (dx / safeWidth).clamp(0.0, 1.0);
+      final idx = (ratio * (historicals.length - 1)).round();
+      return historicals[idx];
+    }
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        return Listener(
+          behavior: HitTestBehavior.opaque,
+          onPointerDown: (event) {
+            HapticFeedback.selectionClick();
+            provider.beginDragRange(
+              pointForDx(event.localPosition.dx, width),
+            );
+          },
+          onPointerMove: (event) {
+            provider.updateDragRange(
+              pointForDx(event.localPosition.dx, width),
+            );
+          },
+          onPointerUp: (_) {
+            HapticFeedback.selectionClick();
+          },
+          // Claim horizontal drag in the gesture arena so parent scroll views
+          // do not hijack the gesture mid-selection.
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onHorizontalDragStart: (_) {},
+            onHorizontalDragUpdate: (_) {},
+            onHorizontalDragEnd: (_) {},
+            child: AbsorbPointer(child: child),
+          ),
+        );
+      },
+    );
+  }
+
   Widget _buildChip(ChartDateSpan span) {
     return Padding(
       padding: const EdgeInsets.all(4.0),
@@ -910,6 +1120,9 @@ class _PortfolioChartWidgetState extends State<PortfolioChartWidget> {
         onSelected: (bool value) {
           if (value) {
             HapticFeedback.lightImpact();
+            Provider.of<PortfolioHistoricalsSelectionStore>(context,
+                    listen: false)
+                .clearRange();
             setState(() {
               _chartDateSpanFilter = span;
             });
@@ -929,6 +1142,9 @@ class _PortfolioChartWidgetState extends State<PortfolioChartWidget> {
         onSelected: (bool value) {
           if (value) {
             HapticFeedback.lightImpact();
+            Provider.of<PortfolioHistoricalsSelectionStore>(context,
+                    listen: false)
+                .clearRange();
             setState(() {
               _chartBoundsFilter = bounds;
             });

@@ -84,6 +84,10 @@ For detailed file-by-file references, also consult [`.github/copilot-instruction
   cd src/robinhood_options_mobile/functions && npm run lint && npm run build && npm test
   ```
   *(Note: `functions/` enforces Google ESLint rules including `max-len <= 80`; use `npm run lint -- --fix` when needed.)*
+- **Live simulator inspection & UI verification (`flutter_dart-mcp-server`):**
+  - When a Flutter simulator/device is running, connect via `dtd` (`listDtdUris` → `connect`) instead of assuming there is no UI access.
+  - Use `hot_restart` / `hot_reload`, `get_runtime_errors`, `widget_inspector` (`get_widget_tree`), and `flutter_driver_command` (`tap`, `scroll`, `get_text`, `screenshot`) to inspect live state and verify fixes directly in the app.
+  - If driver `waitFor` / `tap` times out due to continuous home-screen animations, call `flutter_driver_command` with `command: "set_frame_sync", enabled: "false"` first.
 
 ---
 
