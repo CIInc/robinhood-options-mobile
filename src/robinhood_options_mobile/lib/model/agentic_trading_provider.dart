@@ -3478,6 +3478,7 @@ class AgenticTradingProvider with ChangeNotifier {
             side: action.toLowerCase(),
             orderType: 'market',
             marketPrice: price,
+            allowShort: false,
           );
           orderState = result.state;
           orderId = result.id;

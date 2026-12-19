@@ -42,7 +42,7 @@ This document outlines the planned features, enhancements, and delivery mileston
 
 **RealizeAlpha** is a professional-grade mobile trading and analytics platform designed for multi-account investing, quantitative derivatives risk modeling, and safety-first automated execution. This roadmap outlines current development priorities, upcoming release milestones, and completed platform capabilities.
 
-**Last reviewed:** December 18, 2026 · **Current app version:** 0.70.0+234
+**Last reviewed:** December 19, 2026 · **Current app version:** 0.70.1+236
 
 ### Quick Stats
 - **Completed checklist items:** 103 checked boxes (500+ sub-features)

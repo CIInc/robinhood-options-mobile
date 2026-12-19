@@ -242,14 +242,16 @@ def infer_roadmap_version(
     section_pattern = re.compile(
         r"^###\s+v(\d+)\.(\d+)\.(\d+)\s*:.*$", re.MULTILINE
     )
+    heading_boundary_pattern = re.compile(r"^#{1,3}\s+", re.MULTILINE)
     matches = list(section_pattern.finditer(roadmap_text))
     if not matches:
         return None
 
     best: tuple[tuple[int, int, int], str] | None = None
-    for idx, match in enumerate(matches):
+    for match in matches:
         start = match.end()
-        end = matches[idx + 1].start() if idx + 1 < len(matches) else len(roadmap_text)
+        next_heading = heading_boundary_pattern.search(roadmap_text, pos=start)
+        end = next_heading.start() if next_heading else len(roadmap_text)
         body = roadmap_text[start:end]
         ver_tuple = tuple(int(g) for g in match.groups())
         ver_str = f"{ver_tuple[0]}.{ver_tuple[1]}.{ver_tuple[2]}"
