@@ -75,6 +75,8 @@ SCRUB_PATTERNS = [
     (r"(?<!\w)(?:\+?\d{1,3}[\s.-]?)?\(?\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}(?!\w)", "[PHONE]"),
     # Dollar balances >= $1,000 (with or without commas, e.g. $44,488.32 or $104000)
     (r"\$\d{1,3}(?:,\d{3})+(?:\.\d{2})?|\$\d{4,}(?:\.\d{2})?", "[AMOUNT]"),
+    # Firebase / opaque user IDs (e.g. uid: LUNvWnggPjYHtfzekOOQyJyLZNl2)
+    (r"(?i)\buid\s*[:=]\s*[A-Za-z0-9_-]{16,}\b", "uid: [UID]"),
 ]
 
 VALID_PRIORITIES = {"P0", "P1", "P2", "P3"}
@@ -188,7 +190,9 @@ def build_compaction_prompt(messages: list[dict], channel: str) -> str:
         "You are compacting an engineering WhatsApp conversation into a "
         "structured DeveloperConversationBrief JSON object for RealizeAlpha.\n\n"
         "COMPACTION RULES (strict):\n"
-        "1. Do NOT reproduce, quote, or copy raw chat messages verbatim.\n"
+        "1. Do NOT dump raw chat transcripts verbatim. Brief, sanitized quotes "
+        "are allowed ONLY when they preserve critical context, decisions, or "
+        "exact technical phrasing.\n"
         "2. Discard greetings, chit-chat, reactions, emojis, and repetition.\n"
         "3. Synthesize only concrete engineering signal: problem context, "
         "decisions reached, open blockers, consensus actions, and likely repo files.\n"

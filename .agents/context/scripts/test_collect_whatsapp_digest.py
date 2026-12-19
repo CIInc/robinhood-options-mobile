@@ -25,7 +25,7 @@ class TestCollectWhatsAppDigest(unittest.TestCase):
             "[12/18/26, 10:01:00 AM] Alice Realname: Email me at alice@example.com or +1 512-555-0199\n"
             "about the $44,488.32 and $104000 account reconnect bug\n"
             "[12/18/26, 10:02:00 AM] Bob Realname: <Media omitted>\n"
-            "12/19/26, 11:15 - Bob Realname: Let's add jittered backoff with token sk-1234567890abcdefghijkl\n"
+            "12/19/26, 11:15 - Bob Realname: Let's add jittered backoff with token sk-1234567890abcdefghijkl (uid: LUNvWnggPjYHtfzekOOQyJyLZNl2)\n"
             "12/01/26, 09:00 - Alice Realname: Very old message outside window\n"
         )
         msgs = cwd.parse_whatsapp_export(raw, since_days=7, now=self.now)
@@ -43,7 +43,9 @@ class TestCollectWhatsAppDigest(unittest.TestCase):
 
         self.assertEqual(msgs[1]["sender"], "Dev B")
         self.assertNotIn("sk-1234567890", msgs[1]["text"])
+        self.assertNotIn("LUNvWnggPjYHtfzekOOQyJyLZNl2", msgs[1]["text"])
         self.assertIn("[API_KEY]", msgs[1]["text"])
+        self.assertIn("uid: [UID]", msgs[1]["text"])
 
     def test_reads_zip_export_archive(self):
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -61,7 +63,8 @@ class TestCollectWhatsAppDigest(unittest.TestCase):
             {"date": "12/19/26", "sender": "Dev A", "text": "Use Wrap in ActionCenterWidget."},
         ]
         prompt = cwd.build_compaction_prompt(msgs, channel="whatsapp-eng")
-        self.assertIn("Do NOT reproduce, quote, or copy raw chat messages verbatim", prompt)
+        self.assertIn("Do NOT dump raw chat transcripts verbatim", prompt)
+        self.assertIn("Brief, sanitized quotes are allowed ONLY", prompt)
         self.assertIn("whatsapp-eng", prompt)
         self.assertIn("Dev A", prompt)
 
