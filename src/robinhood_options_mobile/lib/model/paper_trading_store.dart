@@ -290,6 +290,103 @@ class PaperTradingStore extends ChangeNotifier {
   List<PendingPaperOrder> _pendingOrders = [];
   List<Map<String, dynamic>> _history = [];
   bool _isLoading = false;
+  final List<Map<String, dynamic>> _pendingHistoryWrites = [];
+  Future<void> _mutationQueue = Future<void>.value();
+
+  Future<T> _runSerialized<T>(Future<T> Function() action) {
+    final completer = Completer<T>();
+    final previous = _mutationQueue;
+    final next = previous.catchError((_) {}).then((_) async {
+      try {
+        completer.complete(await action());
+      } catch (e, st) {
+        completer.completeError(e, st);
+      }
+    });
+    _mutationQueue = next;
+    return completer.future;
+  }
+
+  void _applyAccountData(Map<String, dynamic> data) {
+    _cashBalance = (data['cashBalance'] as num?)?.toDouble() ?? 100000.0;
+    _initialCapital =
+        (data['initialCapital'] as num?)?.toDouble() ?? _cashBalance;
+    _slippage = (data['slippage'] as num?)?.toDouble() ?? 0.0;
+    _commission = (data['commission'] as num?)?.toDouble() ?? 0.0;
+
+    _positions = data['positions'] != null
+        ? (data['positions'] as List).map((e) {
+            var pos = InstrumentPosition.fromJson(e);
+            if (e['instrumentObj'] != null) {
+              pos.instrumentObj = Instrument.fromJson(e['instrumentObj']);
+            }
+            return pos;
+          }).toList()
+        : [];
+
+    _optionPositions = data['optionPositions'] != null
+        ? (data['optionPositions'] as List).map((e) {
+            var pos = OptionAggregatePosition.fromJson(e);
+            if (e['optionInstrument'] != null) {
+              pos.optionInstrument =
+                  OptionInstrument.fromJson(e['optionInstrument']);
+            }
+            return pos;
+          }).toList()
+        : [];
+
+    _futuresPositions = data['futuresPositions'] != null
+        ? (data['futuresPositions'] as List)
+            .map((e) =>
+                FuturesPaperPosition.fromJson(Map<String, dynamic>.from(e)))
+            .toList()
+        : [];
+
+    _pendingOrders = data['pendingOrders'] != null
+        ? (data['pendingOrders'] as List)
+            .map(
+                (e) => PendingPaperOrder.fromJson(Map<String, dynamic>.from(e)))
+            .toList()
+        : [];
+
+    _history = data['history'] != null
+        ? (data['history'] as List)
+            .whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList()
+        : [];
+  }
+
+  Map<String, dynamic> _buildAccountDocument() {
+    return {
+      'cashBalance': _cashBalance,
+      'initialCapital': _initialCapital,
+      'slippage': _slippage,
+      'commission': _commission,
+      'positions': _positions.map((p) => _instrumentPositionToJson(p)).toList(),
+      'optionPositions':
+          _optionPositions.map((p) => _optionAggregationToJson(p)).toList(),
+      'futuresPositions': _futuresPositions.map((p) => p.toJson()).toList(),
+      'pendingOrders': _pendingOrders.map((o) => o.toJson()).toList(),
+      'history': _history,
+      'updatedAt': FieldValue.serverTimestamp(),
+    };
+  }
+
+  Map<String, dynamic> _captureStateSnapshot() {
+    return {
+      'cashBalance': _cashBalance,
+      'initialCapital': _initialCapital,
+      'slippage': _slippage,
+      'commission': _commission,
+      'positions': _positions.map((p) => _instrumentPositionToJson(p)).toList(),
+      'optionPositions':
+          _optionPositions.map((p) => _optionAggregationToJson(p)).toList(),
+      'futuresPositions': _futuresPositions.map((p) => p.toJson()).toList(),
+      'pendingOrders': _pendingOrders.map((o) => o.toJson()).toList(),
+      'history': _history.map((e) => Map<String, dynamic>.from(e)).toList(),
+    };
+  }
 
   // Getters
   double get cashBalance => _cashBalance;
@@ -588,50 +685,7 @@ class PaperTradingStore extends ChangeNotifier {
 
       if (doc.exists && doc.data() != null) {
         final data = doc.data()!;
-        _cashBalance = (data['cashBalance'] as num?)?.toDouble() ?? 100000.0;
-        _initialCapital =
-            (data['initialCapital'] as num?)?.toDouble() ?? _cashBalance;
-        _slippage = (data['slippage'] as num?)?.toDouble() ?? 0.0;
-        _commission = (data['commission'] as num?)?.toDouble() ?? 0.0;
-
-        if (data['positions'] != null) {
-          _positions = (data['positions'] as List).map((e) {
-            var pos = InstrumentPosition.fromJson(e);
-            if (e['instrumentObj'] != null) {
-              pos.instrumentObj = Instrument.fromJson(e['instrumentObj']);
-            }
-            return pos;
-          }).toList();
-        }
-
-        if (data['optionPositions'] != null) {
-          _optionPositions = (data['optionPositions'] as List).map((e) {
-            var pos = OptionAggregatePosition.fromJson(e);
-            if (e['optionInstrument'] != null) {
-              pos.optionInstrument =
-                  OptionInstrument.fromJson(e['optionInstrument']);
-            }
-            return pos;
-          }).toList();
-        }
-
-        if (data['futuresPositions'] != null) {
-          _futuresPositions = (data['futuresPositions'] as List)
-              .map((e) =>
-                  FuturesPaperPosition.fromJson(Map<String, dynamic>.from(e)))
-              .toList();
-        }
-
-        if (data['pendingOrders'] != null) {
-          _pendingOrders = (data['pendingOrders'] as List)
-              .map((e) =>
-                  PendingPaperOrder.fromJson(Map<String, dynamic>.from(e)))
-              .toList();
-        }
-
-        if (data['history'] != null) {
-          _history = List<Map<String, dynamic>>.from(data['history']);
-        }
+        _applyAccountData(data);
 
         // One-time migration of the embedded (capped) history into the
         // durable paper_orders subcollection, then prefer the subcollection.
@@ -700,30 +754,28 @@ class PaperTradingStore extends ChangeNotifier {
 
   Future<void> _save() async {
     if (_user == null) {
+      _pendingHistoryWrites.clear();
       await _saveLocal();
       return;
     }
+    final fillsToWrite = List<Map<String, dynamic>>.from(_pendingHistoryWrites);
+    _pendingHistoryWrites.clear();
+    final userDoc = _firestore.collection('user').doc(_user!.uid);
+    final accountRef = userDoc.collection('paper_account').doc('main');
+    final accountDoc = _buildAccountDocument();
     try {
-      await _firestore
-          .collection('user')
-          .doc(_user!.uid)
-          .collection('paper_account')
-          .doc('main')
-          .set({
-        'cashBalance': _cashBalance,
-        'initialCapital': _initialCapital,
-        'slippage': _slippage,
-        'commission': _commission,
-        'positions':
-            _positions.map((p) => _instrumentPositionToJson(p)).toList(),
-        'optionPositions':
-            _optionPositions.map((p) => _optionAggregationToJson(p)).toList(),
-        'futuresPositions': _futuresPositions.map((p) => p.toJson()).toList(),
-        'pendingOrders': _pendingOrders.map((o) => o.toJson()).toList(),
-        'history': _history,
-        'updatedAt': FieldValue.serverTimestamp(),
-      }).timeout(const Duration(seconds: 10));
+      // Commit account state and any new durable fill records atomically so
+      // paper_orders can never get ahead of paper_account/main.
+      final batch = _firestore.batch();
+      batch.set(accountRef, accountDoc);
+      for (final entry in fillsToWrite) {
+        final id = entry['id']?.toString() ??
+            'paper_${DateTime.now().microsecondsSinceEpoch}';
+        batch.set(userDoc.collection('paper_orders').doc(id), entry);
+      }
+      await batch.commit().timeout(const Duration(seconds: 10));
     } catch (e) {
+      _pendingHistoryWrites.insertAll(0, fillsToWrite);
       debugPrint("Error saving paper account: $e");
     }
   }
@@ -1132,6 +1184,7 @@ class PaperTradingStore extends ChangeNotifier {
     String timeInForce = 'gtc',
     String? trailType,
     double? trailValue,
+    bool allowShort = true,
   }) async {
     final price = marketPrice ?? instrument.quoteObj?.lastTradePrice;
     return _submitOrder(
@@ -1148,6 +1201,7 @@ class PaperTradingStore extends ChangeNotifier {
       timeInForce: timeInForce,
       trailType: trailType,
       trailValue: trailValue,
+      allowShort: allowShort,
     );
   }
 
@@ -1203,6 +1257,7 @@ class PaperTradingStore extends ChangeNotifier {
     String positionEffect = 'auto',
     String? trailType,
     double? trailValue,
+    bool allowShort = true,
   }) async {
     if (quantity <= 0) {
       throw Exception('Quantity must be greater than zero.');
@@ -1280,13 +1335,15 @@ class PaperTradingStore extends ChangeNotifier {
 
     if (normalizedType == 'market') {
       if (marketOpen) {
-        await _fillOrder(order, marketPrice!);
+        await _fillOrder(order, marketPrice!, allowShort: allowShort);
         return PaperOrderResult(order.id, 'filled');
       }
       // Queued for the open: anchor the buying-power reservation to the
       // last seen price.
       order.watermark = marketPrice;
-    } else if (marketOpen && await _tryFillPendingOrder(order, marketPrice)) {
+    } else if (marketOpen &&
+        await _tryFillPendingOrder(order, marketPrice,
+            allowShort: allowShort)) {
       // Already-marketable limit/stop orders fill immediately.
       return PaperOrderResult(order.id, 'filled');
     }
@@ -1387,7 +1444,11 @@ class PaperTradingStore extends ChangeNotifier {
   }
 
   /// Fills [order] at [price] through the immediate-execution primitives.
-  Future<void> _fillOrder(PendingPaperOrder order, double price) async {
+  Future<void> _fillOrder(
+    PendingPaperOrder order,
+    double price, {
+    bool allowShort = true,
+  }) async {
     final label = switch (order.orderType) {
       'trailing_stop' => 'Trailing Stop',
       'stop_limit' => 'Stop Limit',
@@ -1404,6 +1465,7 @@ class PaperTradingStore extends ChangeNotifier {
         side: order.side,
         orderType: label,
         orderId: order.id,
+        allowShort: allowShort,
       );
     } else {
       await executeOptionOrder(
@@ -1423,7 +1485,10 @@ class PaperTradingStore extends ChangeNotifier {
   /// when the order's conditions are satisfied; may set [order.triggered]
   /// (stop-limit) without filling.
   Future<bool> _tryFillPendingOrder(
-      PendingPaperOrder order, double? price) async {
+    PendingPaperOrder order,
+    double? price, {
+    bool allowShort = true,
+  }) async {
     if (price == null || price <= 0) return false;
     final isBuy = order.side == 'buy';
     bool shouldFill = false;
@@ -1469,7 +1534,7 @@ class PaperTradingStore extends ChangeNotifier {
     }
 
     if (!shouldFill) return false;
-    await _fillOrder(order, price);
+    await _fillOrder(order, price, allowShort: allowShort);
     return true;
   }
 
@@ -1650,7 +1715,85 @@ class PaperTradingStore extends ChangeNotifier {
     required String side,
     String? orderType,
     String? orderId,
+    bool allowShort = true,
   }) async {
+    await _runSerialized(() async {
+      if (_user == null) {
+        _applyStockOrderInMemory(
+          instrument: instrument,
+          quantity: quantity,
+          price: price,
+          side: side,
+          orderType: orderType,
+          orderId: orderId,
+          allowShort: allowShort,
+        );
+        await _save();
+        notifyListeners();
+        return;
+      }
+
+      final userDoc = _firestore.collection('user').doc(_user!.uid);
+      final accountRef = userDoc.collection('paper_account').doc('main');
+      final priorSnapshot = _captureStateSnapshot();
+      final priorPendingWrites =
+          List<Map<String, dynamic>>.from(_pendingHistoryWrites);
+      try {
+        await _firestore.runTransaction((tx) async {
+          // Reset working state on each retry attempt so the order is applied
+          // cleanly against the latest authoritative Firestore snapshot.
+          _pendingHistoryWrites.clear();
+          final doc = await tx.get(accountRef);
+          if (doc.exists && doc.data() != null) {
+            _applyAccountData(doc.data()!);
+          } else {
+            _applyAccountData(priorSnapshot);
+          }
+
+          _applyStockOrderInMemory(
+            instrument: instrument,
+            quantity: quantity,
+            price: price,
+            side: side,
+            orderType: orderType,
+            orderId: orderId,
+            allowShort: allowShort,
+          );
+
+          final fillsToWrite =
+              List<Map<String, dynamic>>.from(_pendingHistoryWrites);
+          _pendingHistoryWrites.clear();
+
+          tx.set(accountRef, _buildAccountDocument());
+          for (final entry in fillsToWrite) {
+            final id = entry['id']?.toString() ??
+                'paper_${DateTime.now().microsecondsSinceEpoch}';
+            tx.set(userDoc.collection('paper_orders').doc(id), entry);
+          }
+        }).timeout(const Duration(seconds: 15));
+      } catch (_) {
+        _applyAccountData(priorSnapshot);
+        _pendingHistoryWrites
+          ..clear()
+          ..addAll(priorPendingWrites);
+        rethrow;
+      }
+      _pendingHistoryWrites
+        ..clear()
+        ..addAll(priorPendingWrites);
+      notifyListeners();
+    });
+  }
+
+  void _applyStockOrderInMemory({
+    required Instrument instrument,
+    required double quantity,
+    required double price,
+    required String side,
+    String? orderType,
+    String? orderId,
+    bool allowShort = true,
+  }) {
     double executionPrice = price;
     double amount = 0;
     final index = _stockPositionIndex(
@@ -1724,6 +1867,10 @@ class PaperTradingStore extends ChangeNotifier {
             profitLoss: profitLoss,
             orderId: orderId);
       } else {
+        if (!allowShort) {
+          throw Exception(
+              "No long position held for ${instrument.symbol}; short selling is disabled for this order.");
+        }
         // Sell-to-open (or extend) a short position, 150% collateralized:
         // proceeds are credited but the position holds 1.5x entry value.
         final addedCollateral =
@@ -1742,8 +1889,6 @@ class PaperTradingStore extends ChangeNotifier {
             orderId: orderId);
       }
     }
-    await _save();
-    notifyListeners();
   }
 
   /// Applies a fill to the stock position book. Positive quantities are
@@ -2302,25 +2447,7 @@ class PaperTradingStore extends ChangeNotifier {
     if (_history.length > 100) {
       _history = _history.sublist(0, 100);
     }
-    _appendFillToSubcollection(_history.first);
-  }
-
-  /// Appends a history entry to the append-only `paper_orders`
-  /// subcollection — the durable transaction record, immune to the
-  /// whole-document overwrites the embedded array is subject to.
-  void _appendFillToSubcollection(Map<String, dynamic> entry) {
-    if (_user == null) return;
-    final id = entry['id']?.toString() ??
-        'paper_${DateTime.now().microsecondsSinceEpoch}';
-    _firestore
-        .collection('user')
-        .doc(_user!.uid)
-        .collection('paper_orders')
-        .doc(id)
-        .set(entry)
-        .catchError((e) {
-      debugPrint('Error appending paper fill $id: $e');
-    });
+    _pendingHistoryWrites.add(Map<String, dynamic>.from(_history.first));
   }
 
   /// Settles option positions whose expiration has passed, using
