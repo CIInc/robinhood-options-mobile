@@ -3535,14 +3535,20 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
               return;
             }
             // Always fetch hour data for real-time updates
-            await widget.service!.getPortfolioPerformance(
+            final freshHour = await widget.service!.getPortfolioPerformance(
                 widget.brokerageUser!,
                 Provider.of<PortfolioHistoricalsStore>(context, listen: false),
                 account!.accountNumber,
                 chartBoundsFilter: chartBoundsFilter,
                 chartDateSpanFilter: ChartDateSpan.hour);
             if (mounted) {
-              _resetRobinhoodLiveBaseline();
+              final freshLast = freshHour.equityHistoricals.isNotEmpty
+                  ? freshHour.equityHistoricals.last
+                  : null;
+              _resetRobinhoodLiveBaseline(
+                anchorEquity:
+                    freshLast?.adjustedCloseEquity ?? freshLast?.closeEquity,
+              );
             }
           });
 
@@ -4318,8 +4324,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
     return colonIndex == -1 ? upper : upper.substring(0, colonIndex);
   }
 
-  void _resetRobinhoodLiveBaseline() {
-    _rhBaselineEquity = null;
+  void _resetRobinhoodLiveBaseline({double? anchorEquity}) {
+    _rhBaselineEquity =
+        (anchorEquity != null && anchorEquity > 0) ? anchorEquity : null;
     _rhLastLiveDelta = 0.0;
     _rhBaselinePrice.clear();
     _rhLatestTradePrice.clear();
