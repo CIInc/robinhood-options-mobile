@@ -650,6 +650,82 @@ class WorkflowHardeningImprovementsTest(unittest.TestCase):
             self.assertTrue(allowed3)
             self.assertEqual(used3, 2)
 
+    def test_persistent_config_and_env_precedence(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            cfg_path = os.path.join(tmpdir, "factory_config.json")
+            with open(cfg_path, "w", encoding="utf-8") as f:
+                json.dump({
+                    "budget_profile": "balanced",
+                    "weekly_run_limit": 7,
+                    "weekly_weight_limit": 12.5,
+                }, f)
+
+            with patch.dict(os.environ, {"FACTORY_WEEKLY_RUN_LIMIT": "4"}, clear=False):
+                fp.configure({"config_file": cfg_path, "budget_profile": "eco"})
+                self.assertEqual(fp.budget_profile, "eco")          # explicit wins
+                self.assertEqual(fp.weekly_run_limit, 4)            # env beats config
+                self.assertEqual(fp.weekly_weight_limit, 12.5)      # config fallback
+
+    def test_complexity_auto_tiering_and_adaptive_downshift_and_weights(self):
+        from datetime import datetime, timedelta, timezone
+        fp.configure({"budget_profile": "eco"})
+        self.assertEqual(fp.role_model_for("maker", task_size="small"), "flash")
+        self.assertEqual(fp.role_model_for("maker", task_size="medium"), "inherit")
+        self.assertEqual(fp.role_model_for("maker", task_size="large"), "inherit")
+        self.assertEqual(fp.role_model_for("critic", task_size="small"), "inherit")
+
+        # Weighted run cost units
+        w_eco = fp.estimate_run_weight("single", 1, 1, "eco", repair_turns=0)
+        w_par = fp.estimate_run_weight("implement-batch", 2, 1, "max", repair_turns=2)
+        self.assertLess(w_eco, w_par)
+
+        now = datetime(2026, 12, 19, 12, 0, tzinfo=timezone.utc)
+        metrics = {
+            "runs": [
+                {
+                    "timestamp": (now - timedelta(days=1)).isoformat(),
+                    "dry_run": False,
+                    "estimated_cost_units": 3.5,
+                },
+                {
+                    "timestamp": (now - timedelta(days=2)).isoformat(),
+                    "dry_run": False,
+                    "estimated_cost_units": 3.5,
+                },
+            ]
+        }
+        with tempfile.TemporaryDirectory() as tmpdir:
+            metrics_path = os.path.join(tmpdir, "metrics.json")
+            with open(metrics_path, "w", encoding="utf-8") as f:
+                json.dump(metrics, f)
+
+            # 7.0 / 10.0 = 70% -> allowed, auto-downshift balanced -> eco
+            status = fp.resolve_effective_budget_profile(
+                metrics_file=metrics_path,
+                profile="balanced",
+                run_limit=0,
+                weight_limit=10.0,
+                now=now,
+            )
+            self.assertTrue(status["allowed"])
+            self.assertTrue(status["downshifted"])
+            self.assertEqual(status["effective_profile"], "eco")
+            self.assertEqual(status["used_weight"], 7.0)
+
+            preflight = fp.format_budget_preflight(status)
+            self.assertIn("auto-downshifted", preflight)
+            self.assertIn("7.0/10.0 units", preflight)
+
+            # 7.0 / 7.0 = 100% -> blocked
+            blocked = fp.resolve_effective_budget_profile(
+                metrics_file=metrics_path,
+                profile="balanced",
+                run_limit=0,
+                weight_limit=7.0,
+                now=now,
+            )
+            self.assertFalse(blocked["allowed"])
+
     def test_pr_json_states_merged_open_and_closed_rejection(self):
         merged_proc = subprocess.CompletedProcess(
             args=["gh"],

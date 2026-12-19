@@ -92,6 +92,30 @@ def calculate_weekly_usage(runs: list, days: int = 7, now=None) -> int:
     return count
 
 
+def calculate_weekly_weight(runs: list, days: int = 7, now=None) -> float:
+    """Sum estimated cost units across non-dry-run runs in the rolling window."""
+    ref = now or datetime.now(timezone.utc)
+    cutoff = ref.timestamp() - (days * 86400)
+    total = 0.0
+    for run in runs:
+        if not isinstance(run, dict) or run.get("dry_run"):
+            continue
+        ts = run.get("timestamp")
+        if not isinstance(ts, str):
+            continue
+        try:
+            dt = datetime.fromisoformat(ts.replace("Z", "+00:00"))
+        except ValueError:
+            continue
+        if dt.timestamp() >= cutoff:
+            weight = run.get("estimated_cost_units")
+            if isinstance(weight, (int, float)):
+                total += float(weight)
+            else:
+                total += 2.0
+    return round(total, 2)
+
+
 def calculate_stats(runs: list) -> dict:
     total_runs = len(runs)
     total_iterations = sum(r.get("iterations_completed", 0) for r in runs)
@@ -132,6 +156,7 @@ def format_markdown(stats: dict, runs: list, limit: int) -> str:
         "|---|---|---|",
         f"| **Total Factory Runs** | `{stats['total_runs']}` | Total executed pipelines |",
         f"| **Runs (Last 7 Days)** | `{calculate_weekly_usage(runs)}` | Rolling weekly credit window |",
+        f"| **Cost Units (Last 7 Days)** | `{calculate_weekly_weight(runs)}` | Weighted run budget usage |",
         f"| **Total Cycles / Iterations** | `{stats['total_iterations']}` | Iterations through autonomous loop |",
         f"| **Items Completed** | `{stats['items_completed']}` | Critic-approved tasks |",
         f"| **Items Failed** | `{stats['items_failed']}` | Tasks failing verification or critic |",

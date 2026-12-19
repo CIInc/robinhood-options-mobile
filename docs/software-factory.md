@@ -156,7 +156,21 @@ python3 .github/skills/software-factory/scripts/factory_pipeline.py \
 ./scripts/factory.sh metrics
 ```
 
-> Note: `weekly_run_limit` is passed per invocation (there is no persistent global config file yet). It counts non-dry-run entries inside `.agents/.factory_metrics.json` over the rolling 7-day window.
+> **Persistent local config (`.agents/.factory_config.json`):** Create this gitignored file to set defaults once (precedence: explicit args > `FACTORY_*` env vars > `.agents/.factory_config.json` > built-in defaults):
+> ```json
+> {
+>   "budget_profile": "eco",
+>   "weekly_run_limit": 5,
+>   "weekly_weight_limit": 12.0,
+>   "max_parallel": 1
+> }
+> ```
+>
+> **Automatic safeguards built in:**
+> - **Complexity-based Maker tiering:** In `eco` mode, `Maker` automatically uses `flash` for `small` tasks and `inherit` for `medium`/`large` tasks (`Critic` always stays on `inherit`).
+> - **Adaptive downshift:** At `>= 60%` of either `weekly_run_limit` or `weekly_weight_limit`, the factory automatically steps down to `eco` (`max_iterations=1`). At `100%`, it pauses cleanly with **zero agent calls**.
+> - **Weighted cost units:** Each run records `estimated_cost_units` (based on stage, `max_parallel`, iterations, and profile multiplier) and surfaces `Cost Units (Last 7 Days)` in `./scripts/factory.sh metrics`.
+> - **Pre-flight estimate:** Before invoking agents, `factory_pipeline.py` prints a 3-line budget estimate showing effective profile, per-role model tiers, estimated cost units, and rolling 7-day usage.
 
 ### AI Vendor-Specific Options
 

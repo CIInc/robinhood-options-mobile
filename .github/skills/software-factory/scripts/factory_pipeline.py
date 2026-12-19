@@ -93,6 +93,10 @@ def parse_cli_args(argv):
             _args["budget_profile"] = arg.split("=", 1)[1]
         elif arg.startswith("--weekly-run-limit="):
             _args["weekly_run_limit"] = int(arg.split("=", 1)[1])
+        elif arg.startswith("--weekly-weight-limit="):
+            _args["weekly_weight_limit"] = float(arg.split("=", 1)[1])
+        elif arg.startswith("--config="):
+            _args["config_file"] = arg.split("=", 1)[1]
         elif arg.startswith("--release-cadence="):
             _args["release_cadence"] = arg.split("=", 1)[1]
         elif arg.startswith("--release-threshold="):
@@ -113,12 +117,51 @@ def parse_cli_args(argv):
     return _args
 
 
+CONFIG_FILE = ".agents/.factory_config.json"
+
+
+def load_factory_config(config_path=None):
+    """Load optional persistent defaults from .agents/.factory_config.json."""
+    path = config_path or CONFIG_FILE
+    if not os.path.exists(path):
+        return {}
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except (OSError, json.JSONDecodeError):
+        return {}
+
+
+def _merge_defaults(params):
+    """Precedence: explicit params > FACTORY_* env vars > .factory_config.json."""
+    merged = {}
+    config_path = params.get("config_file") if isinstance(params, dict) else None
+    merged.update(load_factory_config(config_path))
+    env_map = {
+        "FACTORY_BUDGET_PROFILE": "budget_profile",
+        "FACTORY_WEEKLY_RUN_LIMIT": "weekly_run_limit",
+        "FACTORY_WEEKLY_WEIGHT_LIMIT": "weekly_weight_limit",
+        "FACTORY_MODEL_TIERING": "model_tiering",
+        "FACTORY_AUTO_IDEATE": "auto_ideate",
+        "FACTORY_MAX_PARALLEL": "max_parallel",
+        "FACTORY_MAX_ITERATIONS": "max_iterations",
+    }
+    for env_key, param_key in env_map.items():
+        if env_key in os.environ and os.environ[env_key] != "":
+            merged[param_key] = os.environ[env_key]
+    merged.update(params)
+    return merged
+
+
 def configure(params):
     """Set module-level run parameters. Has no side effects beyond globals."""
     global mode, stages, max_parallel, max_iterations, consecutive_failure_limit
     global focus, auto_ideate, dry_run, release_cadence, release_threshold
     global resume_run, summary_out, model_tiering
-    global budget_profile, weekly_run_limit
+    global budget_profile, weekly_run_limit, weekly_weight_limit
+    global effective_budget_profile, downshifted_for_budget
+    params = _merge_defaults(params or {})
     mode = params.get("mode", "autonomous")
     stages = params.get("stages", "full")
     release_cadence = params.get("release_cadence", "milestone")
@@ -143,6 +186,9 @@ def configure(params):
     default_iters = 1 if (mode == "interactive" or budget_profile == "eco") else 3
     max_iterations = _positive_int(params, "max_iterations", default_iters)
     weekly_run_limit = _non_negative_int(params, "weekly_run_limit", 0)
+    weekly_weight_limit = _non_negative_float(params, "weekly_weight_limit", 0.0)
+    effective_budget_profile = budget_profile
+    downshifted_for_budget = False
     consecutive_failure_limit = _positive_int(params, "failure_limit", 2)
     focus = params.get("focus", "")
     if not isinstance(focus, str):
@@ -164,27 +210,191 @@ def configure(params):
 
 def role_model(preferred):
     """Return the configured model name for a factory role."""
-    if model_tiering == "inherit" or budget_profile == "max":
+    active = globals().get("effective_budget_profile", budget_profile)
+    if model_tiering == "inherit" or active == "max":
         return "inherit"
     return preferred
 
 
-def role_model_for(role):
+def role_model_for(role, task_size=None):
     """Return the token-budget-aware model tier for a named factory role.
 
-    Profiles (vendor-neutral presets for rolling weekly/session budgets):
-    - eco: only Maker and Critic use 'inherit'; Ideation/Triage/Reconciler/Lifecycle use 'flash'.
-    - balanced: Ideation, Maker, and Critic use 'inherit'; Triage/Reconciler/Lifecycle use 'flash'.
+    Supports both budget profiles and complexity-based auto-tiering:
+    - eco: Ideation/Triage/Reconciler/Lifecycle use 'flash'; Maker uses 'flash'
+      for 'small' tasks and 'inherit' for 'medium'/'large'; Critic uses 'inherit'.
+    - balanced: Ideation, Maker, and Critic use 'inherit'; orchestration uses 'flash'.
     - max: all roles use 'inherit'.
     """
-    if model_tiering == "inherit" or budget_profile == "max":
+    active = globals().get("effective_budget_profile", budget_profile)
+    if model_tiering == "inherit" or active == "max":
         return "inherit"
     normalized = (role or "").strip().lower()
-    if normalized in ("maker", "critic"):
+    size = (task_size or "").strip().lower()
+    if normalized == "critic":
+        return "inherit"
+    if normalized == "maker":
+        if active == "eco" and size == "small":
+            return "flash"
         return "inherit"
     if normalized == "ideation":
-        return "flash" if budget_profile == "eco" else "inherit"
+        return "flash" if active == "eco" else "inherit"
     return "flash"
+
+
+def _non_negative_float(params, key, default):
+    value = params.get(key, default)
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+        raise ValueError(f"{key} must be a number >= 0")
+    try:
+        parsed = float(value)
+    except ValueError as exc:
+        raise ValueError(f"{key} must be a number >= 0") from exc
+    if parsed < 0:
+        raise ValueError(f"{key} must be >= 0")
+    return parsed
+
+
+def estimate_run_weight(
+    run_stages=None,
+    parallel_count=None,
+    iterations=None,
+    profile=None,
+    repair_turns=0,
+):
+    """Estimate relative token/credit cost units for a factory run."""
+    stage_name = run_stages or stages
+    base_map = {
+        "ideate": 1.0,
+        "single": 2.0,
+        "full": 2.5,
+        "implement-batch": 3.0,
+    }
+    base = base_map.get(stage_name, 2.0)
+    prof = profile or globals().get("effective_budget_profile", budget_profile)
+    prof_mult = {"eco": 0.6, "balanced": 1.0, "max": 1.5}.get(prof, 1.0)
+    p = max(1, parallel_count if parallel_count is not None else max_parallel)
+    iters = max(1, iterations if iterations is not None else max_iterations)
+    return round((base * p * iters * prof_mult) + (0.5 * max(0, repair_turns)), 2)
+
+
+def _recent_non_dry_runs(metrics_file=None, days=7, now=None):
+    path = metrics_file or METRICS_FILE
+    if not os.path.exists(path):
+        return []
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, json.JSONDecodeError):
+        return []
+    runs = data.get("runs", []) if isinstance(data, dict) else []
+    ref = now or datetime.now(timezone.utc)
+    cutoff = ref.timestamp() - (days * 86400)
+    recent = []
+    for run in runs:
+        if not isinstance(run, dict) or run.get("dry_run"):
+            continue
+        ts = run.get("timestamp")
+        if not isinstance(ts, str):
+            continue
+        try:
+            dt = datetime.fromisoformat(ts.replace("Z", "+00:00"))
+        except ValueError:
+            continue
+        if dt.timestamp() >= cutoff:
+            recent.append(run)
+    return recent
+
+
+def count_recent_runs(metrics_file=None, days=7, now=None):
+    """Count non-dry-run factory executions in the rolling [days]-day window."""
+    return len(_recent_non_dry_runs(metrics_file=metrics_file, days=days, now=now))
+
+
+def sum_recent_weights(metrics_file=None, days=7, now=None):
+    """Sum estimated cost units across non-dry-run runs in the last [days] days."""
+    total = 0.0
+    for run in _recent_non_dry_runs(metrics_file=metrics_file, days=days, now=now):
+        weight = run.get("estimated_cost_units")
+        if isinstance(weight, (int, float)):
+            total += float(weight)
+        else:
+            total += estimate_run_weight(
+                run_stages=run.get("stages", "full"),
+                parallel_count=run.get("max_parallel", 1),
+                iterations=run.get("iterations_completed", 1),
+                profile=run.get("budget_profile", "balanced"),
+            )
+    return round(total, 2)
+
+
+def resolve_effective_budget_profile(
+    metrics_file=None,
+    profile=None,
+    run_limit=None,
+    weight_limit=None,
+    days=7,
+    now=None,
+):
+    """Compute adaptive downshift status from rolling 7-day usage.
+
+    Returns dict with: allowed, effective_profile, downshifted, used_runs,
+    run_limit, used_weight, weight_limit, utilization_pct.
+    """
+    base_profile = profile or budget_profile
+    active_run_limit = weekly_run_limit if run_limit is None else run_limit
+    active_weight_limit = (
+        weekly_weight_limit if weight_limit is None else weight_limit
+    )
+    used_runs = count_recent_runs(metrics_file=metrics_file, days=days, now=now)
+    used_weight = sum_recent_weights(metrics_file=metrics_file, days=days, now=now)
+
+    ratios = []
+    if active_run_limit > 0:
+        ratios.append(used_runs / active_run_limit)
+    if active_weight_limit > 0:
+        ratios.append(used_weight / active_weight_limit)
+    max_ratio = max(ratios) if ratios else 0.0
+
+    allowed = max_ratio < 1.0
+    downshifted = allowed and max_ratio >= 0.6 and base_profile != "eco"
+    effective = "eco" if downshifted else base_profile
+    return {
+        "allowed": allowed,
+        "effective_profile": effective,
+        "downshifted": downshifted,
+        "used_runs": used_runs,
+        "run_limit": active_run_limit,
+        "used_weight": used_weight,
+        "weight_limit": active_weight_limit,
+        "utilization_pct": round(max_ratio * 100.0, 1) if ratios else 0.0,
+    }
+
+
+def format_budget_preflight(status):
+    """Build a compact 3-line pre-flight budget & model-tier estimate."""
+    eff = status["effective_profile"]
+    ds = " (auto-downshifted)" if status.get("downshifted") else ""
+    est = estimate_run_weight(profile=eff)
+    role_map = (
+        f"ideation={role_model_for('ideation')}, triage={role_model_for('triage')}, "
+        f"maker={role_model_for('maker')}, critic={role_model_for('critic')}, "
+        f"reconciler={role_model_for('reconciler')}"
+    )
+    run_part = (
+        f"{status['used_runs']}/{status['run_limit']} runs"
+        if status["run_limit"] > 0
+        else f"{status['used_runs']} runs (no cap)"
+    )
+    wt_part = (
+        f"{status['used_weight']}/{status['weight_limit']} units"
+        if status["weight_limit"] > 0
+        else f"{status['used_weight']} units (no cap)"
+    )
+    return (
+        f"Budget pre-flight: profile={eff}{ds}, est_cost={est} units\n"
+        f"  Roles: {role_map}\n"
+        f"  Rolling 7d: {run_part} | {wt_part} ({status['utilization_pct']}% used)"
+    )
 
 
 def _non_negative_int(params, key, default):
@@ -198,35 +408,6 @@ def _non_negative_int(params, key, default):
     if parsed < 0:
         raise ValueError(f"{key} must be >= 0")
     return parsed
-
-
-def count_recent_runs(metrics_file=None, days=7, now=None):
-    """Count non-dry-run factory executions in the rolling [days]-day window."""
-    path = metrics_file or METRICS_FILE
-    if not os.path.exists(path):
-        return 0
-    try:
-        with open(path, "r", encoding="utf-8") as f:
-            data = json.load(f)
-    except (OSError, json.JSONDecodeError):
-        return 0
-    runs = data.get("runs", []) if isinstance(data, dict) else []
-    ref = now or datetime.now(timezone.utc)
-    cutoff = ref.timestamp() - (days * 86400)
-    count = 0
-    for run in runs:
-        if not isinstance(run, dict) or run.get("dry_run"):
-            continue
-        ts = run.get("timestamp")
-        if not isinstance(ts, str):
-            continue
-        try:
-            dt = datetime.fromisoformat(ts.replace("Z", "+00:00"))
-        except ValueError:
-            continue
-        if dt.timestamp() >= cutoff:
-            count += 1
-    return count
 
 
 def check_weekly_run_budget(metrics_file=None, limit=None, days=7, now=None):
@@ -1057,6 +1238,7 @@ def verify_maker_outputs(
 # Main Async Pipeline
 # -----------------------------------------------------------------------------
 async def run_pipeline():
+    global effective_budget_profile, downshifted_for_budget, max_iterations
     start_time = time.time()
     log(
         f"Starting Software Factory pipeline: mode={mode}, stages={stages}, "
@@ -1066,15 +1248,20 @@ async def run_pipeline():
         f"dry_run={dry_run}, resume={resume_run}, focus='{focus}'"
     )
 
-    if not dry_run and weekly_run_limit > 0:
-        allowed, used_runs, active_limit = check_weekly_run_budget()
-        if not allowed:
-            log(
-                f"Weekly credit guard reached ({used_runs}/{active_limit} "
-                "non-dry-run factory runs in the last 7 days). Skipping agent "
-                "execution to preserve remaining weekly budget/credits."
-            )
-            return
+    budget_status = resolve_effective_budget_profile()
+    effective_budget_profile = budget_status["effective_profile"]
+    downshifted_for_budget = budget_status["downshifted"]
+    if downshifted_for_budget:
+        max_iterations = 1
+    log(format_budget_preflight(budget_status))
+
+    if not dry_run and not budget_status["allowed"]:
+        log(
+            "Weekly budget guard reached "
+            f"({budget_status['utilization_pct']}% of rolling 7-day cap). "
+            "Skipping agent execution to preserve remaining weekly budget/credits."
+        )
+        return
 
     persisted = load_run_state() if os.path.exists(STATE_FILE) else None
     if persisted:
@@ -1411,7 +1598,10 @@ Instructions:
 """,
                 "role": f"Maker: {title[:24]}",
                 "workspace": workspace_mode,
-                "model": role_model_for("maker"),
+                "model": role_model_for(
+                    "maker",
+                    task_size=task.get("size") or task.get("complexity"),
+                ),
             }
             if specialist:
                 maker_kwargs["type_name"] = specialist
@@ -1812,8 +2002,15 @@ closed-unmerged rejections) before continuing on its next autonomous invocation.
         "stages": stages,
         "dry_run": dry_run,
         "focus": focus,
-        "budget_profile": budget_profile,
+        "budget_profile": effective_budget_profile,
+        "requested_budget_profile": budget_profile,
+        "downshifted_for_budget": downshifted_for_budget,
         "weekly_run_limit": weekly_run_limit,
+        "weekly_weight_limit": weekly_weight_limit,
+        "estimated_cost_units": estimate_run_weight(
+            iterations=max(1, iteration),
+            profile=effective_budget_profile,
+        ),
         "release_cadence": release_cadence,
         "release_threshold": release_threshold,
         "duration_seconds": duration_sec,

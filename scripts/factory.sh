@@ -78,7 +78,7 @@ case "${CMD}" in
                     echo "--approve-merged-prs is no longer supported; the human PR merge is the approval gate." >&2
                     exit 2
                     ;;
-                --auto-ideate=*|--model-tiering=*|--budget-profile=*|--weekly-run-limit=*)
+                --auto-ideate=*|--model-tiering=*|--budget-profile=*|--weekly-run-limit=*|--weekly-weight-limit=*|--config=*)
                     RUN_MODE_ARGS+=("${arg}")
                     ;;
                 *)
