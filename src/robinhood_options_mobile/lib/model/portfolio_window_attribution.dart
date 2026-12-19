@@ -1,3 +1,4 @@
+import 'package:robinhood_options_mobile/model/forex_holding.dart';
 import 'package:robinhood_options_mobile/model/instrument_position.dart';
 import 'package:robinhood_options_mobile/model/option_aggregate_position.dart';
 
@@ -5,6 +6,7 @@ enum WindowContributorAssetType {
   stock,
   option,
   future,
+  crypto,
 }
 
 class PortfolioWindowContributor {
@@ -21,6 +23,7 @@ class PortfolioWindowContributor {
   final InstrumentPosition? instrumentPosition;
   final OptionAggregatePosition? optionPosition;
   final Map<String, dynamic>? futurePosition;
+  final ForexHolding? forexHolding;
 
   const PortfolioWindowContributor({
     required this.symbol,
@@ -36,6 +39,7 @@ class PortfolioWindowContributor {
     this.instrumentPosition,
     this.optionPosition,
     this.futurePosition,
+    this.forexHolding,
   });
 
   bool get isGain => contributionDollar >= 0;
@@ -72,6 +76,7 @@ class PortfolioWindowAttribution {
   final List<PortfolioWindowContributor> detractors;
   final double totalAttributedPriceDollar;
   final double dividendsTotal;
+  final double interestTotal;
   final double residualDollar;
   final int tradesCount;
   final List<PortfolioWindowCashFlowItem> cashFlows;
@@ -96,6 +101,7 @@ class PortfolioWindowAttribution {
     required this.detractors,
     required this.totalAttributedPriceDollar,
     required this.dividendsTotal,
+    this.interestTotal = 0.0,
     required this.residualDollar,
     required this.tradesCount,
     required this.cashFlows,

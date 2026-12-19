@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:robinhood_options_mobile/enums.dart';
 import 'package:robinhood_options_mobile/model/brokerage_user.dart';
+import 'package:robinhood_options_mobile/model/forex_holding.dart';
 import 'package:robinhood_options_mobile/model/instrument_historical.dart';
 import 'package:robinhood_options_mobile/model/instrument_historicals_store.dart';
 import 'package:robinhood_options_mobile/model/instrument_order.dart';
@@ -34,12 +35,15 @@ class PortfolioWindowAttributionService {
     required List<InstrumentPosition> equityPositions,
     required List<OptionAggregatePosition> optionPositions,
     List<dynamic> futuresPositions = const [],
+    List<ForexHolding> forexHoldings = const [],
     required Map<String, List<InstrumentHistorical>> symbolHistoricals,
     Map<String, List<InstrumentHistorical>> optionHistoricals = const {},
     Map<String, List<InstrumentHistorical>> futuresHistoricals = const {},
+    Map<String, List<InstrumentHistorical>> forexHistoricals = const {},
     String benchmarkSymbol = defaultBenchmarkSymbol,
     List<InstrumentHistorical> benchmarkBars = const [],
     List<dynamic> dividends = const [],
+    List<dynamic> interests = const [],
     List<InstrumentOrder> instrumentOrders = const [],
     List<OptionOrder> optionOrders = const [],
     String dataSource = 'On-device hydrated stores & historical bars',
@@ -61,13 +65,28 @@ class PortfolioWindowAttributionService {
     final contributors = <PortfolioWindowContributor>[];
     int missing = missingSymbolsCount;
 
-    // 1. Equity positions contribution
-    for (final pos in equityPositions) {
-      final qty = pos.quantity ?? 0.0;
-      if (qty.abs() < 1e-9) continue;
+    // Pre-index filled equity orders inside [startTime, endTime] by symbol
+    final windowOrdersBySymbol = <String, List<InstrumentOrder>>{};
+    for (final order in instrumentOrders) {
+      if (order.state.toLowerCase() != 'filled') continue;
+      final ts = order.updatedAt ?? order.createdAt;
+      if (ts == null || !_isWithinWindow(ts, normalizedStart, normalizedEnd)) {
+        continue;
+      }
+      final sym = (order.instrumentObj?.symbol ?? '').trim().toUpperCase();
+      if (sym.isEmpty) continue;
+      windowOrdersBySymbol.putIfAbsent(sym, () => []).add(order);
+    }
 
+    // 1. Equity positions contribution (adjusted for intra-window fills)
+    final handledEquitySymbols = <String>{};
+    for (final pos in equityPositions) {
+      final currentQty = pos.quantity ?? 0.0;
       final symbol = (pos.instrumentObj?.symbol ?? '').trim().toUpperCase();
       if (symbol.isEmpty) continue;
+      final symOrders = windowOrdersBySymbol[symbol] ?? const [];
+      if (currentQty.abs() < 1e-9 && symOrders.isEmpty) continue;
+      handledEquitySymbols.add(symbol);
 
       final bars = symbolHistoricals[symbol];
       final pricePair = _resolveStartEndPrices(
@@ -82,9 +101,24 @@ class PortfolioWindowAttributionService {
 
       final startPrice = pricePair.$1;
       final endPrice = pricePair.$2;
+      double netSignedOrderQty = 0.0;
+      double intraWindowFillPnl = 0.0;
+      for (final ord in symOrders) {
+        final q = ord.cumulativeQuantity ?? ord.quantity ?? 0.0;
+        final fillPrice = ord.averagePrice ?? ord.price ?? 0.0;
+        final fees = ord.fees ?? 0.0;
+        final isSell = ord.side.toLowerCase() == 'sell';
+        final signedQ = isSell ? -q : q;
+        netSignedOrderQty += signedQ;
+        if (fillPrice > 0) {
+          intraWindowFillPnl += signedQ * (endPrice - fillPrice) - fees;
+        }
+      }
+
+      final startQty = currentQty - netSignedOrderQty;
       final delta = endPrice - startPrice;
-      final isShort = qty < 0;
-      final contributionDollar = delta * qty;
+      final isShort = currentQty < 0 || (currentQty == 0 && startQty < 0);
+      final contributionDollar = startQty * delta + intraWindowFillPnl;
       final priceChangePct = startPrice > 0 ? delta / startPrice : 0.0;
       final shareOfPortfolio =
           safeStartBasis > 0 ? contributionDollar / safeStartBasis : 0.0;
@@ -97,7 +131,7 @@ class PortfolioWindowAttributionService {
           symbol: symbol,
           displayName: name,
           assetType: WindowContributorAssetType.stock,
-          quantity: qty,
+          quantity: currentQty != 0 ? currentQty : startQty,
           startPrice: startPrice,
           endPrice: endPrice,
           priceChangePercent: priceChangePct,
@@ -105,6 +139,65 @@ class PortfolioWindowAttributionService {
           contributionShareOfPortfolio: shareOfPortfolio,
           isShort: isShort,
           instrumentPosition: pos,
+        ),
+      );
+    }
+
+    // 1b. Equity positions completely closed inside [startTime, endTime]
+    for (final entry in windowOrdersBySymbol.entries) {
+      if (handledEquitySymbols.contains(entry.key)) continue;
+      final symbol = entry.key;
+      final symOrders = entry.value;
+      final bars = symbolHistoricals[symbol];
+      final pricePair = _resolveStartEndPrices(
+        bars ?? const [],
+        normalizedStart,
+        normalizedEnd,
+      );
+      if (pricePair == null) {
+        missing++;
+        continue;
+      }
+
+      final startPrice = pricePair.$1;
+      final endPrice = pricePair.$2;
+      double netSignedOrderQty = 0.0;
+      double intraWindowFillPnl = 0.0;
+      for (final ord in symOrders) {
+        final q = ord.cumulativeQuantity ?? ord.quantity ?? 0.0;
+        final fillPrice = ord.averagePrice ?? ord.price ?? 0.0;
+        final fees = ord.fees ?? 0.0;
+        final isSell = ord.side.toLowerCase() == 'sell';
+        final signedQ = isSell ? -q : q;
+        netSignedOrderQty += signedQ;
+        if (fillPrice > 0) {
+          intraWindowFillPnl += signedQ * (endPrice - fillPrice) - fees;
+        }
+      }
+
+      final startQty = -netSignedOrderQty;
+      final delta = endPrice - startPrice;
+      final contributionDollar = startQty * delta + intraWindowFillPnl;
+      if (contributionDollar.abs() < 0.004) continue;
+      final priceChangePct = startPrice > 0 ? delta / startPrice : 0.0;
+      final shareOfPortfolio =
+          safeStartBasis > 0 ? contributionDollar / safeStartBasis : 0.0;
+      final name = symOrders.first.instrumentObj?.simpleName ??
+          symOrders.first.instrumentObj?.name ??
+          symbol;
+
+      contributors.add(
+        PortfolioWindowContributor(
+          symbol: symbol,
+          displayName: name,
+          assetType: WindowContributorAssetType.stock,
+          quantity: startQty,
+          startPrice: startPrice,
+          endPrice: endPrice,
+          priceChangePercent: priceChangePct,
+          contributionDollar: contributionDollar,
+          contributionShareOfPortfolio: shareOfPortfolio,
+          isShort: startQty < 0,
         ),
       );
     }
@@ -232,6 +325,53 @@ class PortfolioWindowAttributionService {
       );
     }
 
+    // 2.6. Crypto / Forex holdings contribution
+    for (final holding in forexHoldings) {
+      final qty = holding.quantity ?? 0.0;
+      if (qty.abs() < 1e-9) continue;
+
+      final code = holding.currencyCode.trim().toUpperCase();
+      final historicalId =
+          holding.quoteObj?.id.isNotEmpty == true ? holding.quoteObj!.id : code;
+      if (historicalId.isEmpty) continue;
+
+      final bars = forexHistoricals[historicalId] ?? forexHistoricals[code];
+      final pricePair = _resolveStartEndPrices(
+        bars ?? const [],
+        normalizedStart,
+        normalizedEnd,
+      );
+      if (pricePair == null) {
+        missing++;
+        continue;
+      }
+
+      final startPrice = pricePair.$1;
+      final endPrice = pricePair.$2;
+      final delta = endPrice - startPrice;
+      final contributionDollar = delta * qty;
+      final priceChangePct = startPrice > 0 ? delta / startPrice : 0.0;
+      final shareOfPortfolio =
+          safeStartBasis > 0 ? contributionDollar / safeStartBasis : 0.0;
+
+      contributors.add(
+        PortfolioWindowContributor(
+          symbol: code.isNotEmpty ? code : historicalId,
+          displayName:
+              holding.currencyName.isNotEmpty ? holding.currencyName : code,
+          assetType: WindowContributorAssetType.crypto,
+          quantity: qty,
+          startPrice: startPrice,
+          endPrice: endPrice,
+          priceChangePercent: priceChangePct,
+          contributionDollar: contributionDollar,
+          contributionShareOfPortfolio: shareOfPortfolio,
+          isShort: qty < 0,
+          forexHolding: holding,
+        ),
+      );
+    }
+
     // Sort descending by absolute dollar impact
     contributors.sort(
       (a, b) =>
@@ -275,6 +415,33 @@ class PortfolioWindowAttributionService {
           timestamp: ts,
           amount: amount,
           symbol: div['symbol']?.toString().toUpperCase(),
+        ),
+      );
+    }
+
+    // 3b. Cash interest payments inside [startTime, endTime]
+    double interestTotal = 0.0;
+    for (final item in interests) {
+      if (item is! Map) continue;
+      if (item['state']?.toString().toLowerCase() == 'voided') continue;
+      final dateStr =
+          item['pay_date'] ?? item['paid_at'] ?? item['payment_date'];
+      final ts = dateStr is String ? DateTime.tryParse(dateStr) : null;
+      if (ts == null) continue;
+      if (!_isWithinWindow(ts, normalizedStart, normalizedEnd)) continue;
+
+      final rawAmount = item['amount'];
+      final amount = rawAmount is Map
+          ? (parseDouble(rawAmount['amount']) ?? 0.0)
+          : (parseDouble(rawAmount) ?? 0.0);
+      if (amount.abs() < 0.001) continue;
+      interestTotal += amount;
+      cashFlows.add(
+        PortfolioWindowCashFlowItem(
+          label: 'Interest payment',
+          type: 'interest',
+          timestamp: ts,
+          amount: amount,
         ),
       );
     }
@@ -330,8 +497,10 @@ class PortfolioWindowAttributionService {
     cashFlows.sort((a, b) => b.timestamp.compareTo(a.timestamp));
 
     // 4. Residual reconciliation
-    final residualDollar =
-        portfolioDollarChange - totalAttributedPriceDollar - dividendsTotal;
+    final residualDollar = portfolioDollarChange -
+        totalAttributedPriceDollar -
+        dividendsTotal -
+        interestTotal;
 
     // 5. Benchmark comparison
     double? benchmarkPercentChange;
@@ -372,6 +541,7 @@ class PortfolioWindowAttributionService {
       detractors: detractors,
       totalAttributedPriceDollar: totalAttributedPriceDollar,
       dividendsTotal: dividendsTotal,
+      interestTotal: interestTotal,
       residualDollar: residualDollar,
       tradesCount: tradesCount,
       cashFlows: cashFlows,
@@ -399,7 +569,9 @@ class PortfolioWindowAttributionService {
     required List<InstrumentPosition> equityPositions,
     required List<OptionAggregatePosition> optionPositions,
     List<dynamic> futuresPositions = const [],
+    List<ForexHolding> forexHoldings = const [],
     List<dynamic> dividends = const [],
+    List<dynamic> interests = const [],
     List<InstrumentOrder> instrumentOrders = const [],
     List<OptionOrder> optionOrders = const [],
     String benchmarkSymbol = defaultBenchmarkSymbol,
@@ -407,6 +579,7 @@ class PortfolioWindowAttributionService {
     final symbolHistoricals = <String, List<InstrumentHistorical>>{};
     final optionHistoricals = <String, List<InstrumentHistorical>>{};
     final futuresHistoricals = <String, List<InstrumentHistorical>>{};
+    final forexHistoricals = <String, List<InstrumentHistorical>>{};
     int missingCount = 0;
 
     // Prioritize top equity positions by current market value
@@ -422,6 +595,13 @@ class PortfolioWindowAttributionService {
       for (final pos in equityTargets)
         if ((pos.instrumentObj?.symbol ?? '').trim().isNotEmpty)
           pos.instrumentObj!.symbol.trim().toUpperCase(),
+      for (final ord in instrumentOrders)
+        if (ord.state.toLowerCase() == 'filled' &&
+            (ord.instrumentObj?.symbol ?? '').trim().isNotEmpty &&
+            (ord.updatedAt ?? ord.createdAt) != null &&
+            _isWithinWindow(
+                ord.updatedAt ?? ord.createdAt!, startTime, endTime))
+          ord.instrumentObj!.symbol.trim().toUpperCase(),
     };
 
     await Future.wait(
@@ -507,6 +687,35 @@ class PortfolioWindowAttributionService {
       }),
     );
 
+    // Fetch crypto/forex historicals (24/7 bounds)
+    final forexTargets = <String>{
+      for (final holding in forexHoldings)
+        if ((holding.quantity ?? 0).abs() >= 1e-9)
+          (holding.quoteObj?.id.isNotEmpty == true
+              ? holding.quoteObj!.id
+              : holding.currencyCode.trim().toUpperCase()),
+    }..removeWhere((id) => id.isEmpty);
+
+    await Future.wait(
+      forexTargets.take(maxConcurrentSymbols).map((id) async {
+        try {
+          final fxHist = await service
+              .getForexHistoricals(
+                user,
+                id,
+                chartBoundsFilter: Bounds.t24_7,
+                chartDateSpanFilter: chartDateSpan,
+              )
+              .timeout(const Duration(seconds: 8));
+          if (fxHist.historicals.isNotEmpty) {
+            forexHistoricals[id] = fxHist.historicals;
+          }
+        } catch (_) {
+          // Leave missing; accounted for in missingSymbolsCount.
+        }
+      }),
+    );
+
     final benchmarkBars =
         symbolHistoricals[benchmarkSymbol.toUpperCase()] ?? const [];
 
@@ -518,12 +727,15 @@ class PortfolioWindowAttributionService {
       equityPositions: equityPositions,
       optionPositions: optionPositions,
       futuresPositions: futuresPositions,
+      forexHoldings: forexHoldings,
       symbolHistoricals: symbolHistoricals,
       optionHistoricals: optionHistoricals,
       futuresHistoricals: futuresHistoricals,
+      forexHistoricals: forexHistoricals,
       benchmarkSymbol: benchmarkSymbol.toUpperCase(),
       benchmarkBars: benchmarkBars,
       dividends: dividends,
+      interests: interests,
       instrumentOrders: instrumentOrders,
       optionOrders: optionOrders,
       missingSymbolsCount: missingCount,

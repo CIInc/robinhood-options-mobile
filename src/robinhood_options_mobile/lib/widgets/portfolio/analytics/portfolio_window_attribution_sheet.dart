@@ -10,8 +10,11 @@ import 'package:robinhood_options_mobile/enums.dart';
 import 'package:robinhood_options_mobile/model/account_store.dart';
 import 'package:robinhood_options_mobile/model/brokerage_user.dart';
 import 'package:robinhood_options_mobile/model/dividend_store.dart';
+import 'package:robinhood_options_mobile/model/forex_holding.dart';
+import 'package:robinhood_options_mobile/model/forex_holding_store.dart';
 import 'package:robinhood_options_mobile/model/futures_position_store.dart';
 import 'package:robinhood_options_mobile/model/instrument_historicals_store.dart';
+import 'package:robinhood_options_mobile/model/interest_store.dart';
 import 'package:robinhood_options_mobile/model/instrument_order_store.dart';
 import 'package:robinhood_options_mobile/model/instrument_position_store.dart';
 import 'package:robinhood_options_mobile/model/option_historicals_store.dart';
@@ -166,6 +169,21 @@ class _PortfolioWindowAttributionSheetState
       } catch (_) {
         // Optional in isolated widget tests without FuturesPositionStore.
       }
+      List<ForexHolding> forexHoldings = const [];
+      try {
+        forexHoldings = Provider.of<ForexHoldingStore>(context, listen: false)
+            .items
+            .toList();
+      } catch (_) {
+        // Optional in isolated widget tests without ForexHoldingStore.
+      }
+      List<dynamic> interests = const [];
+      try {
+        interests =
+            Provider.of<InterestStore>(context, listen: false).items.toList();
+      } catch (_) {
+        // Optional in isolated widget tests without InterestStore.
+      }
       final divStore = Provider.of<DividendStore>(context, listen: false);
       final instOrderStore =
           Provider.of<InstrumentOrderStore>(context, listen: false);
@@ -186,7 +204,9 @@ class _PortfolioWindowAttributionSheetState
         equityPositions: eqStore.items.toList(),
         optionPositions: optStore.items.toList(),
         futuresPositions: futuresPositions,
+        forexHoldings: forexHoldings,
         dividends: divStore.items.toList(),
+        interests: interests,
         instrumentOrders: instOrderStore.items.toList(),
         optionOrders: optOrderStore.items.toList(),
       );
@@ -498,6 +518,7 @@ class _PortfolioWindowAttributionSheetState
     final assetBadge = switch (item.assetType) {
       WindowContributorAssetType.option => 'OPT',
       WindowContributorAssetType.future => 'FUT',
+      WindowContributorAssetType.crypto => 'CRYPTO',
       WindowContributorAssetType.stock => 'STK',
     };
 
@@ -813,6 +834,12 @@ class _PortfolioWindowAttributionSheetState
             'Dividends Received',
             fmtDollar(data.dividendsTotal),
           ),
+          if (data.interestTotal.abs() > 0.004)
+            _reconcileRow(
+              context,
+              'Interest Received',
+              fmtDollar(data.interestTotal),
+            ),
           _reconcileRow(
             context,
             'Orders in Window',

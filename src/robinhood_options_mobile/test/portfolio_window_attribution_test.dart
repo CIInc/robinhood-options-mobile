@@ -6,10 +6,12 @@ import 'package:robinhood_options_mobile/model/account_store.dart';
 import 'package:robinhood_options_mobile/model/brokerage_user.dart';
 import 'package:robinhood_options_mobile/model/dividend_store.dart';
 import 'package:robinhood_options_mobile/model/equity_historical.dart';
+import 'package:robinhood_options_mobile/model/forex_holding.dart';
 import 'package:robinhood_options_mobile/model/instrument.dart';
 import 'package:robinhood_options_mobile/model/instrument_historical.dart';
 import 'package:robinhood_options_mobile/model/instrument_historicals.dart';
 import 'package:robinhood_options_mobile/model/instrument_historicals_store.dart';
+import 'package:robinhood_options_mobile/model/instrument_order.dart';
 import 'package:robinhood_options_mobile/model/instrument_order_store.dart';
 import 'package:robinhood_options_mobile/model/instrument_position.dart';
 import 'package:robinhood_options_mobile/model/instrument_position_store.dart';
@@ -292,6 +294,126 @@ void main() {
       expect(mnq.assetType, WindowContributorAssetType.future);
       expect(mnq.contributionDollar, closeTo(40.0, 0.001));
       expect(mnq.isShort, isTrue);
+      expect(result.residualDollar, closeTo(0.0, 0.001));
+    });
+
+    test(
+        'accounts for crypto, interest, and intra-window buys/closed positions with zero residual',
+        () {
+      // Crypto: 0.5 BTC, $60k -> $62k = +$1,000
+      final btc = ForexHolding(
+        'fx-btc',
+        'curr-btc',
+        'BTC',
+        'Bitcoin',
+        0.5,
+        30000.0,
+        DateTime.utc(2025, 1, 1),
+        DateTime.utc(2026, 6, 1),
+      );
+
+      // Interest: +$25 (plus one voided payment that must be ignored)
+      final interests = [
+        {
+          'state': 'paid',
+          'pay_date': '2026-06-03T12:00:00Z',
+          'amount': {'amount': '25.00'},
+        },
+        {
+          'state': 'voided',
+          'pay_date': '2026-06-03T12:00:00Z',
+          'amount': {'amount': '500.00'},
+        },
+      ];
+
+      // AAPL: held 10 at $100 start, bought 5 more mid-window at $105, ends at $110 (currentQty = 15)
+      // Exact P&L = 10*(110-100) + 5*(110-105) = +$125
+      final aaplPos = _equityPos('AAPL', 15);
+      final buyOrder = InstrumentOrder(
+        'ord-buy',
+        null,
+        '',
+        '',
+        '',
+        null,
+        '',
+        'AAPL',
+        5.0,
+        105.0,
+        0.0,
+        'filled',
+        null,
+        'market',
+        'buy',
+        'gfd',
+        'immediate',
+        105.0,
+        null,
+        5.0,
+        null,
+        DateTime.utc(2026, 6, 3, 15, 0),
+        DateTime.utc(2026, 6, 3, 15, 0),
+        null,
+      )..instrumentObj = aaplPos.instrumentObj;
+
+      // MSFT: completely closed mid-window! Held 10 at $400, sold 10 at $408 => +$80
+      final msftInst = _equityPos('MSFT', 0).instrumentObj;
+      final sellOrder = InstrumentOrder(
+        'ord-sell',
+        null,
+        '',
+        '',
+        '',
+        null,
+        '',
+        'MSFT',
+        10.0,
+        408.0,
+        0.0,
+        'filled',
+        null,
+        'market',
+        'sell',
+        'gfd',
+        'immediate',
+        408.0,
+        null,
+        10.0,
+        null,
+        DateTime.utc(2026, 6, 4, 15, 0),
+        DateTime.utc(2026, 6, 4, 15, 0),
+        null,
+      )..instrumentObj = msftInst;
+
+      // Total delta = 1000 (BTC) + 25 (interest) + 125 (AAPL) + 80 (MSFT) = +$1,230
+      final result = PortfolioWindowAttributionService.computeAttribution(
+        startTime: t0,
+        endTime: t1,
+        startEquity: 50000,
+        endEquity: 51230,
+        equityPositions: [aaplPos],
+        optionPositions: const [],
+        forexHoldings: [btc],
+        symbolHistoricals: {
+          'AAPL': [_bar(t0, 100, 100), _bar(t1, 109, 110)],
+          'MSFT': [_bar(t0, 400, 400), _bar(t1, 412, 415)],
+        },
+        forexHistoricals: {
+          'BTC': [_bar(t0, 60000, 60000), _bar(t1, 61500, 62000)],
+        },
+        interests: interests,
+        instrumentOrders: [buyOrder, sellOrder],
+      );
+
+      final btcC = result.gainers.firstWhere((c) => c.symbol == 'BTC');
+      final aaplC = result.gainers.firstWhere((c) => c.symbol == 'AAPL');
+      final msftC = result.gainers.firstWhere((c) => c.symbol == 'MSFT');
+
+      expect(btcC.assetType, WindowContributorAssetType.crypto);
+      expect(btcC.contributionDollar, closeTo(1000.0, 0.001));
+      expect(aaplC.contributionDollar, closeTo(125.0, 0.001));
+      expect(msftC.contributionDollar, closeTo(80.0, 0.001));
+      expect(result.interestTotal, closeTo(25.0, 0.001));
       expect(result.residualDollar, closeTo(0.0, 0.001));
     });
   });
