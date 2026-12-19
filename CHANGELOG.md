@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.75.0] - 2026-12-19
+
 ### Added
 - **Robinhood Legend DXLink Real-Time Streamer ([docs](docs/robinhood-streaming.md), [#387](https://github.com/CIInc/robinhood-options-mobile/issues/387), [PR #386](https://github.com/CIInc/robinhood-options-mobile/pull/386)):** Added `RobinhoodStreamerService` (`lib/services/robinhood_streamer_service.dart`) supporting foreground DXLink WebSocket streaming (`Quote`, `Trade`, `Greeks`, `Candle`) with double-nested token parsing, `OAuth` bearer WS upgrade vs. DXLink `AUTH` token separation, `250ms` per-symbol throttling, and app lifecycle `pauseAll`/`resumeAll` hooks; added 24/7 crypto streaming (`RobinhoodCryptoQuoteUpdate`, `subscribeCrypto`, `throttledCryptoQuotes`) using the required `:CXBITS` namespace (`BTC/USD:CXBITS`, `ETH/USD:CXBITS`); wired compact `8px` live status dot into `PortfolioChartWidget` header (`liveStatusIndicator`) with tick/trade/symbol/`Δ ±$X.XX` tooltip and SnackBar; added immutable `PortfolioHistoricalsStore.setLiveEquityValue` for drift-free REST-anchored `Trade`-only portfolio deltas with `5%` outlier filtering; and added unit tests (`test/robinhood_streamer_service_test.dart`).
 
