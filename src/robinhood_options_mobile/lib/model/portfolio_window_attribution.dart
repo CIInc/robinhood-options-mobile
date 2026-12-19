@@ -1,0 +1,105 @@
+import 'package:robinhood_options_mobile/model/instrument_position.dart';
+import 'package:robinhood_options_mobile/model/option_aggregate_position.dart';
+
+enum WindowContributorAssetType {
+  stock,
+  option,
+}
+
+class PortfolioWindowContributor {
+  final String symbol;
+  final String displayName;
+  final WindowContributorAssetType assetType;
+  final double quantity;
+  final double startPrice;
+  final double endPrice;
+  final double priceChangePercent;
+  final double contributionDollar;
+  final double contributionShareOfPortfolio;
+  final bool isShort;
+  final InstrumentPosition? instrumentPosition;
+  final OptionAggregatePosition? optionPosition;
+
+  const PortfolioWindowContributor({
+    required this.symbol,
+    required this.displayName,
+    required this.assetType,
+    required this.quantity,
+    required this.startPrice,
+    required this.endPrice,
+    required this.priceChangePercent,
+    required this.contributionDollar,
+    required this.contributionShareOfPortfolio,
+    this.isShort = false,
+    this.instrumentPosition,
+    this.optionPosition,
+  });
+
+  bool get isGain => contributionDollar >= 0;
+}
+
+class PortfolioWindowCashFlowItem {
+  final String label;
+  final String type;
+  final DateTime timestamp;
+  final double amount;
+  final String? symbol;
+
+  const PortfolioWindowCashFlowItem({
+    required this.label,
+    required this.type,
+    required this.timestamp,
+    required this.amount,
+    this.symbol,
+  });
+}
+
+class PortfolioWindowAttribution {
+  final DateTime startTime;
+  final DateTime endTime;
+  final double startEquity;
+  final double endEquity;
+  final double portfolioDollarChange;
+  final double portfolioPercentChange;
+  final String benchmarkSymbol;
+  final double? benchmarkPercentChange;
+  final double? excessReturnPercent;
+  final List<PortfolioWindowContributor> contributors;
+  final List<PortfolioWindowContributor> gainers;
+  final List<PortfolioWindowContributor> detractors;
+  final double totalAttributedPriceDollar;
+  final double dividendsTotal;
+  final double residualDollar;
+  final int tradesCount;
+  final List<PortfolioWindowCashFlowItem> cashFlows;
+  final int missingSymbolsCount;
+  final String dataSource;
+  final DateTime calculatedAt;
+  final bool isApproximate;
+  final List<String> notes;
+
+  const PortfolioWindowAttribution({
+    required this.startTime,
+    required this.endTime,
+    required this.startEquity,
+    required this.endEquity,
+    required this.portfolioDollarChange,
+    required this.portfolioPercentChange,
+    required this.benchmarkSymbol,
+    this.benchmarkPercentChange,
+    this.excessReturnPercent,
+    required this.contributors,
+    required this.gainers,
+    required this.detractors,
+    required this.totalAttributedPriceDollar,
+    required this.dividendsTotal,
+    required this.residualDollar,
+    required this.tradesCount,
+    required this.cashFlows,
+    this.missingSymbolsCount = 0,
+    required this.dataSource,
+    required this.calculatedAt,
+    this.isApproximate = true,
+    this.notes = const [],
+  });
+}

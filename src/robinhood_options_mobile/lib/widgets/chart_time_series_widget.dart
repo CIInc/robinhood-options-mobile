@@ -37,6 +37,9 @@ class TimeSeriesChart extends StatefulWidget {
   final void Function(charts.SelectionModel<DateTime>?) onSelected;
   final charts.LinePointHighlighterFollowLineType showVerticalFollowLine;
   final bool? drawFollowLinesAcrossChart;
+  final DateTime? domainRangeStart;
+  final DateTime? domainRangeEnd;
+  final Color? domainRangeColor;
 
   const TimeSeriesChart(this.seriesList,
       {super.key,
@@ -62,7 +65,10 @@ class TimeSeriesChart extends StatefulWidget {
       this.hidePrimaryMeasureAxisValues = false,
       this.showVerticalFollowLine =
           charts.LinePointHighlighterFollowLineType.all,
-      this.drawFollowLinesAcrossChart});
+      this.drawFollowLinesAcrossChart,
+      this.domainRangeStart,
+      this.domainRangeEnd,
+      this.domainRangeColor});
 
   // We need a Stateful widget to build the selection details with the current
   // selection as the state.
@@ -189,31 +195,52 @@ class _TimeSeriesChartState extends State<TimeSeriesChart> {
 
             if (widget.initialSelection != null) ...[widget.initialSelection!],
             if (widget.seriesLegend != null) ...[widget.seriesLegend!],
-            if (widget.open != null && widget.close != null) ...[
+            if ((widget.open != null && widget.close != null) ||
+                (widget.domainRangeStart != null &&
+                    widget.domainRangeEnd != null)) ...[
               charts.RangeAnnotation([
-                charts.RangeAnnotationSegment(
-                    widget.open! <= widget.close!
-                        ? widget.open!
-                        : widget.close!,
-                    widget.open! <= widget.close!
-                        ? widget.close!
-                        : widget.open!,
-                    charts.RangeAnnotationAxisType.measure,
-                    startLabel: widget.open! <= widget.close!
-                        ? _rangeAnnotationLabel('open', widget.open!,
-                            widget.showRangeAnnotationValues)
-                        : _rangeAnnotationLabel('close', widget.close!,
-                            widget.showRangeAnnotationValues),
-                    endLabel: widget.open! <= widget.close!
-                        ? _rangeAnnotationLabel('close', widget.close!,
-                            widget.showRangeAnnotationValues)
-                        : _rangeAnnotationLabel('open', widget.open!,
-                            widget.showRangeAnnotationValues),
-                    labelStyleSpec: charts.TextStyleSpec(
-                        fontSize: 14,
-                        color: rangeAnnotationLabelColor), //axisLabelColor
-                    color: rangeAnnotationColor // gray.shade200
+                if (widget.open != null && widget.close != null)
+                  charts.RangeAnnotationSegment(
+                      widget.open! <= widget.close!
+                          ? widget.open!
+                          : widget.close!,
+                      widget.open! <= widget.close!
+                          ? widget.close!
+                          : widget.open!,
+                      charts.RangeAnnotationAxisType.measure,
+                      startLabel: widget.open! <= widget.close!
+                          ? _rangeAnnotationLabel('open', widget.open!,
+                              widget.showRangeAnnotationValues)
+                          : _rangeAnnotationLabel('close', widget.close!,
+                              widget.showRangeAnnotationValues),
+                      endLabel: widget.open! <= widget.close!
+                          ? _rangeAnnotationLabel('close', widget.close!,
+                              widget.showRangeAnnotationValues)
+                          : _rangeAnnotationLabel('open', widget.open!,
+                              widget.showRangeAnnotationValues),
+                      labelStyleSpec: charts.TextStyleSpec(
+                          fontSize: 14,
+                          color: rangeAnnotationLabelColor), //axisLabelColor
+                      color: rangeAnnotationColor // gray.shade200
+                      ),
+                if (widget.domainRangeStart != null &&
+                    widget.domainRangeEnd != null)
+                  charts.RangeAnnotationSegment<DateTime>(
+                    widget.domainRangeStart!.isBefore(widget.domainRangeEnd!)
+                        ? widget.domainRangeStart!
+                        : widget.domainRangeEnd!,
+                    widget.domainRangeStart!.isBefore(widget.domainRangeEnd!)
+                        ? widget.domainRangeEnd!
+                        : widget.domainRangeStart!,
+                    charts.RangeAnnotationAxisType.domain,
+                    color: charts.ColorUtil.fromDartColor(
+                      widget.domainRangeColor ??
+                          Theme.of(context)
+                              .colorScheme
+                              .primary
+                              .withValues(alpha: 0.14),
                     ),
+                  ),
               ])
             ]
           ],

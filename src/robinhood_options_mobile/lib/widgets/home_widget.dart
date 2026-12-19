@@ -2262,6 +2262,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
                   onFilterChanged: (span, bounds) {
                     resetChart(span, bounds);
                   },
+                  analytics: widget.analytics,
+                  observer: widget.observer,
+                  generativeService: widget.generativeService,
+                  user: widget.user,
+                  userDocRef: widget.userDoc,
                 ),
               ),
             ),

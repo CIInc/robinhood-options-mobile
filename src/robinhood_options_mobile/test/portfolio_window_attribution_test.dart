@@ -1,0 +1,333 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
+import 'package:robinhood_options_mobile/enums.dart';
+import 'package:robinhood_options_mobile/model/account_store.dart';
+import 'package:robinhood_options_mobile/model/brokerage_user.dart';
+import 'package:robinhood_options_mobile/model/equity_historical.dart';
+import 'package:robinhood_options_mobile/model/instrument.dart';
+import 'package:robinhood_options_mobile/model/instrument_historical.dart';
+import 'package:robinhood_options_mobile/model/instrument_position.dart';
+import 'package:robinhood_options_mobile/model/option_aggregate_position.dart';
+import 'package:robinhood_options_mobile/model/option_instrument.dart';
+import 'package:robinhood_options_mobile/model/portfolio_historicals_selection_store.dart';
+import 'package:robinhood_options_mobile/model/portfolio_window_attribution.dart';
+import 'package:robinhood_options_mobile/services/portfolio_window_attribution_service.dart';
+import 'package:robinhood_options_mobile/widgets/portfolio/analytics/portfolio_window_attribution_sheet.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+InstrumentPosition _equityPos(String symbol, double quantity) {
+  final pos = InstrumentPosition(
+    'https://example.com/positions/$symbol/',
+    'https://example.com/instruments/$symbol/',
+    'https://example.com/accounts/5DM12345/',
+    '5DM12345',
+    100.0,
+    0,
+    quantity,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    false,
+    DateTime(2026, 1, 1),
+    DateTime(2025, 1, 1),
+  );
+  pos.instrumentObj = Instrument.fromJson({
+    'id': symbol,
+    'url': 'https://example.com/instruments/$symbol/',
+    'symbol': symbol,
+    'simple_name': '$symbol Inc',
+    'name': '$symbol Incorporated',
+    'tradeable': true,
+    'tradable_chain_id': null,
+    'rhs_tradability': 'tradable',
+    'state': 'active',
+    'type': 'stock',
+    'country': 'US',
+    'bloomberg_unique': 'BBG-$symbol',
+    'market': 'XNAS',
+    'fundamentals': '',
+    'quote': '',
+  });
+  return pos;
+}
+
+InstrumentHistorical _bar(DateTime ts, double open, double close) {
+  return InstrumentHistorical(ts, open, close, close, open, 1000, '', false);
+}
+
+EquityHistorical _equityBar(DateTime ts, double open, double close) {
+  return EquityHistorical(
+    open,
+    close,
+    open,
+    close,
+    open,
+    close,
+    ts,
+    0.0,
+    'reg',
+  );
+}
+
+OptionAggregatePosition _optionPos({
+  required String id,
+  required String symbol,
+  required double quantity,
+  required String direction,
+  double strike = 150.0,
+  String type = 'call',
+}) {
+  final pos = OptionAggregatePosition(
+    'agg-$id',
+    'chain-$symbol',
+    'https://example.com/accounts/5DM12345/',
+    symbol,
+    direction == 'credit' ? 'short_$type' : 'long_$type',
+    2.0,
+    [],
+    quantity,
+    0.0,
+    0.0,
+    direction,
+    direction,
+    100.0,
+    DateTime(2026, 1, 1),
+    DateTime(2026, 1, 2),
+    'test',
+  );
+  pos.optionInstrument = OptionInstrument(
+    'chain-$symbol',
+    symbol,
+    DateTime(2026, 1, 1),
+    DateTime(2027, 1, 15),
+    id,
+    DateTime(2026, 1, 1),
+    MinTicks(0.05, 0.01, 3.0),
+    'tradable',
+    'active',
+    strike,
+    'tradable',
+    type,
+    DateTime(2026, 1, 2),
+    'https://example.com/options/instruments/$id/',
+    DateTime(2027, 1, 15),
+    'long_$type',
+    'short_$type',
+  );
+  return pos;
+}
+
+void main() {
+  group('PortfolioWindowAttributionService', () {
+    final t0 = DateTime.utc(2026, 6, 1, 14, 0);
+    final t1 = DateTime.utc(2026, 6, 5, 20, 0);
+
+    test('computes gainers, detractors, dividends, benchmark, and residual',
+        () {
+      final aapl = _equityPos('AAPL', 10); // +$100 (+10 -> +$10/sh)
+      final tsla = _equityPos('TSLA', 2); // -$40 (-$20/sh)
+      final spyBars = [
+        _bar(t0, 500, 500),
+        _bar(t1, 505, 510), // +2%
+      ];
+      final result = PortfolioWindowAttributionService.computeAttribution(
+        startTime: t0,
+        endTime: t1,
+        startEquity: 10000,
+        endEquity: 10100, // +$100 (+1%)
+        equityPositions: [aapl, tsla],
+        optionPositions: const [],
+        symbolHistoricals: {
+          'AAPL': [_bar(t0, 180, 180), _bar(t1, 188, 190)],
+          'TSLA': [_bar(t0, 220, 220), _bar(t1, 202, 200)],
+        },
+        benchmarkBars: spyBars,
+        dividends: [
+          {
+            'paid_at': '2026-06-03T12:00:00Z',
+            'amount': '15.00',
+            'state': 'paid',
+            'symbol': 'AAPL',
+          },
+          {
+            // Outside window
+            'paid_at': '2026-05-01T12:00:00Z',
+            'amount': '99.00',
+            'state': 'paid',
+            'symbol': 'AAPL',
+          },
+        ],
+      );
+
+      expect(result.portfolioDollarChange, closeTo(100.0, 0.001));
+      expect(result.portfolioPercentChange, closeTo(0.01, 0.0001));
+      expect(result.gainers.single.symbol, 'AAPL');
+      expect(result.gainers.single.contributionDollar, closeTo(100.0, 0.001));
+      expect(result.detractors.single.symbol, 'TSLA');
+      expect(
+          result.detractors.single.contributionDollar, closeTo(-40.0, 0.001));
+      expect(result.totalAttributedPriceDollar, closeTo(60.0, 0.001));
+      expect(result.dividendsTotal, closeTo(15.0, 0.001));
+      // 100 - 60 - 15 = 25
+      expect(result.residualDollar, closeTo(25.0, 0.001));
+      expect(result.benchmarkPercentChange, closeTo(0.02, 0.0001));
+      expect(result.excessReturnPercent, closeTo(-0.01, 0.0001));
+    });
+
+    test('handles short equity and 100x option multipliers', () {
+      final shortStock = _equityPos('NVDA', -5); // drops $4 -> +$20
+      final shortCall = _optionPos(
+        id: 'opt-1',
+        symbol: 'SPY',
+        quantity: 2,
+        direction: 'credit',
+      ); // drops 0.50 -> +$100 (2 * 100 * 0.50)
+
+      final result = PortfolioWindowAttributionService.computeAttribution(
+        startTime: t0,
+        endTime: t1,
+        startEquity: 5000,
+        endEquity: 5120,
+        equityPositions: [shortStock],
+        optionPositions: [shortCall],
+        symbolHistoricals: {
+          'NVDA': [_bar(t0, 120, 120), _bar(t1, 117, 116)],
+        },
+        optionHistoricals: {
+          'opt-1': [_bar(t0, 2.50, 2.50), _bar(t1, 2.10, 2.00)],
+        },
+      );
+
+      final optContrib = result.gainers.firstWhere(
+        (c) => c.assetType == WindowContributorAssetType.option,
+      );
+      final stkContrib = result.gainers.firstWhere(
+        (c) => c.assetType == WindowContributorAssetType.stock,
+      );
+      expect(optContrib.contributionDollar, closeTo(100.0, 0.001));
+      expect(optContrib.isShort, isTrue);
+      expect(stkContrib.contributionDollar, closeTo(20.0, 0.001));
+      expect(stkContrib.isShort, isTrue);
+      expect(result.residualDollar, closeTo(0.0, 0.001));
+    });
+
+    test('normalizes reversed start and end timestamps', () {
+      final result = PortfolioWindowAttributionService.computeAttribution(
+        startTime: t1,
+        endTime: t0,
+        startEquity: 10100,
+        endEquity: 10000,
+        equityPositions: [_equityPos('AAPL', 10)],
+        optionPositions: const [],
+        symbolHistoricals: {
+          'AAPL': [_bar(t0, 100, 100), _bar(t1, 110, 110)],
+        },
+      );
+
+      expect(result.startTime, t0);
+      expect(result.endTime, t1);
+      expect(result.portfolioDollarChange, closeTo(100.0, 0.001));
+      expect(result.gainers.single.contributionDollar, closeTo(100.0, 0.001));
+    });
+  });
+
+  group('PortfolioHistoricalsSelectionStore range state', () {
+    test('supports drag range selection, normalizes order, and clears cleanly',
+        () {
+      final store = PortfolioHistoricalsSelectionStore();
+      final p1 = _equityBar(DateTime.utc(2026, 6, 1, 10), 100, 101);
+      final p2 = _equityBar(DateTime.utc(2026, 6, 2, 10), 105, 106);
+
+      store.setRangeSelectionMode(true);
+      expect(store.rangeSelectionMode, isTrue);
+      expect(store.isRangeActive, isFalse);
+
+      // Drag backwards from p2 to p1 to verify normalization
+      store.beginDragRange(p2);
+      expect(store.isRangeActive, isTrue);
+      expect(store.normalizedRangeStart, p2);
+      store.updateDragRange(p1);
+      expect(store.normalizedRangeStart, p1);
+      expect(store.normalizedRangeEnd, p2);
+
+      store.clearRange(exitMode: true);
+      expect(store.isRangeActive, isFalse);
+      expect(store.rangeSelectionMode, isFalse);
+    });
+  });
+
+  group('PortfolioWindowAttributionSheet widget', () {
+    testWidgets('masks dollar values when showBalances is false and fits 320px',
+        (tester) async {
+      SharedPreferences.setMockInitialValues({'show_balances': true});
+      final accountStore = AccountStore();
+      accountStore.toggleShowBalances();
+      await tester.pump();
+      expect(accountStore.showBalances, isFalse);
+
+      final user = BrokerageUser(
+        BrokerageSource.demo,
+        'demo_user',
+        null,
+        null,
+      );
+
+      final t0 = DateTime.utc(2026, 6, 1, 14, 0);
+      final t1 = DateTime.utc(2026, 6, 5, 20, 0);
+      final attribution = PortfolioWindowAttributionService.computeAttribution(
+        startTime: t0,
+        endTime: t1,
+        startEquity: 10000,
+        endEquity: 10500,
+        equityPositions: [_equityPos('AAPL', 10)],
+        optionPositions: const [],
+        symbolHistoricals: {
+          'AAPL': [_bar(t0, 200, 200), _bar(t1, 240, 250)],
+        },
+        benchmarkBars: [_bar(t0, 500, 500), _bar(t1, 505, 510)],
+      );
+
+      tester.view.physicalSize = const Size(320, 720);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider.value(value: accountStore),
+          ],
+          child: MaterialApp(
+            home: Scaffold(
+              body: PortfolioWindowAttributionSheet(
+                brokerageUser: user,
+                startTime: t0,
+                endTime: t1,
+                startEquity: 10000,
+                endEquity: 10500,
+                chartDateSpan: ChartDateSpan.week,
+                bounds: Bounds.regular,
+                initialAttribution: attribution,
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      expect(find.text('Why it moved'), findsOneWidget);
+      expect(find.text('AAPL'), findsOneWidget);
+      expect(find.textContaining('••••••'), findsWidgets);
+      expect(find.textContaining('\$500.00'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  });
+}
