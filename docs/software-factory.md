@@ -186,8 +186,8 @@ sequenceDiagram
         Note over SF,Git: Phase 4 & 5: Reconciliation & Pull Request Lifecycle
         SF->>Sync: Reconcile docs/, CHANGELOG.md & ROADMAP.md [x] on feature branch
         Sync-->>SF: Branch ready (main stays unchecked until PR merge)
-        SF->>Git: Commit and push feature branch; open PR with "Closes #num"
-        Git-->>Dev: Pause with PR URL; human review & merge is the sole approval gate
+        SF->>Git: Commit and push feature branch, open PR with Closes #num
+        Git-->>Dev: Pause with PR URL (human review & merge is the sole approval gate)
 
         Note over SF,Dev: Phase 6: Resume Sync & Separate Release Workflow
         Dev-->>SF: Next autonomous invocation (after PR merged or closed)
