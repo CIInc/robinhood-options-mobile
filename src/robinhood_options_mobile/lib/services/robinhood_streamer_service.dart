@@ -315,6 +315,8 @@ class RobinhoodStreamerService {
 
   // Active subscriptions (cached across reconnects & pause/resume)
   final Set<String> _equitySymbols = {};
+  final Set<String> _legacyEquitySymbols = {};
+  final Map<String, int> _equityRefCounts = {};
   final Set<String> _optionSymbols = {};
   final Set<String> _futuresSymbols = {};
   final Set<String> _cryptoSymbols = {};
@@ -810,7 +812,9 @@ class RobinhoodStreamerService {
     final added = <String>[];
     for (final raw in symbols) {
       final sym = raw.trim().toUpperCase();
-      if (sym.isNotEmpty && _equitySymbols.add(sym)) {
+      if (sym.isEmpty) continue;
+      _legacyEquitySymbols.add(sym);
+      if (_equitySymbols.add(sym)) {
         added.add(sym);
       }
     }
@@ -891,11 +895,49 @@ class RobinhoodStreamerService {
     }
   }
 
+  /// Retains an equity symbol subscription with shared ownership tracking so
+  /// neither ref-counted tickets nor legacy [subscribeEquities] callers can
+  /// drop a symbol still held by the other.
+  void retainEquity(String rawSymbol) {
+    final sym = rawSymbol.trim().toUpperCase();
+    if (sym.isEmpty) return;
+    _equityRefCounts[sym] = (_equityRefCounts[sym] ?? 0) + 1;
+    if (_equitySymbols.add(sym) && _feedChannelOpen && !_isPaused) {
+      _sendSubscriptionAdd([
+        {'type': 'Quote', 'symbol': sym},
+        {'type': 'Trade', 'symbol': sym},
+      ]);
+    }
+  }
+
+  /// Releases a prior [retainEquity] call. Unsubscribes only when both the
+  /// ref-count reaches zero AND no legacy [subscribeEquities] owner remains.
+  void releaseEquity(String rawSymbol) {
+    final sym = rawSymbol.trim().toUpperCase();
+    if (sym.isEmpty) return;
+    final prev = _equityRefCounts[sym];
+    if (prev == null || prev <= 1) {
+      _equityRefCounts.remove(sym);
+      if (!_legacyEquitySymbols.contains(sym) && _equitySymbols.remove(sym)) {
+        if (_feedChannelOpen) {
+          _sendSubscriptionRemove([
+            {'type': 'Quote', 'symbol': sym},
+            {'type': 'Trade', 'symbol': sym},
+          ]);
+        }
+      }
+    } else {
+      _equityRefCounts[sym] = prev - 1;
+    }
+  }
+
   void unsubscribeEquities(Iterable<String> symbols) {
     final removed = <String>[];
     for (final raw in symbols) {
       final sym = raw.trim().toUpperCase();
-      if (_equitySymbols.remove(sym)) {
+      if (sym.isEmpty) continue;
+      _legacyEquitySymbols.remove(sym);
+      if ((_equityRefCounts[sym] ?? 0) == 0 && _equitySymbols.remove(sym)) {
         removed.add(sym);
       }
     }

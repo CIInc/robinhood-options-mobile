@@ -213,16 +213,21 @@ class _TimeSeriesChartState extends State<TimeSeriesChart> {
                           ? widget.close!
                           : widget.open!,
                       charts.RangeAnnotationAxisType.measure,
-                      startLabel: widget.open! <= widget.close!
-                          ? _rangeAnnotationLabel('open', widget.open!,
+                      startLabel: (widget.close! - widget.open!).abs() < 0.005
+                          ? _rangeAnnotationLabel('open / close', widget.open!,
                               widget.showRangeAnnotationValues)
-                          : _rangeAnnotationLabel('close', widget.close!,
-                              widget.showRangeAnnotationValues),
-                      endLabel: widget.open! <= widget.close!
-                          ? _rangeAnnotationLabel('close', widget.close!,
-                              widget.showRangeAnnotationValues)
-                          : _rangeAnnotationLabel('open', widget.open!,
-                              widget.showRangeAnnotationValues),
+                          : widget.open! <= widget.close!
+                              ? _rangeAnnotationLabel('open', widget.open!,
+                                  widget.showRangeAnnotationValues)
+                              : _rangeAnnotationLabel('close', widget.close!,
+                                  widget.showRangeAnnotationValues),
+                      endLabel: (widget.close! - widget.open!).abs() < 0.005
+                          ? ''
+                          : widget.open! <= widget.close!
+                              ? _rangeAnnotationLabel('close', widget.close!,
+                                  widget.showRangeAnnotationValues)
+                              : _rangeAnnotationLabel('open', widget.open!,
+                                  widget.showRangeAnnotationValues),
                       labelStyleSpec: charts.TextStyleSpec(
                           fontSize: 14,
                           color: rangeAnnotationLabelColor), //axisLabelColor

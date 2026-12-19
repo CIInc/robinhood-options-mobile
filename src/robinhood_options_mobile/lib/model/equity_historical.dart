@@ -98,12 +98,16 @@ class EquityHistorical {
 }
   */
   EquityHistorical.fromPerformanceJson(dynamic json)
-      : adjustedOpenEquity = parseDouble(json['primary_value']['value']
-            ?.replaceAll('\$', '')
-            ?.replaceAll(',', '')),
-        adjustedCloseEquity = parseDouble(json['primary_value']['value']
-            ?.replaceAll('\$', '')
-            ?.replaceAll(',', '')),
+      : adjustedOpenEquity =
+            parseDouble(json['price_chart_data']?['dollar_value']?['amount']) ??
+                parseDouble(json['primary_value']['value']
+                    ?.replaceAll('\$', '')
+                    ?.replaceAll(',', '')),
+        adjustedCloseEquity =
+            parseDouble(json['price_chart_data']?['dollar_value']?['amount']) ??
+                parseDouble(json['primary_value']['value']
+                    ?.replaceAll('\$', '')
+                    ?.replaceAll(',', '')),
         openEquity = 0,
         closeEquity = 0,
         openMarketValue = 0,

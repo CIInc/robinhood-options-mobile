@@ -1996,6 +1996,7 @@ class _OptionInstrumentWidgetState extends State<OptionInstrumentWidget> {
                                   positionType: "Buy",
                                   analytics: widget.analytics,
                                   observer: widget.observer,
+                                  appUser: widget.user,
                                   initialIsPaperTrade:
                                       widget.initialIsPaperTrade,
                                 )))),
@@ -2022,6 +2023,7 @@ class _OptionInstrumentWidgetState extends State<OptionInstrumentWidget> {
                                   positionType: "Sell",
                                   analytics: widget.analytics,
                                   observer: widget.observer,
+                                  appUser: widget.user,
                                   initialIsPaperTrade:
                                       widget.initialIsPaperTrade,
                                 )))),
@@ -2095,6 +2097,7 @@ class _OptionInstrumentWidgetState extends State<OptionInstrumentWidget> {
                                   optionInstrument: optionInstrument,
                                   analytics: widget.analytics,
                                   observer: widget.observer,
+                                  appUser: widget.user,
                                   initialIsPaperTrade:
                                       widget.initialIsPaperTrade,
                                 )))),

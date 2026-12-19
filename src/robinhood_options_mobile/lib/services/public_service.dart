@@ -965,18 +965,26 @@ class PublicService extends IBrokerageService {
           ? Map<String, dynamic>.from(q['instrument'] as Map)
           : const <String, dynamic>{};
       final sym = (inst['symbol'] as String?) ?? '';
-      final last = _parseDouble(q['last']);
-      final bid = _parseDouble(q['bid'], last);
-      final ask = _parseDouble(q['ask'], last);
+      final last = q['last'] != null ? _parseDouble(q['last']) : null;
+      final bid = q['bid'] != null ? _parseDouble(q['bid']) : null;
+      final ask = q['ask'] != null ? _parseDouble(q['ask']) : null;
+      final prevClose = q['previousClose'] != null
+          ? _parseDouble(q['previousClose'])
+          : (q['previousClosePrice'] != null
+              ? _parseDouble(q['previousClosePrice'])
+              : null);
+      final extHours = q['extendedHoursPrice'] != null
+          ? _parseDouble(q['extendedHoursPrice'])
+          : null;
       final quote = Quote(
         askPrice: ask,
         askSize: (q['askSize'] as num?)?.toInt() ?? 0,
         bidPrice: bid,
         bidSize: (q['bidSize'] as num?)?.toInt() ?? 0,
         lastTradePrice: last,
-        lastExtendedHoursTradePrice: last,
-        previousClose: last,
-        adjustedPreviousClose: last,
+        lastExtendedHoursTradePrice: extHours,
+        previousClose: prevClose,
+        adjustedPreviousClose: prevClose,
         symbol: sym,
         tradingHalted: false,
         hasTraded: true,
