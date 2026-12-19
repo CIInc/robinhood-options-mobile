@@ -3528,20 +3528,34 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
           //     Provider.of<AccountStore>(context, listen: false),
           //     Provider.of<PortfolioStore>(context, listen: false),
           //     Provider.of<OptionPositionStore>(context, listen: false));
+          final requestedUser = widget.brokerageUser!;
+          final requestedAccountNumber = account!.accountNumber;
+          final requestGeneration = _accountLoadGeneration;
           var newRandom = (random.nextDouble() * maxDelay).toInt();
           debugPrint('getPortfolioHistoricals scheduled in $newRandom');
           Future.delayed(Duration(milliseconds: newRandom), () async {
-            if (!mounted || widget.brokerageUser?.refreshEnabled != true) {
+            if (!mounted ||
+                widget.brokerageUser?.refreshEnabled != true ||
+                !_isCurrentSingleAccountRequest(
+                  requestedUser,
+                  requestGeneration,
+                  requestedAccountNumber,
+                )) {
               return;
             }
             // Always fetch hour data for real-time updates
             final freshHour = await widget.service!.getPortfolioPerformance(
-                widget.brokerageUser!,
+                requestedUser,
                 Provider.of<PortfolioHistoricalsStore>(context, listen: false),
-                account!.accountNumber,
+                requestedAccountNumber,
                 chartBoundsFilter: chartBoundsFilter,
                 chartDateSpanFilter: ChartDateSpan.hour);
-            if (mounted) {
+            if (mounted &&
+                _isCurrentSingleAccountRequest(
+                  requestedUser,
+                  requestGeneration,
+                  requestedAccountNumber,
+                )) {
               final freshLast = freshHour.equityHistoricals.isNotEmpty
                   ? freshHour.equityHistoricals.last
                   : null;

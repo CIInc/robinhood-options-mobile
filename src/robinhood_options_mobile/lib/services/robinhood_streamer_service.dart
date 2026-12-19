@@ -467,12 +467,13 @@ class RobinhoodStreamerService {
 
     try {
       user.ensureOAuth2Client();
-      if (_streamingToken == null || _streamingToken!.isExpired) {
-        _streamingToken = await _tokenFetcher(user);
+      RobinhoodStreamingToken? dxToken = _streamingToken;
+      if (dxToken == null || dxToken.isExpired) {
+        dxToken = await _tokenFetcher(user);
       }
       if (_disposed || _isPaused || generation != _connectGeneration) return;
+      _streamingToken = dxToken;
 
-      final dxToken = _streamingToken;
       if (dxToken == null) {
         throw StateError('Failed to obtain Robinhood streaming token.');
       }
