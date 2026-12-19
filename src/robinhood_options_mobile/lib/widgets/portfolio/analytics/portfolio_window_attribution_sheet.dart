@@ -28,6 +28,7 @@ import 'package:robinhood_options_mobile/widgets/option_instrument_widget.dart';
 /// selected chart window `[startTime, endTime]`.
 class PortfolioWindowAttributionSheet extends StatefulWidget {
   final BrokerageUser brokerageUser;
+  final IBrokerageService? service;
   final DateTime startTime;
   final DateTime endTime;
   final double startEquity;
@@ -46,6 +47,7 @@ class PortfolioWindowAttributionSheet extends StatefulWidget {
   const PortfolioWindowAttributionSheet({
     super.key,
     required this.brokerageUser,
+    this.service,
     required this.startTime,
     required this.endTime,
     required this.startEquity,
@@ -63,6 +65,7 @@ class PortfolioWindowAttributionSheet extends StatefulWidget {
   static Future<void> show(
     BuildContext context, {
     required BrokerageUser brokerageUser,
+    IBrokerageService? service,
     required DateTime startTime,
     required DateTime endTime,
     required double startEquity,
@@ -88,6 +91,7 @@ class PortfolioWindowAttributionSheet extends StatefulWidget {
         maxChildSize: 0.94,
         builder: (context, scrollController) => PortfolioWindowAttributionSheet(
           brokerageUser: brokerageUser,
+          service: service,
           startTime: startTime,
           endTime: endTime,
           startEquity: startEquity,
@@ -136,7 +140,15 @@ class _PortfolioWindowAttributionSheetState
     });
 
     try {
-      final service = Provider.of<IBrokerageService>(context, listen: false);
+      final service = widget.service;
+      if (service == null) {
+        if (!mounted) return;
+        setState(() {
+          _error = 'Brokerage service unavailable for this chart.';
+          _loading = false;
+        });
+        return;
+      }
       final instHistStore =
           Provider.of<InstrumentHistoricalsStore>(context, listen: false);
       final optHistStore =
@@ -173,7 +185,8 @@ class _PortfolioWindowAttributionSheetState
         _attribution = result;
         _loading = false;
       });
-    } catch (e) {
+    } catch (e, st) {
+      debugPrint('PortfolioWindowAttributionSheet load error: $e\n$st');
       if (!mounted) return;
       setState(() {
         _error = 'Unable to load attribution data for this window.';
@@ -474,7 +487,8 @@ class _PortfolioWindowAttributionSheetState
     final assetBadge =
         item.assetType == WindowContributorAssetType.option ? 'OPT' : 'STK';
 
-    final canOpenDetail = widget.analytics != null &&
+    final canOpenDetail = widget.service != null &&
+        widget.analytics != null &&
         widget.observer != null &&
         widget.generativeService != null &&
         ((item.instrumentPosition?.instrumentObj != null) ||
@@ -580,7 +594,8 @@ class _PortfolioWindowAttributionSheetState
     BuildContext context,
     PortfolioWindowContributor item,
   ) {
-    final service = Provider.of<IBrokerageService>(context, listen: false);
+    final service = widget.service;
+    if (service == null) return;
     if (item.assetType == WindowContributorAssetType.option &&
         item.optionPosition?.optionInstrument != null) {
       Navigator.push(

@@ -5,10 +5,12 @@ import 'package:robinhood_options_mobile/enums.dart';
 import 'package:robinhood_options_mobile/model/brokerage_user.dart';
 import 'package:robinhood_options_mobile/model/user.dart';
 import 'package:robinhood_options_mobile/services/generative_service.dart';
+import 'package:robinhood_options_mobile/services/ibrokerage_service.dart';
 import 'package:robinhood_options_mobile/widgets/home/portfolio_chart_widget.dart';
 
 class FullScreenPortfolioChartWidget extends StatefulWidget {
   final BrokerageUser brokerageUser;
+  final IBrokerageService? service;
   final ChartDateSpan chartDateSpanFilter;
   final Bounds chartBoundsFilter;
   final Function(ChartDateSpan, Bounds) onFilterChanged;
@@ -21,6 +23,7 @@ class FullScreenPortfolioChartWidget extends StatefulWidget {
   const FullScreenPortfolioChartWidget({
     super.key,
     required this.brokerageUser,
+    this.service,
     required this.chartDateSpanFilter,
     required this.chartBoundsFilter,
     required this.onFilterChanged,
@@ -56,6 +59,7 @@ class _FullScreenPortfolioChartWidgetState
       ),
       body: PortfolioChartWidget(
         brokerageUser: widget.brokerageUser,
+        service: widget.service,
         chartDateSpanFilter: _chartDateSpanFilter,
         chartBoundsFilter: _chartBoundsFilter,
         onFilterChanged: (span, bounds) {

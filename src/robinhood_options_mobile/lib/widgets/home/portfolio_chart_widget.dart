@@ -21,11 +21,13 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:robinhood_options_mobile/model/user.dart';
 import 'package:robinhood_options_mobile/services/generative_service.dart';
+import 'package:robinhood_options_mobile/services/ibrokerage_service.dart';
 import 'package:robinhood_options_mobile/widgets/home/full_screen_portfolio_chart_widget.dart';
 import 'package:robinhood_options_mobile/widgets/portfolio/analytics/portfolio_window_attribution_sheet.dart';
 
 class PortfolioChartWidget extends StatefulWidget {
   final BrokerageUser brokerageUser;
+  final IBrokerageService? service;
   final ChartDateSpan chartDateSpanFilter;
   final Bounds chartBoundsFilter;
   final Function(ChartDateSpan, Bounds) onFilterChanged;
@@ -39,6 +41,7 @@ class PortfolioChartWidget extends StatefulWidget {
   const PortfolioChartWidget({
     super.key,
     required this.brokerageUser,
+    this.service,
     required this.chartDateSpanFilter,
     required this.chartBoundsFilter,
     required this.onFilterChanged,
@@ -907,6 +910,7 @@ class _PortfolioChartWidgetState extends State<PortfolioChartWidget> {
                               builder: (context) =>
                                   FullScreenPortfolioChartWidget(
                                 brokerageUser: widget.brokerageUser,
+                                service: widget.service,
                                 chartDateSpanFilter: widget.chartDateSpanFilter,
                                 chartBoundsFilter: widget.chartBoundsFilter,
                                 onFilterChanged: widget.onFilterChanged,
@@ -966,6 +970,7 @@ class _PortfolioChartWidgetState extends State<PortfolioChartWidget> {
                     PortfolioWindowAttributionSheet.show(
                       context,
                       brokerageUser: widget.brokerageUser,
+                      service: widget.service,
                       startTime: startPt.beginsAt!,
                       endTime: endPt.beginsAt!,
                       startEquity: startPt.adjustedOpenEquity ?? open,

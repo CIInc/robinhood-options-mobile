@@ -4,14 +4,24 @@ import 'package:provider/provider.dart';
 import 'package:robinhood_options_mobile/enums.dart';
 import 'package:robinhood_options_mobile/model/account_store.dart';
 import 'package:robinhood_options_mobile/model/brokerage_user.dart';
+import 'package:robinhood_options_mobile/model/dividend_store.dart';
 import 'package:robinhood_options_mobile/model/equity_historical.dart';
 import 'package:robinhood_options_mobile/model/instrument.dart';
 import 'package:robinhood_options_mobile/model/instrument_historical.dart';
+import 'package:robinhood_options_mobile/model/instrument_historicals.dart';
+import 'package:robinhood_options_mobile/model/instrument_historicals_store.dart';
+import 'package:robinhood_options_mobile/model/instrument_order_store.dart';
 import 'package:robinhood_options_mobile/model/instrument_position.dart';
+import 'package:robinhood_options_mobile/model/instrument_position_store.dart';
 import 'package:robinhood_options_mobile/model/option_aggregate_position.dart';
+import 'package:robinhood_options_mobile/model/option_historicals.dart';
+import 'package:robinhood_options_mobile/model/option_historicals_store.dart';
 import 'package:robinhood_options_mobile/model/option_instrument.dart';
+import 'package:robinhood_options_mobile/model/option_order_store.dart';
+import 'package:robinhood_options_mobile/model/option_position_store.dart';
 import 'package:robinhood_options_mobile/model/portfolio_historicals_selection_store.dart';
 import 'package:robinhood_options_mobile/model/portfolio_window_attribution.dart';
+import 'package:robinhood_options_mobile/services/ibrokerage_service.dart';
 import 'package:robinhood_options_mobile/services/portfolio_window_attribution_service.dart';
 import 'package:robinhood_options_mobile/widgets/portfolio/analytics/portfolio_window_attribution_sheet.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -329,5 +339,117 @@ void main() {
       expect(find.textContaining('\$500.00'), findsNothing);
       expect(tester.takeException(), isNull);
     });
+
+    testWidgets(
+        'loads attribution via passed service without IBrokerageService provider',
+        (tester) async {
+      SharedPreferences.setMockInitialValues({'show_balances': true});
+      final accountStore = AccountStore();
+      final eqStore = InstrumentPositionStore()..add(_equityPos('AAPL', 10));
+      final user = BrokerageUser(
+        BrokerageSource.demo,
+        'demo_user',
+        null,
+        null,
+      );
+      final t0 = DateTime.utc(2026, 6, 1, 14, 0);
+      final t1 = DateTime.utc(2026, 6, 5, 20, 0);
+
+      final fakeService = _FakeHistoricalsService({
+        'AAPL': [_bar(t0, 200, 200), _bar(t1, 210, 212)],
+        'SPY': [_bar(t0, 500, 500), _bar(t1, 504, 505)],
+      });
+
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider.value(value: accountStore),
+            ChangeNotifierProvider(create: (_) => InstrumentHistoricalsStore()),
+            ChangeNotifierProvider(create: (_) => OptionHistoricalsStore()),
+            ChangeNotifierProvider.value(value: eqStore),
+            ChangeNotifierProvider(create: (_) => OptionPositionStore()),
+            ChangeNotifierProvider(create: (_) => DividendStore()),
+            ChangeNotifierProvider(create: (_) => InstrumentOrderStore()),
+            ChangeNotifierProvider(create: (_) => OptionOrderStore()),
+          ],
+          child: MaterialApp(
+            home: Scaffold(
+              body: PortfolioWindowAttributionSheet(
+                brokerageUser: user,
+                service: fakeService,
+                startTime: t0,
+                endTime: t1,
+                startEquity: 10000,
+                endEquity: 10120,
+                chartDateSpan: ChartDateSpan.week,
+                bounds: Bounds.regular,
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      expect(find.text('Unable to load attribution data for this window.'),
+          findsNothing);
+      expect(find.text('AAPL'), findsOneWidget);
+      expect(find.text('+\$120.00'), findsNWidgets(2));
+      expect(tester.takeException(), isNull);
+    });
   });
+}
+
+class _FakeHistoricalsService extends Fake implements IBrokerageService {
+  final Map<String, List<InstrumentHistorical>> _bars;
+  _FakeHistoricalsService(this._bars);
+
+  @override
+  Future<InstrumentHistoricals> getInstrumentHistoricals(
+    BrokerageUser user,
+    InstrumentHistoricalsStore store,
+    String symbolOrInstrumentId, {
+    bool includeInactive = true,
+    Bounds chartBoundsFilter = Bounds.trading,
+    ChartDateSpan chartDateSpanFilter = ChartDateSpan.day,
+    String? chartInterval,
+  }) async {
+    final sym = symbolOrInstrumentId.toUpperCase();
+    final hist = _bars[sym] ?? const [];
+    return InstrumentHistoricals(
+      'https://example.com/quotes/$sym/',
+      sym,
+      'day',
+      'week',
+      'regular',
+      null,
+      null,
+      null,
+      null,
+      'https://example.com/instruments/$sym/',
+      sym,
+      hist,
+    );
+  }
+
+  @override
+  Future<OptionHistoricals> getOptionHistoricals(
+    BrokerageUser user,
+    OptionHistoricalsStore store,
+    List<String> ids, {
+    Bounds chartBoundsFilter = Bounds.regular,
+    ChartDateSpan chartDateSpanFilter = ChartDateSpan.day,
+  }) async {
+    return OptionHistoricals(
+      'regular',
+      'day',
+      'week',
+      const [],
+      null,
+      null,
+      null,
+      null,
+      const [],
+    );
+  }
 }
