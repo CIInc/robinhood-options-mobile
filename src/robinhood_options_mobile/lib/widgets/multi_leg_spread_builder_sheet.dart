@@ -10,7 +10,9 @@ import 'package:robinhood_options_mobile/model/brokerage_user.dart';
 import 'package:robinhood_options_mobile/model/instrument.dart';
 import 'package:robinhood_options_mobile/model/multi_leg_order_entry.dart';
 import 'package:robinhood_options_mobile/model/option_strategy.dart';
+import 'package:robinhood_options_mobile/model/spread_payoff_models.dart';
 import 'package:robinhood_options_mobile/services/ibrokerage_service.dart';
+import 'package:robinhood_options_mobile/widgets/spread_payoff_chart_widget.dart';
 
 /// A modal bottom sheet / order pad providing quick-entry templates for complex spreads
 /// (Vertical Spreads, Straddles, Strangles, Iron Condors, Calendar Spreads)
@@ -709,6 +711,29 @@ class _MultiLegSpreadBuilderSheetState
                 ),
               ],
             ),
+            if (_order.legs.length >= 2) ...[
+              const Divider(height: 24),
+              Builder(
+                builder: (ctx) {
+                  bool showBalances = true;
+                  try {
+                    showBalances = Provider.of<AccountStore>(ctx, listen: true)
+                        .showBalances;
+                  } catch (_) {
+                    showBalances = true;
+                  }
+                  final curve = SpreadPayoffCurve.compute(
+                    legs: SpreadPayoffLeg.fromMultiLegOrder(_order),
+                    spotPrice: _spotPrice,
+                  );
+                  return SpreadPayoffChartWidget(
+                    curve: curve,
+                    showBalances: showBalances,
+                    height: 165,
+                  );
+                },
+              ),
+            ],
           ],
         ),
       ),

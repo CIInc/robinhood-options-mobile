@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:collection/collection.dart';
@@ -28,6 +27,7 @@ import 'package:robinhood_options_mobile/model/option_order_store.dart';
 import 'package:robinhood_options_mobile/model/paper_trading_store.dart';
 import 'package:robinhood_options_mobile/model/quote_store.dart';
 import 'package:robinhood_options_mobile/model/options_flow_store.dart';
+import 'package:robinhood_options_mobile/widgets/asset_detail_sliver_app_bar.dart';
 import 'package:robinhood_options_mobile/widgets/sliverappbar_widget.dart';
 import 'package:robinhood_options_mobile/widgets/ad_banner_widget.dart';
 import 'package:robinhood_options_mobile/widgets/disclaimer_widget.dart';
@@ -89,6 +89,7 @@ class OptionInstrumentWidget extends StatefulWidget {
 
 class _OptionInstrumentWidgetState extends State<OptionInstrumentWidget> {
   final FirestoreService _firestoreService = FirestoreService();
+  final ScrollController _scrollController = ScrollController();
 
   Future<Quote>? futureQuote;
   Future<Instrument>? futureInstrument;
@@ -116,6 +117,7 @@ class _OptionInstrumentWidgetState extends State<OptionInstrumentWidget> {
   @override
   void dispose() {
     _stopRefreshTimer();
+    _scrollController.dispose();
     super.dispose();
   }
 
@@ -367,9 +369,9 @@ class _OptionInstrumentWidgetState extends State<OptionInstrumentWidget> {
     if (optionInstrument.createdAt != null) {
       DateTime createdAt = DateTime(optionInstrument.createdAt!.year,
           optionInstrument.createdAt!.month, optionInstrument.createdAt!.day);
-      if (optionPosition != null) {
-        createdAt = DateTime(optionPosition.createdAt!.year,
-            optionPosition.createdAt!.month, optionPosition.createdAt!.day);
+      if (optionPosition?.createdAt != null) {
+        final posCreated = optionPosition!.createdAt!;
+        createdAt = DateTime(posCreated.year, posCreated.month, posCreated.day);
       }
       originalDte =
           optionInstrument.expirationDate!.difference(createdAt).inDays;
@@ -377,90 +379,93 @@ class _OptionInstrumentWidgetState extends State<OptionInstrumentWidget> {
 
     return RefreshIndicator(
         onRefresh: _pullRefresh,
-        child: CustomScrollView(primary: true, slivers: [
-          Consumer<OptionInstrumentStore>(
-            builder: (context, optionInstrumentStore, child) {
-              return _buildSliverAppBar(
-                  optionInstrumentStore, optionPosition, instrument);
-            },
-          ),
-          if (done == false) ...[
-            const SliverToBoxAdapter(
-                child: SizedBox(
-              height: 3, //150.0,
-              child: Align(
-                  alignment: Alignment.center,
-                  child: Center(
-                      child: LinearProgressIndicator(
-                          //value: controller.value,
-                          //semanticsLabel: 'Linear progress indicator',
-                          ) //CircularProgressIndicator(),
-                      )),
-            ))
-          ],
-          if (instrument != null) ...[
-            SliverToBoxAdapter(
-                child: Align(
-                    alignment: Alignment.center,
-                    child: _buildOverview(
-                        widget.brokerageUser, optionInstrument, instrument,
-                        optionPosition: optionPosition))),
-            const SliverToBoxAdapter(
-                child: SizedBox(
-              height: 12,
-            )),
-          ],
-          _buildHistoricalChartSection(optionInstrument),
-          if (instrument != null)
-            _buildOptionFlowAnalysis(optionInstrument, instrument),
-          _buildGreeksSection(optionInstrument),
-          SliverToBoxAdapter(
-              child: _buildExpirationSection(context, dte, originalDte)),
-          SliverToBoxAdapter(child: _buildMarketDataCard(optionInstrument)),
-          SliverToBoxAdapter(
-              child: _buildPositionCard(
-                  optionInstrument, optionPosition, dte, originalDte,
-                  instrument: instrument)),
-          if (optionPosition != null && optionPosition.legs.length > 1) ...[
-            SliverToBoxAdapter(
-                child: Card(
-                    child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: _buildLegs(optionPosition),
-            ))),
-          ],
-          if (optionInstrumentOrders != null &&
-              optionInstrumentOrders.isNotEmpty) ...[
-            OptionOrdersWidget(
-              widget.brokerageUser,
-              widget.service,
-              optionInstrumentOrders,
-              const [],
-              analytics: widget.analytics,
-              observer: widget.observer,
-              generativeService: widget.generativeService,
-              authUser: widget.user,
-              userDocRef: widget.userDocRef,
-            ),
-          ],
-          if (!kIsWeb) ...[
-            const SliverToBoxAdapter(
-                child: SizedBox(
-              height: 25.0,
-            )),
-            SliverToBoxAdapter(
-                child: AdBannerWidget(size: AdSize.mediumRectangle)),
-          ],
-          const SliverToBoxAdapter(
-              child: SizedBox(
-            height: 25.0,
-          )),
-          const SliverToBoxAdapter(child: DisclaimerWidget()),
-          const SliverToBoxAdapter(
-              child: SizedBox(
-            height: 25.0,
-          ))
-        ]));
+        child: CustomScrollView(
+            controller: _scrollController,
+            primary: false,
+            slivers: [
+              Consumer<OptionInstrumentStore>(
+                builder: (context, optionInstrumentStore, child) {
+                  return _buildSliverAppBar(
+                      optionInstrumentStore, optionPosition, instrument);
+                },
+              ),
+              if (done == false) ...[
+                const SliverToBoxAdapter(
+                    child: SizedBox(
+                  height: 3, //150.0,
+                  child: Align(
+                      alignment: Alignment.center,
+                      child: Center(
+                          child: LinearProgressIndicator(
+                              //value: controller.value,
+                              //semanticsLabel: 'Linear progress indicator',
+                              ) //CircularProgressIndicator(),
+                          )),
+                ))
+              ],
+              if (instrument != null) ...[
+                SliverToBoxAdapter(
+                    child: Align(
+                        alignment: Alignment.center,
+                        child: _buildOverview(
+                            widget.brokerageUser, optionInstrument, instrument,
+                            optionPosition: optionPosition))),
+                const SliverToBoxAdapter(
+                    child: SizedBox(
+                  height: 12,
+                )),
+              ],
+              _buildHistoricalChartSection(optionInstrument),
+              if (instrument != null)
+                _buildOptionFlowAnalysis(optionInstrument, instrument),
+              _buildGreeksSection(optionInstrument),
+              SliverToBoxAdapter(
+                  child: _buildExpirationSection(context, dte, originalDte)),
+              SliverToBoxAdapter(child: _buildMarketDataCard(optionInstrument)),
+              SliverToBoxAdapter(
+                  child: _buildPositionCard(
+                      optionInstrument, optionPosition, dte, originalDte,
+                      instrument: instrument)),
+              if (optionPosition != null && optionPosition.legs.length > 1) ...[
+                SliverToBoxAdapter(
+                    child: Card(
+                        child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: _buildLegs(optionPosition),
+                ))),
+              ],
+              if (optionInstrumentOrders != null &&
+                  optionInstrumentOrders.isNotEmpty) ...[
+                OptionOrdersWidget(
+                  widget.brokerageUser,
+                  widget.service,
+                  optionInstrumentOrders,
+                  const [],
+                  analytics: widget.analytics,
+                  observer: widget.observer,
+                  generativeService: widget.generativeService,
+                  authUser: widget.user,
+                  userDocRef: widget.userDocRef,
+                ),
+              ],
+              if (!kIsWeb) ...[
+                const SliverToBoxAdapter(
+                    child: SizedBox(
+                  height: 25.0,
+                )),
+                SliverToBoxAdapter(
+                    child: AdBannerWidget(size: AdSize.mediumRectangle)),
+              ],
+              const SliverToBoxAdapter(
+                  child: SizedBox(
+                height: 25.0,
+              )),
+              const SliverToBoxAdapter(child: DisclaimerWidget()),
+              const SliverToBoxAdapter(
+                  child: SizedBox(
+                height: 25.0,
+              ))
+            ]));
   }
 
   Widget _buildPositionCard(OptionInstrument optionInstrument,
@@ -676,17 +681,19 @@ class _OptionInstrumentWidgetState extends State<OptionInstrumentWidget> {
                               width: width),
                       ]);
                 })),
-            const Divider(height: 1),
-            Padding(
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8),
-              child: Text(
-                  "Opened ${formatLocalDateTime(optionPosition.createdAt!)}",
-                  style: TextStyle(
-                      fontSize: 12,
-                      color: Theme.of(context).colorScheme.outline),
-                  textAlign: TextAlign.right),
-            )
+            if (optionPosition.createdAt != null) ...[
+              const Divider(height: 1),
+              Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8),
+                child: Text(
+                    "Opened ${formatLocalDateTime(optionPosition.createdAt!)}",
+                    style: TextStyle(
+                        fontSize: 12,
+                        color: Theme.of(context).colorScheme.outline),
+                    textAlign: TextAlign.right),
+              ),
+            ],
           ],
         ));
   }
@@ -1338,316 +1345,138 @@ class _OptionInstrumentWidgetState extends State<OptionInstrumentWidget> {
 
   Widget _buildSliverAppBar(OptionInstrumentStore optionInstrumentStore,
       OptionAggregatePosition? optionPosition, Instrument? instrument) {
-    //if (optionInstrument != null) {
-    return SliverLayoutBuilder(builder: (BuildContext context, constraints) {
-      const expandedHeight = 180.0;
-      final scrolled =
-          math.min(expandedHeight, constraints.scrollOffset) / expandedHeight;
-      final t = (1 - scrolled).clamp(0.0, 1.0);
-      final opacity = 1.0 - Interval(0, 1).transform(t);
-      // debugPrint("transform: $t scrolled: $scrolled");
+    final double expandedHeight = optionPosition != null ? 240.0 : 210.0;
+    final optionInstrument = optionInstrumentStore.items.firstWhereOrNull(
+            (element) => element.id == widget.optionInstrument.id) ??
+        widget.optionInstrument;
+    final marketData = optionInstrument.optionMarketData;
+    final strikeLabel = optionInstrument.strikePrice != null
+        ? '\$${formatCompactNumber.format(optionInstrument.strikePrice)}'
+        : '';
+    final expLabel = optionInstrument.expirationDate != null
+        ? formatDate.format(optionInstrument.expirationDate!)
+        : '';
+    final optionSubtitle =
+        '$strikeLabel ${optionInstrument.type.toUpperCase()}${expLabel.isNotEmpty ? ' · $expLabel' : ''}'
+            .trim();
 
-      var optionInstrument = optionInstrumentStore.items.firstWhereOrNull(
-              (element) => element.id == widget.optionInstrument.id) ??
-          widget.optionInstrument;
-      return SliverAppBar(
-        centerTitle: false,
-        title: AppBarUtils.buildScrollToTopGestureDetector(
-          context: context,
-          child: Opacity(
-            opacity: opacity,
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Wrap(
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: 5,
-                    children: [
-                      Text(optionInstrument.chainSymbol,
-                          style: const TextStyle(fontSize: 16.0)),
-                      if (widget.brokerageUser.source == BrokerageSource.paper)
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 4, vertical: 1),
-                          decoration: BoxDecoration(
-                            color: Colors.amber.withValues(alpha: 0.2),
-                            borderRadius: BorderRadius.circular(4),
-                            border: Border.all(
-                                color: Colors.amber.withValues(alpha: 0.5)),
-                          ),
-                          child: const Text(
-                            'PAPER',
-                            style: TextStyle(
-                                fontSize: 10,
-                                fontWeight: FontWeight.bold,
-                                color: Colors.amber),
-                          ),
-                        ),
-                      Text("\$${optionInstrument.strikePrice}",
-                          style: const TextStyle(fontSize: 16.0)),
-                      Text(optionInstrument.type.toUpperCase(),
-                          style: const TextStyle(fontSize: 16.0)),
-                      Text(formatDate.format(optionInstrument.expirationDate!),
-                          style: const TextStyle(fontSize: 16.0)),
-                    ]),
-                if (optionInstrument.optionMarketData != null) ...[
-                  Wrap(spacing: 10, children: [
-                    AnimatedPriceText(
-                        price: optionInstrument
-                            .optionMarketData!.adjustedMarkPrice!,
-                        format: formatCurrency,
-                        style: const TextStyle(fontSize: 14.0)),
-                    Wrap(children: [
-                      Icon(
-                          optionInstrument.optionMarketData!.changeToday > 0
-                              ? Icons.trending_up
-                              : (optionInstrument
-                                          .optionMarketData!.changeToday <
-                                      0
-                                  ? Icons.trending_down
-                                  : Icons.trending_flat),
-                          color:
-                              (optionInstrument.optionMarketData!.changeToday >
-                                      0
-                                  ? Colors.lightGreenAccent
-                                  : (optionInstrument
-                                              .optionMarketData!.changeToday <
-                                          0
-                                      ? Colors.red
-                                      : Colors.grey)),
-                          size: 16.0),
-                      Container(
-                        width: 2,
-                      ),
-                      Text(
-                          formatPercentage.format(optionInstrument
-                              .optionMarketData!.changePercentToday),
-                          style: const TextStyle(fontSize: 14.0)),
-                    ]),
-                    Text(
-                        "${optionInstrument.optionMarketData!.changeToday > 0 ? "+" : optionInstrument.optionMarketData!.changeToday < 0 ? "-" : ""}${formatCurrency.format(optionInstrument.optionMarketData!.changeToday.abs())}",
-                        style: const TextStyle(fontSize: 14.0),
-                        textAlign: TextAlign.right)
-                  ])
-                ],
-              ],
+    return AssetDetailSliverAppBar(
+      expandedHeight: expandedHeight,
+      scrollController: _scrollController,
+      heroTag: widget.heroTag != null
+          ? '${widget.heroTag}'
+          : 'logo_${widget.optionInstrument.chainSymbol}',
+      logoUrl: instrument?.logoUrl,
+      logoErrorBuilder: (context, exception, stackTrace) {
+        return instrument != null
+            ? Text(instrument.symbol)
+            : const SizedBox.shrink();
+      },
+      collapsedTitle: CollapsedAssetHeader(
+        symbol: optionInstrument.chainSymbol,
+        subtitle: optionSubtitle,
+        showPaperBadge: widget.brokerageUser.source == BrokerageSource.paper,
+        price: marketData?.adjustedMarkPrice,
+        changeToday: marketData?.changeToday,
+        changePercentToday: marketData?.changePercentToday,
+        formatCurrency: formatCurrency,
+        formatPercentage: formatPercentage,
+      ),
+      expandedTitle: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '${optionInstrument.chainSymbol} \$${formatCompactNumber.format(optionInstrument.strikePrice)} ${optionInstrument.type.toUpperCase()} $expLabel',
+            style: TextStyle(
+              fontSize: 16.0,
+              color: Theme.of(context).appBarTheme.foregroundColor,
             ),
+            textAlign: TextAlign.left,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
           ),
-        ),
-        expandedHeight: optionPosition != null ? 240 : 210,
-        floating: false,
-        snap: false,
-        pinned: true,
-        flexibleSpace: Stack(
-          fit: StackFit.expand,
-          children: [
-            LayoutBuilder(
-                builder: (BuildContext context, BoxConstraints constraints) {
-              //var top = constraints.biggest.height;
-              //debugPrint(top.toString());
-              //debugPrint(kToolbarHeight.toString());
-
-              final settings = context.dependOnInheritedWidgetOfExactType<
-                  FlexibleSpaceBarSettings>();
-              final deltaExtent = settings!.maxExtent - settings.minExtent;
-              final t = (1.0 -
-                      (settings.currentExtent - settings.minExtent) /
-                          deltaExtent)
-                  .clamp(0.0, 1.0);
-              final fadeStart =
-                  math.max(0.0, 1.0 - kToolbarHeight * 2 / deltaExtent);
-              const fadeEnd = 1.0;
-              final opacity = 1.0 - Interval(fadeStart, fadeEnd).transform(t);
-              return FlexibleSpaceBar(
-                  background: Hero(
-                      tag: widget.heroTag != null
-                          ? '${widget.heroTag}'
-                          : 'logo_${widget.optionInstrument.chainSymbol}',
-                      child: SizedBox(
-                          width: double.infinity,
-                          child:
-                              instrument != null && instrument.logoUrl != null
-                                  ? Image.network(
-                                      instrument.logoUrl!,
-                                      fit: BoxFit.none,
-                                      errorBuilder: (BuildContext context,
-                                          Object exception,
-                                          StackTrace? stackTrace) {
-                                        return Text(instrument.symbol);
-                                      },
-                                    )
-                                  : Container()) //const FlutterLogo()
-                      /*Image.network(
-                                  Constants.flexibleSpaceBarBackground,
-                                  fit: BoxFit.cover,
-                                ),*/
-                      ),
-                  title: Opacity(
-                      opacity: opacity,
-                      child: SingleChildScrollView(
-                          child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                            Padding(
-                                padding: const EdgeInsets.only(
-                                    left: 10.0, right: 10.0),
-                                child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        '${optionInstrument.chainSymbol} \$${formatCompactNumber.format(optionInstrument.strikePrice)} ${optionInstrument.type.toUpperCase()} ${formatDate.format(optionInstrument.expirationDate!)}',
-                                        style: TextStyle(
-                                            fontSize: 16.0,
-                                            color: Theme.of(context)
-                                                .appBarTheme
-                                                .foregroundColor),
-                                        textAlign: TextAlign.left,
-                                        maxLines: 2,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                      if (optionInstrument.optionMarketData !=
-                                          null) ...[
-                                        const SizedBox(height: 4),
-                                        AnimatedPriceText(
-                                          price: optionInstrument
-                                              .optionMarketData!
-                                              .adjustedMarkPrice!,
-                                          format: formatCurrency,
-                                          style: TextStyle(
-                                              fontSize: 24.0,
-                                              fontWeight: FontWeight.bold,
-                                              color: Theme.of(context)
-                                                  .appBarTheme
-                                                  .foregroundColor),
-                                        ),
-                                        const SizedBox(height: 4),
-                                        Row(
-                                          children: [
-                                            Icon(
-                                                optionInstrument.optionMarketData!
-                                                            .changeToday >
-                                                        0
-                                                    ? Icons.trending_up
-                                                    : (optionInstrument.optionMarketData!
-                                                                .changeToday <
-                                                            0
-                                                        ? Icons.trending_down
-                                                        : Icons.trending_flat),
-                                                color: (optionInstrument
-                                                            .optionMarketData!
-                                                            .changeToday >
-                                                        0
-                                                    ? (Theme.of(context)
-                                                                .brightness ==
-                                                            Brightness.light
-                                                        ? Colors.green
-                                                        : Colors
-                                                            .lightGreenAccent)
-                                                    : (optionInstrument
-                                                                .optionMarketData!
-                                                                .changeToday <
-                                                            0
-                                                        ? Colors.red
-                                                        : Colors.grey)),
-                                                size: 20.0),
-                                            const SizedBox(width: 4),
-                                            Text(
-                                              formatPercentage.format(
-                                                  optionInstrument
-                                                      .optionMarketData!
-                                                      .changePercentToday),
-                                              style: TextStyle(
-                                                  fontSize: 16.0,
-                                                  color: Theme.of(context)
-                                                      .appBarTheme
-                                                      .foregroundColor),
-                                            ),
-                                            const SizedBox(width: 8),
-                                            Text(
-                                              "${optionInstrument.optionMarketData!.changeToday > 0 ? "+" : optionInstrument.optionMarketData!.changeToday < 0 ? "-" : ""}${formatCurrency.format(optionInstrument.optionMarketData!.changeToday.abs())}",
-                                              style: TextStyle(
-                                                  fontSize: 16.0,
-                                                  color: Theme.of(context)
-                                                      .appBarTheme
-                                                      .foregroundColor),
-                                            ),
-                                          ],
-                                        ),
-                                      ]
-                                    ]))
-                          ]))));
-              /*
-            actions: <Widget>[
-              IconButton(
-                  icon: const Icon(Icons.shopping_cart),
-                  tooltip: 'Trade',
-                  onPressed: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                          builder: (context) => TradeOptionWidget(user,
-                              optionInstrument: optionInstrument)))),
-            ]*/
-            }),
-            AppBarUtils.buildScrollToTopGestureDetector(
-              context: context,
-              child: Container(color: Colors.transparent),
+          if (marketData != null && marketData.adjustedMarkPrice != null) ...[
+            const SizedBox(height: 4),
+            AnimatedPriceText(
+              price: marketData.adjustedMarkPrice!,
+              format: formatCurrency,
+              style: TextStyle(
+                fontSize: 24.0,
+                fontWeight: FontWeight.bold,
+                color: Theme.of(context).appBarTheme.foregroundColor,
+              ),
+            ),
+            const SizedBox(height: 4),
+            DefaultTextStyle.merge(
+              style: TextStyle(
+                color: Theme.of(context).appBarTheme.foregroundColor,
+              ),
+              child: PriceChangeIndicator(
+                changeToday: marketData.changeToday,
+                changePercentToday: marketData.changePercentToday,
+                formatPercentage: formatPercentage,
+                formatCurrency: formatCurrency,
+                fontSize: 16.0,
+                iconSize: 20.0,
+              ),
             ),
           ],
-        ),
-        actions: [
-          if (optionPosition != null)
-            IconButton(
-              icon: Icon(
-                Icons.sensors,
-                color: LiveActivityService.instance
-                        .isPositionTracked(optionPosition.id)
-                    ? Theme.of(context).colorScheme.primary
-                    : null,
-              ),
-              tooltip: 'Live Activity & Dynamic Island',
-              onPressed: () {
-                showModalBottomSheet(
-                  context: context,
-                  showDragHandle: true,
-                  isScrollControlled: true,
-                  builder: (context) => OptionLiveActivitySheet(
-                    position: optionPosition,
-                    onSessionChanged: () {
-                      setState(() {});
-                    },
-                  ),
-                );
-              },
-            ),
-          IconButton(
-              icon: auth.currentUser != null
-                  ? (auth.currentUser!.photoURL == null
-                      ? const Icon(Icons.account_circle)
-                      : CircleAvatar(
-                          maxRadius: 12,
-                          backgroundImage: CachedNetworkImageProvider(
-                              auth.currentUser!.photoURL!
-                              //  ?? Constants .placeholderImage, // No longer used
-                              )))
-                  : const Icon(Icons.account_circle_outlined),
-              onPressed: () async {
-                var response = await showProfile(
-                    context,
-                    auth,
-                    _firestoreService,
-                    widget.analytics,
-                    widget.observer,
-                    widget.brokerageUser,
-                    widget.service);
-                if (response != null) {
-                  setState(() {});
-                }
-              }),
         ],
-      );
-    });
+      ),
+      actions: [
+        if (optionPosition != null)
+          IconButton(
+            icon: Icon(
+              Icons.sensors,
+              color: LiveActivityService.instance
+                      .isPositionTracked(optionPosition.id)
+                  ? Theme.of(context).colorScheme.primary
+                  : null,
+            ),
+            tooltip: 'Live Activity & Dynamic Island',
+            onPressed: () {
+              showModalBottomSheet(
+                context: context,
+                showDragHandle: true,
+                isScrollControlled: true,
+                builder: (context) => OptionLiveActivitySheet(
+                  position: optionPosition,
+                  onSessionChanged: () {
+                    setState(() {});
+                  },
+                ),
+              );
+            },
+          ),
+        IconButton(
+          icon: auth.currentUser != null
+              ? ((widget.brokerageUser.source == BrokerageSource.demo ||
+                      auth.currentUser!.photoURL == null)
+                  ? const Icon(Icons.account_circle)
+                  : CircleAvatar(
+                      maxRadius: 12,
+                      backgroundImage: CachedNetworkImageProvider(
+                        auth.currentUser!.photoURL!,
+                      ),
+                    ))
+              : const Icon(Icons.account_circle_outlined),
+          onPressed: () async {
+            var response = await showProfile(
+              context,
+              auth,
+              _firestoreService,
+              widget.analytics,
+              widget.observer,
+              widget.brokerageUser,
+              widget.service,
+            );
+            if (response != null) {
+              setState(() {});
+            }
+          },
+        ),
+      ],
+    );
   }
 
   void _attachRobinhoodStreamIfAvailable() {
@@ -1936,171 +1765,171 @@ class _OptionInstrumentWidgetState extends State<OptionInstrumentWidget> {
                 ),
               ))),
       const SizedBox(height: 12),
-      Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8.0),
+      SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 12.0),
         child: Row(
           children: <Widget>[
-            Expanded(
-              child: FilledButton.tonalIcon(
-                style: FilledButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 8)),
-                icon: const Icon(Icons.list_alt, size: 20),
-                label: const FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text('Chain',
-                        maxLines: 1, overflow: TextOverflow.ellipsis)),
-                onPressed: () {
-                  Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                          builder: (context) => InstrumentOptionChainWidget(
-                                user,
-                                widget.service,
-                                instrument,
-                                analytics: widget.analytics,
-                                observer: widget.observer,
-                                generativeService: widget.generativeService,
-                                user: widget.user,
-                                userDocRef: widget.userDocRef,
-                                initialExpirationDate:
-                                    optionInstrument.expirationDate,
-                                initialTypeFilter:
-                                    optionInstrument.type == 'call'
-                                        ? 'Call'
-                                        : 'Put',
-                                selectedOption: optionInstrument,
-                              )));
-                },
+            FilledButton.tonalIcon(
+              style: FilledButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 14),
               ),
+              icon: const Icon(Icons.list_alt, size: 18),
+              label: const Text('Chain', maxLines: 1),
+              onPressed: () {
+                Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                        builder: (context) => InstrumentOptionChainWidget(
+                              user,
+                              widget.service,
+                              instrument,
+                              analytics: widget.analytics,
+                              observer: widget.observer,
+                              generativeService: widget.generativeService,
+                              user: widget.user,
+                              userDocRef: widget.userDocRef,
+                              initialExpirationDate:
+                                  optionInstrument.expirationDate,
+                              initialTypeFilter: optionInstrument.type == 'call'
+                                  ? 'Call'
+                                  : 'Put',
+                              selectedOption: optionInstrument,
+                            )));
+              },
             ),
             const SizedBox(width: 8),
             if (optionPosition != null) ...[
-              Expanded(
+              Semantics(
+                button: true,
+                label: optionPosition.direction == "debit"
+                    ? "Buy"
+                    : "Buy to Close",
+                excludeSemantics: true,
                 child: FilledButton.icon(
-                    style: FilledButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(horizontal: 8)),
-                    icon: const Icon(Icons.add, size: 20),
-                    label: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text(optionPosition.direction == "debit"
-                            ? "Buy"
-                            : "Buy to Close")),
-                    onPressed: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                            builder: (context) => TradeOptionWidget(
-                                  user,
-                                  widget.service,
-                                  optionPosition: optionPosition,
-                                  optionInstrument: optionInstrument,
-                                  positionType: "Buy",
-                                  analytics: widget.analytics,
-                                  observer: widget.observer,
-                                  appUser: widget.user,
-                                  initialIsPaperTrade:
-                                      widget.initialIsPaperTrade,
-                                )))),
+                  style: FilledButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                  ),
+                  icon: const Icon(Icons.add, size: 18),
+                  label: Text(
+                    optionPosition.direction == "debit" ? "Buy" : "BTC",
+                    maxLines: 1,
+                  ),
+                  onPressed: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                          builder: (context) => TradeOptionWidget(
+                                user,
+                                widget.service,
+                                optionPosition: optionPosition,
+                                optionInstrument: optionInstrument,
+                                positionType: "Buy",
+                                analytics: widget.analytics,
+                                observer: widget.observer,
+                                appUser: widget.user,
+                                initialIsPaperTrade: widget.initialIsPaperTrade,
+                              ))),
+                ),
               ),
               const SizedBox(width: 8),
-              Expanded(
+              Semantics(
+                button: true,
+                label: optionPosition.direction == "debit"
+                    ? "Sell"
+                    : "Sell to Open",
+                excludeSemantics: true,
                 child: FilledButton.tonalIcon(
-                    style: FilledButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(horizontal: 8)),
-                    icon: const Icon(Icons.remove, size: 20),
-                    label: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text(optionPosition.direction == "debit"
-                            ? "Sell"
-                            : "Sell to Open")),
-                    onPressed: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                            builder: (context) => TradeOptionWidget(
-                                  user,
-                                  widget.service,
-                                  optionPosition: optionPosition,
-                                  optionInstrument: optionInstrument,
-                                  positionType: "Sell",
-                                  analytics: widget.analytics,
-                                  observer: widget.observer,
-                                  appUser: widget.user,
-                                  initialIsPaperTrade:
-                                      widget.initialIsPaperTrade,
-                                )))),
+                  style: FilledButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                  ),
+                  icon: const Icon(Icons.remove, size: 18),
+                  label: Text(
+                    optionPosition.direction == "debit" ? "Sell" : "STO",
+                    maxLines: 1,
+                  ),
+                  onPressed: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                          builder: (context) => TradeOptionWidget(
+                                user,
+                                widget.service,
+                                optionPosition: optionPosition,
+                                optionInstrument: optionInstrument,
+                                positionType: "Sell",
+                                analytics: widget.analytics,
+                                observer: widget.observer,
+                                appUser: widget.user,
+                                initialIsPaperTrade: widget.initialIsPaperTrade,
+                              ))),
+                ),
               ),
               const SizedBox(width: 8),
-              Expanded(
-                child: FilledButton.tonalIcon(
-                    style: FilledButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(horizontal: 8)),
-                    icon: const Icon(Icons.sync_alt, size: 20),
-                    label: const FittedBox(
-                        fit: BoxFit.scaleDown, child: Text("Roll")),
-                    onPressed: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                            builder: (context) => OptionRollAssistantWidget(
-                                  user: user,
-                                  service: widget.service,
-                                  instrument: instrument,
-                                  optionPosition: optionPosition,
-                                  optionInstrument: optionInstrument,
-                                  analytics: widget.analytics,
-                                  observer: widget.observer,
-                                  generativeService: widget.generativeService,
-                                  appUser: widget.user,
-                                  userDocRef: widget.userDocRef,
-                                  initialIsPaperTrade:
-                                      widget.initialIsPaperTrade,
-                                )))),
+              FilledButton.tonalIcon(
+                style: FilledButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                ),
+                icon: const Icon(Icons.sync_alt, size: 18),
+                label: const Text("Roll", maxLines: 1),
+                onPressed: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                        builder: (context) => OptionRollAssistantWidget(
+                              user: user,
+                              service: widget.service,
+                              instrument: instrument,
+                              optionPosition: optionPosition,
+                              optionInstrument: optionInstrument,
+                              analytics: widget.analytics,
+                              observer: widget.observer,
+                              generativeService: widget.generativeService,
+                              appUser: widget.user,
+                              userDocRef: widget.userDocRef,
+                              initialIsPaperTrade: widget.initialIsPaperTrade,
+                            ))),
               ),
               const SizedBox(width: 8),
-              Expanded(
-                child: FilledButton.tonalIcon(
-                    style: FilledButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(horizontal: 4)),
-                    icon: const Icon(Icons.shield_outlined, size: 20),
-                    label: const FittedBox(
-                        fit: BoxFit.scaleDown, child: Text("Defense")),
-                    onPressed: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                            builder: (context) => OptionDefensePlaybookWidget(
-                                  user: user,
-                                  service: widget.service,
-                                  instrument: instrument,
-                                  optionPosition: optionPosition,
-                                  optionInstrument: optionInstrument,
-                                  analytics: widget.analytics,
-                                  observer: widget.observer,
-                                  generativeService: widget.generativeService,
-                                  appUser: widget.user,
-                                  userDocRef: widget.userDocRef,
-                                  initialIsPaperTrade:
-                                      widget.initialIsPaperTrade,
-                                )))),
+              FilledButton.tonalIcon(
+                style: FilledButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                ),
+                icon: const Icon(Icons.shield_outlined, size: 18),
+                label: const Text("Defense", maxLines: 1),
+                onPressed: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                        builder: (context) => OptionDefensePlaybookWidget(
+                              user: user,
+                              service: widget.service,
+                              instrument: instrument,
+                              optionPosition: optionPosition,
+                              optionInstrument: optionInstrument,
+                              analytics: widget.analytics,
+                              observer: widget.observer,
+                              generativeService: widget.generativeService,
+                              appUser: widget.user,
+                              userDocRef: widget.userDocRef,
+                              initialIsPaperTrade: widget.initialIsPaperTrade,
+                            ))),
               ),
             ] else ...[
-              Expanded(
-                child: FilledButton.icon(
-                    style: FilledButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(horizontal: 8)),
-                    icon: const Icon(Icons.attach_money, size: 20),
-                    label: const FittedBox(
-                        fit: BoxFit.scaleDown, child: Text('Trade Option')),
-                    onPressed: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                            builder: (context) => TradeOptionWidget(
-                                  user,
-                                  widget.service,
-                                  optionInstrument: optionInstrument,
-                                  analytics: widget.analytics,
-                                  observer: widget.observer,
-                                  appUser: widget.user,
-                                  initialIsPaperTrade:
-                                      widget.initialIsPaperTrade,
-                                )))),
+              FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                ),
+                icon: const Icon(Icons.attach_money, size: 18),
+                label: const Text('Trade Option', maxLines: 1),
+                onPressed: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                        builder: (context) => TradeOptionWidget(
+                              user,
+                              widget.service,
+                              optionInstrument: optionInstrument,
+                              analytics: widget.analytics,
+                              observer: widget.observer,
+                              appUser: widget.user,
+                              initialIsPaperTrade: widget.initialIsPaperTrade,
+                            ))),
               ),
             ],
           ],
