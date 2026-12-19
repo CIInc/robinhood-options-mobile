@@ -446,5 +446,5 @@ RealizeAlpha follows **Semantic Versioning (`MAJOR.MINOR.PATCH`)** for planned w
 
 We value community feedback! If you have suggestions for the roadmap or want to contribute:
 1. **Open an Issue**: Submit feature requests or bug reports on GitHub ([Issues](https://github.com/CIInc/robinhood-options-mobile/issues)).
-2. **Review Product Principles**: Consult [PRODUCT.md](PRODUCT.md) and [AGENTS.md](AGENTS.md) before proposing significant architectural or algorithmic changes.
-3. **Submit a PR**: We welcome focused pull requests that include relevant unit and widget tests.
+2. **Review Guidelines & Product Principles**: Consult [CONTRIBUTING.md](CONTRIBUTING.md), [PRODUCT.md](PRODUCT.md), and [AGENTS.md](AGENTS.md) before proposing significant architectural or algorithmic changes.
+3. **Submit a PR**: Follow the workflow in [CONTRIBUTING.md](CONTRIBUTING.md) and submit focused pull requests that include relevant unit and widget tests.
