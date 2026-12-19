@@ -581,17 +581,74 @@ class WorkflowHardeningImprovementsTest(unittest.TestCase):
     def test_auto_ideate_and_model_tiering_defaults_and_validation(self):
         self.assertEqual(fp.auto_ideate, "when_empty")
         self.assertEqual(fp.model_tiering, "auto")
+        self.assertEqual(fp.budget_profile, "eco")
+        self.assertEqual(fp.max_iterations, 1)
+        self.assertEqual(fp.weekly_run_limit, 0)
         self.assertEqual(fp.role_model("flash"), "flash")
         self.assertEqual(fp.role_model("inherit"), "inherit")
 
-        fp.configure({"auto_ideate": "when_empty", "model_tiering": "inherit"})
-        self.assertEqual(fp.auto_ideate, "when_empty")
+        # eco profile keeps only maker and critic on inherit
+        self.assertEqual(fp.role_model_for("ideation"), "flash")
+        self.assertEqual(fp.role_model_for("triage"), "flash")
+        self.assertEqual(fp.role_model_for("reconciler"), "flash")
+        self.assertEqual(fp.role_model_for("lifecycle"), "flash")
+        self.assertEqual(fp.role_model_for("maker"), "inherit")
+        self.assertEqual(fp.role_model_for("critic"), "inherit")
+
+        # balanced restores ideation to inherit and default 3 autonomous iterations
+        fp.configure({"budget_profile": "balanced"})
+        self.assertEqual(fp.max_iterations, 3)
+        self.assertEqual(fp.role_model_for("ideation"), "inherit")
+        self.assertEqual(fp.role_model_for("triage"), "flash")
+        self.assertEqual(fp.role_model_for("maker"), "inherit")
+
+        # max uses inherit across all roles
+        fp.configure({"budget_profile": "max"})
+        self.assertEqual(fp.role_model_for("triage"), "inherit")
+        self.assertEqual(fp.role_model_for("reconciler"), "inherit")
+
+        # model_tiering=inherit overrides eco
+        fp.configure({"budget_profile": "eco", "model_tiering": "inherit"})
         self.assertEqual(fp.role_model("flash"), "inherit")
+        self.assertEqual(fp.role_model_for("triage"), "inherit")
 
         with self.assertRaisesRegex(ValueError, "auto_ideate"):
             fp.configure({"auto_ideate": "sometimes"})
         with self.assertRaisesRegex(ValueError, "model_tiering"):
             fp.configure({"model_tiering": "turbo"})
+        with self.assertRaisesRegex(ValueError, "budget_profile"):
+            fp.configure({"budget_profile": "ultra"})
+        with self.assertRaisesRegex(ValueError, "weekly_run_limit"):
+            fp.configure({"weekly_run_limit": -1})
+
+    def test_weekly_run_budget_counts_only_recent_non_dry_runs(self):
+        from datetime import datetime, timedelta, timezone
+        now = datetime(2026, 12, 19, 12, 0, tzinfo=timezone.utc)
+        metrics = {
+            "runs": [
+                {"timestamp": (now - timedelta(days=1)).isoformat(), "dry_run": False},
+                {"timestamp": (now - timedelta(days=3)).isoformat(), "dry_run": False},
+                {"timestamp": (now - timedelta(days=2)).isoformat(), "dry_run": True},
+                {"timestamp": (now - timedelta(days=10)).isoformat(), "dry_run": False},
+            ]
+        }
+        with tempfile.TemporaryDirectory() as tmpdir:
+            metrics_path = os.path.join(tmpdir, "metrics.json")
+            with open(metrics_path, "w", encoding="utf-8") as f:
+                json.dump(metrics, f)
+
+            allowed, used, limit = fp.check_weekly_run_budget(
+                metrics_file=metrics_path, limit=2, now=now
+            )
+            self.assertFalse(allowed)
+            self.assertEqual(used, 2)
+            self.assertEqual(limit, 2)
+
+            allowed3, used3, _ = fp.check_weekly_run_budget(
+                metrics_file=metrics_path, limit=3, now=now
+            )
+            self.assertTrue(allowed3)
+            self.assertEqual(used3, 2)
 
     def test_pr_json_states_merged_open_and_closed_rejection(self):
         merged_proc = subprocess.CompletedProcess(

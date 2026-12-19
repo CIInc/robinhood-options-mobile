@@ -26,11 +26,29 @@ Optional parameters passed as text or key-value pairs:
 - `failure_limit`: Number of consecutive failed iterations before the Repetitive Failure Circuit Breaker trips and halts the loop (default: `2`).
 - `focus`: Optional product or architectural area (e.g., `"agentic trading"`, `"portfolio greeks"`, `"v0.62.x"`).
 - `auto_ideate`: `"when_empty"` (default), `true`, or `false`. `"when_empty"` skips upfront ideation when `ROADMAP.md` already has actionable items and runs Ideation automatically only when Triage finds 0 actionable tasks matching `focus` (or when `stages="ideate"`).
-- `model_tiering`: `"auto"` (default) or `"inherit"`. `"auto"` routes `Triage`, `Reconciler`, and `Lifecycle` to `"flash"` while keeping `Ideation`, `Maker`, and `Critic` on `"inherit"`.
+- `model_tiering`: `"auto"` (default) or `"inherit"`. `"auto"` routes roles using `budget_profile`; `"inherit"` forces every role onto the active session model.
+- `budget_profile`: `"eco"` (default), `"balanced"`, or `"max"` (designed for **Google AI Pro weekly credits**).
+  - **`eco` (default):** Routes `Ideation`, `Triage`, `Reconciler`, and `Lifecycle` to `"flash"`, reserving `"inherit"` strictly for `Maker` and `Critic`. Defaults `max_iterations` to `1` per run so weekly credits stretch across more PRs.
+  - **`balanced`:** Routes `Triage`, `Reconciler`, and `Lifecycle` to `"flash"`, keeping `Ideation`, `Maker`, and `Critic` on `"inherit"`. Defaults `max_iterations` to `3` in `autonomous` mode.
+  - **`max`:** Keeps all roles on `"inherit"` (highest credit burn).
+- `weekly_run_limit`: Optional rolling 7-day cap on non-dry-run factory executions (`0` = unlimited, default). When `.agents/.factory_metrics.json` reaches the limit, `factory_pipeline.py` exits cleanly with **zero agent calls** to protect remaining Google AI Pro weekly credits.
 - `dry_run`: `true` or `false` (default: `false`). Simulates a cycle without writing files, run state, metrics, issues, or commits. Under `run_workflow` the dry-run logs candidate tasks, target files, companion tests, and applicable invariants; standalone CLI runs use stub agents and cannot implement work.
 - `resume`: `true` or `false`. In `autonomous` mode, unfinished healthy run state (`0 < iteration < max_iterations` and circuit breaker clear) resumes by default (`--fresh` / `--no-resume` starts clean); `interactive` defaults to starting fresh (`--resume` opts in).
 - `release_cadence`: `milestone` (default), `batch_size`, or `manual`. Release preparation is a separate `software-release` invocation after feature work is merged. Once verified, it publishes a release PR without a separate pre-publication approval; a human must merge it. The factory runner does not create or merge release PRs.
 - `release_threshold`: Release-planning input (default: `2`); it does not automatically start release preparation in the factory runner.
+
+---
+
+## Token & Weekly Credit Hygiene (Google AI Pro)
+
+To stretch weekly Google AI Pro credits without compromising safety invariants:
+1. **Default to `budget_profile="eco"`**: Run one high-signal PR per invocation (`max_iterations=1`, `max_parallel=1`), keep low-risk orchestration (`Ideation`, `Triage`, `Reconciler`, `Lifecycle`) on `"flash"`, and reserve `"inherit"` for `Maker` and `Critic`.
+2. **Gate Autonomous Batches**: Set `weekly_run_limit` (for example `weekly_run_limit=5`) and preview scope with `dry_run=true` before running unattended cycles. Check rolling 7-day usage via `python3 .github/skills/software-factory/scripts/factory_pipeline.py --metrics`.
+3. **Read Narrowly**: Use `rg -n` and targeted line-range reads (`StartLine`/`EndLine`) instead of loading multi-thousand-line files (e.g., `instrument_widget.dart`, `demo_service.dart`, `robinhood_service.dart`) in full.
+4. **Deterministic Gate First**: Always pass `dart format`, `dart analyze <touched files>`, and narrow `flutter test test/<impacted>.dart` locally **before** invoking the Adversarial Critic subagent so credits are never spent auditing broken code.
+5. **Tight Subagent Scopes**: Pass only the changed file paths/hunks and applicable invariants to the Critic—never ask a subagent to re-scan the whole repository.
+6. **Reuse Running Runtimes**: Prefer `hot_reload` on the already-booted simulator over full rebuilds, and switch to Demo Mode once per session for screenshots.
+7. **Stop on Repeat Loops**: Keep remediation to 1 focused pass (and never retry external blockers or missing approvals).
 
 ---
 

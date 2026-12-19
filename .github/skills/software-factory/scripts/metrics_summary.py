@@ -10,6 +10,7 @@ Usage:
 """
 
 import argparse
+from datetime import datetime, timezone
 import json
 import os
 import sys
@@ -29,6 +30,7 @@ def format_run_summary_markdown(entry: dict) -> str:
         "|---|---|",
         f"| **Mode / Stages** | `{entry.get('mode', 'autonomous')}` / `{entry.get('stages', 'full')}` |",
         f"| **Focus** | `{focus_val}` |",
+        f"| **Budget Profile** | `{entry.get('budget_profile', 'eco')}` |",
         f"| **Dry Run** | `{entry.get('dry_run', False)}` |",
         f"| **Duration** | `{entry.get('duration_seconds', 0.0)}s` |",
         f"| **Iterations** | `{entry.get('iterations_completed', 0)}` |",
@@ -70,6 +72,26 @@ def load_metrics(metrics_file: str) -> dict:
         return {"runs": []}
 
 
+def calculate_weekly_usage(runs: list, days: int = 7, now=None) -> int:
+    """Count non-dry-run factory runs in the rolling [days]-day window."""
+    ref = now or datetime.now(timezone.utc)
+    cutoff = ref.timestamp() - (days * 86400)
+    count = 0
+    for run in runs:
+        if not isinstance(run, dict) or run.get("dry_run"):
+            continue
+        ts = run.get("timestamp")
+        if not isinstance(ts, str):
+            continue
+        try:
+            dt = datetime.fromisoformat(ts.replace("Z", "+00:00"))
+        except ValueError:
+            continue
+        if dt.timestamp() >= cutoff:
+            count += 1
+    return count
+
+
 def calculate_stats(runs: list) -> dict:
     total_runs = len(runs)
     total_iterations = sum(r.get("iterations_completed", 0) for r in runs)
@@ -109,6 +131,7 @@ def format_markdown(stats: dict, runs: list, limit: int) -> str:
         "| Metric | Value | Description |",
         "|---|---|---|",
         f"| **Total Factory Runs** | `{stats['total_runs']}` | Total executed pipelines |",
+        f"| **Runs (Last 7 Days)** | `{calculate_weekly_usage(runs)}` | Rolling weekly credit window |",
         f"| **Total Cycles / Iterations** | `{stats['total_iterations']}` | Iterations through autonomous loop |",
         f"| **Items Completed** | `{stats['items_completed']}` | Critic-approved tasks |",
         f"| **Items Failed** | `{stats['items_failed']}` | Tasks failing verification or critic |",

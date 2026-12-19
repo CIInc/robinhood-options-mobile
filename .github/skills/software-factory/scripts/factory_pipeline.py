@@ -89,6 +89,10 @@ def parse_cli_args(argv):
             _args["auto_ideate"] = arg.split("=", 1)[1]
         elif arg.startswith("--model-tiering="):
             _args["model_tiering"] = arg.split("=", 1)[1]
+        elif arg.startswith("--budget-profile="):
+            _args["budget_profile"] = arg.split("=", 1)[1]
+        elif arg.startswith("--weekly-run-limit="):
+            _args["weekly_run_limit"] = int(arg.split("=", 1)[1])
         elif arg.startswith("--release-cadence="):
             _args["release_cadence"] = arg.split("=", 1)[1]
         elif arg.startswith("--release-threshold="):
@@ -114,10 +118,12 @@ def configure(params):
     global mode, stages, max_parallel, max_iterations, consecutive_failure_limit
     global focus, auto_ideate, dry_run, release_cadence, release_threshold
     global resume_run, summary_out, model_tiering
+    global budget_profile, weekly_run_limit
     mode = params.get("mode", "autonomous")
     stages = params.get("stages", "full")
     release_cadence = params.get("release_cadence", "milestone")
     model_tiering = params.get("model_tiering", "auto")
+    budget_profile = params.get("budget_profile", "eco")
     if mode not in ("autonomous", "interactive"):
         raise ValueError("mode must be 'autonomous' or 'interactive'")
     if stages not in ("full", "ideate", "implement-batch", "single"):
@@ -130,11 +136,13 @@ def configure(params):
         )
     if model_tiering not in ("auto", "inherit"):
         raise ValueError("model_tiering must be 'auto' or 'inherit'")
+    if budget_profile not in ("eco", "balanced", "max"):
+        raise ValueError("budget_profile must be 'eco', 'balanced', or 'max'")
 
     max_parallel = _positive_int(params, "max_parallel", 1, maximum=4)
-    max_iterations = _positive_int(
-        params, "max_iterations", 3 if mode == "autonomous" else 1
-    )
+    default_iters = 1 if (mode == "interactive" or budget_profile == "eco") else 3
+    max_iterations = _positive_int(params, "max_iterations", default_iters)
+    weekly_run_limit = _non_negative_int(params, "weekly_run_limit", 0)
     consecutive_failure_limit = _positive_int(params, "failure_limit", 2)
     focus = params.get("focus", "")
     if not isinstance(focus, str):
@@ -156,9 +164,78 @@ def configure(params):
 
 def role_model(preferred):
     """Return the configured model name for a factory role."""
-    if model_tiering == "inherit":
+    if model_tiering == "inherit" or budget_profile == "max":
         return "inherit"
     return preferred
+
+
+def role_model_for(role):
+    """Return the token-budget-aware model tier for a named factory role.
+
+    Profiles (tailored for Google AI Pro weekly credits):
+    - eco: only Maker and Critic use 'inherit'; Ideation/Triage/Reconciler/Lifecycle use 'flash'.
+    - balanced: Ideation, Maker, and Critic use 'inherit'; Triage/Reconciler/Lifecycle use 'flash'.
+    - max: all roles use 'inherit'.
+    """
+    if model_tiering == "inherit" or budget_profile == "max":
+        return "inherit"
+    normalized = (role or "").strip().lower()
+    if normalized in ("maker", "critic"):
+        return "inherit"
+    if normalized == "ideation":
+        return "flash" if budget_profile == "eco" else "inherit"
+    return "flash"
+
+
+def _non_negative_int(params, key, default):
+    value = params.get(key, default)
+    if isinstance(value, bool) or not isinstance(value, (int, str)):
+        raise ValueError(f"{key} must be an integer >= 0")
+    try:
+        parsed = int(value)
+    except ValueError as exc:
+        raise ValueError(f"{key} must be an integer >= 0") from exc
+    if parsed < 0:
+        raise ValueError(f"{key} must be >= 0")
+    return parsed
+
+
+def count_recent_runs(metrics_file=None, days=7, now=None):
+    """Count non-dry-run factory executions in the rolling [days]-day window."""
+    path = metrics_file or METRICS_FILE
+    if not os.path.exists(path):
+        return 0
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, json.JSONDecodeError):
+        return 0
+    runs = data.get("runs", []) if isinstance(data, dict) else []
+    ref = now or datetime.now(timezone.utc)
+    cutoff = ref.timestamp() - (days * 86400)
+    count = 0
+    for run in runs:
+        if not isinstance(run, dict) or run.get("dry_run"):
+            continue
+        ts = run.get("timestamp")
+        if not isinstance(ts, str):
+            continue
+        try:
+            dt = datetime.fromisoformat(ts.replace("Z", "+00:00"))
+        except ValueError:
+            continue
+        if dt.timestamp() >= cutoff:
+            count += 1
+    return count
+
+
+def check_weekly_run_budget(metrics_file=None, limit=None, days=7, now=None):
+    """Return (allowed, used_count, active_limit) for the rolling weekly cap."""
+    active_limit = weekly_run_limit if limit is None else limit
+    used = count_recent_runs(metrics_file=metrics_file, days=days, now=now)
+    if active_limit <= 0:
+        return True, used, active_limit
+    return used < active_limit, used, active_limit
 
 
 def _parse_auto_ideate(value):
@@ -985,8 +1062,19 @@ async def run_pipeline():
         f"Starting Software Factory pipeline: mode={mode}, stages={stages}, "
         f"max_parallel={max_parallel}, max_iterations={max_iterations}, "
         f"auto_ideate={auto_ideate}, model_tiering={model_tiering}, "
+        f"budget_profile={budget_profile}, weekly_run_limit={weekly_run_limit}, "
         f"dry_run={dry_run}, resume={resume_run}, focus='{focus}'"
     )
+
+    if not dry_run and weekly_run_limit > 0:
+        allowed, used_runs, active_limit = check_weekly_run_budget()
+        if not allowed:
+            log(
+                f"Weekly credit guard reached ({used_runs}/{active_limit} "
+                "non-dry-run factory runs in the last 7 days). Skipping agent "
+                "execution to preserve Google AI Pro weekly credits."
+            )
+            return
 
     persisted = load_run_state() if os.path.exists(STATE_FILE) else None
     if persisted:
@@ -1062,7 +1150,7 @@ External Context & Horizon Rules:
 If dry_run is enabled, output candidates without modifying files or creating issues.
 """,
             role="Ideation Specialist",
-            model=role_model("inherit"),
+            model=role_model_for("ideation"),
         )
 
         context_snippet = json.dumps(ext_context, indent=2)[:2000] if ext_context else "None"
@@ -1159,7 +1247,7 @@ Return your plan as JSON matching the schema with:
         triage_agent = agent(
             prompt="You are a senior software architect specializing in repository triage and task decomposition.",
             role="Triage Architect",
-            model=role_model("flash"),
+            model=role_model_for("triage"),
         )
         plan = await triage_agent(triage_prompt, triage_schema)
         del triage_agent
@@ -1323,7 +1411,7 @@ Instructions:
 """,
                 "role": f"Maker: {title[:24]}",
                 "workspace": workspace_mode,
-                "model": role_model("inherit"),
+                "model": role_model_for("maker"),
             }
             if specialist:
                 maker_kwargs["type_name"] = specialist
@@ -1464,7 +1552,7 @@ additional visual-evidence check:
 Output an approval decision, per-invariant boolean verification, and any blocking issues found.
 """,
                     role=f"Critic: {title[:24]}",
-                    model=role_model("inherit"),
+                    model=role_model_for("critic"),
                 )
                 critic_result = await critic(
                     "Review the changes and return your structured audit verdict.",
@@ -1624,7 +1712,7 @@ Given the verified implementations, update:
 4. Run `dart format .` and verify formatting.
 """,
                 role="Docs & Roadmap Reconciler",
-                model=role_model("flash"),
+                model=role_model_for("reconciler"),
             )
 
             reconcile_result = await reconciler(
@@ -1657,7 +1745,7 @@ factory pauses here and verifies that all pending PRs are merged (or handles
 closed-unmerged rejections) before continuing on its next autonomous invocation.
 """,
                     role="Lifecycle Manager",
-                    model=role_model("flash"),
+                    model=role_model_for("lifecycle"),
                 )
                 lifecycle_result = await lifecycle(
                     f"Create feature PRs for verified items: {json.dumps(approved_results, indent=2)}",
@@ -1724,6 +1812,8 @@ closed-unmerged rejections) before continuing on its next autonomous invocation.
         "stages": stages,
         "dry_run": dry_run,
         "focus": focus,
+        "budget_profile": budget_profile,
+        "weekly_run_limit": weekly_run_limit,
         "release_cadence": release_cadence,
         "release_threshold": release_threshold,
         "duration_seconds": duration_sec,
