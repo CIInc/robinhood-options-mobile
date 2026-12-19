@@ -2943,9 +2943,15 @@ class PublicService extends IBrokerageService {
         final primary = seriesBySymbol.values.reduce(
           (a, b) => a.length >= b.length ? a : b,
         );
+        final barEndOffset = switch (chartDateSpanFilter) {
+          ChartDateSpan.day => const Duration(minutes: 5),
+          ChartDateSpan.hour => const Duration(minutes: 5),
+          _ => Duration.zero,
+        };
         for (int i = 0; i < primary.length; i++) {
-          final ts = primary[i].beginsAt;
-          if (ts == null) continue;
+          final rawTs = primary[i].beginsAt;
+          if (rawTs == null) continue;
+          final ts = rawTs.add(barEndOffset);
           double positionsVal = 0.0;
           for (final entry in multiplierBySymbol.entries) {
             final bars = seriesBySymbol[entry.key];
