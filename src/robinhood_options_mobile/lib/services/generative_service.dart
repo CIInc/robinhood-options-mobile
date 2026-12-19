@@ -371,16 +371,17 @@ Follow the table with a strategic breakdown:
             secureTokenStorage ?? PlatformSecureTokenStorage(),
         // Initialize the Agent Platform service and the generative model
         // Specify a model that supports your use case
-        model = FirebaseAI.agentPlatform().generativeModel(
-            model: RemoteConfigService.instance.aiModelName.isNotEmpty
-                ? RemoteConfigService.instance.aiModelName
-                : 'gemini-3.1-flash-lite',
-            systemInstruction: systemInstruction,
-            generationConfig: GenerationConfig(
-              maxOutputTokens: 1024,
-              temperature: 0.5,
-            ),
-            tools: [Tool.googleSearch()]);
+        model = FirebaseAI.agentPlatform(useLimitedUseAppCheckTokens: true)
+            .generativeModel(
+                model: RemoteConfigService.instance.aiModelName.isNotEmpty
+                    ? RemoteConfigService.instance.aiModelName
+                    : 'gemini-3.1-flash-lite',
+                systemInstruction: systemInstruction,
+                generationConfig: GenerationConfig(
+                  maxOutputTokens: 1024,
+                  temperature: 0.5,
+                ),
+                tools: [Tool.googleSearch()]);
 
   Future<String> generateContentFromServer(
     Prompt prompt,
@@ -736,7 +737,9 @@ Follow the table with a strategic breakdown:
           "GenerativeService [generateContent]: Local MCP is connected. Active tools count: ${modelTools.length}");
       debugPrint("  Tool functions available for Gemini: $mcpToolNames");
 
-      final activeModel = FirebaseAI.agentPlatform().generativeModel(
+      final activeModel =
+          FirebaseAI.agentPlatform(useLimitedUseAppCheckTokens: true)
+              .generativeModel(
         model: RemoteConfigService.instance.aiModelName.isNotEmpty
             ? RemoteConfigService.instance.aiModelName
             : 'gemini-3.1-flash-lite',
@@ -1041,7 +1044,8 @@ Follow the table with a strategic breakdown:
 
     // Create a local model instance if we have tools, else use default
     final activeModel = mcpConnected
-        ? FirebaseAI.agentPlatform().generativeModel(
+        ? FirebaseAI.agentPlatform(useLimitedUseAppCheckTokens: true)
+            .generativeModel(
             model: RemoteConfigService.instance.aiModelName.isNotEmpty
                 ? RemoteConfigService.instance.aiModelName
                 : 'gemini-3.1-flash-lite',
