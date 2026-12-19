@@ -17,23 +17,23 @@ Map<String, dynamic> _perfPoint(String label, double value) {
 }
 
 void main() {
-  group('PortfolioHistoricals.fromPerformanceJson 1H open anchor', () {
-    test('drops discontinuous leading baseline spike and re-anchors open', () {
+  group('PortfolioHistoricals.fromPerformanceJson 1H observations', () {
+    test('preserves genuine sharp first-minute move without dropping point 0',
+        () {
       final json = {
         'display_span': 'hour',
-        'performance_baseline': {'amount': '44579.02'},
+        'performance_baseline': {'amount': '10000.00'},
         'lines': [
           {
             'is_primary': true,
             'segments': [
               {
                 'points': [
-                  _perfPoint('1:00:00 AM', 44579.02),
-                  _perfPoint('1:01:00 AM', 44548.10),
-                  _perfPoint('1:02:00 AM', 44549.25),
-                  _perfPoint('1:03:00 AM', 44550.00),
-                  _perfPoint('1:04:00 AM', 44551.15),
-                  _perfPoint('1:05:00 AM', 44552.00),
+                  _perfPoint('1:00:00 AM', 10000.00),
+                  _perfPoint('1:01:00 AM', 9900.00),
+                  _perfPoint('1:02:00 AM', 9901.00),
+                  _perfPoint('1:03:00 AM', 9902.00),
+                  _perfPoint('1:04:00 AM', 9903.00),
                 ],
               },
             ],
@@ -44,25 +44,22 @@ void main() {
       final hist = PortfolioHistoricals.fromPerformanceJson(json);
       expect(hist.equityHistoricals.length, 5);
       expect(hist.equityHistoricals.first.adjustedOpenEquity,
-          closeTo(44548.10, 1e-4));
-      expect(hist.adjustedOpenEquity, closeTo(44548.10, 1e-4));
+          closeTo(10000.00, 1e-4));
+      expect(hist.adjustedOpenEquity, closeTo(10000.00, 1e-4));
     });
 
-    test('preserves normal continuous 1H series untouched', () {
+    test('prefers full-precision price_chart_data.dollar_value.amount', () {
       final json = {
         'display_span': 'hour',
-        'performance_baseline': {'amount': '44548.00'},
+        'performance_baseline': {'amount': '44548.1234'},
         'lines': [
           {
             'is_primary': true,
             'segments': [
               {
                 'points': [
-                  _perfPoint('1:00:00 AM', 44548.00),
-                  _perfPoint('1:01:00 AM', 44549.10),
-                  _perfPoint('1:02:00 AM', 44550.20),
-                  _perfPoint('1:03:00 AM', 44551.00),
-                  _perfPoint('1:04:00 AM', 44552.10),
+                  _perfPoint('1:00:00 AM', 44548.1234),
+                  _perfPoint('1:01:00 AM', 44549.5678),
                 ],
               },
             ],
@@ -71,9 +68,10 @@ void main() {
       };
 
       final hist = PortfolioHistoricals.fromPerformanceJson(json);
-      expect(hist.equityHistoricals.length, 5);
       expect(hist.equityHistoricals.first.adjustedOpenEquity,
-          closeTo(44548.00, 1e-4));
+          closeTo(44548.1234, 1e-4));
+      expect(hist.equityHistoricals.last.adjustedCloseEquity,
+          closeTo(44549.5678, 1e-4));
     });
   });
 }

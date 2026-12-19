@@ -450,36 +450,6 @@ class PortfolioHistoricals {
         }
       }
     }
-
-    // Robinhood's 1H performance response can include a discontinuous leading
-    // baseline/snapshot point at index 0 that drops sharply to index 1, which
-    // misplaces the chart's "open" band and creates a vertical spike at start.
-    if (span == 'hour' && equityHistoricals.length >= 4) {
-      final p0 = equityHistoricals[0].adjustedOpenEquity;
-      final p1 = equityHistoricals[1].adjustedOpenEquity;
-      if (p0 != null && p1 != null && p1 > 0) {
-        final initialJump = (p1 - p0).abs();
-        final restSteps = <double>[];
-        for (int i = 1; i < equityHistoricals.length - 1; i++) {
-          final a = equityHistoricals[i].adjustedOpenEquity;
-          final b = equityHistoricals[i + 1].adjustedOpenEquity;
-          if (a != null && b != null) {
-            restSteps.add((b - a).abs());
-          }
-        }
-        if (restSteps.isNotEmpty) {
-          restSteps.sort();
-          final medianStep = restSteps[restSteps.length ~/ 2];
-          final minSpike = p1 * 0.0005; // 5 bps
-          final threshold =
-              (medianStep * 6.0) > minSpike ? (medianStep * 6.0) : minSpike;
-          if (initialJump > threshold) {
-            equityHistoricals.removeAt(0);
-            adjustedOpenEquity = equityHistoricals.first.adjustedOpenEquity;
-          }
-        }
-      }
-    }
   }
 
   /// Exact US Eastern UTC offset (-4 EDT, -5 EST) using 2nd Sunday of March

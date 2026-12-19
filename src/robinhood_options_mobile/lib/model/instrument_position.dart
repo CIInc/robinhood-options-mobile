@@ -340,18 +340,18 @@ class InstrumentPosition {
   }
 
   double get gainLossToday {
-    return instrumentObj != null && instrumentObj!.quoteObj != null
-        ? ((instrumentObj!.quoteObj!.lastExtendedHoursTradePrice ??
-                    instrumentObj!.quoteObj!.lastTradePrice!) -
-                instrumentObj!.quoteObj!.adjustedPreviousClose!) *
-            quantity!
-        : 0;
+    final quote = instrumentObj?.quoteObj;
+    final price = quote?.lastExtendedHoursTradePrice ?? quote?.lastTradePrice;
+    final prevClose = quote?.adjustedPreviousClose ?? quote?.previousClose;
+    if (price == null || prevClose == null || quantity == null) return 0;
+    return (price - prevClose) * quantity!;
   }
 
   double get gainLossPercentToday {
-    if (instrumentObj == null || instrumentObj!.quoteObj == null) return 0;
-    final previousMarketValue =
-        (instrumentObj!.quoteObj!.adjustedPreviousClose! * quantity!).abs();
+    final quote = instrumentObj?.quoteObj;
+    final prevClose = quote?.adjustedPreviousClose ?? quote?.previousClose;
+    if (prevClose == null || quantity == null) return 0;
+    final previousMarketValue = (prevClose * quantity!).abs();
     return previousMarketValue == 0 ? 0 : gainLossToday / previousMarketValue;
   }
 /*

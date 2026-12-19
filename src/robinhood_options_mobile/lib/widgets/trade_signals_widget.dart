@@ -2289,19 +2289,23 @@ class _TradeSignalCardState extends State<_TradeSignalCard> {
                                                 fontWeight: FontWeight.w600,
                                               ),
                                             ),
-                                            Text(
-                                              "${_quote!.lastTradePrice! - _quote!.previousClose! > 0 ? "+" : ""}${formatPercentage.format(((_quote!.lastTradePrice! - _quote!.previousClose!) / _quote!.previousClose!))}",
-                                              style: TextStyle(
-                                                fontSize: 12.0,
-                                                fontWeight: FontWeight.w500,
-                                                color: (_quote!.lastTradePrice! -
-                                                            _quote!
-                                                                .previousClose!) >
-                                                        0
-                                                    ? Colors.green
-                                                    : Colors.red,
+                                            if (_quote!.lastTradePrice !=
+                                                    null &&
+                                                _quote!.previousClose != null &&
+                                                _quote!.previousClose! > 0)
+                                              Text(
+                                                "${_quote!.lastTradePrice! - _quote!.previousClose! > 0 ? "+" : ""}${formatPercentage.format(((_quote!.lastTradePrice! - _quote!.previousClose!) / _quote!.previousClose!))}",
+                                                style: TextStyle(
+                                                  fontSize: 12.0,
+                                                  fontWeight: FontWeight.w500,
+                                                  color: (_quote!.lastTradePrice! -
+                                                              _quote!
+                                                                  .previousClose!) >
+                                                          0
+                                                      ? Colors.green
+                                                      : Colors.red,
+                                                ),
                                               ),
-                                            ),
                                           ],
                                         ),
                                       ),
