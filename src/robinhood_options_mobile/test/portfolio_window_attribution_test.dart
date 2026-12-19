@@ -416,6 +416,26 @@ void main() {
       expect(result.interestTotal, closeTo(25.0, 0.001));
       expect(result.residualDollar, closeTo(0.0, 0.001));
     });
+
+    test('converts Eastern wall-clock timestamps to exact UTC instants', () {
+      // Dec 18 7:40 PM EST -> Dec 19 00:40 UTC
+      final estUtc = PortfolioWindowAttributionService.easternWallClockToUtc(
+        DateTime(2026, 12, 18, 19, 40),
+      );
+      expect(estUtc, DateTime.utc(2026, 12, 19, 0, 40));
+
+      // Dec 18 8:42 PM EST -> Dec 19 01:42 UTC
+      final estEndUtc = PortfolioWindowAttributionService.easternWallClockToUtc(
+        DateTime(2026, 12, 18, 20, 42),
+      );
+      expect(estEndUtc, DateTime.utc(2026, 12, 19, 1, 42));
+
+      // July 1 10:00 AM EDT -> July 1 14:00 UTC
+      final edtUtc = PortfolioWindowAttributionService.easternWallClockToUtc(
+        DateTime(2026, 7, 1, 10, 0),
+      );
+      expect(edtUtc, DateTime.utc(2026, 7, 1, 14, 0));
+    });
   });
 
   group('PortfolioHistoricalsSelectionStore range state', () {

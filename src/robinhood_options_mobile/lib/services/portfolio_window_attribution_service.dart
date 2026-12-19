@@ -905,6 +905,32 @@ class PortfolioWindowAttributionService {
     return '${pos.symbol} ${pos.strategy}'.trim();
   }
 
+  /// Converts a naive local [DateTime] holding Eastern Time wall-clock fields
+  /// (as produced by `EquityHistorical.fromPerformanceJson` when `useNewHp` is
+  /// true) into its true UTC instant so it aligns with UTC bar timestamps.
+  static DateTime easternWallClockToUtc(DateTime dt) {
+    final offsetHours = _easternOffsetHours(dt.month, dt.day);
+    return DateTime.utc(
+      dt.year,
+      dt.month,
+      dt.day,
+      dt.hour - offsetHours,
+      dt.minute,
+      dt.second,
+    );
+  }
+
+  static int _easternOffsetHours(int month, int day) {
+    if (month > 3 && month < 11) {
+      return -4; // EDT (UTC-4)
+    } else if (month == 3 && day >= 8) {
+      return -4;
+    } else if (month == 11 && day <= 7) {
+      return -4;
+    }
+    return -5; // EST (UTC-5)
+  }
+
   /// Helper to clamp bar proportion for responsive horizontal contribution bars.
   static double normalizedImpactRatio(double value, double maxAbsValue) {
     if (maxAbsValue <= 0 || value.isNaN || value.isInfinite) return 0.0;

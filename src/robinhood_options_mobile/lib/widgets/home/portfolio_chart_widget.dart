@@ -22,6 +22,7 @@ import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:robinhood_options_mobile/model/user.dart';
 import 'package:robinhood_options_mobile/services/generative_service.dart';
 import 'package:robinhood_options_mobile/services/ibrokerage_service.dart';
+import 'package:robinhood_options_mobile/services/portfolio_window_attribution_service.dart';
 import 'package:robinhood_options_mobile/widgets/home/full_screen_portfolio_chart_widget.dart';
 import 'package:robinhood_options_mobile/widgets/portfolio/analytics/portfolio_window_attribution_sheet.dart';
 
@@ -971,12 +972,22 @@ class _PortfolioChartWidgetState extends State<PortfolioChartWidget> {
                     if (startPt.beginsAt == null || endPt.beginsAt == null) {
                       return;
                     }
+                    final rawStart = startPt.beginsAt!;
+                    final rawEnd = endPt.beginsAt!;
+                    final utcStart = (dataToShow.useNewHp == true)
+                        ? PortfolioWindowAttributionService
+                            .easternWallClockToUtc(rawStart)
+                        : rawStart.toUtc();
+                    final utcEnd = (dataToShow.useNewHp == true)
+                        ? PortfolioWindowAttributionService
+                            .easternWallClockToUtc(rawEnd)
+                        : rawEnd.toUtc();
                     PortfolioWindowAttributionSheet.show(
                       context,
                       brokerageUser: widget.brokerageUser,
                       service: widget.service,
-                      startTime: startPt.beginsAt!,
-                      endTime: endPt.beginsAt!,
+                      startTime: utcStart,
+                      endTime: utcEnd,
                       startEquity: startPt.adjustedOpenEquity ?? open,
                       endEquity: endPt.adjustedCloseEquity ?? close,
                       chartDateSpan: _chartDateSpanFilter,
