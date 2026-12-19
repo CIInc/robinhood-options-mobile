@@ -4030,7 +4030,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
           if (holding != null && holding.quoteObj != null) {
             final existing = holding.quoteObj!;
             final prevMark = existing.markPrice;
-            if (prevMark == null || (tradePrice - prevMark).abs() >= 0.01) {
+            final movedMeaningfully = prevMark == null ||
+                (prevMark < 1.0
+                    ? (prevMark > 0 &&
+                        (tradePrice - prevMark).abs() / prevMark >= 0.0005)
+                    : (tradePrice - prevMark).abs() >= 0.01);
+            if (movedMeaningfully) {
               holding.quoteObj = ForexQuote(
                 tick.askPrice ?? existing.askPrice,
                 tick.bidPrice ?? existing.bidPrice,
@@ -4214,11 +4219,16 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
 
     double totalDelta = 0.0;
 
-    // Equities
+    // Equities (scoped to the selected account)
+    final selectedAccountNumber = account?.accountNumber;
     try {
       final eqStore =
           Provider.of<InstrumentPositionStore>(context, listen: false);
       for (final pos in eqStore.items) {
+        if (selectedAccountNumber != null &&
+            pos.accountNumber != selectedAccountNumber) {
+          continue;
+        }
         final sym = (pos.instrumentObj?.symbol ?? '').trim().toUpperCase();
         if (sym.isEmpty) continue;
         final key = 'EQ:$sym';
@@ -4268,10 +4278,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
       }
     } catch (_) {}
 
-    // Options (contract multiplier, typically 100x)
+    // Options (contract multiplier, typically 100x; scoped to selected account)
     try {
       final optStore = Provider.of<OptionPositionStore>(context, listen: false);
       for (final agg in optStore.items) {
+        if (selectedAccountNumber != null &&
+            agg.account.isNotEmpty &&
+            !agg.account.contains(selectedAccountNumber)) {
+          continue;
+        }
         final inst = agg.optionInstrument;
         if (inst == null) continue;
         final dxSym = _formatDxLinkOptionSymbol(inst);

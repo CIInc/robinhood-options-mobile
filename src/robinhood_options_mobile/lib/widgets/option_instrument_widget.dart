@@ -1715,6 +1715,8 @@ class _OptionInstrumentWidgetState extends State<OptionInstrumentWidget> {
       );
       Provider.of<OptionInstrumentStore>(context, listen: false)
           .addOrUpdate(widget.optionInstrument);
+    }, onDone: () {
+      _rhOptionTickSub = null;
     });
   }
 

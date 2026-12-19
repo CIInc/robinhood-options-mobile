@@ -494,9 +494,15 @@ class _ForexInstrumentWidgetState extends State<ForexInstrumentWidget>
       if (tradePrice == null || tradePrice <= 0) return;
       final existing = widget.holding.quoteObj;
       if (existing == null) return;
-      if (existing.markPrice != null &&
-          (tradePrice - existing.markPrice!).abs() < 0.01) {
-        return;
+      if (existing.markPrice != null) {
+        final prevMark = existing.markPrice!;
+        final movedMeaningfully = prevMark < 1.0
+            ? (prevMark > 0 &&
+                (tradePrice - prevMark).abs() / prevMark >= 0.0005)
+            : (tradePrice - prevMark).abs() >= 0.01;
+        if (!movedMeaningfully) {
+          return;
+        }
       }
       final updated = ForexQuote(
         tick.askPrice ?? existing.askPrice,
@@ -516,6 +522,8 @@ class _ForexInstrumentWidgetState extends State<ForexInstrumentWidget>
       setState(() {
         futureQuote = Future.value(updated);
       });
+    }, onDone: () {
+      _rhCryptoTickSub = null;
     });
   }
 

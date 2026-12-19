@@ -1689,6 +1689,8 @@ class _InstrumentWidgetState extends State<InstrumentWidget> {
       );
       widget.instrument.quoteObj = updated;
       quoteStore.addOrUpdate(updated);
+    }, onDone: () {
+      _rhEquityTickSub = null;
     });
   }
 
