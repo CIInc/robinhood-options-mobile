@@ -829,6 +829,30 @@ class _PortfolioWindowAttributionSheetState
             'Attributed Holdings',
             fmtDollar(data.totalAttributedPriceDollar),
           ),
+          if (data.stocksTotal.abs() > 0.004)
+            _reconcileRow(
+              context,
+              '  • Stocks & ETFs',
+              fmtDollar(data.stocksTotal),
+            ),
+          if (data.optionsTotal.abs() > 0.004)
+            _reconcileRow(
+              context,
+              '  • Options',
+              fmtDollar(data.optionsTotal),
+            ),
+          if (data.futuresTotal.abs() > 0.004)
+            _reconcileRow(
+              context,
+              '  • Futures',
+              fmtDollar(data.futuresTotal),
+            ),
+          if (data.cryptoTotal.abs() > 0.004)
+            _reconcileRow(
+              context,
+              '  • Crypto',
+              fmtDollar(data.cryptoTotal),
+            ),
           _reconcileRow(
             context,
             'Dividends Received',

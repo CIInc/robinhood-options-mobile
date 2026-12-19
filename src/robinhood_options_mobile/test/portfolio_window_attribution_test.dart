@@ -563,7 +563,7 @@ void main() {
       expect(find.text('Unable to load attribution data for this window.'),
           findsNothing);
       expect(find.text('AAPL'), findsOneWidget);
-      expect(find.text('+\$120.00'), findsNWidgets(2));
+      expect(find.text('+\$120.00'), findsNWidgets(3));
       expect(tester.takeException(), isNull);
     });
   });

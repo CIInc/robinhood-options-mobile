@@ -111,4 +111,13 @@ class PortfolioWindowAttribution {
     this.isApproximate = true,
     this.notes = const [],
   });
+
+  double totalForType(WindowContributorAssetType type) => contributors
+      .where((c) => c.assetType == type)
+      .fold(0.0, (sum, c) => sum + c.contributionDollar);
+
+  double get stocksTotal => totalForType(WindowContributorAssetType.stock);
+  double get optionsTotal => totalForType(WindowContributorAssetType.option);
+  double get futuresTotal => totalForType(WindowContributorAssetType.future);
+  double get cryptoTotal => totalForType(WindowContributorAssetType.crypto);
 }

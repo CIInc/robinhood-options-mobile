@@ -604,20 +604,41 @@ class PortfolioWindowAttributionService {
           ord.instrumentObj!.symbol.trim().toUpperCase(),
     };
 
+    final equityBounds =
+        (chartDateSpan == ChartDateSpan.day && bounds == Bounds.regular)
+            ? Bounds.trading
+            : bounds;
+
     await Future.wait(
       symbolsToFetch.map((symbol) async {
         try {
-          final result = await service
+          var result = await service
               .getInstrumentHistoricals(
                 user,
                 instrumentHistoricalsStore,
                 symbol,
                 includeInactive: true,
                 chartDateSpanFilter: chartDateSpan,
-                chartBoundsFilter: bounds,
+                chartBoundsFilter: equityBounds,
               )
               .timeout(const Duration(seconds: 8));
-          symbolHistoricals[symbol] = result.historicals;
+          if (result.historicals.isEmpty && equityBounds != bounds) {
+            result = await service
+                .getInstrumentHistoricals(
+                  user,
+                  instrumentHistoricalsStore,
+                  symbol,
+                  includeInactive: true,
+                  chartDateSpanFilter: chartDateSpan,
+                  chartBoundsFilter: bounds,
+                )
+                .timeout(const Duration(seconds: 8));
+          }
+          symbolHistoricals[symbol] = _withPreviousCloseAnchor(
+            result.historicals,
+            result.previousClosePrice,
+            result.previousCloseTime,
+          );
         } catch (_) {
           // Leave missing; accounted for cleanly in attribution notes.
         }
@@ -649,7 +670,11 @@ class PortfolioWindowAttributionService {
               )
               .timeout(const Duration(seconds: 8));
           if (optHist.historicals.isNotEmpty) {
-            optionHistoricals[id] = optHist.historicals;
+            optionHistoricals[id] = _withPreviousCloseAnchor(
+              optHist.historicals,
+              optHist.previousClosePrice,
+              optHist.previousCloseTime,
+            );
           }
         } catch (_) {
           // Leave missing; options without bars count in missingSymbolsCount.
@@ -670,14 +695,25 @@ class PortfolioWindowAttributionService {
     await Future.wait(
       futureContractIds.take(maxConcurrentSymbols).map((contractId) async {
         try {
-          final futHist = await service
+          var futHist = await service
               .getFuturesHistoricals(
                 user,
                 contractId,
                 chartDateSpanFilter: chartDateSpan,
-                chartBoundsFilter: bounds,
+                chartBoundsFilter: Bounds.t24_7,
               )
               .timeout(const Duration(seconds: 8));
+          if ((futHist == null || futHist.historicals.isEmpty) &&
+              bounds != Bounds.t24_7) {
+            futHist = await service
+                .getFuturesHistoricals(
+                  user,
+                  contractId,
+                  chartDateSpanFilter: chartDateSpan,
+                  chartBoundsFilter: bounds,
+                )
+                .timeout(const Duration(seconds: 8));
+          }
           if (futHist != null && futHist.historicals.isNotEmpty) {
             futuresHistoricals[contractId] = futHist.historicals;
           }
@@ -708,7 +744,11 @@ class PortfolioWindowAttributionService {
               )
               .timeout(const Duration(seconds: 8));
           if (fxHist.historicals.isNotEmpty) {
-            forexHistoricals[id] = fxHist.historicals;
+            forexHistoricals[id] = _withPreviousCloseAnchor(
+              fxHist.historicals,
+              fxHist.previousClosePrice,
+              fxHist.previousCloseTime,
+            );
           }
         } catch (_) {
           // Leave missing; accounted for in missingSymbolsCount.
@@ -741,6 +781,37 @@ class PortfolioWindowAttributionService {
       missingSymbolsCount: missingCount,
       calculatedAt: DateTime.now(),
     );
+  }
+
+  static List<InstrumentHistorical> _withPreviousCloseAnchor(
+    List<InstrumentHistorical> bars,
+    double? previousClosePrice,
+    DateTime? previousCloseTime,
+  ) {
+    if (previousClosePrice == null ||
+        previousClosePrice <= 0 ||
+        previousClosePrice.isNaN) {
+      return bars;
+    }
+    if (bars.isEmpty) return bars;
+    final firstTs = bars.first.beginsAt;
+    final anchorTs =
+        previousCloseTime ?? firstTs?.subtract(const Duration(seconds: 1));
+    if (anchorTs == null) return bars;
+    if (firstTs != null && !anchorTs.isBefore(firstTs)) return bars;
+    return [
+      InstrumentHistorical(
+        anchorTs,
+        previousClosePrice,
+        previousClosePrice,
+        previousClosePrice,
+        previousClosePrice,
+        0,
+        '',
+        false,
+      ),
+      ...bars,
+    ];
   }
 
   static (double, double)? _resolveStartEndPrices(
