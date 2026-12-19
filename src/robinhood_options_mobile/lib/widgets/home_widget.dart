@@ -296,13 +296,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
     if (!_isAggregateMode()) {
       return widget.brokerageUser!.source == BrokerageSource.robinhood ||
           widget.brokerageUser!.source == BrokerageSource.demo ||
-          widget.brokerageUser!.source == BrokerageSource.paper;
+          widget.brokerageUser!.source == BrokerageSource.paper ||
+          widget.brokerageUser!.source == BrokerageSource.public;
     }
     final userStore = Provider.of<BrokerageUserStore>(context, listen: false);
     return userStore.items.any((user) =>
         user.source == BrokerageSource.robinhood ||
         user.source == BrokerageSource.demo ||
-        user.source == BrokerageSource.paper);
+        user.source == BrokerageSource.paper ||
+        user.source == BrokerageSource.public);
   }
 
   IBrokerageService _serviceForUser(BrokerageUser user) {
@@ -1583,7 +1585,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
     final accountNumber = account!.accountNumber;
     if (widget.brokerageUser!.source == BrokerageSource.robinhood ||
         widget.brokerageUser!.source == BrokerageSource.demo ||
-        widget.brokerageUser!.source == BrokerageSource.paper) {
+        widget.brokerageUser!.source == BrokerageSource.paper ||
+        widget.brokerageUser!.source == BrokerageSource.public) {
       futurePortfolioHistoricals = _loadScopedPortfolioPerformance(
           requestedUser,
           generation,
