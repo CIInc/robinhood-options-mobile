@@ -349,6 +349,7 @@ void main() {
       expect(notifications, 1);
       expect(identical(beforeRef, store.items.first), isFalse);
       final updated = store.items.first.equityHistoricals.last;
+      expect(updated.adjustedOpenEquity, closeTo(1022.50, 0.001));
       expect(updated.adjustedCloseEquity, closeTo(1022.50, 0.001));
       expect(updated.closeEquity, closeTo(1022.50, 0.001));
       expect(updated.closeMarketValue, closeTo(822.50, 0.001));
@@ -361,6 +362,39 @@ void main() {
       // Sub-penny noise does not notify
       store.setLiveEquityValue(1022.501);
       expect(notifications, 1);
+    });
+  });
+
+  group('RobinhoodStreamerService helpers', () {
+    test('formatOptionSymbol formats whole and fractional strikes for DXLink',
+        () {
+      expect(
+        RobinhoodStreamerService.formatOptionSymbol(
+          chainSymbol: 'aapl',
+          expirationDate: DateTime.utc(2026, 12, 18),
+          strikePrice: 250.0,
+          type: 'call',
+        ),
+        '.AAPL261218C250',
+      );
+      expect(
+        RobinhoodStreamerService.formatOptionSymbol(
+          chainSymbol: 'SPY',
+          expirationDate: DateTime.utc(2026, 1, 9),
+          strikePrice: 582.5,
+          type: 'put',
+        ),
+        '.SPY260109P582.5',
+      );
+      expect(
+        RobinhoodStreamerService.formatOptionSymbol(
+          chainSymbol: '',
+          expirationDate: DateTime.utc(2026, 1, 9),
+          strikePrice: 100.0,
+          type: 'call',
+        ),
+        isNull,
+      );
     });
   });
 }

@@ -110,10 +110,11 @@ class PortfolioHistoricalsStore extends ChangeNotifier {
       }
       final diff = prevClose != null ? (equity - prevClose) : 0.0;
       final updatedBars = List<EquityHistorical>.from(series.equityHistoricals);
+      final isSingleBar = updatedBars.length == 1;
       updatedBars[updatedBars.length - 1] = EquityHistorical(
-        last.adjustedOpenEquity,
+        isSingleBar ? last.adjustedOpenEquity : equity,
         equity,
-        last.openEquity,
+        isSingleBar ? last.openEquity : equity,
         equity,
         last.openMarketValue,
         last.closeMarketValue != null ? last.closeMarketValue! + diff : null,

@@ -363,6 +363,90 @@ class PortfolioHistoricals {
         }
       }
     }
+    // Robinhood's 1H/1D performance labels are time-only (no date) in Eastern
+    // Time. Unwrap midnight crossings monotonically, then align the series end
+    // date to current Eastern Time so devices in earlier timezones (e.g. CT/PT)
+    // do not stamp post-midnight ET bars with yesterday's local date.
+    if ((span == 'hour' || span == 'day') && equityHistoricals.isNotEmpty) {
+      int dayOffset = 0;
+      DateTime? prevAdjusted;
+      for (int i = 0; i < equityHistoricals.length; i++) {
+        final bar = equityHistoricals[i];
+        final raw = bar.beginsAt;
+        if (raw == null) continue;
+        var adjusted = raw.add(Duration(days: dayOffset));
+        if (prevAdjusted != null &&
+            prevAdjusted.difference(adjusted) > const Duration(hours: 6)) {
+          dayOffset += 1;
+          adjusted = raw.add(Duration(days: dayOffset));
+        }
+        if (dayOffset != 0) {
+          equityHistoricals[i] = EquityHistorical(
+            bar.adjustedOpenEquity,
+            bar.adjustedCloseEquity,
+            bar.openEquity,
+            bar.closeEquity,
+            bar.openMarketValue,
+            bar.closeMarketValue,
+            adjusted,
+            bar.netReturn,
+            bar.session,
+          );
+        }
+        prevAdjusted = adjusted;
+      }
+
+      // Align the last bar to Eastern Time date (handles CT/PT behind midnight ET).
+      final lastDate = equityHistoricals.last.beginsAt;
+      if (lastDate != null) {
+        final nowUtc = DateTime.now().toUtc();
+        final isDst = nowUtc.month > 3 && nowUtc.month < 11 ||
+            (nowUtc.month == 3 && nowUtc.day >= 8) ||
+            (nowUtc.month == 11 && nowUtc.day <= 7);
+        final etNow = nowUtc.add(Duration(hours: isDst ? -4 : -5));
+        final etWallNow = DateTime(
+          etNow.year,
+          etNow.month,
+          etNow.day,
+          etNow.hour,
+          etNow.minute,
+          etNow.second,
+        );
+        final diff = etWallNow.difference(lastDate);
+        int alignDays = 0;
+        if (diff > const Duration(hours: 12)) {
+          alignDays = (diff.inHours + 12) ~/ 24;
+        } else if (diff < const Duration(hours: -12)) {
+          alignDays = -(((-diff.inHours) + 12) ~/ 24);
+        }
+        final etOffsetHours = isDst ? -4 : -5;
+        for (int i = 0; i < equityHistoricals.length; i++) {
+          final bar = equityHistoricals[i];
+          if (bar.beginsAt == null) continue;
+          final alignedEt = bar.beginsAt!.add(Duration(days: alignDays));
+          // Convert ET wall-clock timestamp to UTC, then to the device's local timezone.
+          final localTime = DateTime.utc(
+            alignedEt.year,
+            alignedEt.month,
+            alignedEt.day,
+            alignedEt.hour,
+            alignedEt.minute,
+            alignedEt.second,
+          ).subtract(Duration(hours: etOffsetHours)).toLocal();
+          equityHistoricals[i] = EquityHistorical(
+            bar.adjustedOpenEquity,
+            bar.adjustedCloseEquity,
+            bar.openEquity,
+            bar.closeEquity,
+            bar.openMarketValue,
+            bar.closeMarketValue,
+            localTime,
+            bar.netReturn,
+            bar.session,
+          );
+        }
+      }
+    }
   }
 
   void add(EquityHistorical item) {

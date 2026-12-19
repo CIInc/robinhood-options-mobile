@@ -250,6 +250,33 @@ class RobinhoodStreamerService {
 
   static final Set<RobinhoodStreamerService> _activeInstances = {};
 
+  /// Returns the currently active foreground streamer instance, if any, so
+  /// detail screens can share one WebSocket without opening duplicates.
+  static RobinhoodStreamerService? get activeInstance =>
+      _activeInstances.isEmpty ? null : _activeInstances.first;
+
+  /// Formats an option contract into DXLink symbol notation
+  /// (e.g. `.AAPL261218C250`).
+  static String? formatOptionSymbol({
+    required String chainSymbol,
+    required DateTime? expirationDate,
+    required double? strikePrice,
+    required String type,
+  }) {
+    final root = chainSymbol.trim().toUpperCase();
+    if (expirationDate == null || strikePrice == null || root.isEmpty) {
+      return null;
+    }
+    final yy = (expirationDate.year % 100).toString().padLeft(2, '0');
+    final mm = expirationDate.month.toString().padLeft(2, '0');
+    final dd = expirationDate.day.toString().padLeft(2, '0');
+    final cp = type.toLowerCase().startsWith('c') ? 'C' : 'P';
+    final strikeStr = strikePrice % 1 == 0
+        ? strikePrice.toInt().toString()
+        : strikePrice.toString().replaceFirst(RegExp(r'\.?0+$'), '');
+    return '.$root$yy$mm$dd$cp$strikeStr';
+  }
+
   /// Pauses all active Robinhood Legend WebSocket streams when app enters
   /// background to conserve battery and avoid OS socket termination.
   static Future<void> pauseAll() async {
