@@ -51,12 +51,14 @@ import 'package:robinhood_options_mobile/model/portfolio_historicals_store.dart'
 import 'package:robinhood_options_mobile/model/portfolio_store.dart';
 import 'package:robinhood_options_mobile/model/quote.dart';
 import 'package:robinhood_options_mobile/model/quote_store.dart';
+import 'package:robinhood_options_mobile/model/schwab_strategy_chain.dart';
 import 'package:robinhood_options_mobile/model/tax_lot.dart';
 import 'package:robinhood_options_mobile/model/user_info.dart';
 import 'package:robinhood_options_mobile/model/watchlist.dart';
 import 'package:robinhood_options_mobile/model/watchlist_item.dart';
 import 'package:robinhood_options_mobile/services/ibrokerage_service.dart';
 import 'package:robinhood_options_mobile/services/paper_service.dart';
+import 'package:robinhood_options_mobile/services/risk_circuit_breaker_service.dart';
 import 'package:robinhood_options_mobile/services/secure_token_storage.dart';
 import 'package:robinhood_options_mobile/services/yahoo_service.dart';
 import 'package:uuid/uuid.dart';
@@ -155,16 +157,19 @@ class PublicService extends IBrokerageService {
   final YahooService _yahooService;
   final Uuid _uuid;
   final SecureTokenStorage? _secureTokenStorage;
+  final RiskCircuitBreakerService? _riskCircuitBreakerService;
 
   PublicService({
     http.Client? httpClient,
     YahooService? yahooService,
     Uuid? uuid,
     SecureTokenStorage? secureTokenStorage,
+    RiskCircuitBreakerService? riskCircuitBreakerService,
   })  : _httpClient = httpClient ?? http.Client(),
         _yahooService = yahooService ?? YahooService(),
         _uuid = uuid ?? const Uuid(),
-        _secureTokenStorage = secureTokenStorage {
+        _secureTokenStorage = secureTokenStorage,
+        _riskCircuitBreakerService = riskCircuitBreakerService {
     name = 'Public';
     endpoint = Uri.parse('https://api.public.com');
     authEndpoint =
@@ -662,22 +667,52 @@ class PublicService extends IBrokerageService {
           ? _parseDouble((pos['costBasis'] as Map)['unitCost'], currentPrice)
           : currentPrice;
 
-      if (type == 'OPTION') {
+      if (type == 'OPTION' ||
+          type == 'OPTIONS' ||
+          type == 'EQUITY_OPTION' ||
+          type == 'INDEX_OPTION') {
         final parsed = _parseOsiSymbol(symbol);
         final optionType = parsed?.type ?? 'call';
         final strike = parsed?.strike ?? 0.0;
         final exp = parsed?.expiration ?? DateTime.now();
         final underlying = parsed?.underlying ?? symbol;
+        final currentValue = _parseDouble(pos['currentValue']);
+        final markPerShare = lastPriceRaw != null
+            ? _parseDouble(lastPriceRaw)
+            : (currentValue != 0 && quantity.abs() > 0
+                ? currentValue.abs() / (quantity.abs() * 100.0)
+                : 0.0);
+        final costBasisMap = pos['costBasis'] is Map
+            ? Map<String, dynamic>.from(pos['costBasis'] as Map)
+            : const <String, dynamic>{};
+        final totalCostRaw = costBasisMap['totalCost'] != null
+            ? _parseDouble(costBasisMap['totalCost'])
+            : 0.0;
+        final avgContractCost = totalCostRaw.abs() > 0 && quantity.abs() > 0
+            ? totalCostRaw.abs() / quantity.abs()
+            : costBasis * 100.0;
+        final dailyGainMap = pos['positionDailyGain'] is Map
+            ? Map<String, dynamic>.from(pos['positionDailyGain'] as Map)
+            : const <String, dynamic>{};
+        final dailyGainVal = dailyGainMap['gainValue'] != null
+            ? _parseDouble(dailyGainMap['gainValue'])
+            : 0.0;
+        final prevClosePerShare = (markPerShare > 0 &&
+                quantity.abs() > 0 &&
+                dailyGainMap.containsKey('gainValue'))
+            ? (markPerShare - (dailyGainVal / (quantity.abs() * 100.0)))
+            : markPerShare;
+
         final optPos = OptionAggregatePosition(
           '$endpoint/userapigateway/trading/${account.accountNumber}/positions/$symbol',
           symbol,
           account.url,
           underlying,
           'long_$optionType',
-          costBasis,
+          avgContractCost,
           const [],
           quantity,
-          costBasis,
+          avgContractCost,
           quantity,
           'debit',
           'debit',
@@ -704,7 +739,40 @@ class PublicService extends IBrokerageService {
           null,
           'long_$optionType',
           'short_$optionType',
-        );
+        )..optionMarketData = OptionMarketData(
+            markPerShare,
+            markPerShare,
+            0,
+            markPerShare,
+            0,
+            strike,
+            markPerShare,
+            '$endpoint/userapigateway/marketdata/options/$symbol',
+            symbol,
+            markPerShare,
+            0,
+            markPerShare,
+            markPerShare,
+            0,
+            null,
+            prevClosePerShare,
+            0,
+            underlying,
+            symbol,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+          );
         optionPositionStore?.addOrUpdate(optPos);
       } else if (type == 'EQUITY' || type == 'ETF' || type == 'CRYPTO') {
         final instPos = InstrumentPosition(
@@ -781,16 +849,22 @@ class PublicService extends IBrokerageService {
       return store;
     }
     for (final account in user.accounts) {
-      final portfolioJson = await _authorizedRequest(
-        user,
-        'GET',
-        '/userapigateway/trading/${account.accountNumber}/portfolio/v2',
-      );
-      _syncPositionsFromPortfolio(
-        portfolioJson,
-        account,
-        instrumentPositionStore: store,
-      );
+      try {
+        final portfolioJson = await _authorizedRequest(
+          user,
+          'GET',
+          '/userapigateway/trading/${account.accountNumber}/portfolio/v2',
+        );
+        _syncPositionsFromPortfolio(
+          portfolioJson,
+          account,
+          instrumentPositionStore: store,
+        );
+      } catch (e) {
+        debugPrint(
+          'PublicService.getStockPositionStore skipped ${account.accountNumber}: $e',
+        );
+      }
     }
     return store;
   }
@@ -804,16 +878,22 @@ class PublicService extends IBrokerageService {
     DocumentReference? userDoc,
   }) async {
     for (final account in user.accounts) {
-      final portfolioJson = await _authorizedRequest(
-        user,
-        'GET',
-        '/userapigateway/trading/${account.accountNumber}/portfolio/v2',
-      );
-      _syncPositionsFromPortfolio(
-        portfolioJson,
-        account,
-        optionPositionStore: store,
-      );
+      try {
+        final portfolioJson = await _authorizedRequest(
+          user,
+          'GET',
+          '/userapigateway/trading/${account.accountNumber}/portfolio/v2',
+        );
+        _syncPositionsFromPortfolio(
+          portfolioJson,
+          account,
+          optionPositionStore: store,
+        );
+      } catch (e) {
+        debugPrint(
+          'PublicService.getOptionPositionStore skipped ${account.accountNumber}: $e',
+        );
+      }
     }
     return store;
   }
@@ -1191,6 +1271,22 @@ class PublicService extends IBrokerageService {
     return PublicPreflightResult.fromJson(data);
   }
 
+  void _enforceRiskCircuitBreaker(Account account) {
+    final service = _riskCircuitBreakerService;
+    if (service == null) return;
+    final equity = account.totalValue ?? account.portfolioCash ?? 0.0;
+    final evaluation = service.evaluateRisk(
+      equity: equity,
+      dayPnL: 0.0,
+      dayPnLPercent: 0.0,
+    );
+    if (!evaluation.allowed) {
+      throw StateError(
+        'RiskCircuitBreaker blocked order: ${evaluation.reason ?? evaluation.triggerType ?? "locked"}',
+      );
+    }
+  }
+
   void _enforcePreflightRiskGuard(
     PublicPreflightResult preflight,
     Account account,
@@ -1211,6 +1307,69 @@ class PublicService extends IBrokerageService {
     }
   }
 
+  Map<String, dynamic> _buildSingleLegOptionOrderPayload(
+    String osiSymbol,
+    String side,
+    String positionEffect,
+    double price,
+    int quantity, {
+    String type = 'limit',
+    double? stopPrice,
+    String timeInForce = 'gtc',
+    String? orderId,
+  }) {
+    return <String, dynamic>{
+      'orderId': orderId ?? _uuid.v4(),
+      'instrument': {'symbol': osiSymbol, 'type': 'OPTION'},
+      'orderSide': side.toUpperCase(),
+      'orderType': type.toUpperCase(),
+      'expiration': {'timeInForce': timeInForce.toUpperCase()},
+      'quantity': quantity.toString(),
+      if (type.toLowerCase() != 'market')
+        'limitPrice': price.toStringAsFixed(2),
+      if (stopPrice != null) 'stopPrice': stopPrice.toStringAsFixed(2),
+      'openCloseIndicator': positionEffect.toUpperCase(),
+    };
+  }
+
+  Map<String, dynamic> _buildMultiLegOptionOrderPayload(
+    List<Map<String, dynamic>> legs,
+    double price,
+    int quantity, {
+    String type = 'limit',
+    String timeInForce = 'gtc',
+    String? orderId,
+  }) {
+    if (legs.length < minMultiLegCount || legs.length > maxMultiLegCount) {
+      throw ArgumentError(
+        'Public.com multi-leg orders require $minMultiLegCount–$maxMultiLegCount legs.',
+      );
+    }
+    final mappedLegs = legs.map((leg) {
+      final optionSymbol =
+          (leg['osiSymbol'] ?? leg['symbol'] ?? leg['option'] ?? '').toString();
+      return {
+        'instrument': {'symbol': optionSymbol, 'type': 'OPTION'},
+        'side': (leg['side'] ?? 'BUY').toString().toUpperCase(),
+        'openCloseIndicator':
+            (leg['position_effect'] ?? leg['openCloseIndicator'] ?? 'OPEN')
+                .toString()
+                .toUpperCase(),
+        'ratioQuantity': (leg['ratio_quantity'] ?? leg['ratio'] ?? 1),
+      };
+    }).toList();
+
+    return <String, dynamic>{
+      'orderId': orderId ?? _uuid.v4(),
+      'orderType': type.toUpperCase(),
+      'expiration': {'timeInForce': timeInForce.toUpperCase()},
+      'quantity': quantity.toString(),
+      if (type.toLowerCase() != 'market')
+        'limitPrice': price.toStringAsFixed(2),
+      'legs': mappedLegs,
+    };
+  }
+
   @override
   Future<PublicPreflightResult> previewOrder(
     BrokerageUser user,
@@ -1222,6 +1381,58 @@ class PublicService extends IBrokerageService {
       return preflightMultiLeg(user, account, orderPayload);
     }
     return preflightSingleLeg(user, account, orderPayload);
+  }
+
+  /// Previews a single-leg option order via `preflight/single-leg`.
+  Future<PublicPreflightResult> previewSingleLegOptionsOrder(
+    BrokerageUser user,
+    Account account,
+    OptionInstrument optionInstrument,
+    String side,
+    String positionEffect,
+    String creditOrDebit,
+    double price,
+    int quantity, {
+    String type = 'limit',
+    String trigger = 'immediate',
+    double? stopPrice,
+    String timeInForce = 'gtc',
+  }) async {
+    final osi = optionInstrument.id.isNotEmpty
+        ? optionInstrument.id
+        : optionInstrument.chainSymbol;
+    final payload = _buildSingleLegOptionOrderPayload(
+      osi,
+      side,
+      positionEffect,
+      price,
+      quantity,
+      type: type,
+      stopPrice: stopPrice,
+      timeInForce: timeInForce,
+    );
+    return preflightSingleLeg(user, account, payload);
+  }
+
+  /// Previews a 2–6 leg option order via `preflight/multi-leg`.
+  Future<PublicPreflightResult> previewMultiLegOptionsOrder(
+    BrokerageUser user,
+    Account account,
+    List<Map<String, dynamic>> legs,
+    String creditOrDebit,
+    double price,
+    int quantity, {
+    String type = 'limit',
+    String timeInForce = 'gtc',
+  }) async {
+    final payload = _buildMultiLegOptionOrderPayload(
+      legs,
+      price,
+      quantity,
+      type: type,
+      timeInForce: timeInForce,
+    );
+    return preflightMultiLeg(user, account, payload);
   }
 
   @override
@@ -1241,6 +1452,7 @@ class PublicService extends IBrokerageService {
     String? taxLotSelectionType,
     List<Map<String, dynamic>>? taxLots,
   }) async {
+    _enforceRiskCircuitBreaker(account);
     final accountId = _resolveAccountId(user, account: account);
     final orderId = _uuid.v4();
     final payload = <String, dynamic>{
@@ -1364,20 +1576,21 @@ class PublicService extends IBrokerageService {
     String timeInForce = 'gtc',
     Map<String, dynamic>? trailingPeg,
   }) async {
+    _enforceRiskCircuitBreaker(account);
     final accountId = _resolveAccountId(user, account: account);
     final osi = optionInstrument.id.isNotEmpty
         ? optionInstrument.id
         : optionInstrument.chainSymbol;
-    final payload = <String, dynamic>{
-      'orderId': _uuid.v4(),
-      'instrument': {'symbol': osi, 'type': 'OPTION'},
-      'orderSide': side.toUpperCase(),
-      'orderType': type.toUpperCase(),
-      'expiration': {'timeInForce': timeInForce.toUpperCase()},
-      'quantity': quantity.toString(),
-      'limitPrice': price.toStringAsFixed(2),
-      'openCloseIndicator': positionEffect.toUpperCase(),
-    };
+    final payload = _buildSingleLegOptionOrderPayload(
+      osi,
+      side,
+      positionEffect,
+      price,
+      quantity,
+      type: type,
+      stopPrice: stopPrice,
+      timeInForce: timeInForce,
+    );
 
     final preflight = await preflightSingleLeg(user, account, payload);
     _enforcePreflightRiskGuard(preflight, account);
@@ -1402,34 +1615,15 @@ class PublicService extends IBrokerageService {
     String trigger = 'immediate',
     String timeInForce = 'gtc',
   }) async {
-    if (legs.length < minMultiLegCount || legs.length > maxMultiLegCount) {
-      throw ArgumentError(
-        'Public.com multi-leg orders require $minMultiLegCount–$maxMultiLegCount legs.',
-      );
-    }
+    _enforceRiskCircuitBreaker(account);
     final accountId = _resolveAccountId(user, account: account);
-    final mappedLegs = legs.map((leg) {
-      final optionSymbol =
-          (leg['osiSymbol'] ?? leg['symbol'] ?? leg['option'] ?? '').toString();
-      return {
-        'instrument': {'symbol': optionSymbol, 'type': 'OPTION'},
-        'side': (leg['side'] ?? 'BUY').toString().toUpperCase(),
-        'openCloseIndicator':
-            (leg['position_effect'] ?? leg['openCloseIndicator'] ?? 'OPEN')
-                .toString()
-                .toUpperCase(),
-        'ratioQuantity': (leg['ratio_quantity'] ?? leg['ratio'] ?? 1),
-      };
-    }).toList();
-
-    final payload = <String, dynamic>{
-      'orderId': _uuid.v4(),
-      'orderType': type.toUpperCase(),
-      'expiration': {'timeInForce': timeInForce.toUpperCase()},
-      'quantity': quantity.toString(),
-      'limitPrice': price.toStringAsFixed(2),
-      'legs': mappedLegs,
-    };
+    final payload = _buildMultiLegOptionOrderPayload(
+      legs,
+      price,
+      quantity,
+      type: type,
+      timeInForce: timeInForce,
+    );
 
     final preflight = await preflightMultiLeg(user, account, payload);
     _enforcePreflightRiskGuard(preflight, account);
@@ -1461,6 +1655,10 @@ class PublicService extends IBrokerageService {
     String orderId,
     Map<String, dynamic> updatedPayload,
   ) async {
+    _enforceRiskCircuitBreaker(account);
+    final preflight = await previewOrder(user, account, updatedPayload);
+    _enforcePreflightRiskGuard(preflight, account);
+
     final accountId = _resolveAccountId(user, account: account);
     return _authorizedRequest(
       user,
@@ -1468,6 +1666,87 @@ class PublicService extends IBrokerageService {
       '/userapigateway/trading/$accountId/orders/$orderId',
       body: updatedPayload,
     );
+  }
+
+  /// Replaces an open Public.com equity [order] with updated [price] and [quantity].
+  Future<Map<String, dynamic>> replaceEquityOrder(
+    BrokerageUser user,
+    Account account,
+    InstrumentOrder order, {
+    required double price,
+    required int quantity,
+  }) {
+    final symbol = (order.instrumentObj?.symbol.isNotEmpty == true
+            ? order.instrumentObj!.symbol
+            : order.instrumentId)
+        .toUpperCase();
+    final rawType = order.type.toUpperCase();
+    final orderType = rawType.contains('LIMIT') ? 'LIMIT' : rawType;
+    final payload = <String, dynamic>{
+      'orderId': order.id,
+      'instrument': {
+        'symbol': symbol,
+        'type': _instrumentTypeForSymbol(symbol),
+      },
+      'orderSide': order.side.toUpperCase() == 'SELL' ? 'SELL' : 'BUY',
+      'orderType': orderType,
+      'expiration': {'timeInForce': order.timeInForce.toUpperCase()},
+      'quantity': quantity.toString(),
+      if (orderType != 'MARKET') 'limitPrice': price.toStringAsFixed(2),
+      if (order.stopPrice != null)
+        'stopPrice': order.stopPrice!.toStringAsFixed(2),
+    };
+    return replaceOrder(user, account, order.id, payload);
+  }
+
+  /// Replaces an open Public.com option [order] (single- or multi-leg) with updated [price] and [quantity].
+  Future<Map<String, dynamic>> replaceOptionOrder(
+    BrokerageUser user,
+    Account account,
+    OptionOrder order, {
+    required double price,
+    required int quantity,
+  }) {
+    final rawType = order.type.toUpperCase();
+    final orderType = rawType.contains('LIMIT') ? 'LIMIT' : rawType;
+    final Map<String, dynamic> payload;
+    if (order.legs.length >= minMultiLegCount) {
+      final legsPayload = order.legs
+          .map((leg) => <String, dynamic>{
+                'osiSymbol': leg.option.isNotEmpty ? leg.option : leg.id,
+                'side': (leg.side ?? 'BUY').toUpperCase(),
+                'position_effect': (leg.positionEffect ?? 'OPEN').toUpperCase(),
+                'ratio_quantity': leg.ratioQuantity,
+              })
+          .toList();
+      payload = _buildMultiLegOptionOrderPayload(
+        legsPayload,
+        price,
+        quantity,
+        type: orderType,
+        timeInForce: order.timeInForce,
+        orderId: order.id,
+      );
+    } else {
+      final leg = order.legs.isNotEmpty ? order.legs.first : null;
+      final osi = (leg != null && leg.option.isNotEmpty)
+          ? leg.option
+          : (leg != null && leg.id.isNotEmpty ? leg.id : order.chainSymbol);
+      final side = (leg?.side ?? 'BUY').toUpperCase();
+      final effect = (leg?.positionEffect ?? 'OPEN').toUpperCase();
+      payload = _buildSingleLegOptionOrderPayload(
+        osi,
+        side,
+        effect,
+        price,
+        quantity,
+        type: orderType,
+        stopPrice: order.stopPrice,
+        timeInForce: order.timeInForce,
+        orderId: order.id,
+      );
+    }
+    return replaceOrder(user, account, order.id, payload);
   }
 
   @override
@@ -2096,16 +2375,129 @@ class PublicService extends IBrokerageService {
   Future<List<OptionInstrument>> getOptionInstrumentByIds(
     BrokerageUser user,
     List<String> ids,
-  ) async =>
-      const [];
+  ) async {
+    final normalizedIds = ids
+        .map((id) => id.trim())
+        .where((id) => id.isNotEmpty)
+        .toSet()
+        .toList();
+    if (normalizedIds.isEmpty) return const [];
+
+    final instruments = <OptionInstrument>[];
+    for (final osi in normalizedIds) {
+      final parsed = _parseOsiSymbol(osi);
+      if (parsed == null) continue;
+      instruments.add(
+        OptionInstrument(
+          parsed.underlying,
+          parsed.underlying,
+          DateTime.now(),
+          parsed.expiration,
+          osi,
+          null,
+          const MinTicks(0.01, 0.05, 3.0),
+          'tradable',
+          'active',
+          parsed.strike,
+          'tradable',
+          parsed.type,
+          DateTime.now(),
+          '$endpoint/userapigateway/marketdata/options/$osi',
+          null,
+          'long_${parsed.type}',
+          'short_${parsed.type}',
+        ),
+      );
+    }
+
+    if (instruments.isNotEmpty) {
+      final osis = instruments.map((i) => i.id).toList();
+      final marketDataList = await getOptionMarketDataByIds(user, osis);
+      final bySymbol = {for (final md in marketDataList) md.occSymbol: md};
+      for (final inst in instruments) {
+        inst.optionMarketData = bySymbol[inst.id];
+      }
+    }
+    return instruments;
+  }
 
   @override
   Future<List<OptionAggregatePosition>> refreshOptionMarketData(
     BrokerageUser user,
     OptionPositionStore optionPositionStore,
     OptionInstrumentStore optionInstrumentStore,
-  ) async =>
-      optionPositionStore.items;
+  ) async {
+    if (optionPositionStore.items.isEmpty) return optionPositionStore.items;
+
+    final osiToPositions = <String, List<OptionAggregatePosition>>{};
+    for (final position in optionPositionStore.items) {
+      var inst = position.optionInstrument;
+      if (inst == null && optionInstrumentStore.items.isNotEmpty) {
+        inst = optionInstrumentStore.items.firstWhereOrNull(
+          (item) => item.id == position.id || item.id == position.chain,
+        );
+        if (inst != null) {
+          position.optionInstrument = inst;
+        }
+      }
+      if (inst == null) {
+        final candidate = _parseOsiSymbol(position.chain) != null
+            ? position.chain
+            : (_parseOsiSymbol(position.id) != null ? position.id : '');
+        final parsed = candidate.isNotEmpty ? _parseOsiSymbol(candidate) : null;
+        if (parsed != null) {
+          inst = OptionInstrument(
+            parsed.underlying,
+            parsed.underlying,
+            DateTime.now(),
+            parsed.expiration,
+            candidate,
+            null,
+            const MinTicks(0.01, 0.05, 3.0),
+            'tradable',
+            'active',
+            parsed.strike,
+            'tradable',
+            parsed.type,
+            DateTime.now(),
+            '$endpoint/userapigateway/marketdata/options/$candidate',
+            null,
+            'long_${parsed.type}',
+            'short_${parsed.type}',
+          );
+          position.optionInstrument = inst;
+        }
+      }
+      final osi = inst?.id ??
+          (_parseOsiSymbol(position.chain) != null
+              ? position.chain
+              : position.id);
+      if (osi.isNotEmpty) {
+        osiToPositions.putIfAbsent(osi, () => []).add(position);
+      }
+    }
+
+    if (osiToPositions.isEmpty) return optionPositionStore.items;
+
+    final mdList =
+        await getOptionMarketDataByIds(user, osiToPositions.keys.toList());
+    final bySymbol = {for (final md in mdList) md.occSymbol: md};
+
+    for (final entry in osiToPositions.entries) {
+      final md = bySymbol[entry.key];
+      if (md == null) continue;
+      for (final position in entry.value) {
+        final inst = position.optionInstrument;
+        if (inst != null) {
+          inst.optionMarketData = md;
+          optionInstrumentStore.addOrUpdate(inst);
+        }
+        optionPositionStore.update(position);
+      }
+    }
+
+    return optionPositionStore.items;
+  }
 
   @override
   Future<List<OptionEvent>> getOptionEventsByInstrumentUrl(
@@ -2123,8 +2515,67 @@ class PublicService extends IBrokerageService {
   }) =>
       Stream.value(<OptionEvent>[]);
 
+  static String _monthAbbrev(int month) {
+    const names = [
+      'JAN',
+      'FEB',
+      'MAR',
+      'APR',
+      'MAY',
+      'JUN',
+      'JUL',
+      'AUG',
+      'SEP',
+      'OCT',
+      'NOV',
+      'DEC',
+    ];
+    return names[(month - 1).clamp(0, 11)];
+  }
+
+  SchwabStrategyLeg _toStrategyLeg(
+    OptionInstrument opt, {
+    required bool isIndex,
+    required double? underlyingPrice,
+  }) {
+    final md = opt.optionMarketData;
+    final exp = opt.expirationDate;
+    final dte = exp?.difference(DateTime.now()).inDays;
+    final strike = opt.strikePrice ?? 0.0;
+    final isCall = opt.type.toLowerCase() == 'call';
+    final itm = underlyingPrice != null &&
+        ((isCall && strike < underlyingPrice) ||
+            (!isCall && strike > underlyingPrice));
+    return SchwabStrategyLeg(
+      symbol: opt.id,
+      putCall: isCall ? 'CALL' : 'PUT',
+      description:
+          '${opt.chainSymbol} ${strike.toStringAsFixed(2)} ${opt.type.toUpperCase()}',
+      bid: md?.bidPrice,
+      ask: md?.askPrice,
+      mark: md?.adjustedMarkPrice ?? md?.markPrice,
+      last: md?.lastTradePrice,
+      bidSize: md?.bidSize,
+      askSize: md?.askSize,
+      totalVolume: md?.volume,
+      openInterest: md?.openInterest,
+      volatility: md?.impliedVolatility,
+      delta: md?.delta,
+      gamma: md?.gamma,
+      theta: md?.theta,
+      vega: md?.vega,
+      rho: md?.rho,
+      strikePrice: opt.strikePrice,
+      expirationDate: exp,
+      daysToExpiration: dte,
+      multiplier: 100.0,
+      isIndexOption: isIndex,
+      inTheMoney: itm,
+    );
+  }
+
   @override
-  Future<dynamic> getStrategyOptionChain(
+  Future<SchwabStrategyChain> getStrategyOptionChain(
     BrokerageUser user,
     String symbol, {
     String strategy = 'SINGLE',
@@ -2143,8 +2594,261 @@ class PublicService extends IBrokerageService {
     String? optionType,
     String? entitlement,
     bool includeUnderlyingQuote = true,
-  }) async =>
-      null;
+  }) async {
+    final upperSymbol = symbol.toUpperCase();
+    final isIndex = indexOptionSymbols.contains(upperSymbol);
+    final normalizedStrategy = strategy.trim().toUpperCase();
+    final normalizedContractType = contractType.trim().toUpperCase();
+
+    SchwabStrategyUnderlying? underlyingModel;
+    double? spotPrice = underlyingPrice;
+    if (includeUnderlyingQuote) {
+      try {
+        final quote = await getQuote(user, QuoteStore(), upperSymbol);
+        spotPrice ??= quote.lastTradePrice;
+        underlyingModel = SchwabStrategyUnderlying(
+          symbol: quote.symbol,
+          bid: quote.bidPrice,
+          ask: quote.askPrice,
+          last: quote.lastTradePrice,
+          mark: quote.lastTradePrice,
+          close: quote.previousClose,
+          bidSize: quote.bidSize,
+          askSize: quote.askSize,
+          quoteTime: quote.updatedAt,
+        );
+      } catch (e) {
+        debugPrint(
+            'PublicService.getStrategyOptionChain quote lookup failed for $upperSymbol: $e');
+      }
+    }
+
+    final chain = await getOptionChains(user, upperSymbol);
+    var expirations = chain.expirationDates.toList();
+    if (fromDate != null) {
+      expirations = expirations.where((d) => !d.isBefore(fromDate)).toList();
+    }
+    if (toDate != null) {
+      expirations = expirations.where((d) => !d.isAfter(toDate)).toList();
+    }
+    if (daysToExpiration != null && daysToExpiration >= 0) {
+      final now = DateTime.now();
+      expirations = expirations
+          .where((d) => d.difference(now).inDays <= daysToExpiration)
+          .toList();
+    }
+    if (expMonth != null && expMonth.trim().isNotEmpty) {
+      final targetMonth = expMonth.trim().toUpperCase();
+      if (targetMonth != 'ALL') {
+        expirations = expirations
+            .where((d) => _monthAbbrev(d.month) == targetMonth.substring(0, 3))
+            .toList();
+      }
+    }
+    // Bound requests to keep API calls predictable when caller omits date range
+    if (fromDate == null && toDate == null && expirations.length > 4) {
+      expirations = expirations.take(4).toList();
+    }
+
+    final inst = _buildInstrumentModel(
+      upperSymbol,
+      type: _instrumentTypeForSymbol(upperSymbol).toLowerCase(),
+    );
+    final optStore = OptionInstrumentStore();
+    final filterType = switch (normalizedContractType) {
+      'CALL' => 'call',
+      'PUT' => 'put',
+      _ => null,
+    };
+
+    final monthlyStrategies = <SchwabMonthlyStrategy>[];
+    final now = DateTime.now();
+
+    for (final expDate in expirations) {
+      final expStr = expDate.toIso8601String().split('T').first;
+      final contracts = await streamOptionInstruments(
+        user,
+        optStore,
+        inst,
+        expStr,
+        filterType,
+        includeMarketData: true,
+      ).first;
+
+      var filtered = contracts.where((c) => c.strikePrice != null).toList();
+      if (strike != null) {
+        filtered = filtered
+            .where((c) => (c.strikePrice! - strike).abs() < 0.001)
+            .toList();
+      }
+      if (strikeCount != null && strikeCount > 0 && spotPrice != null) {
+        final targetSpot = spotPrice;
+        filtered.sort((a, b) => (a.strikePrice! - targetSpot)
+            .abs()
+            .compareTo((b.strikePrice! - targetSpot).abs()));
+        final selectedStrikes = filtered
+            .map((c) => c.strikePrice!)
+            .toSet()
+            .take(strikeCount)
+            .toSet();
+        filtered = filtered
+            .where((c) => selectedStrikes.contains(c.strikePrice))
+            .toList();
+      }
+
+      filtered.sort((a, b) => a.strikePrice!.compareTo(b.strikePrice!));
+      final calls =
+          filtered.where((c) => c.type.toLowerCase() == 'call').toList();
+      final puts =
+          filtered.where((c) => c.type.toLowerCase() == 'put').toList();
+
+      final packages = <SchwabStrategyPackage>[];
+      SchwabStrategyPackage pairPackage(
+        OptionInstrument primary,
+        OptionInstrument secondary,
+        String label,
+      ) {
+        final pLeg = _toStrategyLeg(
+          primary,
+          isIndex: isIndex,
+          underlyingPrice: spotPrice,
+        );
+        final sLeg = _toStrategyLeg(
+          secondary,
+          isIndex: isIndex,
+          underlyingPrice: spotPrice,
+        );
+        final bid = (pLeg.bid ?? 0.0) - (sLeg.ask ?? 0.0);
+        final ask = (pLeg.ask ?? 0.0) - (sLeg.bid ?? 0.0);
+        final mark = (pLeg.mark ?? 0.0) - (sLeg.mark ?? 0.0);
+        return SchwabStrategyPackage(
+          strategyStrike: label,
+          strategyBid: bid,
+          strategyAsk: ask,
+          strategyMark: mark,
+          bid: bid,
+          ask: ask,
+          mark: mark,
+          delta: (pLeg.delta ?? 0.0) - (sLeg.delta ?? 0.0),
+          gamma: (pLeg.gamma ?? 0.0) - (sLeg.gamma ?? 0.0),
+          theta: (pLeg.theta ?? 0.0) - (sLeg.theta ?? 0.0),
+          vega: (pLeg.vega ?? 0.0) - (sLeg.vega ?? 0.0),
+          rho: (pLeg.rho ?? 0.0) - (sLeg.rho ?? 0.0),
+          primaryLeg: pLeg,
+          secondaryLeg: sLeg,
+        );
+      }
+
+      if (normalizedStrategy == 'VERTICAL') {
+        for (final sideList in [calls, puts]) {
+          for (var i = 0; i < sideList.length - 1; i++) {
+            final longLeg = sideList[i];
+            OptionInstrument? shortLeg;
+            if (interval != null && interval > 0) {
+              shortLeg = sideList.skip(i + 1).firstWhereOrNull(
+                    (c) =>
+                        ((c.strikePrice! - longLeg.strikePrice!) - interval)
+                            .abs() <
+                        0.01,
+                  );
+            } else {
+              shortLeg = sideList[i + 1];
+            }
+            if (shortLeg != null) {
+              packages.add(pairPackage(
+                longLeg,
+                shortLeg,
+                '${longLeg.strikePrice!.toStringAsFixed(2)}/${shortLeg.strikePrice!.toStringAsFixed(2)}',
+              ));
+            }
+          }
+        }
+      } else if (normalizedStrategy == 'STRADDLE') {
+        final putByStrike = {for (final p in puts) p.strikePrice!: p};
+        for (final c in calls) {
+          final p = putByStrike[c.strikePrice];
+          if (p == null) continue;
+          final cLeg = _toStrategyLeg(
+            c,
+            isIndex: isIndex,
+            underlyingPrice: spotPrice,
+          );
+          final pLeg = _toStrategyLeg(
+            p,
+            isIndex: isIndex,
+            underlyingPrice: spotPrice,
+          );
+          final bid = (cLeg.bid ?? 0.0) + (pLeg.bid ?? 0.0);
+          final ask = (cLeg.ask ?? 0.0) + (pLeg.ask ?? 0.0);
+          final mark = (cLeg.mark ?? 0.0) + (pLeg.mark ?? 0.0);
+          packages.add(SchwabStrategyPackage(
+            strategyStrike: c.strikePrice!.toStringAsFixed(2),
+            strategyBid: bid,
+            strategyAsk: ask,
+            strategyMark: mark,
+            bid: bid,
+            ask: ask,
+            mark: mark,
+            delta: (cLeg.delta ?? 0.0) + (pLeg.delta ?? 0.0),
+            gamma: (cLeg.gamma ?? 0.0) + (pLeg.gamma ?? 0.0),
+            theta: (cLeg.theta ?? 0.0) + (pLeg.theta ?? 0.0),
+            vega: (cLeg.vega ?? 0.0) + (pLeg.vega ?? 0.0),
+            rho: (cLeg.rho ?? 0.0) + (pLeg.rho ?? 0.0),
+            primaryLeg: cLeg,
+            secondaryLeg: pLeg,
+          ));
+        }
+      } else {
+        for (final opt in filtered) {
+          final leg = _toStrategyLeg(
+            opt,
+            isIndex: isIndex,
+            underlyingPrice: spotPrice,
+          );
+          packages.add(SchwabStrategyPackage(
+            strategyStrike: opt.strikePrice?.toStringAsFixed(2),
+            strategyBid: leg.bid,
+            strategyAsk: leg.ask,
+            strategyMark: leg.mark,
+            bid: leg.bid,
+            ask: leg.ask,
+            mark: leg.mark,
+            delta: leg.delta,
+            gamma: leg.gamma,
+            theta: leg.theta,
+            vega: leg.vega,
+            rho: leg.rho,
+            primaryLeg: leg,
+          ));
+        }
+      }
+
+      if (packages.isNotEmpty) {
+        monthlyStrategies.add(SchwabMonthlyStrategy(
+          month: _monthAbbrev(expDate.month),
+          year: expDate.year,
+          day: expDate.day,
+          daysToExpiration: expDate.difference(now).inDays,
+          packages: packages,
+        ));
+      }
+    }
+
+    return SchwabStrategyChain(
+      symbol: upperSymbol,
+      status: 'SUCCESS',
+      strategy: normalizedStrategy,
+      strategyType: SchwabStrategyType.fromString(normalizedStrategy),
+      interval: interval,
+      isIndex: isIndex,
+      interestRate: interestRate,
+      underlyingPrice: spotPrice,
+      volatility: volatility,
+      daysToExpiration: daysToExpiration?.toDouble(),
+      underlying: underlyingModel,
+      monthlyStrategies: monthlyStrategies,
+    );
+  }
 
   @override
   Future<PortfolioHistoricals> getPortfolioHistoricals(
@@ -2171,15 +2875,21 @@ class PublicService extends IBrokerageService {
     final rawPositions =
         (portfolioJson['positions'] as List<dynamic>?) ?? const [];
     final equityHoldings = <String, double>{};
+    final optionHoldings = <String, double>{};
     for (final pos in rawPositions) {
       if (pos is! Map) continue;
       final inst = (pos['instrument'] as Map?) ?? const {};
       final type = (inst['type'] as String? ?? 'EQUITY').toUpperCase();
-      if (type != 'EQUITY') continue;
       final symbol = inst['symbol'] as String? ?? '';
       final qty = _parseDouble(pos['quantity']);
-      if (symbol.isNotEmpty && qty != 0) {
+      if (symbol.isEmpty || qty == 0) continue;
+      if (type == 'EQUITY' || type == 'ETF') {
         equityHoldings[symbol] = (equityHoldings[symbol] ?? 0.0) + qty;
+      } else if (type == 'OPTION' ||
+          type == 'OPTIONS' ||
+          type == 'EQUITY_OPTION' ||
+          type == 'INDEX_OPTION') {
+        optionHoldings[symbol] = (optionHoldings[symbol] ?? 0.0) + qty;
       }
     }
 
@@ -2188,23 +2898,44 @@ class PublicService extends IBrokerageService {
     final parameters = PaperService.chartDataParameters(chartDateSpanFilter);
     final equityHistoricals = <EquityHistorical>[];
 
-    if (equityHoldings.isNotEmpty) {
+    if (equityHoldings.isNotEmpty || optionHoldings.isNotEmpty) {
       final histStore = InstrumentHistoricalsStore();
+      final optHistStore = OptionHistoricalsStore();
       final seriesBySymbol = <String, List<InstrumentHistorical>>{};
-      for (final symbol in equityHoldings.keys.take(15)) {
+      final multiplierBySymbol = <String, double>{};
+      for (final entry in equityHoldings.entries.take(15)) {
         try {
           final ih = await getInstrumentHistoricals(
             user,
             histStore,
-            symbol,
+            entry.key,
             chartBoundsFilter: chartBoundsFilter,
             chartDateSpanFilter: chartDateSpanFilter,
           );
           if (ih.historicals.isNotEmpty) {
-            seriesBySymbol[symbol] = ih.historicals;
+            seriesBySymbol[entry.key] = ih.historicals;
+            multiplierBySymbol[entry.key] = entry.value;
           }
         } catch (e) {
-          debugPrint('Error fetching Public portfolio leg $symbol: $e');
+          debugPrint('Error fetching Public portfolio leg ${entry.key}: $e');
+        }
+      }
+      for (final entry in optionHoldings.entries.take(15)) {
+        try {
+          final oh = await getOptionHistoricals(
+            user,
+            optHistStore,
+            [entry.key],
+            chartBoundsFilter: chartBoundsFilter,
+            chartDateSpanFilter: chartDateSpanFilter,
+          );
+          if (oh.historicals.isNotEmpty) {
+            seriesBySymbol[entry.key] = oh.historicals;
+            multiplierBySymbol[entry.key] = entry.value * 100.0;
+          }
+        } catch (e) {
+          debugPrint(
+              'Error fetching Public portfolio option leg ${entry.key}: $e');
         }
       }
 
@@ -2212,11 +2943,17 @@ class PublicService extends IBrokerageService {
         final primary = seriesBySymbol.values.reduce(
           (a, b) => a.length >= b.length ? a : b,
         );
+        final barEndOffset = switch (chartDateSpanFilter) {
+          ChartDateSpan.day => const Duration(minutes: 5),
+          ChartDateSpan.hour => const Duration(minutes: 5),
+          _ => Duration.zero,
+        };
         for (int i = 0; i < primary.length; i++) {
-          final ts = primary[i].beginsAt;
-          if (ts == null) continue;
+          final rawTs = primary[i].beginsAt;
+          if (rawTs == null) continue;
+          final ts = rawTs.add(barEndOffset);
           double positionsVal = 0.0;
-          for (final entry in equityHoldings.entries) {
+          for (final entry in multiplierBySymbol.entries) {
             final bars = seriesBySymbol[entry.key];
             if (bars == null || bars.isEmpty) continue;
             final idx = i < bars.length ? i : bars.length - 1;
@@ -2235,6 +2972,23 @@ class PublicService extends IBrokerageService {
             0.0,
             primary[i].session ?? 'reg',
           ));
+        }
+        // Anchor final point to live portfolio/v2 equity so chart matches
+        // the account balance (avoids last 5-min bar close vs. mark drift).
+        if (equityHistoricals.isNotEmpty && totalEquity > 0) {
+          final last = equityHistoricals.last;
+          final livePositionsVal = totalEquity - cashBalance;
+          equityHistoricals[equityHistoricals.length - 1] = EquityHistorical(
+            totalEquity,
+            totalEquity,
+            totalEquity,
+            totalEquity,
+            livePositionsVal,
+            livePositionsVal,
+            last.beginsAt,
+            last.netReturn,
+            last.session,
+          );
         }
       }
     }

@@ -266,7 +266,7 @@ class _OptionPositionsWidgetState extends State<OptionPositionsWidget> {
           barChartSeriesList.add(seriesData);
         }
       }
-    } else if (groupedOptionAggregatePositions.length > 1) {
+    } else if (groupedOptionAggregatePositions.isNotEmpty) {
       final chartGroups = _capForChart(sortedGroupedOptionAggregatePositions);
       chartRowsOmitted =
           sortedGroupedOptionAggregatePositions.length - chartGroups.length;
