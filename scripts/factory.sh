@@ -26,7 +26,7 @@ Usage: ./scripts/factory.sh <command> [options]
 
 Commands:
     dry-run [focus]              Simulate a cycle without writing files, state, or metrics.
-    run [focus] [iterations] [--fresh|--resume]
+    run [focus] [iterations] [--fresh|--resume] [--budget-profile=eco|balanced|max] [--weekly-run-limit=N]
                                  Run the autonomous loop (default: 3 iterations);
                                  resumes unfinished state automatically. Stops at each
                                  feature PR and continues on the next run after it is merged.
@@ -44,6 +44,7 @@ Examples:
     ./scripts/factory.sh dry-run "agentic trading"
     ./scripts/factory.sh run "portfolio greeks" 2
     ./scripts/factory.sh run "portfolio greeks" 2 --fresh
+    ./scripts/factory.sh run "portfolio greeks" 1 --budget-profile=eco --weekly-run-limit=5
     ./scripts/factory.sh metrics --ascii
     ./scripts/factory.sh context sample telemetry
 EOF
@@ -77,7 +78,7 @@ case "${CMD}" in
                     echo "--approve-merged-prs is no longer supported; the human PR merge is the approval gate." >&2
                     exit 2
                     ;;
-                --auto-ideate=*|--model-tiering=*)
+                --auto-ideate=*|--model-tiering=*|--budget-profile=*|--weekly-run-limit=*)
                     RUN_MODE_ARGS+=("${arg}")
                     ;;
                 *)

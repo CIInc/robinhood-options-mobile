@@ -32,6 +32,9 @@ Optional parameters passed as text or key-value pairs:
   - **`balanced`:** Routes `Triage`, `Reconciler`, and `Lifecycle` to `"flash"`, keeping `Ideation`, `Maker`, and `Critic` on `"inherit"`. Defaults `max_iterations` to `3` in `autonomous` mode.
   - **`max`:** Keeps all roles on `"inherit"` (highest token/credit burn).
 - `weekly_run_limit`: Optional rolling 7-day cap on non-dry-run factory executions (`0` = unlimited, default). When `.agents/.factory_metrics.json` reaches the limit, `factory_pipeline.py` exits cleanly with **zero agent calls** to protect remaining weekly budget/credits.
+  - **Example (slash command):** `/software-factory mode="autonomous" budget_profile="eco" weekly_run_limit=5 max_iterations=1`
+  - **Example (CLI):** `./scripts/factory.sh run "options" 1 --budget-profile=eco --weekly-run-limit=5`
+  - **Check 7-day usage:** `./scripts/factory.sh metrics`
 - `dry_run`: `true` or `false` (default: `false`). Simulates a cycle without writing files, run state, metrics, issues, or commits. Under `run_workflow` the dry-run logs candidate tasks, target files, companion tests, and applicable invariants; standalone CLI runs use stub agents and cannot implement work.
 - `resume`: `true` or `false`. In `autonomous` mode, unfinished healthy run state (`0 < iteration < max_iterations` and circuit breaker clear) resumes by default (`--fresh` / `--no-resume` starts clean); `interactive` defaults to starting fresh (`--resume` opts in).
 - `release_cadence`: `milestone` (default), `batch_size`, or `manual`. Release preparation is a separate `software-release` invocation after feature work is merged. Once verified, it publishes a release PR without a separate pre-publication approval; a human must merge it. The factory runner does not create or merge release PRs.

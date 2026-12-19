@@ -57,6 +57,7 @@ Use these copy-pasteable slash command invocations or the `./scripts/factory.sh`
 | Developer Scenario | Slash Command Invocation | Developer CLI (`scripts/factory.sh`) | Description |
 |---|---|---|---|
 | **Agent-Runtime Autonomous Loop** | `/software-factory mode="autonomous" stages="full" max_iterations=3` | — | Runs the agent-backed loop only in a host that injects the `agent` runtime. |
+| **Budget-Capped Run (Weekly Limit)** | `/software-factory mode="autonomous" budget_profile="eco" weekly_run_limit=5` | `./scripts/factory.sh run "<focus>" 1 --budget-profile=eco --weekly-run-limit=5` | Enforces `eco` model routing and stops cleanly with zero agent calls once 5 non-dry-run runs occurred in the last 7 days. |
 | **Local CLI Smoke Run** | — | `./scripts/factory.sh run "<focus>" 3` | Standalone CLI uses stub agents; it does not ideate, implement, critique, commit, create PRs, or close issues. |
 | **Release Readiness Threshold** | `/software-factory release_cadence="milestone" release_threshold=3` | — | Recommends release preparation after verified feature PRs merge and the threshold is met; GitHub milestone completion is not evaluated. |
 | **Simulation / Dry-Run** | `/software-factory dry_run=true stages="full"` | `./scripts/factory.sh dry-run "<focus>"` | Simulates a cycle without writing files, state, metrics, or commits (full output requires `run_workflow`). |
@@ -119,6 +120,43 @@ The factory supports vendor-neutral **budget profiles** and an optional **rollin
 
 - Setting `model_tiering="inherit"` overrides any profile and forces all roles onto the active session model.
 - Setting `weekly_run_limit=<N>` (`N > 0`) stops new runs cleanly with **zero agent calls** once `.agents/.factory_metrics.json` records `N` non-dry-run executions in the last 7 days. View rolling usage with `./scripts/factory.sh metrics` (or `factory_pipeline.py --metrics`).
+
+### How to Configure It
+
+**1. Slash command (interactive or autonomous):**
+```text
+/software-factory mode="autonomous" budget_profile="eco" weekly_run_limit=5 max_iterations=1 focus="options"
+```
+
+**2. `run_workflow` script arguments:**
+```python
+call_tool("run_workflow",
+  ScriptPath=".github/skills/software-factory/scripts/factory_pipeline.py",
+  Description="Budget-capped software factory run",
+  Args={
+    "mode": "autonomous",
+    "budget_profile": "eco",      # "eco" | "balanced" | "max"
+    "weekly_run_limit": 5,        # 0 = unlimited; rolling 7-day cap
+    "max_iterations": 1,
+    "focus": "options"
+  }
+)
+```
+
+**3. Developer CLI (`scripts/factory.sh`) & direct Python invocation:**
+```bash
+# Run with eco profile and a rolling 7-day cap of 5 runs
+./scripts/factory.sh run "options" 1 --budget-profile=eco --weekly-run-limit=5
+
+# Preview / dry-run without counting against the weekly limit
+python3 .github/skills/software-factory/scripts/factory_pipeline.py \
+  --dry-run --budget-profile=eco --weekly-run-limit=5
+
+# Check how many runs have been used in the last 7 days
+./scripts/factory.sh metrics
+```
+
+> Note: `weekly_run_limit` is passed per invocation (there is no persistent global config file yet). It counts non-dry-run entries inside `.agents/.factory_metrics.json` over the rolling 7-day window.
 
 ### AI Vendor-Specific Options
 
