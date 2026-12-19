@@ -42,20 +42,20 @@ This document outlines the planned features, enhancements, and delivery mileston
 
 **RealizeAlpha** is a professional-grade mobile trading and analytics platform designed for multi-account investing, quantitative derivatives risk modeling, and safety-first automated execution. This roadmap outlines current development priorities, upcoming release milestones, and completed platform capabilities.
 
-**Last reviewed:** December 17, 2026 · **Current app version:** 0.68.2+232
+**Last reviewed:** December 18, 2026 · **Current app version:** 0.69.0
 
 ### Quick Stats
-- **Completed checklist items:** 93 checked boxes (500+ sub-features)
+- **Completed checklist items:** 94 checked boxes (500+ sub-features)
 - **Planned checklist items:** 45 actionable tasks across focused semantic minor releases (`v0.63.0`–`v0.66.0`: 1, `v0.67.0`–`v0.69.0`: 2, `v0.70.0`–`v0.75.0`: 36, `v1.0.0+` Exploratory: 6)
-- **GitHub issues:** 170 total — 49 open and 121 closed (as of December 17, 2026)
+- **GitHub issues:** 171 total — 50 open and 121 closed (as of December 18, 2026)
 - **Planning focus:** Uphold reliability, client-side credential security, and test coverage over speculative breadth; prioritize execution safety, risk circuit breakers, and institutional derivatives analytics.
 
 ### Key Highlights
+- ✅ **Unreleased (PR #383):** **Portfolio Chart Drag-Range Selection & Window Attribution ("Why it moved?"):** Zero-latency drag-range selection aligned to `domainAxis` bounds, on-device attribution across Stocks & ETFs (with intra-window/closed order reconstruction), Options (`100x`), Futures (contract multipliers, 24/7 bounds), Crypto (24/7 bounds), Dividends, Interest, `SPY` benchmark comparison, Eastern-to-UTC alignment, per-asset-class Reconciliation, tap-through navigation, and privacy-preserving AI Summary ([docs](docs/portfolio-window-attribution.md), [#384](https://github.com/CIInc/robinhood-options-mobile/issues/384)).
 - ✅ **v0.69.0:** **Multi-Leg Options Expiration "Pin Cliff" & Weekend Assignment Margin Simulator:** `PinCliffSimulatorService` (`<= 3 DTE` multi-leg `[Short Strike, Long Strike]` zones, Monday-open unhedged notional & Reg-T margin jump), `PortfolioAlertService.evaluateMultiLegPinCliffAlert`, and interactive `OptionDefensePlaybookWidget` simulator card ([docs](docs/pin-cliff-simulator.md), [#364](https://github.com/CIInc/robinhood-options-mobile/issues/364)).
 - ✅ **v0.69.0:** **Intraday 0DTE Volatility, Net Dealer GEX & Pin Magnetism Radar:** `0dte`/`1dte` filtering with 5m intraday cache TTL, `computePinMagnetAndCharm` (`pinMagnetStrike`, 1h/3h Charm decay, MM re-hedge flow) in `functions/src/gamma-exposure.ts`, `ZeroDteGexRadarWidget` with 250ms stream throttling & `GammaExposureDashboardWidget` integration ([docs](docs/zero-dte-gex-radar.md), [#304](https://github.com/CIInc/robinhood-options-mobile/issues/304)).
 - ✅ **v0.69.0:** **Automated Systematic Options Yield Harvesting (Covered Calls & CSPs):** `OptionsYieldHarvestingService` (`>= 100`-share overbought Covered Calls, `100%`-cash CSPs at support, naked call block, `OptionDefensePlaybook` roll triggers at `|Δ| >= 0.50` or `DTE <= 7`), `AgenticTradingProvider` cycle wiring, `AgenticTradingSettingsWidget` & `AgenticTradingPerformanceWidget` (`Scan Yield`, Paper Mode inventory, tappable roll playbook), and backend `riskguardTask` yield validation ([docs](docs/options-yield-harvesting.md), [#338](https://github.com/CIInc/robinhood-options-mobile/issues/338)).
 - ✅ **v0.68.2+232 (`v0.67.0`):** **Schwab Market-Data & Order-Lifecycle Parity:** `replaceEquityOrder`/`replaceOptionOrder` in `PositionOrderWidget`/`OptionOrderWidget`, `previewMultiLegOptionsOrder` confirmation in `StrategyBuilderWidget`, transaction-backed `getPortfolioPerformance`/`getPortfolioHistoricals`, graceful watchlist & option batch fallbacks, and `test/schwab_parity_test.dart` ([#138](https://github.com/CIInc/robinhood-options-mobile/issues/138)).
-- ✅ **v0.68.2 (`v0.68.0`):** **Smart Money vs. Retail Divergence Heatmap & Multi-Signal Convergence Scorer:** `SmartMoneyConvergenceService` (`T+0` Options Sweep, `T+2` SEC Form 4, `T+30` STOCK Act, `T+45` 13F + observed retail flows), interactive 2D quadrant scatter plot & `SmartMoneyDivergenceHeatmapWidget`, and `FactorAlignmentService`/`PortfolioAlertService` integration ([docs](docs/smart-money-divergence.md), [#336](https://github.com/CIInc/robinhood-options-mobile/issues/336)).
 
 ---
 
@@ -197,6 +197,10 @@ RealizeAlpha follows **Semantic Versioning (`MAJOR.MINOR.PATCH`)** for planned w
 ---
 
 ### v0.70.0: AI Strategy Copilot & UX Polish (Target: Q3 2027)
+
+- [x] **Portfolio Chart Drag-Range Selection & Window Attribution ("Why it moved?")** ([#384](https://github.com/CIInc/robinhood-options-mobile/issues/384), [PR #383](https://github.com/CIInc/robinhood-options-mobile/pull/383), [`docs/portfolio-window-attribution.md`](docs/portfolio-window-attribution.md)):
+  - Zero-latency horizontal drag-range selection aligned to `TimeSeriesChart`'s `domainAxis` bounds (`_DomainResolverChartBehavior`), with shaded range highlight band and live header delta.
+  - On-device attribution across Stocks & ETFs (intra-window/closed order reconstruction), Options (`100x`), Futures (contract multipliers, 24/7), Crypto (24/7), Dividends, Interest, `SPY` benchmark comparison, Eastern-to-UTC conversion, previous-close anchoring, per-asset-class Reconciliation subtotals, `AccountStore.showBalances` masking, tap-through navigation, and privacy-preserving AI Summary.
 
 - [ ] **Natural Language AI Strategy Copilot & Instant Mini-Backtest Tuning** ([#346](https://github.com/CIInc/robinhood-options-mobile/issues/346), [Tracking: #84](https://github.com/CIInc/robinhood-options-mobile/issues/84), [#109](https://github.com/CIInc/robinhood-options-mobile/issues/109)):
   - Conversational Gemini-powered strategy designer translating plain-English trader requests into strictly validated `TradeStrategyConfig` schemas with parameter diff cards.
