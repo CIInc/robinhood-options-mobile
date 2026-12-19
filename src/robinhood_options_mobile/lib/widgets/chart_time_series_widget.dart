@@ -40,6 +40,8 @@ class TimeSeriesChart extends StatefulWidget {
   final DateTime? domainRangeStart;
   final DateTime? domainRangeEnd;
   final Color? domainRangeColor;
+  final void Function(DateTime? Function(double dx) resolver)?
+      onDomainResolverReady;
 
   const TimeSeriesChart(this.seriesList,
       {super.key,
@@ -68,7 +70,8 @@ class TimeSeriesChart extends StatefulWidget {
       this.drawFollowLinesAcrossChart,
       this.domainRangeStart,
       this.domainRangeEnd,
-      this.domainRangeColor});
+      this.domainRangeColor,
+      this.onDomainResolverReady});
 
   // We need a Stateful widget to build the selection details with the current
   // selection as the state.
@@ -195,6 +198,8 @@ class _TimeSeriesChartState extends State<TimeSeriesChart> {
 
             if (widget.initialSelection != null) ...[widget.initialSelection!],
             if (widget.seriesLegend != null) ...[widget.seriesLegend!],
+            if (widget.onDomainResolverReady != null)
+              _DomainResolverChartBehavior(widget.onDomainResolverReady!),
             if ((widget.open != null && widget.close != null) ||
                 (widget.domainRangeStart != null &&
                     widget.domainRangeEnd != null)) ...[
@@ -265,6 +270,80 @@ class _TimeSeriesChartState extends State<TimeSeriesChart> {
 
 String _rangeAnnotationLabel(String label, double value, bool showValue) {
   return showValue ? '$label ${formatCurrency.format(value)}' : label;
+}
+
+/// Exposes the chart's actual `domainAxis` pixel-to-`DateTime` mapping so
+/// external drag selectors align exactly with the plotted line instead of the
+/// outer widget bounds (which include the Y-axis label gutter and margins).
+class _DomainResolverChartBehavior extends charts.ChartBehavior<DateTime> {
+  final void Function(DateTime? Function(double dx) resolver) onReady;
+
+  _DomainResolverChartBehavior(this.onReady);
+
+  @override
+  final desiredGestures = const {};
+
+  @override
+  common.ChartBehavior<DateTime> createCommonBehavior() =>
+      _CommonDomainResolverBehavior(onReady);
+
+  @override
+  void updateCommonBehavior(common.ChartBehavior commonBehavior) {
+    if (commonBehavior is _CommonDomainResolverBehavior) {
+      commonBehavior.onReady = onReady;
+      commonBehavior.publish();
+    }
+  }
+
+  @override
+  String get role => 'domainResolver';
+
+  @override
+  bool operator ==(Object other) => other is _DomainResolverChartBehavior;
+
+  @override
+  int get hashCode => role.hashCode;
+}
+
+class _CommonDomainResolverBehavior implements common.ChartBehavior<DateTime> {
+  void Function(DateTime? Function(double dx) resolver) onReady;
+  common.CartesianChart<DateTime>? _chart;
+
+  _CommonDomainResolverBehavior(this.onReady);
+
+  @override
+  void attachTo(common.BaseChart<DateTime> chart) {
+    if (chart is common.CartesianChart<DateTime>) {
+      _chart = chart;
+      publish();
+    }
+  }
+
+  void publish() {
+    onReady((double dx) {
+      final chart = _chart;
+      final axis = chart?.domainAxis;
+      if (chart == null || axis == null) return null;
+      final bounds = chart.drawAreaBounds;
+      if (bounds.width > 0) {
+        final clamped = dx
+            .clamp(bounds.left.toDouble(), bounds.right.toDouble())
+            .toDouble();
+        return axis.getDomain(clamped);
+      }
+      return axis.getDomain(dx);
+    });
+  }
+
+  @override
+  void removeFrom(common.BaseChart<DateTime> chart) {
+    if (_chart == chart) {
+      _chart = null;
+    }
+  }
+
+  @override
+  String get role => 'domainResolver';
 }
 
 // import 'package:charts_flutter/flutter.dart';

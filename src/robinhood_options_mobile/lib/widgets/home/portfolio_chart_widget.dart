@@ -62,6 +62,7 @@ class _PortfolioChartWidgetState extends State<PortfolioChartWidget> {
   late ChartDateSpan _chartDateSpanFilter;
   late Bounds _chartBoundsFilter;
   bool _showCandles = false;
+  DateTime? Function(double dx)? _domainResolver;
 
   @override
   void initState() {
@@ -297,6 +298,9 @@ class _PortfolioChartWidgetState extends State<PortfolioChartWidget> {
           hidePrimaryMeasureAxisValues: !showBalances,
           domainRangeStart: isRangeActive ? activeRangeStart.beginsAt : null,
           domainRangeEnd: isRangeActive ? activeRangeEnd.beginsAt : null,
+          onDomainResolverReady: (resolver) {
+            _domainResolver = resolver;
+          },
           seriesLegend: (allHistoricals
                       .any((element) => element.openEquity! > 0) ||
                   allHistoricals.any((element) => element.openMarketValue! > 0))
@@ -1039,6 +1043,24 @@ class _PortfolioChartWidgetState extends State<PortfolioChartWidget> {
     }
 
     EquityHistorical pointForDx(double dx, double width) {
+      final resolver = _domainResolver;
+      if (resolver != null) {
+        final domainTime = resolver(dx);
+        if (domainTime != null) {
+          EquityHistorical nearest = historicals.first;
+          int bestDiff = -1;
+          for (final bar in historicals) {
+            final ts = bar.beginsAt;
+            if (ts == null) continue;
+            final diff = (ts.difference(domainTime).inMilliseconds).abs();
+            if (bestDiff < 0 || diff < bestDiff) {
+              bestDiff = diff;
+              nearest = bar;
+            }
+          }
+          return nearest;
+        }
+      }
       final safeWidth = width <= 0 ? 1.0 : width;
       final ratio = (dx / safeWidth).clamp(0.0, 1.0);
       final idx = (ratio * (historicals.length - 1)).round();
