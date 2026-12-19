@@ -942,6 +942,7 @@ class _OptionDefensePlaybookWidgetState
           optionInstrument: widget.optionInstrument,
           positionType: positionType,
           initialIsPaperTrade: widget.initialIsPaperTrade,
+          appUser: widget.appUser,
           riskCircuitBreakerService: widget.riskCircuitBreakerService,
         ),
       ),

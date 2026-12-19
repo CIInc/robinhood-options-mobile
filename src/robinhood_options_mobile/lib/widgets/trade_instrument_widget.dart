@@ -29,6 +29,7 @@ import 'package:robinhood_options_mobile/services/tax_optimization_service.dart'
 import 'package:robinhood_options_mobile/services/extended_hours_liquidity_guard.dart';
 import 'package:robinhood_options_mobile/services/risk_circuit_breaker_service.dart';
 import 'package:robinhood_options_mobile/services/robinhood_streamer_service.dart';
+import 'package:robinhood_options_mobile/utils/stream_throttle_transformer.dart';
 import 'package:robinhood_options_mobile/widgets/extended_hours_liquidity_badge.dart';
 import 'package:robinhood_options_mobile/widgets/instrument_buying_power_widget.dart';
 import 'package:robinhood_options_mobile/model/schwab_order_preview.dart';
@@ -218,12 +219,18 @@ class _TradeInstrumentWidgetState extends State<TradeInstrumentWidget> {
         _subscribedStreamer = streamer;
         _retainedSymbol = sym;
         streamer.retainEquity(sym);
-        // Filter Quote events before applying so Trade events never overwrite
-        // a pending bid/ask widening update.
+        // Filter Quote events before throttling so Trade events never overwrite
+        // a pending bid/ask widening update while avoiding per-tick rebuilds.
         _liveQuoteSub = streamer.equityQuotes
             .where((update) =>
                 update.symbol.toUpperCase() == sym &&
                 (update.bidPrice != null || update.askPrice != null))
+            .transform(
+              StreamThrottleTransformer<RobinhoodEquityQuoteUpdate>(
+                const Duration(milliseconds: 250),
+                keySelector: (update) => update.symbol,
+              ),
+            )
             .listen((update) {
           if (!mounted) return;
           final nextBid = update.bidPrice ?? _liveBidPrice;
@@ -1660,16 +1667,42 @@ class _TradeInstrumentWidgetState extends State<TradeInstrumentWidget> {
                 color: theme.colorScheme.errorContainer,
                 borderRadius: BorderRadius.circular(12),
               ),
-              child: Row(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Icon(Icons.block, color: theme.colorScheme.onErrorContainer),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      "Live order blocked by wide bid-ask spread guardrail. Edit your order or wait for tighter liquidity.",
-                      style: theme.textTheme.bodyMedium?.copyWith(
+                  Row(
+                    children: [
+                      Icon(Icons.block,
+                          color: theme.colorScheme.onErrorContainer),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          "Live order blocked by wide bid-ask spread guardrail. Edit your order or wait for tighter liquidity.",
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: theme.colorScheme.onErrorContainer,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton.icon(
+                      key: const ValueKey('recheck-equity-quote-btn'),
+                      onPressed: _recheckEquityQuote,
+                      icon: Icon(
+                        Icons.refresh,
+                        size: 16,
                         color: theme.colorScheme.onErrorContainer,
-                        fontWeight: FontWeight.bold,
+                      ),
+                      label: Text(
+                        'Recheck Quote',
+                        style: TextStyle(
+                          color: theme.colorScheme.onErrorContainer,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
                   ),
@@ -1991,6 +2024,31 @@ class _TradeInstrumentWidgetState extends State<TradeInstrumentWidget> {
     }
   }
 
+  Future<void> _recheckEquityQuote() async {
+    final symbol = widget.instrument?.symbol;
+    if (symbol == null || symbol.isEmpty) return;
+    try {
+      final fresh = await widget.service.refreshQuote(
+        widget.brokerageUser,
+        QuoteStore(),
+        symbol,
+      );
+      if (!mounted) return;
+      setState(() {
+        _liveBidPrice = fresh.bidPrice;
+        _liveAskPrice = fresh.askPrice;
+      });
+    } catch (e) {
+      debugPrint('Failed to recheck equity quote: $e');
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Unable to refresh live quote. Order remains blocked.'),
+        ),
+      );
+    }
+  }
+
   Future<void> _placeOrder() async {
     setState(() {
       placingOrder = true;
@@ -2010,10 +2068,9 @@ class _TradeInstrumentWidgetState extends State<TradeInstrumentWidget> {
     final symbol = widget.instrument?.symbol;
     if (symbol != null && symbol.isNotEmpty) {
       try {
-        final quoteStore = Provider.of<QuoteStore>(context, listen: false);
-        final fresh = await widget.service.getQuote(
+        final fresh = await widget.service.refreshQuote(
           widget.brokerageUser,
-          quoteStore,
+          QuoteStore(),
           symbol,
         );
         freshBid = fresh.bidPrice;

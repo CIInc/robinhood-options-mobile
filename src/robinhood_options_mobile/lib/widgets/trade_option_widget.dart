@@ -1186,16 +1186,53 @@ class _TradeOptionWidgetState extends State<TradeOptionWidget> {
                 color: theme.colorScheme.errorContainer,
                 borderRadius: BorderRadius.circular(12),
               ),
-              child: Row(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Icon(Icons.block, color: theme.colorScheme.onErrorContainer),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      "Live option order blocked by wide bid-ask spread guardrail. Edit your order or wait for tighter liquidity.",
-                      style: theme.textTheme.bodyMedium?.copyWith(
+                  Row(
+                    children: [
+                      Icon(Icons.block,
+                          color: theme.colorScheme.onErrorContainer),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          "Live option order blocked by wide bid-ask spread guardrail. Edit your order or wait for tighter liquidity.",
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: theme.colorScheme.onErrorContainer,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton.icon(
+                      key: const ValueKey('recheck-option-quote-btn'),
+                      onPressed: () async {
+                        final fresh = await _refreshOptionQuote();
+                        if (fresh == null && context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text(
+                                'Unable to refresh live option quote. Order remains blocked.',
+                              ),
+                            ),
+                          );
+                        }
+                      },
+                      icon: Icon(
+                        Icons.refresh,
+                        size: 16,
                         color: theme.colorScheme.onErrorContainer,
-                        fontWeight: FontWeight.bold,
+                      ),
+                      label: Text(
+                        'Recheck Quote',
+                        style: TextStyle(
+                          color: theme.colorScheme.onErrorContainer,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
                   ),

@@ -2463,6 +2463,7 @@ class _FilterOptionsSheetState extends State<FilterOptionsSheet> {
                         settings.remove('hideWideSpreads');
                       }
                     });
+                    widget.onSettingsChanged?.call(settings);
                   },
                 ),
                 const SizedBox(height: 16),
