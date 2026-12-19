@@ -323,6 +323,9 @@ jobs:
                   notes = "\n".join(result) if result else short_bullets[0][:497] + "..."
               else:
                   notes = notes[:497].rsplit(" ", 1)[0] + "..."
+          # App Store Connect rejects emoji/dingbat characters (e.g. U+2705) in whatsNew.
+          notes = re.sub(r"[\u2600-\u27BF\uFE00-\uFE0F\U00010000-\U0010FFFF]", "", notes)
+          notes = re.sub(r"[ \t]+", " ", notes).strip()
           if not notes:
               notes = "Bug fixes and performance improvements."
           with open("distribution/whatsnew/whatsnew-en-US", "w", encoding="utf-8") as f:
@@ -530,6 +533,9 @@ jobs:
                   notes = "\n".join(result) if result else short_bullets[0][:3997] + "..."
               else:
                   notes = notes[:3997].rsplit(" ", 1)[0] + "..."
+          # App Store Connect rejects emoji/dingbat characters (e.g. U+2705) in whatsNew.
+          notes = re.sub(r"[\u2600-\u27BF\uFE00-\uFE0F\U00010000-\U0010FFFF]", "", notes)
+          notes = re.sub(r"[ \t]+", " ", notes).strip()
           if not notes:
               notes = "Bug fixes and performance improvements."
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
