@@ -2973,6 +2973,23 @@ class PublicService extends IBrokerageService {
             primary[i].session ?? 'reg',
           ));
         }
+        // Anchor final point to live portfolio/v2 equity so chart matches
+        // the account balance (avoids last 5-min bar close vs. mark drift).
+        if (equityHistoricals.isNotEmpty && totalEquity > 0) {
+          final last = equityHistoricals.last;
+          final livePositionsVal = totalEquity - cashBalance;
+          equityHistoricals[equityHistoricals.length - 1] = EquityHistorical(
+            totalEquity,
+            totalEquity,
+            totalEquity,
+            totalEquity,
+            livePositionsVal,
+            livePositionsVal,
+            last.beginsAt,
+            last.netReturn,
+            last.session,
+          );
+        }
       }
     }
 
