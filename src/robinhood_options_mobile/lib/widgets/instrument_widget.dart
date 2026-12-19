@@ -33,13 +33,13 @@ import 'package:robinhood_options_mobile/model/instrument_position_store.dart';
 import 'package:robinhood_options_mobile/model/option_aggregate_position.dart';
 import 'package:robinhood_options_mobile/model/paper_trading_store.dart';
 import 'package:robinhood_options_mobile/model/split.dart' as model;
+import 'package:robinhood_options_mobile/widgets/asset_detail_sliver_app_bar.dart';
 import 'package:robinhood_options_mobile/widgets/sliverappbar_widget.dart';
 import 'package:robinhood_options_mobile/services/feature_access_service.dart';
 import 'package:robinhood_options_mobile/services/firestore_service.dart';
 import 'package:robinhood_options_mobile/services/generative_service.dart';
 import 'package:robinhood_options_mobile/services/ibrokerage_service.dart';
 import 'package:robinhood_options_mobile/services/robinhood_streamer_service.dart';
-import 'package:robinhood_options_mobile/widgets/animated_price_text.dart';
 import 'package:robinhood_options_mobile/utils/market_hours.dart';
 import 'package:robinhood_options_mobile/widgets/ad_banner_widget.dart';
 import 'package:robinhood_options_mobile/widgets/chat_widget.dart';
@@ -7140,100 +7140,17 @@ class _InstrumentWidgetState extends State<InstrumentWidget> {
         .firstWhereOrNull((element) => element.symbol == instrument.symbol);
     quoteObj ??= instrument.quoteObj;
 
-    return Row(
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Row(
-                children: [
-                  Flexible(
-                    child: Text(instrument.symbol,
-                        style: const TextStyle(
-                            fontSize: 16.0, fontWeight: FontWeight.bold),
-                        overflow: TextOverflow.ellipsis,
-                        maxLines: 1),
-                  ),
-                  if (widget.brokerageUser.source == BrokerageSource.paper) ...[
-                    const SizedBox(width: 4),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 4, vertical: 1),
-                      decoration: BoxDecoration(
-                        color: Colors.amber.withValues(alpha: 0.2),
-                        borderRadius: BorderRadius.circular(4),
-                        border: Border.all(
-                            color: Colors.amber.withValues(alpha: 0.5)),
-                      ),
-                      child: const Text(
-                        'PAPER',
-                        style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.amber),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-              if (instrument.simpleName != null || instrument.name != "")
-                Text(
-                  instrument.simpleName ?? instrument.name,
-                  style: const TextStyle(fontSize: 12.0),
-                  overflow: TextOverflow.ellipsis,
-                  maxLines: 1,
-                ),
-            ],
-          ),
-        ),
-        if (quoteObj != null)
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              AnimatedPriceText(
-                price: quoteObj.lastExtendedHoursTradePrice ??
-                    quoteObj.lastTradePrice!,
-                format: formatCurrency,
-                style: const TextStyle(
-                    fontSize: 16.0, fontWeight: FontWeight.bold),
-              ),
-              Row(
-                children: [
-                  Icon(
-                      quoteObj.changeToday > 0
-                          ? Icons.trending_up
-                          : (quoteObj.changeToday < 0
-                              ? Icons.trending_down
-                              : Icons.trending_flat),
-                      color: (quoteObj.changeToday > 0
-                          ? (Theme.of(context).brightness == Brightness.light
-                              ? Colors.green
-                              : Colors.lightGreenAccent)
-                          : (quoteObj.changeToday < 0
-                              ? Colors.red
-                              : Colors.grey)),
-                      size: 14.0),
-                  const SizedBox(width: 2),
-                  Text(
-                    formatPercentage.format(quoteObj.changePercentToday),
-                    style: TextStyle(
-                        fontSize: 12.0,
-                        color: (quoteObj.changeToday > 0
-                            ? (Theme.of(context).brightness == Brightness.light
-                                ? Colors.green
-                                : Colors.lightGreenAccent)
-                            : (quoteObj.changeToday < 0
-                                ? Colors.red
-                                : Colors.grey))),
-                  ),
-                ],
-              ),
-            ],
-          ),
-      ],
+    return CollapsedAssetHeader(
+      symbol: instrument.symbol,
+      subtitle: (instrument.simpleName != null || instrument.name != '')
+          ? (instrument.simpleName ?? instrument.name)
+          : null,
+      showPaperBadge: widget.brokerageUser.source == BrokerageSource.paper,
+      price: quoteObj?.lastExtendedHoursTradePrice ?? quoteObj?.lastTradePrice,
+      changeToday: quoteObj?.changeToday,
+      changePercentToday: quoteObj?.changePercentToday,
+      formatCurrency: formatCurrency,
+      formatPercentage: formatPercentage,
     );
   }
 

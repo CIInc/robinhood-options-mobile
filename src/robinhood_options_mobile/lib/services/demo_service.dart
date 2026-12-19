@@ -1230,7 +1230,7 @@ class DemoService implements IBrokerageService {
       'account': 'https://api.robinhood.com/accounts/5DM12345/',
       'symbol': 'SPY',
       'strategy': 'short_put_vertical',
-      'average_open_price': '1.4500',
+      'average_open_price': '145.0000',
       'legs': [
         {
           'id': 'demo-spy-short-put',
@@ -1262,7 +1262,100 @@ class DemoService implements IBrokerageService {
       'intraday_direction': 'credit',
       'trade_value_multiplier': '100.0000',
       'strategy_code': 'demo-spy-pin-cliff_L2',
+      'created_at':
+          DateTime.now().subtract(const Duration(days: 7)).toIso8601String(),
+      'updated_at': DateTime.now().toIso8601String(),
     });
+    final demoShortPut = OptionInstrument.fromJson({
+      'chain_id': 'demo-spy-pin-cliff-chain',
+      'chain_symbol': 'SPY',
+      'created_at':
+          DateTime.now().subtract(const Duration(days: 7)).toIso8601String(),
+      'expiration_date': demoExp,
+      'id': 'demo-spy-595p',
+      'issue_date':
+          DateTime.now().subtract(const Duration(days: 14)).toIso8601String(),
+      'min_ticks': {
+        'above_tick': '0.05',
+        'below_tick': '0.01',
+        'cutoff_price': '3.00',
+      },
+      'rhs_tradability': 'tradable',
+      'state': 'active',
+      'strike_price': '595.0000',
+      'tradability': 'tradable',
+      'type': 'put',
+      'updated_at': DateTime.now().toIso8601String(),
+      'url': 'https://api.robinhood.com/options/instruments/demo-spy-595p/',
+      'long_strategy_code': 'demo-spy-595p_L1',
+      'short_strategy_code': 'demo-spy-595p_S1',
+    });
+    demoShortPut.optionMarketData = OptionMarketData.fromJson({
+      'adjusted_mark_price': '2.100000',
+      'ask_price': '2.150000',
+      'ask_size': 25,
+      'bid_price': '2.050000',
+      'bid_size': 30,
+      'break_even_price': '593.550000',
+      'high_price': '2.400000',
+      'instrument':
+          'https://api.robinhood.com/options/instruments/demo-spy-595p/',
+      'instrument_id': 'demo-spy-595p',
+      'last_trade_price': '2.090000',
+      'last_trade_size': 5,
+      'low_price': '1.650000',
+      'mark_price': '2.100000',
+      'open_interest': 12480,
+      'previous_close_date': DateTime.now()
+          .subtract(const Duration(days: 1))
+          .toIso8601String()
+          .split('T')
+          .first,
+      'previous_close_price': '1.850000',
+      'volume': 4320,
+      'symbol': 'SPY',
+      'occ_symbol': 'SPY   261220P00595000',
+      'chance_of_profit_long': '0.440000',
+      'chance_of_profit_short': '0.560000',
+      'delta': '-0.580000',
+      'gamma': '0.072000',
+      'implied_volatility': '0.185000',
+      'rho': '-0.008000',
+      'theta': '-0.480000',
+      'vega': '0.095000',
+      'high_fill_rate_buy_price': '2.120000',
+      'high_fill_rate_sell_price': '2.080000',
+      'low_fill_rate_buy_price': '2.070000',
+      'low_fill_rate_sell_price': '2.130000',
+    });
+    demoSpread.optionInstrument = demoShortPut;
+    demoSpread.instrumentObj = Instrument.forSymbol(
+      'SPY',
+      instrumentUrl:
+          'https://api.robinhood.com/instruments/demo-spy-instrument/',
+    )..quoteObj = Quote.fromJson({
+        'ask_price': '593.520000',
+        'ask_size': 100,
+        'bid_price': '593.480000',
+        'bid_size': 100,
+        'last_trade_price': '593.500000',
+        'last_extended_hours_trade_price': '593.500000',
+        'previous_close': '594.800000',
+        'adjusted_previous_close': '594.800000',
+        'previous_close_date': DateTime.now()
+            .subtract(const Duration(days: 1))
+            .toIso8601String()
+            .split('T')
+            .first,
+        'symbol': 'SPY',
+        'trading_halted': false,
+        'has_traded': true,
+        'last_trade_price_source': 'nls',
+        'updated_at': DateTime.now().toIso8601String(),
+        'instrument':
+            'https://api.robinhood.com/instruments/demo-spy-instrument/',
+        'instrument_id': 'demo-spy-instrument',
+      });
     optionPositions.insert(0, demoSpread);
 
     return Future.value(optionPositions);

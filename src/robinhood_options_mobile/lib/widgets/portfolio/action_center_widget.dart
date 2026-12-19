@@ -401,7 +401,10 @@ class _ActionCenterWidgetState extends State<ActionCenterWidget> {
                   if (actionText != null || alert.metric != null)
                     Padding(
                       padding: const EdgeInsets.only(top: 6.0),
-                      child: Row(
+                      child: Wrap(
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 6.0,
+                        runSpacing: 2.0,
                         children: [
                           if (alert.metric != null)
                             Text(
@@ -412,15 +415,11 @@ class _ActionCenterWidgetState extends State<ActionCenterWidget> {
                               ),
                             ),
                           if (alert.metric != null && actionText != null)
-                            Padding(
-                              padding:
-                                  const EdgeInsets.symmetric(horizontal: 6.0),
-                              child: Text(
-                                '•',
-                                style: TextStyle(
-                                  color: theme.colorScheme.onSurfaceVariant,
-                                  fontSize: 10,
-                                ),
+                            Text(
+                              '•',
+                              style: TextStyle(
+                                color: theme.colorScheme.onSurfaceVariant,
+                                fontSize: 10,
                               ),
                             ),
                           if (actionText != null)

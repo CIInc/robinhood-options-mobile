@@ -46,8 +46,8 @@ This document outlines the planned features, enhancements, and delivery mileston
 **Last reviewed:** December 19, 2026 · **Current app version:** 0.70.1+236
 
 ### Quick Stats
-- **Completed checklist items:** 105 checked boxes (500+ sub-features)
-- **Planned checklist items:** 42 actionable tasks across focused semantic minor releases (`v0.63.0`–`v0.66.0`: 1, `v0.67.0`–`v0.70.0`: 0, `v0.71.0`–`v0.76.0`: 35, `v1.0.0+` Exploratory: 6)
+- **Completed checklist items:** 106 checked boxes (500+ sub-features)
+- **Planned checklist items:** 41 actionable tasks across focused semantic minor releases (`v0.63.0`–`v0.66.0`: 1, `v0.67.0`–`v0.70.0`: 0, `v0.71.0`–`v0.76.0`: 34, `v1.0.0+` Exploratory: 6)
 - **GitHub issues:** 173 total — 46 open and 127 closed (as of December 19, 2026)
 - **Planning focus:** Uphold reliability, client-side credential security, and test coverage over speculative breadth; prioritize execution safety, risk circuit breakers, and institutional derivatives analytics.
 
@@ -227,7 +227,7 @@ RealizeAlpha follows **Semantic Versioning (`MAJOR.MINOR.PATCH`)** for planned w
   - Enforce `AccountStore.showBalances` masking (`%`-only mode and instant App Group dollar scrubbing) across `HomeWidgetService` and `LiveActivityService`, while extending iOS Live Activities & Dynamic Island to active Auto-Trade ATR trailing stops and 0DTE expiration countdowns.
 - [ ] **Investor Groups 2.0 Verifiable `%`-Only Thesis Outcome Tracker & 1-Tap Paper/Backtest Replay** ([#366](https://github.com/CIInc/robinhood-options-mobile/issues/366), [Tracking: #31](https://github.com/CIInc/robinhood-options-mobile/issues/31), [#76](https://github.com/CIInc/robinhood-options-mobile/issues/76)):
   - Track live `%` outcome progression (*Active*, *Target Reached*, *Invalidated*, *Expired*) and benchmark-relative `%` alpha vs. `SPY` on `InvestorGroupAnalysisBoardWidget` theses without exposing dollar balances, with 1-tap `Test in Backtest / Paper` strategy template replay.
-- [ ] **Interactive Multi-Leg Payoff, Theta Curve & Pin-Cliff Visual Chart** ([#376](https://github.com/CIInc/robinhood-options-mobile/issues/376)):
+- [x] **Interactive Multi-Leg Payoff, Theta Curve & Pin-Cliff Visual Chart** ([#376](https://github.com/CIInc/robinhood-options-mobile/issues/376), [docs](docs/pin-cliff-simulator.md)):
   - Build `SpreadPayoffChartWidget` plotting expiration vs. $T+0$ Black-Scholes payoff curves across strikes with shaded `[Short Strike, Long Strike]` pin-cliff zones inside `MultiLegSpreadBuilderSheet` and `OptionDefensePlaybookWidget`.
 - [x] **Extended-Hours Bid-Ask Spread & Overnight Gap-Risk Execution Guard** ([#380](https://github.com/CIInc/robinhood-options-mobile/issues/380), [PR #389](https://github.com/CIInc/robinhood-options-mobile/pull/389), [docs](docs/risk-circuit-breakers.md)):
   - Add reusable spread-width `%` warning badges and configurable max-spread guardrails in `TradeInstrumentWidget` and `OptionChainWidget` alongside `RiskCircuitBreakerService`.

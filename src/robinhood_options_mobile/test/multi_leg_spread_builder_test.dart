@@ -316,6 +316,11 @@ void main() {
       expect(find.text('Net Order Price'), findsOneWidget);
       expect(find.text('Max Profit'), findsOneWidget);
       expect(find.text('Max Loss'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('STRATEGY LEGS (2)'),
+        150,
+        scrollable: find.byType(Scrollable).first,
+      );
       expect(find.text('STRATEGY LEGS (2)'), findsOneWidget);
       expect(find.byKey(const ValueKey('review-spread-order')), findsOneWidget);
     });
@@ -343,12 +348,22 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Iron Condor'), findsWidgets);
-      expect(find.text('STRATEGY LEGS (4)'), findsOneWidget);
       expect(find.text('CREDIT'), findsWidgets);
+      await tester.scrollUntilVisible(
+        find.text('STRATEGY LEGS (4)'),
+        150,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('STRATEGY LEGS (4)'), findsOneWidget);
 
-      // Tap Call Calendar Spread
+      // Scroll back up to template chips and tap Call Calendar Spread
       final calendarChip =
           find.byKey(const ValueKey('template-call-calendar-spread'));
+      await tester.scrollUntilVisible(
+        calendarChip,
+        -150,
+        scrollable: find.byType(Scrollable).first,
+      );
       expect(calendarChip, findsOneWidget);
       await tester.ensureVisible(calendarChip);
       await tester.pumpAndSettle();
@@ -356,8 +371,13 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Call Calendar Spread'), findsWidgets);
-      expect(find.text('STRATEGY LEGS (2)'), findsOneWidget);
       expect(find.text('DEBIT'), findsWidgets);
+      await tester.scrollUntilVisible(
+        find.text('STRATEGY LEGS (2)'),
+        150,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('STRATEGY LEGS (2)'), findsOneWidget);
     });
 
     testWidgets('reviews and submits multi-leg spread order to brokerage',

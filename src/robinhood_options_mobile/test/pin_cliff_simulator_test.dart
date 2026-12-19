@@ -356,6 +356,8 @@ void main() {
       expect(find.text('Pin-Cliff & Weekend Margin Simulator'), findsOneWidget);
       expect(find.textContaining('••••'), findsWidgets);
 
+      await tester.ensureVisible(find.text('Close Spread'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Close Spread'));
       await tester.pumpAndSettle();
       expect(

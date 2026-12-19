@@ -11,12 +11,14 @@ import 'package:robinhood_options_mobile/model/option_defense_models.dart';
 import 'package:robinhood_options_mobile/model/option_instrument.dart';
 import 'package:robinhood_options_mobile/model/option_roll_models.dart';
 import 'package:robinhood_options_mobile/model/pin_cliff_models.dart';
+import 'package:robinhood_options_mobile/model/spread_payoff_models.dart';
 import 'package:robinhood_options_mobile/model/user.dart';
 import 'package:robinhood_options_mobile/services/generative_service.dart';
 import 'package:robinhood_options_mobile/services/ibrokerage_service.dart';
 import 'package:robinhood_options_mobile/services/pin_cliff_simulator_service.dart';
 import 'package:robinhood_options_mobile/services/risk_circuit_breaker_service.dart';
 import 'package:robinhood_options_mobile/widgets/option_roll_assistant_widget.dart';
+import 'package:robinhood_options_mobile/widgets/spread_payoff_chart_widget.dart';
 import 'package:robinhood_options_mobile/widgets/trade_option_widget.dart';
 
 class OptionDefensePlaybookWidget extends StatefulWidget {
@@ -74,6 +76,7 @@ class _OptionDefensePlaybookWidgetState
 
   late OptionDefensePlaybook _playbook;
   PinCliffSimulationResult? _pinCliff;
+  SpreadPayoffCurve? _pinCliffPayoffCurve;
   double? _simulatedSpot;
 
   @override
@@ -102,6 +105,16 @@ class _OptionDefensePlaybookWidgetState
       availableBuyingPower: widget.availableBuyingPower,
       atr: widget.atr,
     );
+    _pinCliffPayoffCurve = _pinCliff != null
+        ? SpreadPayoffCurve.compute(
+            legs: SpreadPayoffLeg.fromOptionPosition(widget.optionPosition),
+            spotPrice: _pinCliff!.spotPrice,
+            netEntryCreditTotal: SpreadPayoffCurve.netEntryCreditFromPosition(
+              widget.optionPosition,
+            ),
+            pinCliffZones: _pinCliff!.zones,
+          )
+        : null;
     _simulatedSpot = _pinCliff?.spotPrice;
   }
 
@@ -952,7 +965,7 @@ class _OptionDefensePlaybookWidgetState
   bool _resolveShowBalances(BuildContext context) {
     if (widget.showBalances != null) return widget.showBalances!;
     try {
-      return Provider.of<AccountStore>(context, listen: false).showBalances;
+      return Provider.of<AccountStore>(context, listen: true).showBalances;
     } catch (_) {
       return true;
     }
@@ -1086,6 +1099,16 @@ class _OptionDefensePlaybookWidgetState
                 max: pinCliff.sliderMaxSpot,
                 onChanged: (v) => setState(() => _simulatedSpot = v),
               ),
+              if (_pinCliffPayoffCurve != null) ...[
+                const SizedBox(height: 4),
+                SpreadPayoffChartWidget(
+                  curve: _pinCliffPayoffCurve!,
+                  simulatedSpot: simSpot,
+                  showBalances: showBalances,
+                  height: 155,
+                ),
+              ],
+              const SizedBox(height: 10),
               Wrap(
                 spacing: 12,
                 runSpacing: 6,

@@ -19,9 +19,17 @@ Defined-risk multi-leg option spreads (verticals, iron condors, butterflies, cal
    - `evaluateMultiLegPinCliffAlert` surfaces prioritized Pin-Cliff alerts in the Action Center with `showBalances` masking.
 5. **Portfolio-Wide `<= 3 DTE` Pin-Cliff Scanner (`OptionPositionsWidget`):**
    - Surfaces a prioritized `Pin-Cliff Radar` banner above the option ledger showing spreads within `<= 3 DTE`, `[Short Strike, Long Strike]` zone, and projected Reg-T margin jump.
+6. **Interactive Expiration vs. T+0 Payoff Diagram (`SpreadPayoffChartWidget`, [Issue #376](https://github.com/CIInc/robinhood-options-mobile/issues/376)):**
+   - Plots strike-aligned expiration P&L with green/red profit-loss fills, dashed T+0 / T+Mid Black-Scholes theta-decay curves (`Now | T+Nd | Exp` toggle reusing `DeltaNeutralService.calculateBlackScholesGreeks`), shaded `[Short Strike, Long Strike]` pin-cliff danger zones, breakeven diamonds, and drag/tap crosshair inspection.
+   - Embedded inside both `MultiLegSpreadBuilderSheet` (Order Summary card) and `OptionDefensePlaybookWidget` (`_buildPinCliffSimulatorCard`, memoized outside the slider rebuild path and synced with the simulated spot marker).
+   - Respects reactive `AccountStore.showBalances` masking (`••••` across canvas callouts, scrub header, and consolidated `Semantics`) and renders without overflow down to `320px` viewports.
 
 ## Visual Walkthrough
 
 ![Pin-Cliff Radar Banner](images/pin-cliff-simulator/pin-cliff-banner.png)
 
 *Portfolio-wide `Pin-Cliff Radar` banner in `OptionPositionsWidget` highlighting the `<= 3 DTE` `SPY [$595–$590]` vertical spread and projected `+$28,750` Reg-T margin jump.*
+
+![Pin-Cliff Payoff Chart](images/pin-cliff-simulator/pin-cliff-payoff-chart.png)
+
+*Interactive `SpreadPayoffChartWidget` inside `OptionDefensePlaybookWidget` (`SPY` short `$595/$590` put vertical, `1 DTE`) displaying expiration P&L (`+$290` / `-$710`), dashed `T+0 (1d)` Black-Scholes curve, shaded `[Short Strike, Long Strike]` pin-cliff zone, `BE $593.55` breakeven marker, and simulated spot crosshair synced with the slider.*

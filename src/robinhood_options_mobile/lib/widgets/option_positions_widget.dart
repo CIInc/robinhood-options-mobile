@@ -1521,13 +1521,24 @@ class _OptionPositionsWidgetState extends State<OptionPositionsWidget> {
                     optionPosition: op)));
                     */
               _handleNavigation(context, () {
+                final optionInstrument = op.optionInstrument;
+                if (optionInstrument == null) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text(
+                        'Option contract details are still loading. Please try again.',
+                      ),
+                    ),
+                  );
+                  return;
+                }
                 Navigator.push(
                     context,
                     MaterialPageRoute(
                         builder: (context) => OptionInstrumentWidget(
                               widget.brokerageUser,
                               widget.service,
-                              op.optionInstrument!,
+                              optionInstrument,
                               optionPosition: op,
                               analytics: widget.analytics,
                               observer: widget.observer,
