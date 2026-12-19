@@ -16,7 +16,27 @@ void main() {
       expect(spread, closeTo(2.0, 1e-6));
     });
 
-    test('returns null for missing, non-positive, or inverted quotes', () {
+    test('treats zero bid with positive ask as 200% wide spread', () {
+      final spread = ExtendedHoursLiquidityGuard.computeSpreadPercent(
+        bidPrice: 0.0,
+        askPrice: 1.0,
+      );
+      expect(spread, closeTo(200.0, 1e-6));
+
+      final assessment = ExtendedHoursLiquidityGuard.evaluateQuote(
+        bidPrice: 0.0,
+        askPrice: 1.0,
+        session: TradingSession.regular,
+        isOption: true,
+        blockOnExceed: true,
+      );
+      expect(assessment.level, SpreadLiquidityLevel.wide);
+      expect(assessment.exceedsMaxSpread, isTrue);
+      expect(assessment.blocked, isTrue);
+    });
+
+    test('returns null for missing, zero/zero, negative, or inverted quotes',
+        () {
       expect(
         ExtendedHoursLiquidityGuard.computeSpreadPercent(
           bidPrice: null,
@@ -27,6 +47,13 @@ void main() {
       expect(
         ExtendedHoursLiquidityGuard.computeSpreadPercent(
           bidPrice: 0.0,
+          askPrice: 0.0,
+        ),
+        isNull,
+      );
+      expect(
+        ExtendedHoursLiquidityGuard.computeSpreadPercent(
+          bidPrice: -1.0,
           askPrice: 10.0,
         ),
         isNull,
@@ -113,6 +140,106 @@ void main() {
       expect(wideOption.exceedsMaxSpread, isTrue);
     });
 
+    test('ignores non-positive extended-hours price in gap calculation', () {
+      final result = ExtendedHoursLiquidityGuard.evaluateQuote(
+        bidPrice: 100.0,
+        askPrice: 100.1,
+        session: TradingSession.preMarket,
+        lastExtendedHoursPrice: 0.0,
+        previousClose: 100.0,
+      );
+      expect(result.overnightGapPercent, isNull);
+    });
+
+    test(
+        'avoids comparing after-hours print to prior close without regularClosePrice',
+        () {
+      final withoutRegularClose = ExtendedHoursLiquidityGuard.evaluateQuote(
+        bidPrice: 104.0,
+        askPrice: 104.1,
+        session: TradingSession.afterHours,
+        lastExtendedHoursPrice: 104.0,
+        previousClose: 100.0,
+      );
+      expect(withoutRegularClose.overnightGapPercent, isNull);
+
+      final withRegularClose = ExtendedHoursLiquidityGuard.evaluateQuote(
+        bidPrice: 104.0,
+        askPrice: 104.1,
+        session: TradingSession.afterHours,
+        lastExtendedHoursPrice: 104.0,
+        previousClose: 100.0,
+        regularClosePrice: 102.0,
+      );
+      expect(
+        withRegularClose.overnightGapPercent,
+        closeTo(((104.0 - 102.0) / 102.0) * 100.0, 1e-6),
+      );
+    });
+
+    test('blocks hard-guarded live order when quote is unavailable', () {
+      final live = ExtendedHoursLiquidityGuard.evaluateQuote(
+        bidPrice: null,
+        askPrice: null,
+        session: TradingSession.regular,
+        guardrailsEnabled: true,
+        blockOnExceed: true,
+      );
+      expect(live.blocked, isTrue);
+      expect(live.blockedForUnavailableQuote, isTrue);
+      expect(live.shouldShowBanner, isTrue);
+      expect(live.title, contains('Quote Unavailable'));
+
+      final paper = ExtendedHoursLiquidityGuard.evaluateQuote(
+        bidPrice: null,
+        askPrice: null,
+        session: TradingSession.regular,
+        guardrailsEnabled: true,
+        blockOnExceed: true,
+        isPaperTrade: true,
+      );
+      expect(paper.blocked, isFalse);
+      expect(paper.isPaperBypass, isTrue);
+    });
+
+    test('snaps equity and option midpoints to valid ticks', () {
+      expect(
+        ExtendedHoursLiquidityGuard.snapOptionPrice(
+          price: 1.075,
+          aboveTick: 0.05,
+          belowTick: 0.01,
+          cutoffPrice: 3.0,
+        ),
+        closeTo(1.08, 1e-6),
+      );
+      expect(
+        ExtendedHoursLiquidityGuard.snapOptionPrice(
+          price: 1.075,
+          aboveTick: 0.05,
+          belowTick: 0.05,
+          cutoffPrice: 3.0,
+        ),
+        closeTo(1.10, 1e-6),
+      );
+      expect(
+        ExtendedHoursLiquidityGuard.formatPriceForTick(0.0025,
+            tickSize: 0.0001),
+        '0.0025',
+      );
+    });
+
+    test('blocked message does not recommend limit order override', () {
+      final live = ExtendedHoursLiquidityGuard.evaluateQuote(
+        bidPrice: 96.0,
+        askPrice: 104.0,
+        session: TradingSession.afterHours,
+        maxSpreadPercent: 2.0,
+        blockOnExceed: true,
+      );
+      expect(live.warningMessage, contains('Wait for tighter liquidity'));
+      expect(live.warningMessage, isNot(contains('Use a limit order')));
+    });
+
     test('shows overnight gap risk banner when market is closed', () {
       final result = ExtendedHoursLiquidityGuard.evaluateQuote(
         bidPrice: 100.0,
@@ -160,11 +287,22 @@ void main() {
         askPrice: 103.0,
         session: TradingSession.afterHours,
         isPaperTrade: false,
+        featureEnabled: true,
       );
       expect(live.exceedsMaxSpread, isTrue);
       expect(live.blocked, isTrue);
       expect(live.isPaperBypass, isFalse);
       expect(live.title, contains('Blocked'));
+
+      final disabledFeature = service.evaluateSpreadLiquidity(
+        bidPrice: 97.0,
+        askPrice: 103.0,
+        session: TradingSession.afterHours,
+        isPaperTrade: false,
+        featureEnabled: false,
+      );
+      expect(disabledFeature.blocked, isFalse);
+      expect(disabledFeature.exceedsMaxSpread, isTrue);
     });
 
     test('bypasses blocking for Paper trades with clear bypass state', () {
@@ -180,6 +318,7 @@ void main() {
         askPrice: 103.0,
         session: TradingSession.afterHours,
         isPaperTrade: true,
+        featureEnabled: true,
       );
       expect(paper.exceedsMaxSpread, isTrue);
       expect(paper.blocked, isFalse);
@@ -231,7 +370,7 @@ void main() {
       expect(find.text('Wide 8.0% • Ext'), findsOneWidget);
       expect(find.textContaining('Wide Spread Guard Blocked'), findsOneWidget);
       expect(
-        find.textContaining('Switch from Market to Limit'),
+        find.textContaining('Wait for tighter liquidity'),
         findsOneWidget,
       );
       expect(tester.takeException(), isNull);

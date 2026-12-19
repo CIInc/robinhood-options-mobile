@@ -2,9 +2,12 @@ import 'dart:convert';
 import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:robinhood_options_mobile/enums.dart';
+import 'package:robinhood_options_mobile/main.dart' as app_main;
 import 'package:robinhood_options_mobile/model/risk_circuit_breaker_config.dart';
 import 'package:robinhood_options_mobile/model/user.dart';
 import 'package:robinhood_options_mobile/services/extended_hours_liquidity_guard.dart';
+import 'package:robinhood_options_mobile/services/feature_access_service.dart';
 import 'package:robinhood_options_mobile/services/firestore_service.dart';
 import 'package:robinhood_options_mobile/utils/market_hours.dart';
 
@@ -205,7 +208,8 @@ class RiskCircuitBreakerService {
   }
 
   /// Evaluate bid-ask spread width and extended-hours gap risk against the
-  /// configured max-spread guardrails. Paper trades are always bypassed.
+  /// configured max-spread guardrails. Paper trades are always bypassed, and
+  /// hard blocking honors [FeatureBundle.riskGuardrails] availability.
   SpreadLiquidityAssessment evaluateSpreadLiquidity({
     required double? bidPrice,
     required double? askPrice,
@@ -215,7 +219,23 @@ class RiskCircuitBreakerService {
     double? lastExtendedHoursPrice,
     double? previousClose,
     double? quantity,
+    bool? featureEnabled,
   }) {
+    bool isFeatureActive;
+    if (featureEnabled != null) {
+      isFeatureActive = featureEnabled;
+    } else {
+      UserRole? currentUserRole;
+      try {
+        currentUserRole = app_main.userRole;
+      } catch (_) {
+        currentUserRole = null;
+      }
+      isFeatureActive = FeatureAccessService.instance.isFeatureEnabled(
+        FeatureBundle.riskGuardrails,
+        userRole: currentUserRole,
+      );
+    }
     final maxSpread = isOption
         ? _config.maxOptionBidAskSpreadPercent
         : _config.maxBidAskSpreadPercent;
@@ -226,8 +246,9 @@ class RiskCircuitBreakerService {
       maxSpreadPercent: maxSpread,
       isOption: isOption,
       isPaperTrade: isPaperTrade,
-      guardrailsEnabled: _config.enabled,
-      blockOnExceed: _config.enabled && _config.blockOrdersOnWideSpread,
+      guardrailsEnabled: isFeatureActive && _config.enabled,
+      blockOnExceed:
+          isFeatureActive && _config.enabled && _config.blockOrdersOnWideSpread,
       lastExtendedHoursPrice: lastExtendedHoursPrice,
       previousClose: previousClose,
       quantity: quantity,

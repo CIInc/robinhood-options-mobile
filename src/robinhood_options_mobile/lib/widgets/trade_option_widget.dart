@@ -17,6 +17,7 @@ import 'package:robinhood_options_mobile/model/option_aggregate_position.dart';
 import 'package:robinhood_options_mobile/model/order_template.dart';
 import 'package:robinhood_options_mobile/model/order_template_store.dart';
 import 'package:robinhood_options_mobile/model/paper_trading_store.dart';
+import 'package:robinhood_options_mobile/model/user.dart' as app_model;
 import 'package:robinhood_options_mobile/model/wash_sale_record.dart';
 import 'package:robinhood_options_mobile/enums.dart';
 import 'package:robinhood_options_mobile/model/agentic_trading_provider.dart';
@@ -48,6 +49,7 @@ class TradeOptionWidget extends StatefulWidget {
     this.positionType = "Buy",
     this.initialIsPaperTrade = false,
     this.riskCircuitBreakerService,
+    this.appUser,
   });
 
   final FirebaseAnalytics analytics;
@@ -60,6 +62,7 @@ class TradeOptionWidget extends StatefulWidget {
   final String? positionType;
   final bool initialIsPaperTrade;
   final RiskCircuitBreakerService? riskCircuitBreakerService;
+  final app_model.User? appUser;
 
   @override
   State<TradeOptionWidget> createState() => _TradeOptionWidgetState();
@@ -85,24 +88,83 @@ class _TradeOptionWidgetState extends State<TradeOptionWidget> {
   SchwabOrderPreview? _schwabPreview;
   PreTradeWashSaleRisk? _preTradeWashSaleRisk;
   late RiskCircuitBreakerService _riskCircuitBreakerService;
+  double? _liveOptionBidPrice;
+  double? _liveOptionAskPrice;
 
   SpreadLiquidityAssessment _evaluateSpreadLiquidity() {
     final md = widget.optionInstrument?.optionMarketData;
     return _riskCircuitBreakerService.evaluateSpreadLiquidity(
-      bidPrice: md?.bidPrice,
-      askPrice: md?.askPrice,
+      bidPrice: _liveOptionBidPrice ?? md?.bidPrice,
+      askPrice: _liveOptionAskPrice ?? md?.askPrice,
       isOption: true,
       isPaperTrade: _isPaperTrade,
       quantity: double.tryParse(quantityCtl.text),
     );
   }
 
+  Future<void> _refreshOptionQuote() async {
+    final option = widget.optionInstrument;
+    if (option == null) return;
+    try {
+      final fresh =
+          await widget.service.getOptionMarketData(widget.user, option);
+      if (fresh == null || !mounted) return;
+      if (fresh.bidPrice == _liveOptionBidPrice &&
+          fresh.askPrice == _liveOptionAskPrice) {
+        return;
+      }
+      setState(() {
+        _liveOptionBidPrice = fresh.bidPrice;
+        _liveOptionAskPrice = fresh.askPrice;
+      });
+    } catch (e) {
+      debugPrint('Failed to refresh option quote: $e');
+    }
+  }
+
+  double _snappedOptionMidpoint(double midpoint) {
+    final ticks = widget.optionInstrument?.minTicks;
+    return ExtendedHoursLiquidityGuard.snapOptionPrice(
+      price: midpoint,
+      aboveTick: ticks?.aboveTick,
+      belowTick: ticks?.belowTick,
+      cutoffPrice: ticks?.cutoffPrice,
+    );
+  }
+
+  String _suggestedOptionLimitLabel(SpreadLiquidityAssessment assessment) {
+    final mid = assessment.midpoint;
+    if (mid == null || !mid.isFinite || mid <= 0) return 'Set Limit';
+    final snapped = _snappedOptionMidpoint(mid);
+    final ticks = widget.optionInstrument?.minTicks;
+    final tick = (ticks?.cutoffPrice != null && snapped >= ticks!.cutoffPrice!)
+        ? ticks.aboveTick
+        : (ticks?.belowTick ?? ticks?.aboveTick);
+    final formatted = ExtendedHoursLiquidityGuard.formatPriceForTick(
+      snapped,
+      tickSize: tick ?? 0.01,
+    );
+    return 'Set Limit @ \$$formatted';
+  }
+
   void _applyLimitAtMidpoint(SpreadLiquidityAssessment assessment) {
     final mid = assessment.midpoint;
     if (mid == null || !mid.isFinite || mid <= 0) return;
+    final snapped = _snappedOptionMidpoint(mid);
+    final ticks = widget.optionInstrument?.minTicks;
+    final tick = (ticks?.cutoffPrice != null && snapped >= ticks!.cutoffPrice!)
+        ? ticks.aboveTick
+        : (ticks?.belowTick ?? ticks?.aboveTick);
+    final formatted = ExtendedHoursLiquidityGuard.formatPriceForTick(
+      snapped,
+      tickSize: tick ?? 0.01,
+    );
     setState(() {
       orderType = 'Limit';
-      priceCtl.text = mid.toStringAsFixed(2);
+      priceCtl.text = formatted;
+      _riskGuardWarning = null;
+      _schwabPreview = null;
+      _isPreviewing = false;
       _updateEstimates();
     });
   }
@@ -135,10 +197,11 @@ class _TradeOptionWidgetState extends State<TradeOptionWidget> {
       }
       _evaluatePreTradeWashSaleRisk();
       if (widget.riskCircuitBreakerService == null) {
-        _riskCircuitBreakerService.loadConfig().then((_) {
+        _riskCircuitBreakerService.loadConfig(user: widget.appUser).then((_) {
           if (mounted) setState(() {});
         });
       }
+      _refreshOptionQuote();
     });
   }
 
@@ -502,6 +565,7 @@ class _TradeOptionWidgetState extends State<TradeOptionWidget> {
             ExtendedHoursLiquidityBanner(
               assessment: spreadAssessment,
               orderType: orderType,
+              suggestedLimitLabel: _suggestedOptionLimitLabel(spreadAssessment),
               onSwitchToLimit: () => _applyLimitAtMidpoint(spreadAssessment),
             ),
             const SizedBox(height: 8),
@@ -894,6 +958,8 @@ class _TradeOptionWidgetState extends State<TradeOptionWidget> {
                 child: ExtendedHoursLiquidityBanner(
                   assessment: spreadAssessment,
                   orderType: orderType,
+                  suggestedLimitLabel:
+                      _suggestedOptionLimitLabel(spreadAssessment),
                   onSwitchToLimit: () =>
                       _applyLimitAtMidpoint(spreadAssessment),
                 ),
@@ -1494,6 +1560,12 @@ class _TradeOptionWidgetState extends State<TradeOptionWidget> {
       return;
     }
 
+    if (widget.riskCircuitBreakerService == null) {
+      await _riskCircuitBreakerService.loadConfig(user: widget.appUser);
+      if (!mounted) return;
+    }
+    await _refreshOptionQuote();
+    if (!mounted) return;
     final spreadAssessment = _evaluateSpreadLiquidity();
     if (spreadAssessment.blocked) {
       if (mounted) {

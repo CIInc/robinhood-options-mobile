@@ -58,12 +58,14 @@ class ExtendedHoursLiquidityBanner extends StatelessWidget {
   final SpreadLiquidityAssessment assessment;
   final String? orderType;
   final VoidCallback? onSwitchToLimit;
+  final String? suggestedLimitLabel;
 
   const ExtendedHoursLiquidityBanner({
     super.key,
     required this.assessment,
     this.orderType,
     this.onSwitchToLimit,
+    this.suggestedLimitLabel,
   });
 
   @override
@@ -85,7 +87,8 @@ class ExtendedHoursLiquidityBanner extends StatelessWidget {
             assessment.isClosed);
     final hasSpreadCost = assessment.estimatedSpreadCost != null &&
         assessment.estimatedSpreadCost! >= 0.01;
-    final canSwitchToLimit = showMarketOrderHint &&
+    final canSwitchToLimit = !assessment.blocked &&
+        showMarketOrderHint &&
         assessment.midpoint != null &&
         onSwitchToLimit != null;
 
@@ -141,7 +144,8 @@ class ExtendedHoursLiquidityBanner extends StatelessWidget {
                       onPressed: onSwitchToLimit,
                       icon: Icon(Icons.price_check, size: 16, color: accent),
                       label: Text(
-                        'Set Limit @ \$${assessment.midpoint!.toStringAsFixed(2)}',
+                        suggestedLimitLabel ??
+                            'Set Limit @ \$${ExtendedHoursLiquidityGuard.formatPriceForTick(assessment.midpoint!)}',
                         style: TextStyle(
                           fontWeight: FontWeight.w700,
                           color: accent,
@@ -157,7 +161,7 @@ class ExtendedHoursLiquidityBanner extends StatelessWidget {
                         backgroundColor: accent.withValues(alpha: 0.12),
                       ),
                     ),
-                  ] else if (showMarketOrderHint) ...[
+                  ] else if (showMarketOrderHint && !assessment.blocked) ...[
                     const SizedBox(height: 6),
                     Text(
                       'Tip: Switch from Market to Limit order to cap execution price.',

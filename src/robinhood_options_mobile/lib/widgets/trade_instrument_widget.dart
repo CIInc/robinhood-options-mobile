@@ -16,6 +16,7 @@ import 'package:robinhood_options_mobile/model/instrument_position.dart';
 import 'package:robinhood_options_mobile/model/order_template.dart';
 import 'package:robinhood_options_mobile/model/order_template_store.dart';
 import 'package:robinhood_options_mobile/model/paper_trading_store.dart';
+import 'package:robinhood_options_mobile/model/user.dart' as app_model;
 import 'package:robinhood_options_mobile/enums.dart';
 import 'package:robinhood_options_mobile/model/agentic_trading_provider.dart';
 import 'package:robinhood_options_mobile/services/ibrokerage_service.dart';
@@ -49,7 +50,8 @@ class TradeInstrumentWidget extends StatefulWidget {
       this.positionType = "Buy",
       this.initialIsPaperTrade = false,
       this.initialTaxLotStrategy,
-      this.riskCircuitBreakerService});
+      this.riskCircuitBreakerService,
+      this.appUser});
 
   final FirebaseAnalytics analytics;
   final FirebaseAnalyticsObserver observer;
@@ -62,6 +64,7 @@ class TradeInstrumentWidget extends StatefulWidget {
   final bool initialIsPaperTrade;
   final TaxLotStrategy? initialTaxLotStrategy;
   final RiskCircuitBreakerService? riskCircuitBreakerService;
+  final app_model.User? appUser;
 
   @override
   State<TradeInstrumentWidget> createState() => _TradeInstrumentWidgetState();
@@ -93,6 +96,8 @@ class _TradeInstrumentWidgetState extends State<TradeInstrumentWidget> {
   PreTradeWashSaleRisk? _preTradeWashSaleRisk;
   late RiskCircuitBreakerService _riskCircuitBreakerService;
   StreamSubscription<RobinhoodEquityQuoteUpdate>? _liveQuoteSub;
+  RobinhoodStreamerService? _subscribedStreamer;
+  String? _retainedSymbol;
   double? _liveBidPrice;
   double? _liveAskPrice;
 
@@ -109,12 +114,39 @@ class _TradeInstrumentWidgetState extends State<TradeInstrumentWidget> {
     );
   }
 
+  double _snappedEquityMidpoint(double midpoint) {
+    final tick = widget.instrument?.minTickSize;
+    return ExtendedHoursLiquidityGuard.snapToTick(
+      midpoint,
+      tickSize: tick,
+    );
+  }
+
+  String _suggestedEquityLimitLabel(SpreadLiquidityAssessment assessment) {
+    final mid = assessment.midpoint;
+    if (mid == null || !mid.isFinite || mid <= 0) return 'Set Limit';
+    final snapped = _snappedEquityMidpoint(mid);
+    final formatted = ExtendedHoursLiquidityGuard.formatPriceForTick(
+      snapped,
+      tickSize: widget.instrument?.minTickSize,
+    );
+    return 'Set Limit @ \$$formatted';
+  }
+
   void _applyLimitAtMidpoint(SpreadLiquidityAssessment assessment) {
     final mid = assessment.midpoint;
     if (mid == null || !mid.isFinite || mid <= 0) return;
+    final snapped = _snappedEquityMidpoint(mid);
+    final formatted = ExtendedHoursLiquidityGuard.formatPriceForTick(
+      snapped,
+      tickSize: widget.instrument?.minTickSize,
+    );
     setState(() {
       orderType = 'Limit';
-      priceCtl.text = mid.toStringAsFixed(2);
+      priceCtl.text = formatted;
+      _riskGuardWarning = null;
+      _schwabPreview = null;
+      _isPreviewing = false;
       _updateEstimates();
     });
   }
@@ -162,19 +194,36 @@ class _TradeInstrumentWidgetState extends State<TradeInstrumentWidget> {
       _loadInstrumentBuyingPowerAndWarnings();
       _evaluatePreTradeWashSaleRisk();
       if (widget.riskCircuitBreakerService == null) {
-        _riskCircuitBreakerService.loadConfig().then((_) {
+        _riskCircuitBreakerService.loadConfig(user: widget.appUser).then((_) {
           if (mounted) setState(() {});
         });
       }
       final streamer = RobinhoodStreamerService.activeInstance;
       final sym = widget.instrument?.symbol.toUpperCase();
-      if (streamer != null && sym != null && sym.isNotEmpty) {
-        _liveQuoteSub = streamer.throttledEquityQuotes.listen((update) {
-          if (!mounted || update.symbol.toUpperCase() != sym) return;
-          if (update.bidPrice == null && update.askPrice == null) return;
+      final canUseRobinhoodStream =
+          widget.brokerageUser.source == BrokerageSource.robinhood &&
+              widget.brokerageUser.refreshEnabled;
+      if (canUseRobinhoodStream &&
+          streamer != null &&
+          sym != null &&
+          sym.isNotEmpty) {
+        _subscribedStreamer = streamer;
+        _retainedSymbol = sym;
+        streamer.retainEquity(sym);
+        // Filter Quote events before applying so Trade events never overwrite
+        // a pending bid/ask widening update.
+        _liveQuoteSub = streamer.equityQuotes
+            .where((update) =>
+                update.symbol.toUpperCase() == sym &&
+                (update.bidPrice != null || update.askPrice != null))
+            .listen((update) {
+          if (!mounted) return;
+          final nextBid = update.bidPrice ?? _liveBidPrice;
+          final nextAsk = update.askPrice ?? _liveAskPrice;
+          if (nextBid == _liveBidPrice && nextAsk == _liveAskPrice) return;
           setState(() {
-            if (update.bidPrice != null) _liveBidPrice = update.bidPrice;
-            if (update.askPrice != null) _liveAskPrice = update.askPrice;
+            _liveBidPrice = nextBid;
+            _liveAskPrice = nextAsk;
           });
         });
       }
@@ -586,6 +635,9 @@ class _TradeInstrumentWidgetState extends State<TradeInstrumentWidget> {
   @override
   void dispose() {
     _liveQuoteSub?.cancel();
+    if (_subscribedStreamer != null && _retainedSymbol != null) {
+      _subscribedStreamer!.releaseEquity(_retainedSymbol!);
+    }
     quantityCtl.dispose();
     priceCtl.dispose();
     stopPriceCtl.dispose();
@@ -660,6 +712,7 @@ class _TradeInstrumentWidgetState extends State<TradeInstrumentWidget> {
             ExtendedHoursLiquidityBanner(
               assessment: spreadAssessment,
               orderType: orderType,
+              suggestedLimitLabel: _suggestedEquityLimitLabel(spreadAssessment),
               onSwitchToLimit: () => _applyLimitAtMidpoint(spreadAssessment),
             ),
             const SizedBox(height: 8),
@@ -1383,6 +1436,8 @@ class _TradeInstrumentWidgetState extends State<TradeInstrumentWidget> {
                 child: ExtendedHoursLiquidityBanner(
                   assessment: spreadAssessment,
                   orderType: orderType,
+                  suggestedLimitLabel:
+                      _suggestedEquityLimitLabel(spreadAssessment),
                   onSwitchToLimit: () =>
                       _applyLimitAtMidpoint(spreadAssessment),
                 ),
@@ -1938,6 +1993,10 @@ class _TradeInstrumentWidgetState extends State<TradeInstrumentWidget> {
       return;
     }
 
+    if (widget.riskCircuitBreakerService == null) {
+      await _riskCircuitBreakerService.loadConfig(user: widget.appUser);
+      if (!mounted) return;
+    }
     final spreadAssessment = _evaluateSpreadLiquidity();
     if (spreadAssessment.blocked) {
       if (mounted) {

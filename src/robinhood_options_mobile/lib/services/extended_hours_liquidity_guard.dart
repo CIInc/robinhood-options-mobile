@@ -28,6 +28,7 @@ class SpreadLiquidityAssessment {
   final bool exceedsMaxSpread;
   final bool isPaperBypass;
   final bool blocked;
+  final bool blockedForUnavailableQuote;
   final String badgeLabel;
   final String title;
   final String? warningMessage;
@@ -50,6 +51,7 @@ class SpreadLiquidityAssessment {
     required this.exceedsMaxSpread,
     required this.isPaperBypass,
     required this.blocked,
+    this.blockedForUnavailableQuote = false,
     required this.badgeLabel,
     required this.title,
     this.warningMessage,
@@ -59,6 +61,7 @@ class SpreadLiquidityAssessment {
   /// Whether the full order-ticket banner should be shown to the trader.
   bool get shouldShowBanner =>
       blocked ||
+      blockedForUnavailableQuote ||
       exceedsMaxSpread ||
       isExtendedHours ||
       isClosed ||
@@ -82,17 +85,56 @@ class ExtendedHoursLiquidityGuard {
   static const double cautionRatio = 0.6;
 
   /// Computes relative bid-ask spread percentage: `(ask - bid) / midpoint * 100`.
-  /// Returns `null` when either quote side is missing, non-positive, or inverted.
+  ///
+  /// Allows a zero bid with a positive ask (e.g. `$0.00 / $1.00` = `200%` wide).
+  /// Returns `null` when either quote side is missing, non-finite, negative,
+  /// both sides are zero, or the quote is inverted (`ask < bid`).
   static double? computeSpreadPercent({
     required double? bidPrice,
     required double? askPrice,
   }) {
     if (bidPrice == null || askPrice == null) return null;
     if (!bidPrice.isFinite || !askPrice.isFinite) return null;
-    if (bidPrice <= 0 || askPrice <= 0 || askPrice < bidPrice) return null;
+    if (bidPrice < 0 || askPrice <= 0 || askPrice < bidPrice) return null;
     final midpoint = (bidPrice + askPrice) / 2.0;
     if (midpoint <= 0) return null;
     return ((askPrice - bidPrice) / midpoint) * 100.0;
+  }
+
+  /// Snaps [price] to the nearest valid increment for [tickSize].
+  /// Returns [price] unchanged when [tickSize] is null or non-positive.
+  static double snapToTick(double price, {double? tickSize}) {
+    if (!price.isFinite || price <= 0) return 0.0;
+    if (tickSize == null || !tickSize.isFinite || tickSize <= 0) {
+      return price;
+    }
+    final snapped = ((price / tickSize) + 1e-9).round() * tickSize;
+    return snapped > 0 ? snapped : tickSize;
+  }
+
+  /// Snaps an option midpoint to the applicable [aboveTick]/[belowTick] grid
+  /// around [cutoffPrice].
+  static double snapOptionPrice({
+    required double price,
+    double? aboveTick,
+    double? belowTick,
+    double? cutoffPrice,
+  }) {
+    if (!price.isFinite || price <= 0) return 0.0;
+    final useAbove = cutoffPrice != null && price >= cutoffPrice;
+    final tick = useAbove ? aboveTick : (belowTick ?? aboveTick);
+    return snapToTick(price, tickSize: tick ?? 0.01);
+  }
+
+  /// Formats a snapped price using enough decimal places to preserve [tickSize].
+  static String formatPriceForTick(double price, {double? tickSize}) {
+    if (tickSize != null && tickSize.isFinite && tickSize > 0) {
+      if (tickSize < 0.001) return price.toStringAsFixed(4);
+      if (tickSize < 0.01) return price.toStringAsFixed(3);
+    } else if (price > 0 && price < 1.0) {
+      return price.toStringAsFixed(4);
+    }
+    return price.toStringAsFixed(2);
   }
 
   /// Evaluates a raw bid/ask quote against session liquidity and spread rules.
@@ -107,6 +149,7 @@ class ExtendedHoursLiquidityGuard {
     bool blockOnExceed = false,
     double? lastExtendedHoursPrice,
     double? previousClose,
+    double? regularClosePrice,
     double? quantity,
   }) {
     final activeSession = session ?? MarketHours.getCurrentTradingSession();
@@ -140,13 +183,20 @@ class ExtendedHoursLiquidityGuard {
         : null;
 
     double? gapPercent;
+    // Compare extended-hours price against an explicit regular-session close
+    // when available, or against previousClose only during pre-market (when
+    // previousClose is genuinely the prior regular close). Avoid comparing
+    // after-hours prints against the prior day's close.
+    final gapRefClose = regularClosePrice ??
+        (activeSession == TradingSession.preMarket ? previousClose : null);
     if (lastExtendedHoursPrice != null &&
-        previousClose != null &&
+        gapRefClose != null &&
         lastExtendedHoursPrice.isFinite &&
-        previousClose.isFinite &&
-        previousClose > 0) {
+        gapRefClose.isFinite &&
+        lastExtendedHoursPrice > 0 &&
+        gapRefClose > 0) {
       gapPercent =
-          ((lastExtendedHoursPrice - previousClose) / previousClose) * 100.0;
+          ((lastExtendedHoursPrice - gapRefClose) / gapRefClose) * 100.0;
     }
 
     final exceedsMaxSpread = hasValidSpread && spreadPercent > threshold;
@@ -163,9 +213,13 @@ class ExtendedHoursLiquidityGuard {
       level = SpreadLiquidityLevel.tight;
     }
 
-    final isPaperBypass = isPaperTrade && exceedsMaxSpread && guardrailsEnabled;
+    final hardGuardActive = guardrailsEnabled && blockOnExceed && !isPaperTrade;
+    final blockedForUnavailableQuote = hardGuardActive && !hasValidSpread;
+    final isPaperBypass = isPaperTrade &&
+        guardrailsEnabled &&
+        (exceedsMaxSpread || (blockOnExceed && !hasValidSpread));
     final blocked =
-        !isPaperTrade && guardrailsEnabled && blockOnExceed && exceedsMaxSpread;
+        hardGuardActive && (exceedsMaxSpread || blockedForUnavailableQuote);
 
     final sessionLabel = switch (activeSession) {
       TradingSession.preMarket => 'Pre-Market',
@@ -191,10 +245,14 @@ class ExtendedHoursLiquidityGuard {
     }
 
     final String title;
-    if (blocked) {
+    if (blockedForUnavailableQuote) {
+      title = 'Quote Unavailable — Live Order Blocked';
+    } else if (blocked) {
       title = 'Wide Spread Guard Blocked ($spreadText)';
     } else if (isPaperBypass) {
-      title = 'Wide Spread ($spreadText) — Paper Mode Bypass';
+      title = hasValidSpread
+          ? 'Wide Spread ($spreadText) — Paper Mode Bypass'
+          : 'Spread Unavailable — Paper Mode Bypass';
     } else if (exceedsMaxSpread) {
       title = isExtendedHours
           ? '$sessionLabel • Wide Spread ($spreadText)'
@@ -205,6 +263,8 @@ class ExtendedHoursLiquidityGuard {
       title = 'Market Closed • Overnight Gap Risk';
     } else if (level == SpreadLiquidityLevel.caution) {
       title = 'Elevated Bid-Ask Spread ($spreadText)';
+    } else if (!hasValidSpread) {
+      title = 'Bid-Ask Spread Unavailable';
     } else {
       title = 'Tight Spread ($spreadText)';
     }
@@ -216,11 +276,23 @@ class ExtendedHoursLiquidityGuard {
         '(\$${spreadAmount!.toStringAsFixed(2)}, $spreadText of mid vs '
         '${threshold.toStringAsFixed(1)}% max).',
       );
+    } else {
+      messageParts.add(
+        'Live bid/ask quote is unavailable, so the '
+        '${threshold.toStringAsFixed(1)}% spread guardrail cannot be verified.',
+      );
     }
-    if (blocked) {
+    if (blockedForUnavailableQuote) {
+      messageParts.add(
+        'Live order blocked by Risk Circuit Breaker until a verifiable '
+        'bid/ask quote is available, or disable hard blocking in Risk '
+        'Circuit Breakers.',
+      );
+    } else if (blocked) {
       messageParts.add(
         'Live order blocked by Risk Circuit Breaker spread guardrail. '
-        'Use a limit order or wait for tighter liquidity.',
+        'Wait for tighter liquidity or adjust your max-spread threshold in '
+        'Risk Circuit Breakers.',
       );
     } else if (isPaperBypass) {
       messageParts.add(
@@ -257,7 +329,10 @@ class ExtendedHoursLiquidityGuard {
       else
         'Bid ask spread unavailable.',
       if (isExtendedHours || isClosed) '$sessionLabel session.',
-      if (blocked) 'Live order blocked by spread guardrail.',
+      if (blockedForUnavailableQuote)
+        'Live order blocked until a verifiable quote is available.'
+      else if (blocked)
+        'Live order blocked by spread guardrail.',
       if (isPaperBypass) 'Paper trade guardrail bypassed.',
       if (gapPercent != null && gapPercent.abs() >= overnightGapWarningPercent)
         'Overnight gap ${gapPercent.toStringAsFixed(1)} percent.',
@@ -280,6 +355,7 @@ class ExtendedHoursLiquidityGuard {
       exceedsMaxSpread: exceedsMaxSpread,
       isPaperBypass: isPaperBypass,
       blocked: blocked,
+      blockedForUnavailableQuote: blockedForUnavailableQuote,
       badgeLabel: badgeLabel,
       title: title,
       warningMessage: warningMessage,
@@ -295,6 +371,7 @@ class ExtendedHoursLiquidityGuard {
     bool isPaperTrade = false,
     bool guardrailsEnabled = true,
     bool blockOnExceed = false,
+    double? regularClosePrice,
     double? quantity,
   }) {
     return evaluateQuote(
@@ -308,6 +385,7 @@ class ExtendedHoursLiquidityGuard {
       blockOnExceed: blockOnExceed,
       lastExtendedHoursPrice: quote?.lastExtendedHoursTradePrice,
       previousClose: quote?.adjustedPreviousClose ?? quote?.previousClose,
+      regularClosePrice: regularClosePrice,
       quantity: quantity,
     );
   }

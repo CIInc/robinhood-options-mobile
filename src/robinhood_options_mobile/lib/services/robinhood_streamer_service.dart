@@ -315,6 +315,8 @@ class RobinhoodStreamerService {
 
   // Active subscriptions (cached across reconnects & pause/resume)
   final Set<String> _equitySymbols = {};
+  final Map<String, int> _equityRefCounts = {};
+  final Set<String> _ownedEquityByRef = {};
   final Set<String> _optionSymbols = {};
   final Set<String> _futuresSymbols = {};
   final Set<String> _cryptoSymbols = {};
@@ -888,6 +890,37 @@ class RobinhoodStreamerService {
       _sendSubscriptionAdd([
         for (final s in added) {'type': 'Candle', 'symbol': s},
       ]);
+    }
+  }
+
+  /// Retains an equity symbol subscription with ownership-safe reference
+  /// counting so transient screens (e.g. direct Trade notification tickets)
+  /// never drop pre-existing subscriptions held by other screens.
+  void retainEquity(String rawSymbol) {
+    final sym = rawSymbol.trim().toUpperCase();
+    if (sym.isEmpty) return;
+    final prev = _equityRefCounts[sym] ?? 0;
+    _equityRefCounts[sym] = prev + 1;
+    if (prev == 0 && !_equitySymbols.contains(sym)) {
+      _ownedEquityByRef.add(sym);
+      subscribeEquities([sym]);
+    }
+  }
+
+  /// Releases a prior [retainEquity] call. Unsubscribes only when the last
+  /// ref-counted owner releases AND the symbol was not already subscribed by
+  /// an untracked caller (such as `HomeWidget`).
+  void releaseEquity(String rawSymbol) {
+    final sym = rawSymbol.trim().toUpperCase();
+    if (sym.isEmpty) return;
+    final prev = _equityRefCounts[sym];
+    if (prev == null || prev <= 1) {
+      _equityRefCounts.remove(sym);
+      if (_ownedEquityByRef.remove(sym)) {
+        unsubscribeEquities([sym]);
+      }
+    } else {
+      _equityRefCounts[sym] = prev - 1;
     }
   }
 
