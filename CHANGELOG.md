@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.71.0] - 2026-12-19
+
 ### Added
 - **Interactive Multi-Leg Payoff, Theta Curve & Pin-Cliff Visual Chart ([#376](https://github.com/CIInc/robinhood-options-mobile/issues/376), [docs](docs/pin-cliff-simulator.md)):** Added `SpreadPayoffLeg`, `SpreadPayoffPoint`, and `SpreadPayoffCurve` (`lib/model/spread_payoff_models.dart`) reusing `DeltaNeutralService.calculateBlackScholesGreeks` for T+0 / T+Mid Black-Scholes theta-decay curves, strike-aligned expiration P&L, linear breakeven interpolation, call/put pin-cliff zone detection, and unbounded short-call `maxLoss` handling; built reusable `SpreadPayoffChartWidget` (`lib/widgets/spread_payoff_chart_widget.dart`) with shaded profit/loss fills, dashed theta curve toggle (`Now | T+Nd | Exp`, hiding `Mid` when `nearestDte <= 1`), shaded `[Short Strike, Long Strike]` pin-cliff zones, breakeven diamonds, drag/tap scrub crosshair, `AccountStore.showBalances` masking, consolidated `Semantics`, and `320px` overflow safety; embedded into `MultiLegSpreadBuilderSheet` and memoized inside `OptionDefensePlaybookWidget` (`_buildPinCliffSimulatorCard`) with reactive `listen: true` balance-mask updates; added unit/widget tests (`test/spread_payoff_chart_test.dart`); and updated `docs/pin-cliff-simulator.md` with a Demo Mode simulator screenshot.
 - **Shared Asset Detail Sliver App Bar (`AssetDetailSliverAppBar`, `CollapsedAssetHeader`, `PriceChangeIndicator`):** Extracted shared collapsible app bar crossfade math, 2-column collapsed header, brightness-aware directional trend indicator, and tap-to-scroll-to-top handling into `lib/widgets/asset_detail_sliver_app_bar.dart` and wired it into both `InstrumentWidget` and `OptionInstrumentWidget` (removing ~285 lines of duplicated layout code and hiding personal avatars in Demo Mode on `OptionInstrumentWidget`).
@@ -16,6 +18,9 @@ All notable changes to this project will be documented in this file.
 - **Option Detail & Positions Null Safety (`OptionPositionsWidget`, `OptionInstrumentWidget`):** Guarded nullable `op.optionInstrument` before navigation (showing a `SnackBar` instead of crashing) and guarded nullable `optionPosition.createdAt` in `_buildPage` and `_buildPositionCard`.
 - **Demo Mode `SPY` Pin-Cliff Vertical Spread (`DemoService`):** Attached `created_at`/`updated_at`, per-contract `average_open_price: '145.0000'`, `OptionInstrument` / `OptionMarketData` (`$2.10` mark / `$420.00` value instead of `$0.00`), and `Instrument.forSymbol('SPY', ...)` with `Quote` (`$593.50`) so the Demo Mode options list, detail view, Pin-Cliff Simulator, and payoff chart work end-to-end.
 - **Action Center Metric/Action Overflow (`ActionCenterWidget`):** Replaced the bottom metric/action `Row` with a `Wrap` to eliminate `RenderFlex` overflows on narrow viewports.
+
+### Added
+- feat(options): Interactive multi-leg payoff chart, shared app bar & demo fixes (#376) ([#390](https://github.com/CIInc/robinhood-options-mobile/pull/390))
 
 ## [0.70.1] - 2026-12-19
 
