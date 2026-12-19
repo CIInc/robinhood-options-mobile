@@ -73,8 +73,8 @@ SCRUB_PATTERNS = [
     (r"(?i)\bsk-[A-Za-z0-9]{20,}\b", "[API_KEY]"),
     # International / US phone numbers (avoid matching short numbers/strikes)
     (r"(?<!\w)(?:\+?\d{1,3}[\s.-]?)?\(?\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}(?!\w)", "[PHONE]"),
-    # Dollar balances >= $1,000 or decimal amounts with commas (e.g. $44,488.32)
-    (r"\$\d{1,3}(?:,\d{3})+(?:\.\d{2})?", "[AMOUNT]"),
+    # Dollar balances >= $1,000 (with or without commas, e.g. $44,488.32 or $104000)
+    (r"\$\d{1,3}(?:,\d{3})+(?:\.\d{2})?|\$\d{4,}(?:\.\d{2})?", "[AMOUNT]"),
 ]
 
 VALID_PRIORITIES = {"P0", "P1", "P2", "P3"}

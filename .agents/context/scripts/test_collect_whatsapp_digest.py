@@ -23,7 +23,7 @@ class TestCollectWhatsAppDigest(unittest.TestCase):
         raw = (
             "[12/18/26, 10:00:00 AM] Alice Realname: Messages and calls are end-to-end encrypted.\n"
             "[12/18/26, 10:01:00 AM] Alice Realname: Email me at alice@example.com or +1 512-555-0199\n"
-            "about the $44,488.32 account reconnect bug\n"
+            "about the $44,488.32 and $104000 account reconnect bug\n"
             "[12/18/26, 10:02:00 AM] Bob Realname: <Media omitted>\n"
             "12/19/26, 11:15 - Bob Realname: Let's add jittered backoff with token sk-1234567890abcdefghijkl\n"
             "12/01/26, 09:00 - Alice Realname: Very old message outside window\n"
@@ -35,6 +35,7 @@ class TestCollectWhatsAppDigest(unittest.TestCase):
         self.assertNotIn("alice@example.com", msgs[0]["text"])
         self.assertNotIn("512-555-0199", msgs[0]["text"])
         self.assertNotIn("$44,488.32", msgs[0]["text"])
+        self.assertNotIn("$104000", msgs[0]["text"])
         self.assertIn("[EMAIL]", msgs[0]["text"])
         self.assertIn("[PHONE]", msgs[0]["text"])
         self.assertIn("[AMOUNT]", msgs[0]["text"])
