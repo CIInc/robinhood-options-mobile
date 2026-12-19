@@ -16,6 +16,7 @@ import 'package:robinhood_options_mobile/model/instrument_position.dart';
 import 'package:robinhood_options_mobile/model/order_template.dart';
 import 'package:robinhood_options_mobile/model/order_template_store.dart';
 import 'package:robinhood_options_mobile/model/paper_trading_store.dart';
+import 'package:robinhood_options_mobile/model/quote_store.dart';
 import 'package:robinhood_options_mobile/model/user.dart' as app_model;
 import 'package:robinhood_options_mobile/enums.dart';
 import 'package:robinhood_options_mobile/model/agentic_trading_provider.dart';
@@ -101,16 +102,23 @@ class _TradeInstrumentWidgetState extends State<TradeInstrumentWidget> {
   double? _liveBidPrice;
   double? _liveAskPrice;
 
-  SpreadLiquidityAssessment _evaluateSpreadLiquidity() {
+  SpreadLiquidityAssessment _evaluateSpreadLiquidity({
+    double? overrideBid,
+    double? overrideAsk,
+    bool useOverrideOnly = false,
+  }) {
     final quote = widget.instrument?.quoteObj;
     return _riskCircuitBreakerService.evaluateSpreadLiquidity(
-      bidPrice: _liveBidPrice ?? quote?.bidPrice,
-      askPrice: _liveAskPrice ?? quote?.askPrice,
+      bidPrice:
+          useOverrideOnly ? overrideBid : (_liveBidPrice ?? quote?.bidPrice),
+      askPrice:
+          useOverrideOnly ? overrideAsk : (_liveAskPrice ?? quote?.askPrice),
       isOption: false,
       isPaperTrade: _isPaperTrade,
       lastExtendedHoursPrice: quote?.lastExtendedHoursTradePrice,
       previousClose: quote?.adjustedPreviousClose ?? quote?.previousClose,
       quantity: double.tryParse(quantityCtl.text),
+      user: widget.appUser,
     );
   }
 
@@ -1997,7 +2005,29 @@ class _TradeInstrumentWidgetState extends State<TradeInstrumentWidget> {
       await _riskCircuitBreakerService.loadConfig(user: widget.appUser);
       if (!mounted) return;
     }
-    final spreadAssessment = _evaluateSpreadLiquidity();
+    double? freshBid;
+    double? freshAsk;
+    final symbol = widget.instrument?.symbol;
+    if (symbol != null && symbol.isNotEmpty) {
+      try {
+        final quoteStore = Provider.of<QuoteStore>(context, listen: false);
+        final fresh = await widget.service.getQuote(
+          widget.brokerageUser,
+          quoteStore,
+          symbol,
+        );
+        freshBid = fresh.bidPrice;
+        freshAsk = fresh.askPrice;
+      } catch (e) {
+        debugPrint('Failed to refresh equity quote before order: $e');
+      }
+      if (!mounted) return;
+    }
+    final spreadAssessment = _evaluateSpreadLiquidity(
+      overrideBid: freshBid,
+      overrideAsk: freshAsk,
+      useOverrideOnly: true,
+    );
     if (spreadAssessment.blocked) {
       if (mounted) {
         setState(() {

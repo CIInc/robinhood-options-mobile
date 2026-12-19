@@ -11,6 +11,7 @@ import 'package:robinhood_options_mobile/model/account_store.dart';
 import 'package:robinhood_options_mobile/model/instrument_order.dart';
 import 'package:robinhood_options_mobile/model/instrument_order_store.dart';
 import 'package:robinhood_options_mobile/model/option_instrument.dart';
+import 'package:robinhood_options_mobile/model/option_marketdata.dart';
 import 'package:robinhood_options_mobile/model/option_order.dart';
 import 'package:robinhood_options_mobile/model/brokerage_user.dart';
 import 'package:robinhood_options_mobile/model/option_aggregate_position.dart';
@@ -91,34 +92,43 @@ class _TradeOptionWidgetState extends State<TradeOptionWidget> {
   double? _liveOptionBidPrice;
   double? _liveOptionAskPrice;
 
-  SpreadLiquidityAssessment _evaluateSpreadLiquidity() {
+  SpreadLiquidityAssessment _evaluateSpreadLiquidity({
+    double? overrideBid,
+    double? overrideAsk,
+    bool useOverrideOnly = false,
+  }) {
     final md = widget.optionInstrument?.optionMarketData;
     return _riskCircuitBreakerService.evaluateSpreadLiquidity(
-      bidPrice: _liveOptionBidPrice ?? md?.bidPrice,
-      askPrice: _liveOptionAskPrice ?? md?.askPrice,
+      bidPrice:
+          useOverrideOnly ? overrideBid : (_liveOptionBidPrice ?? md?.bidPrice),
+      askPrice:
+          useOverrideOnly ? overrideAsk : (_liveOptionAskPrice ?? md?.askPrice),
       isOption: true,
       isPaperTrade: _isPaperTrade,
       quantity: double.tryParse(quantityCtl.text),
+      user: widget.appUser,
     );
   }
 
-  Future<void> _refreshOptionQuote() async {
+  Future<OptionMarketData?> _refreshOptionQuote() async {
     final option = widget.optionInstrument;
-    if (option == null) return;
+    if (option == null) return null;
     try {
       final fresh =
           await widget.service.getOptionMarketData(widget.user, option);
-      if (fresh == null || !mounted) return;
-      if (fresh.bidPrice == _liveOptionBidPrice &&
-          fresh.askPrice == _liveOptionAskPrice) {
-        return;
+      if (fresh != null && mounted) {
+        if (fresh.bidPrice != _liveOptionBidPrice ||
+            fresh.askPrice != _liveOptionAskPrice) {
+          setState(() {
+            _liveOptionBidPrice = fresh.bidPrice;
+            _liveOptionAskPrice = fresh.askPrice;
+          });
+        }
       }
-      setState(() {
-        _liveOptionBidPrice = fresh.bidPrice;
-        _liveOptionAskPrice = fresh.askPrice;
-      });
+      return fresh;
     } catch (e) {
       debugPrint('Failed to refresh option quote: $e');
+      return null;
     }
   }
 
@@ -1564,9 +1574,13 @@ class _TradeOptionWidgetState extends State<TradeOptionWidget> {
       await _riskCircuitBreakerService.loadConfig(user: widget.appUser);
       if (!mounted) return;
     }
-    await _refreshOptionQuote();
+    final freshOptionQuote = await _refreshOptionQuote();
     if (!mounted) return;
-    final spreadAssessment = _evaluateSpreadLiquidity();
+    final spreadAssessment = _evaluateSpreadLiquidity(
+      overrideBid: freshOptionQuote?.bidPrice,
+      overrideAsk: freshOptionQuote?.askPrice,
+      useOverrideOnly: true,
+    );
     if (spreadAssessment.blocked) {
       if (mounted) {
         setState(() {

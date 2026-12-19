@@ -218,8 +218,10 @@ class RiskCircuitBreakerService {
     bool isPaperTrade = false,
     double? lastExtendedHoursPrice,
     double? previousClose,
+    double? regularClosePrice,
     double? quantity,
     bool? featureEnabled,
+    User? user,
   }) {
     bool isFeatureActive;
     if (featureEnabled != null) {
@@ -234,6 +236,7 @@ class RiskCircuitBreakerService {
       isFeatureActive = FeatureAccessService.instance.isFeatureEnabled(
         FeatureBundle.riskGuardrails,
         userRole: currentUserRole,
+        user: user,
       );
     }
     final maxSpread = isOption
@@ -251,6 +254,7 @@ class RiskCircuitBreakerService {
           isFeatureActive && _config.enabled && _config.blockOrdersOnWideSpread,
       lastExtendedHoursPrice: lastExtendedHoursPrice,
       previousClose: previousClose,
+      regularClosePrice: regularClosePrice,
       quantity: quantity,
     );
   }
