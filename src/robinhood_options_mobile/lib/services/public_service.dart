@@ -2875,15 +2875,21 @@ class PublicService extends IBrokerageService {
     final rawPositions =
         (portfolioJson['positions'] as List<dynamic>?) ?? const [];
     final equityHoldings = <String, double>{};
+    final optionHoldings = <String, double>{};
     for (final pos in rawPositions) {
       if (pos is! Map) continue;
       final inst = (pos['instrument'] as Map?) ?? const {};
       final type = (inst['type'] as String? ?? 'EQUITY').toUpperCase();
-      if (type != 'EQUITY') continue;
       final symbol = inst['symbol'] as String? ?? '';
       final qty = _parseDouble(pos['quantity']);
-      if (symbol.isNotEmpty && qty != 0) {
+      if (symbol.isEmpty || qty == 0) continue;
+      if (type == 'EQUITY' || type == 'ETF') {
         equityHoldings[symbol] = (equityHoldings[symbol] ?? 0.0) + qty;
+      } else if (type == 'OPTION' ||
+          type == 'OPTIONS' ||
+          type == 'EQUITY_OPTION' ||
+          type == 'INDEX_OPTION') {
+        optionHoldings[symbol] = (optionHoldings[symbol] ?? 0.0) + qty;
       }
     }
 
@@ -2892,23 +2898,44 @@ class PublicService extends IBrokerageService {
     final parameters = PaperService.chartDataParameters(chartDateSpanFilter);
     final equityHistoricals = <EquityHistorical>[];
 
-    if (equityHoldings.isNotEmpty) {
+    if (equityHoldings.isNotEmpty || optionHoldings.isNotEmpty) {
       final histStore = InstrumentHistoricalsStore();
+      final optHistStore = OptionHistoricalsStore();
       final seriesBySymbol = <String, List<InstrumentHistorical>>{};
-      for (final symbol in equityHoldings.keys.take(15)) {
+      final multiplierBySymbol = <String, double>{};
+      for (final entry in equityHoldings.entries.take(15)) {
         try {
           final ih = await getInstrumentHistoricals(
             user,
             histStore,
-            symbol,
+            entry.key,
             chartBoundsFilter: chartBoundsFilter,
             chartDateSpanFilter: chartDateSpanFilter,
           );
           if (ih.historicals.isNotEmpty) {
-            seriesBySymbol[symbol] = ih.historicals;
+            seriesBySymbol[entry.key] = ih.historicals;
+            multiplierBySymbol[entry.key] = entry.value;
           }
         } catch (e) {
-          debugPrint('Error fetching Public portfolio leg $symbol: $e');
+          debugPrint('Error fetching Public portfolio leg ${entry.key}: $e');
+        }
+      }
+      for (final entry in optionHoldings.entries.take(15)) {
+        try {
+          final oh = await getOptionHistoricals(
+            user,
+            optHistStore,
+            [entry.key],
+            chartBoundsFilter: chartBoundsFilter,
+            chartDateSpanFilter: chartDateSpanFilter,
+          );
+          if (oh.historicals.isNotEmpty) {
+            seriesBySymbol[entry.key] = oh.historicals;
+            multiplierBySymbol[entry.key] = entry.value * 100.0;
+          }
+        } catch (e) {
+          debugPrint(
+              'Error fetching Public portfolio option leg ${entry.key}: $e');
         }
       }
 
@@ -2920,7 +2947,7 @@ class PublicService extends IBrokerageService {
           final ts = primary[i].beginsAt;
           if (ts == null) continue;
           double positionsVal = 0.0;
-          for (final entry in equityHoldings.entries) {
+          for (final entry in multiplierBySymbol.entries) {
             final bars = seriesBySymbol[entry.key];
             if (bars == null || bars.isEmpty) continue;
             final idx = i < bars.length ? i : bars.length - 1;
