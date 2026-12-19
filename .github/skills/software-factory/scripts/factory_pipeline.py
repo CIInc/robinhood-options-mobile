@@ -708,6 +708,197 @@ def categorize_release_items(task_titles: list) -> dict:
     return {k: v for k, v in categories.items() if v}
 
 
+# -----------------------------------------------------------------------------
+# Efficiency & Safety Helpers (Upgrades 1-5)
+# -----------------------------------------------------------------------------
+def check_branch_freshness(base_ref="origin/main"):
+    """Return (is_fresh, commits_behind) by checking git rev-list HEAD..base_ref."""
+    try:
+        res = subprocess.run(
+            ["git", "rev-list", "--count", f"HEAD..{base_ref}"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+        if res.returncode != 0:
+            return True, 0
+        behind = int((res.stdout or "0").strip() or "0")
+        return behind == 0, behind
+    except Exception:
+        return True, 0
+
+
+def check_open_pr_file_overlap(target_files, open_prs=None):
+    """Return list of {'pr': number, 'title': title, 'overlapping_files': [...]}.
+
+    When open_prs is None, queries `gh pr list --state open --json number,title,files`.
+    Fails open (returns []) when gh is unavailable/offline.
+    """
+    normalized_targets = {os.path.normpath(f) for f in (target_files or []) if f}
+    if not normalized_targets:
+        return []
+    prs = open_prs
+    if prs is None:
+        try:
+            res = subprocess.run(
+                [
+                    "gh", "pr", "list", "--state", "open",
+                    "--json", "number,title,files",
+                ],
+                capture_output=True,
+                text=True,
+                timeout=15,
+                check=False,
+            )
+            if res.returncode != 0:
+                return []
+            prs = json.loads(res.stdout or "[]")
+        except Exception:
+            return []
+
+    overlaps = []
+    for pr in prs or []:
+        pr_files = {
+            os.path.normpath(f.get("path", "") if isinstance(f, dict) else str(f))
+            for f in (pr.get("files") or [])
+        }
+        shared = sorted(normalized_targets.intersection(pr_files))
+        if shared:
+            overlaps.append({
+                "pr": pr.get("number"),
+                "title": pr.get("title", ""),
+                "overlapping_files": shared,
+            })
+    return overlaps
+
+
+def build_applicable_invariants(target_files, require_visual_validation=False):
+    """Return a scoped list of AGENTS.md invariants relevant to target_files."""
+    invariants = [
+        "1. Zero Plaintext Credentials (SecureTokenStorage exclusively; never SharedPreferences/Firestore)",
+    ]
+    paths = [p.replace("\\", "/") for p in (target_files or [])]
+    touches_functions = any("functions/" in p for p in paths)
+    touches_widgets = any("/widgets/" in p or p.endswith("_widget.dart") for p in paths)
+    touches_trading = any(
+        any(k in p for k in ("agentic", "trade_", "order", "paper_trading", "risk_", "brokerage"))
+        for p in paths
+    )
+    touches_feature_flags = any("feature_access" in p or "beta_labs" in p or "remote_config" in p for p in paths)
+    touches_rules = any(p.endswith("firestore.rules") for p in paths)
+
+    if touches_feature_flags:
+        invariants.append("2. FeatureAccessService precedence respected (kill switch -> per-user -> adminOnly/beta/public)")
+    if touches_trading:
+        invariants.append("3. Trading safeguards: live-quote BUY guard (>3%), Paper TP/SL isolation, RiskCircuitBreakerService, authoritative sizing")
+    if touches_widgets or touches_trading:
+        invariants.append("4. Balance masking (AccountStore.showBalances) and signed long/short P&L privacy")
+    if touches_functions:
+        invariants.append("5. Cloud Functions auth/input validation and O(1) auxiliary space in indicator/backtest loops")
+    if touches_rules:
+        invariants.append("5b. Firestore rules must be authored/reviewed via firestore-rules-author")
+    if touches_widgets or require_visual_validation:
+        invariants.append("6. UI accessibility (Semantics labels) and 320px responsive layout without RenderFlex overflow")
+        invariants.append("7. Running-app visual validation with sanitized Demo Mode screenshots")
+    invariants.append("8. Zero compile errors, strict model types, and passing focused tests")
+    return invariants
+
+
+def build_critic_diff_prompt(
+    title,
+    criteria,
+    target_files,
+    diff_text="",
+    require_visual_validation=False,
+    max_diff_chars=12000,
+):
+    """Build a token-efficient, diff-only Adversarial Critic prompt."""
+    scoped = build_applicable_invariants(target_files, require_visual_validation)
+    inv_block = "\n".join(f"- {item}" for item in scoped)
+    bounded_diff = (diff_text or "").strip()
+    truncated_note = ""
+    if len(bounded_diff) > max_diff_chars:
+        bounded_diff = bounded_diff[:max_diff_chars]
+        truncated_note = f"\n[diff truncated at {max_diff_chars} chars — inspect specific files only if needed]"
+    diff_section = (
+        f"\n```diff\n{bounded_diff}\n```{truncated_note}\n"
+        if bounded_diff
+        else "\n(Run `git diff -- " + " ".join(target_files or []) + "` to inspect changes; do not re-read unrelated full files.)\n"
+    )
+    return (
+        f"You are an adversarial QA and Security Auditor for RealizeAlpha.\n"
+        f"Audit ONLY the diff below for task '{title}' (avoid re-reading full multi-thousand-line files).\n\n"
+        f"Acceptance Criteria:\n{json.dumps(criteria, indent=2)}\n\n"
+        f"Scoped Safety Invariants:\n{inv_block}\n"
+        f"{diff_section}\n"
+        "Return a structured CriticAuditVerdict JSON with approved, invariants, blocking_issues, and audit_notes."
+    )
+
+
+def filter_stale_context(
+    digest,
+    closed_issue_titles=None,
+    max_age_days=14,
+    now=None,
+):
+    """Drop stale developer_brief items and topics matching closed GitHub issues."""
+    if not isinstance(digest, dict):
+        return {}
+    ref = now or datetime.now(timezone.utc)
+    cutoff = ref.timestamp() - (max_age_days * 86400)
+    closed = [str(t) for t in (closed_issue_titles or []) if t]
+
+    cleaned = dict(digest)
+    brief = digest.get("developer_brief")
+    if isinstance(brief, dict):
+        brief_date_str = brief.get("brief_date")
+        is_stale_brief = False
+        if isinstance(brief_date_str, str) and brief_date_str:
+            try:
+                bdt = datetime.fromisoformat(brief_date_str.replace("Z", "+00:00"))
+                if bdt.tzinfo is None:
+                    bdt = bdt.replace(tzinfo=timezone.utc)
+                is_stale_brief = bdt.timestamp() < cutoff
+            except ValueError:
+                is_stale_brief = False
+
+        if is_stale_brief:
+            cleaned.pop("developer_brief", None)
+        else:
+            topics = brief.get("topics", [])
+            kept = []
+            for topic in topics if isinstance(topics, list) else []:
+                t_title = str(topic.get("topic", ""))
+                dup = any(compute_token_similarity(t_title, ct) >= 0.6 for ct in closed)
+                if not dup:
+                    kept.append(topic)
+            updated_brief = dict(brief)
+            updated_brief["topics"] = kept
+            cleaned["developer_brief"] = updated_brief
+    return cleaned
+
+
+def classify_failure_reason(issues):
+    """Classify failure issue text into a deterministic taxonomy bucket."""
+    joined = " ".join(str(i) for i in (issues or [])).lower()
+    if any(k in joined for k in ("renderflex", "overflow")):
+        return "widget_overflow"
+    if any(k in joined for k in ("dart format", "formatting")):
+        return "format"
+    if any(k in joined for k in ("dart analyze", "eslint", "tsc", "undefined_getter", "compile")):
+        return "analyze"
+    if any(k in joined for k in ("flutter test", "npm test", "test failed", "assertion")):
+        return "unit_test"
+    if any(k in joined for k in ("screenshot", "visual_validation", "simulator", "no runtime")):
+        return "ui_missing_runtime"
+    if any(k in joined for k in ("closed without merging", "rejected")):
+        return "pr_rejected"
+    if any(k in joined for k in ("invariant", "credential", "plaintext", "masking", "security", "critic")):
+        return "critic_invariant"
+    return "other"
+
+
 def load_external_context():
     """Load and sanitize staged external context (telemetry, user feedback, chat briefs, market calendar)."""
     context_dir = ".agents/context"
@@ -744,7 +935,7 @@ def load_external_context():
             except Exception as e:
                 log(f"Warning: Failed reading context file {target}: {e}")
 
-    return digest
+    return filter_stale_context(digest)
 
 
 def infer_test_files(target_files):
@@ -1254,6 +1445,13 @@ async def run_pipeline():
     if downshifted_for_budget:
         max_iterations = 1
     log(format_budget_preflight(budget_status))
+    if not _AGENTS_STUBBED:
+        is_fresh, behind = check_branch_freshness()
+        if not is_fresh:
+            log(
+                f"Branch hygiene warning: HEAD is {behind} commit(s) behind "
+                "origin/main. Consider rebasing/pulling before Maker runs."
+            )
 
     if not dry_run and not budget_status["allowed"]:
         log(
@@ -1282,6 +1480,7 @@ async def run_pipeline():
     total_items_attempted = 0
     total_items_completed = 0
     total_items_failed = 0
+    failure_reason_counts = {}
     circuit_breaker_tripped = False
     if not dry_run:
         save_run_state(state)
@@ -1720,27 +1919,30 @@ Instructions:
                     run_commands=run_host_cmds,
                 )
 
+                # Capture bounded diff for token-efficient diff-only Critic audit.
+                diff_text = ""
+                if not _AGENTS_STUBBED and targets:
+                    try:
+                        dres = subprocess.run(
+                            ["git", "diff", "--", *targets],
+                            capture_output=True,
+                            text=True,
+                            timeout=15,
+                            check=False,
+                        )
+                        if dres.returncode == 0:
+                            diff_text = dres.stdout or ""
+                    except Exception:
+                        diff_text = ""
+
                 critic = agent(
-                    prompt=f"""
-You are an adversarial QA and Security Auditor for RealizeAlpha.
-Inspect the changes via `{diff_scope}` created for task '{title}'.
-Verify against the acceptance criteria:
-{json.dumps(criteria, indent=2)}
-
-Audit strictly against RealizeAlpha's 7 Core Safety Invariants and the
-additional visual-evidence check:
-1. Zero Plaintext Credentials (SecureTokenStorage exclusively)
-2. FeatureAccessService hierarchy respected
-3. Live-quote BUY guard (>3% deviation) and Paper TP/SL exit isolation
-4. Balance masking across charts/widgets
-5. Cloud Functions auth checks and O(1) indicator space
-6. UI accessibility (Semantics labels) and 320px responsive layout
-7. For UI changes, verify the launched app, changed-flow screenshots, and UX
-   review supplied by the Maker; for non-UI changes, confirm this is not applicable.
-8. Clean compile and strict type safety
-
-Output an approval decision, per-invariant boolean verification, and any blocking issues found.
-""",
+                    prompt=build_critic_diff_prompt(
+                        title=title,
+                        criteria=criteria,
+                        target_files=targets,
+                        diff_text=diff_text,
+                        require_visual_validation=require_visual_validation,
+                    ),
                     role=f"Critic: {title[:24]}",
                     model=role_model_for("critic"),
                 )
@@ -1841,6 +2043,15 @@ Output an approval decision, per-invariant boolean verification, and any blockin
                     state["completed_tasks"].append(issue_id)
             else:
                 total_items_failed += 1
+                critic_blockers = (
+                    (res.get("critic_result") or {}).get("blocking_issues")
+                    if isinstance(res.get("critic_result"), dict)
+                    else []
+                )
+                reason_key = classify_failure_reason(critic_blockers)
+                failure_reason_counts[reason_key] = (
+                    failure_reason_counts.get(reason_key, 0) + 1
+                )
                 if issue_id and issue_id not in state["failed_tasks"]:
                     state["failed_tasks"].append(issue_id)
 
@@ -2018,6 +2229,7 @@ closed-unmerged rejections) before continuing on its next autonomous invocation.
         "items_attempted": total_items_attempted,
         "items_completed": total_items_completed,
         "items_failed": total_items_failed,
+        "failure_reasons": failure_reason_counts,
         "circuit_breaker_tripped": circuit_breaker_tripped
     }
     if dry_run:

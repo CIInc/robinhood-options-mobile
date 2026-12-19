@@ -1,0 +1,67 @@
+name: Software Factory Weekly Digest
+
+on:
+  schedule:
+    # Mondays at 13:00 UTC (7:00 AM CST) — zero LLM calls
+    - cron: '0 13 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  weekly_digest:
+    name: Weekly Factory Digest & Open PR Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Generate Weekly Telemetry & Open PR Summary
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          {
+            echo "## Weekly Software Factory Digest"
+            echo ""
+            python3 .github/skills/software-factory/scripts/metrics_summary.py --format markdown --limit 10
+            echo ""
+            echo "### Open Pull Requests Awaiting Review"
+            echo ""
+            gh pr list --state open --json number,title,headRefName,updatedAt \
+              --jq 'if length == 0 then "_None open._" else .[] | "- PR #\(.number): \(.title) (`\(.headRefName)`)" end'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Notify Team Webhook (Optional)
+        env:
+          NOTIFICATION_WEBHOOK: ${{ secrets.SLACK_WEBHOOK_URL || secrets.TEAMS_WEBHOOK_URL || secrets.DISCORD_WEBHOOK_URL }}
+        if: env.NOTIFICATION_WEBHOOK != ''
+        run: |
+          python3 - <<'PY'
+          import json, os, sys, urllib.request
+          sys.path.insert(0, ".github/skills/software-factory/scripts")
+          import metrics_summary
+          data = metrics_summary.load_metrics(".agents/.factory_metrics.json")
+          runs = data.get("runs", [])
+          weekly_runs = metrics_summary.calculate_weekly_usage(runs)
+          weekly_units = metrics_summary.calculate_weekly_weight(runs)
+          text = (
+              "Weekly Software Factory Reset & Digest\n"
+              f"- Runs (last 7d): {weekly_runs}\n"
+              f"- Cost units (last 7d): {weekly_units}"
+          )
+          webhook = os.environ["NOTIFICATION_WEBHOOK"]
+          key = "content" if "discord.com/api/webhooks" in webhook.lower() else "text"
+          req = urllib.request.Request(
+              webhook,
+              data=json.dumps({key: text}).encode("utf-8"),
+              headers={"Content-Type": "application/json"},
+              method="POST",
+          )
+          with urllib.request.urlopen(req, timeout=15) as resp:
+              print(f"Webhook notified: HTTP {resp.status}")
+          PY

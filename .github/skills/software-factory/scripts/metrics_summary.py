@@ -116,6 +116,19 @@ def calculate_weekly_weight(runs: list, days: int = 7, now=None) -> float:
     return round(total, 2)
 
 
+def aggregate_failure_reasons(runs: list) -> dict:
+    """Aggregate deterministic failure taxonomy counts across runs."""
+    counts: dict[str, int] = {}
+    for run in runs:
+        reasons = run.get("failure_reasons")
+        if not isinstance(reasons, dict):
+            continue
+        for key, val in reasons.items():
+            if isinstance(val, int) and val > 0:
+                counts[key] = counts.get(key, 0) + val
+    return dict(sorted(counts.items(), key=lambda kv: (-kv[1], kv[0])))
+
+
 def calculate_stats(runs: list) -> dict:
     total_runs = len(runs)
     total_iterations = sum(r.get("iterations_completed", 0) for r in runs)
@@ -181,6 +194,18 @@ def format_markdown(stats: dict, runs: list, limit: int) -> str:
         fail = r.get("items_failed", 0)
         cb = "⚠️ Tripped" if r.get("circuit_breaker_tripped") else "Clean"
         lines.append(f"| `{ts}` | `{mode}` | `{stages}` | `{dry}` | {iters} | {done} | {fail} | {cb} |")
+
+    reasons = aggregate_failure_reasons(runs)
+    if reasons:
+        lines.extend([
+            "",
+            "#### Failure-Mode Breakdown",
+            "",
+            "| Reason | Count |",
+            "|---|---|",
+        ])
+        for reason, count in reasons.items():
+            lines.append(f"| `{reason}` | `{count}` |")
 
     return "\n".join(lines)
 

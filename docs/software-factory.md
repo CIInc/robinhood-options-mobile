@@ -171,6 +171,11 @@ python3 .github/skills/software-factory/scripts/factory_pipeline.py \
 > - **Adaptive downshift:** At `>= 60%` of either `weekly_run_limit` or `weekly_weight_limit`, the factory automatically steps down to `eco` (`max_iterations=1`). At `100%`, it pauses cleanly with **zero agent calls**.
 > - **Weighted cost units:** Each run records `estimated_cost_units` (based on stage, `max_parallel`, iterations, and profile multiplier) and surfaces `Cost Units (Last 7 Days)` in `./scripts/factory.sh metrics`.
 > - **Pre-flight estimate:** Before invoking agents, `factory_pipeline.py` prints a 3-line budget estimate showing effective profile, per-role model tiers, estimated cost units, and rolling 7-day usage.
+- **Branch freshness & open-PR overlap check:** `check_branch_freshness()` warns when `HEAD` is behind `origin/main`, and `check_open_pr_file_overlap()` detects target files already touched by open PRs.
+- **Scoped invariants & diff-only Critic:** `build_applicable_invariants()` selects only the `AGENTS.md` invariants relevant to a task's files, and `build_critic_diff_prompt()` feeds a bounded `git diff` (12,000-char cap) so the Critic avoids re-reading full multi-thousand-line files.
+- **Stale context & closed-issue dedup:** `filter_stale_context()` drops `developer_brief.json` entries older than 14 days and topics matching closed GitHub issues.
+- **Failure-mode taxonomy:** `classify_failure_reason()` buckets failures (`widget_overflow`, `format`, `analyze`, `unit_test`, `ui_missing_runtime`, `pr_rejected`, `critic_invariant`, `other`) and renders a breakdown table in `metrics_summary.py`.
+- **Weekly digest workflow:** `.github/workflows/software-factory-weekly-digest.yml` runs every Monday (`0 13 * * 1`, zero LLM calls) to publish rolling 7-day metrics, cost units, open PRs awaiting review, and optional Slack/Teams/Discord notifications.
 
 ### AI Vendor-Specific Options
 
