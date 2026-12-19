@@ -22,8 +22,8 @@ RealizeAlpha integrates the **Public.com Trading API** (`https://api.public.com`
 | **Real-Time Quotes** | `POST /userapigateway/marketdata/{accountId}/quotes` | Supports `EQUITY`, `OPTION`, `CRYPTO`, and `INDEX` (`SPX`). |
 | **Historical Bars** | `GET /userapigateway/historicdata/{type}/{symbol}/{period}` | Used for `EQUITY`, `OPTION`, and `CRYPTO` charts (`YahooService` fallback for equities/crypto). |
 | **Dividends & Interest** | `GET /userapigateway/trading/{accountId}/history` | Filters `DIVIDEND` and `INTEREST` ledger transactions for `HistoryWidget`. |
-| **Options & Greeks** | `/option-expirations`, `/option-chain`, `/option-greeks` | Supports single-leg, 2–6 leg spreads, and `SPX` index options. |
-| **Order Execution & Preflight** | `preflight/single-leg`, `preflight/multi-leg`, `POST .../order` | Enforces `PublicPreflightResult` buying-power/fee checks before submission; supports `placeBracketOrder` & `placeOcoOrder`. |
+| **Options & Greeks** | `/option-expirations`, `/option-chain`, `/option-greeks` | Supports single-leg, 2–6 leg spreads, `SPX` index options, `getOptionInstrumentByIds`, `refreshOptionMarketData`, and `getStrategyOptionChain` (`SINGLE`, `VERTICAL`, `STRADDLE`) returning `SchwabStrategyChain`. |
+| **Order Execution, Preview & Replace** | `preflight/single-leg`, `preflight/multi-leg`, `POST .../order`, `PUT .../orders/{orderId}` | Enforces `RiskCircuitBreakerService` lockouts and `PublicPreflightResult` buying-power/fee checks before submission or replacement; supports `previewSingleLegOptionsOrder`, `previewMultiLegOptionsOrder`, `replaceEquityOrder`, `replaceOptionOrder`, `placeBracketOrder`, and `placeOcoOrder`. |
 | **Auto-Trading & Pinning** | `AgenticTradingProvider` (`BrokerageSource.public`) | Supported as both a `PaperQuoteSource.public` feed and a `liveAccountPin` destination. |
 | **Market Discovery & Fundamentals** | `YahooService` | Movers (`getMovers`, `getTopMovers`, `getListMostPopular`), fundamentals, and search. |
 | **Watchlists** | Cloud Firestore (`users/{uid}/public_watchlists`) | Public.com does not expose a watchlists API; custom watchlists are persisted in Firestore. |
@@ -32,5 +32,5 @@ RealizeAlpha integrates the **Public.com Trading API** (`https://api.public.com`
 
 ## Testing
 
-- Unit tests: [`test/public_service_test.dart`](../src/robinhood_options_mobile/test/public_service_test.dart) and [`test/bracket_and_account_pin_test.dart`](../src/robinhood_options_mobile/test/bracket_and_account_pin_test.dart).
+- Unit tests: [`test/public_service_test.dart`](../src/robinhood_options_mobile/test/public_service_test.dart), [`test/public_options_parity_test.dart`](../src/robinhood_options_mobile/test/public_options_parity_test.dart), and [`test/bracket_and_account_pin_test.dart`](../src/robinhood_options_mobile/test/bracket_and_account_pin_test.dart).
 - Login carousel test: [`test/login_widget_carousel_test.dart`](../src/robinhood_options_mobile/test/login_widget_carousel_test.dart).
