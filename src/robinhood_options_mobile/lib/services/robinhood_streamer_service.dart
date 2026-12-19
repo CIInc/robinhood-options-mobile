@@ -497,8 +497,14 @@ class RobinhoodStreamerService {
       }
 
       // Close any previous socket before installing the replacement.
-      await _socketSubscription?.cancel();
-      await _socket?.close();
+      final previousSubscription = _socketSubscription;
+      final previousSocket = _socket;
+      await previousSubscription?.cancel();
+      await previousSocket?.close();
+      if (_disposed || _isPaused || generation != _connectGeneration) {
+        await socket.close();
+        return;
+      }
       _socket = socket;
       _feedChannelOpen = false;
 
@@ -519,6 +525,7 @@ class RobinhoodStreamerService {
       });
       _startKeepalive();
     } catch (e) {
+      if (_disposed || _isPaused || generation != _connectGeneration) return;
       debugPrint(
         'RobinhoodStreamerService connect error: ${_sanitizeError(e)}',
       );
