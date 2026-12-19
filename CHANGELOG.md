@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.70.0] - 2026-12-19
+
 ### Added
 - **Portfolio Chart Drag-Range Selection & Window Attribution ([#384](https://github.com/CIInc/robinhood-options-mobile/issues/384), [PR #383](https://github.com/CIInc/robinhood-options-mobile/pull/383)):** Added zero-latency horizontal drag-range selection aligned to `TimeSeriesChart`'s `domainAxis` bounds (`_DomainResolverChartBehavior`), extended `PortfolioHistoricalsSelectionStore` with drag range state, and built `PortfolioWindowAttribution` / `PortfolioWindowAttributionService` / `PortfolioWindowAttributionSheet` providing on-device attribution across Stocks & ETFs (with intra-window/closed order reconstruction), Options (`100x`), Futures (contract multipliers, 24/7 bounds), Crypto (24/7 bounds), Dividends, Interest, `SPY` benchmark comparison, Eastern-to-UTC timestamp conversion for `useNewHp` charts, previous-close anchoring, per-asset-class Reconciliation subtotals, tap-through navigation, `AccountStore.showBalances` masking, optional privacy-preserving AI Summary, and unit/widget tests (`test/portfolio_window_attribution_test.dart`).
 - **Public.com Options Chain, Multi-Leg Preview & Order-Replace Parity ([#378](https://github.com/CIInc/robinhood-options-mobile/issues/378)):** Extended `PublicService` (`lib/services/public_service.dart`) behind `IBrokerageService` with `getOptionInstrumentByIds` (OSI parsing + batched Greeks enrichment via `getOptionMarketDataByIds`), `refreshOptionMarketData` (updating `OptionInstrumentStore` and `OptionPositionStore`), `getStrategyOptionChain` (`SINGLE`, `VERTICAL`, and `STRADDLE` assemblies returning `SchwabStrategyChain` with net Greeks and `isIndex` detection), `previewSingleLegOptionsOrder` (`preflight/single-leg`) and `previewMultiLegOptionsOrder` (`preflight/multi-leg`), typed `replaceEquityOrder` and `replaceOptionOrder` (handling both single-leg and multi-leg `OptionOrder` replacements via `PUT /userapigateway/trading/{accountId}/orders/{orderId}`), and 7 mocked-HTTP unit tests (`test/public_options_parity_test.dart`).
@@ -11,6 +13,9 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 - **Public.com Order Execution & Replacement Safety Guards ([#378](https://github.com/CIInc/robinhood-options-mobile/issues/378)):** Injected optional `RiskCircuitBreakerService` into `PublicService` to enforce `_enforceRiskCircuitBreaker` on `placeInstrumentOrder`, `placeOptionsOrder`, `placeMultiLegOptionsOrder`, and `replaceOrder`; enforced preflight `RiskGuard` (`previewOrder` + `_enforcePreflightRiskGuard`) inside `replaceOrder` prior to submitting order replacements; and extracted shared `_buildSingleLegOptionOrderPayload` / `_buildMultiLegOptionOrderPayload` builders with 2–6 leg validation while preserving `SecureTokenStorage` credential isolation.
+
+### Added
+- feat(public): Public.com Options Chain, Multi-Leg Preview & Order-Replace Parity (#378) ([#385](https://github.com/CIInc/robinhood-options-mobile/pull/385))
 
 ## [0.69.0] - 2026-12-18
 
