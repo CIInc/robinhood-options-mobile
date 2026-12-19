@@ -26,10 +26,13 @@ import 'package:robinhood_options_mobile/model/brokerage_user.dart';
 import 'package:robinhood_options_mobile/model/earnings_iv_crush_model.dart';
 import 'package:robinhood_options_mobile/model/instrument_historicals_store.dart';
 import 'package:robinhood_options_mobile/services/earnings_move_analyzer.dart';
+import 'package:robinhood_options_mobile/services/extended_hours_liquidity_guard.dart';
 import 'package:robinhood_options_mobile/services/generative_service.dart';
 import 'package:robinhood_options_mobile/services/ibrokerage_service.dart';
+import 'package:robinhood_options_mobile/utils/market_hours.dart';
 import 'package:robinhood_options_mobile/widgets/earnings_implied_move_card.dart';
 import 'package:robinhood_options_mobile/widgets/earnings_iv_crush_widget.dart';
+import 'package:robinhood_options_mobile/widgets/extended_hours_liquidity_badge.dart';
 import 'package:robinhood_options_mobile/widgets/multi_leg_spread_builder_sheet.dart';
 import 'package:robinhood_options_mobile/widgets/option_collateral_widget.dart';
 import 'package:robinhood_options_mobile/widgets/option_instrument_widget.dart';
@@ -458,6 +461,14 @@ class _InstrumentOptionChainWidgetState
                         }
                       }
 
+                      if (filterSettings['hideWideSpreads'] == true) {
+                        final spreadAssessment = ExtendedHoursLiquidityGuard
+                            .evaluateOptionMarketData(marketData);
+                        if (spreadAssessment.exceedsMaxSpread) {
+                          return false;
+                        }
+                      }
+
                       if (filterSettings['minVega'] != null &&
                           (marketData.vega == null ||
                               marketData.vega! < filterSettings['minVega'])) {
@@ -839,12 +850,58 @@ class _InstrumentOptionChainWidgetState
       );
     }
     if (optionInstruments != null) {
-      /*
-      slivers.add(const SliverToBoxAdapter(
-          child: SizedBox(
-        height: 25.0,
-      )));
-      */
+      final session = MarketHours.getCurrentTradingSession();
+      if (session != TradingSession.regular) {
+        final sessionLabel = switch (session) {
+          TradingSession.preMarket => 'Pre-Market • Indicative Quotes',
+          TradingSession.afterHours => 'After-Hours • Indicative Quotes',
+          TradingSession.closed => 'Market Closed • Indicative Quotes',
+          TradingSession.regular => '',
+        };
+        slivers.add(
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16.0, 2.0, 16.0, 6.0),
+              child: Semantics(
+                label:
+                    '$sessionLabel. Option bid-ask spreads may be wider than regular hours.',
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: Colors.orange.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      color: Colors.orange.withValues(alpha: 0.4),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.schedule,
+                        size: 15,
+                        color: Colors.orange.shade800,
+                      ),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          sessionLabel,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: Colors.orange.shade800,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      }
       slivers.add(SliverStickyHeader(
           header: Material(
               //elevation: 2,
@@ -1347,7 +1404,10 @@ class _OptionInstrumentItemState extends State<OptionInstrumentItem> {
                             child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Row(
+                            Wrap(
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              spacing: 6,
+                              runSpacing: 4,
                               children: [
                                 Text(
                                   '\$${formatCompactNumber.format(widget.optionInstrument.strikePrice)}',
@@ -1360,7 +1420,6 @@ class _OptionInstrumentItemState extends State<OptionInstrumentItem> {
                                               .onPrimaryContainer
                                           : null),
                                 ),
-                                const SizedBox(width: 8),
                                 Container(
                                   padding: const EdgeInsets.symmetric(
                                       horizontal: 6, vertical: 2),
@@ -1383,6 +1442,26 @@ class _OptionInstrumentItemState extends State<OptionInstrumentItem> {
                                     ),
                                   ),
                                 ),
+                                if (widget.optionInstrument.optionMarketData !=
+                                    null)
+                                  Builder(
+                                    builder: (context) {
+                                      final spreadAssessment =
+                                          ExtendedHoursLiquidityGuard
+                                              .evaluateOptionMarketData(
+                                        widget
+                                            .optionInstrument.optionMarketData,
+                                      );
+                                      if (spreadAssessment.level ==
+                                          SpreadLiquidityLevel.unavailable) {
+                                        return const SizedBox.shrink();
+                                      }
+                                      return SpreadLiquidityBadge(
+                                        assessment: spreadAssessment,
+                                        fontSize: 10,
+                                      );
+                                    },
+                                  ),
                               ],
                             ),
                             const SizedBox(height: 8),
@@ -2365,6 +2444,27 @@ class _FilterOptionsSheetState extends State<FilterOptionsSheet> {
                     isInt: true, icon: Icons.bar_chart),
                 _buildInput('Max Bid/Ask Spread', 'maxBidAskSpread',
                     icon: Icons.compare_arrows),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text(
+                    'Hide wide spreads (>10%)',
+                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
+                  ),
+                  subtitle: const Text(
+                    'Exclude contracts exceeding the default option spread threshold',
+                    style: TextStyle(fontSize: 12),
+                  ),
+                  value: settings['hideWideSpreads'] == true,
+                  onChanged: (val) {
+                    setState(() {
+                      if (val) {
+                        settings['hideWideSpreads'] = true;
+                      } else {
+                        settings.remove('hideWideSpreads');
+                      }
+                    });
+                  },
+                ),
                 const SizedBox(height: 16),
                 _buildSectionHeader('Greeks'),
                 _buildRangeInput('Delta (Risk)', 'minDelta', 'maxDelta',

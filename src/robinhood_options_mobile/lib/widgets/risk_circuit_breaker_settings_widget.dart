@@ -263,6 +263,8 @@ class _RiskCircuitBreakerSettingsWidgetState
             const SizedBox(height: 16),
             _buildMarginBufferSection(colorScheme),
             const SizedBox(height: 16),
+            _buildSpreadGuardSection(colorScheme),
+            const SizedBox(height: 16),
             _buildCoolingOffSection(colorScheme),
             const SizedBox(height: 16),
             _buildSimulationCard(colorScheme),
@@ -767,6 +769,102 @@ class _RiskCircuitBreakerSettingsWidgetState
                 ),
               ],
             ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSpreadGuardSection(ColorScheme colorScheme) {
+    final equityMax = _config.maxBidAskSpreadPercent ?? 2.0;
+    final optionMax = _config.maxOptionBidAskSpreadPercent ?? 10.0;
+    return Card(
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: colorScheme.outlineVariant),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(16.0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.waves, color: colorScheme.primary),
+                const SizedBox(width: 8),
+                const Expanded(
+                  child: Text(
+                    'Extended-Hours & Spread Guardrails',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Warn or block live orders when bid-ask spreads exceed your max threshold. Paper trades are always bypassed.',
+              style: TextStyle(
+                fontSize: 12,
+                color: colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 8),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text(
+                'Block Live Orders on Wide Spread',
+                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+              ),
+              subtitle: const Text(
+                'When off, wide spreads display a warning banner without blocking.',
+                style: TextStyle(fontSize: 12),
+              ),
+              value: _config.blockOrdersOnWideSpread,
+              onChanged: (val) {
+                _saveConfig(_config.copyWith(blockOrdersOnWideSpread: val));
+              },
+            ),
+            const Divider(height: 16),
+            Text(
+              'Max Equity Spread: ${equityMax.toStringAsFixed(1)}%',
+              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+            ),
+            Slider(
+              value: equityMax.clamp(0.5, 10.0),
+              min: 0.5,
+              max: 10.0,
+              divisions: 19,
+              label: '${equityMax.toStringAsFixed(1)}%',
+              onChanged: (val) {
+                setState(() {
+                  _config = _config.copyWith(maxBidAskSpreadPercent: val);
+                });
+              },
+              onChangeEnd: (val) {
+                _saveConfig(_config.copyWith(maxBidAskSpreadPercent: val));
+              },
+            ),
+            Text(
+              'Max Option Spread: ${optionMax.toStringAsFixed(1)}%',
+              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+            ),
+            Slider(
+              value: optionMax.clamp(2.0, 30.0),
+              min: 2.0,
+              max: 30.0,
+              divisions: 28,
+              label: '${optionMax.toStringAsFixed(1)}%',
+              onChanged: (val) {
+                setState(() {
+                  _config = _config.copyWith(maxOptionBidAskSpreadPercent: val);
+                });
+              },
+              onChangeEnd: (val) {
+                _saveConfig(
+                    _config.copyWith(maxOptionBidAskSpreadPercent: val));
+              },
+            ),
           ],
         ),
       ),

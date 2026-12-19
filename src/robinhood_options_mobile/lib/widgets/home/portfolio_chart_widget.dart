@@ -235,8 +235,12 @@ class _PortfolioChartWidgetState extends State<PortfolioChartWidget> {
         lastHistorical = dataToShow.equityHistoricals.last;
         var allHistoricals = dataToShow.equityHistoricals;
 
-        open = firstHistorical.adjustedOpenEquity!;
-        close = lastHistorical.adjustedCloseEquity!;
+        open = firstHistorical.adjustedOpenEquity ??
+            dataToShow.adjustedOpenEquity ??
+            0.0;
+        close = lastHistorical.adjustedCloseEquity ??
+            lastHistorical.adjustedOpenEquity ??
+            0.0;
 
         changeInPeriod = close - open;
         if (changeInPeriod.abs() < 0.005) {
@@ -249,12 +253,25 @@ class _PortfolioChartWidgetState extends State<PortfolioChartWidget> {
           changePercentInPeriod = 0.0;
         }
 
-        var provider = Provider.of<PortfolioHistoricalsSelectionStore>(context);
-        final activeRangeStart = provider.normalizedRangeStart;
-        final activeRangeEnd = provider.normalizedRangeEnd;
-        final isRangeActive = provider.isRangeActive &&
-            activeRangeStart != null &&
-            activeRangeEnd != null;
+        final provider = Provider.of<PortfolioHistoricalsSelectionStore>(
+          context,
+          listen: false,
+        );
+        final rangeState = context.select<PortfolioHistoricalsSelectionStore,
+            ({bool mode, DateTime? start, DateTime? end})>(
+          (store) => (
+            mode: store.rangeSelectionMode,
+            start: store.isRangeActive
+                ? store.normalizedRangeStart?.beginsAt
+                : null,
+            end:
+                store.isRangeActive ? store.normalizedRangeEnd?.beginsAt : null,
+          ),
+        );
+        final activeRangeStart = rangeState.start;
+        final activeRangeEnd = rangeState.end;
+        final isRangeActive =
+            activeRangeStart != null && activeRangeEnd != null;
 
         final hasDistinctEquitySeries = allHistoricals.any((element) {
           final eq = element.openEquity;
@@ -266,6 +283,14 @@ class _PortfolioChartWidgetState extends State<PortfolioChartWidget> {
         final hasMarketValueSeries = allHistoricals.any((element) =>
             element.openMarketValue != null && element.openMarketValue! > 0);
 
+        final lastIndex = allHistoricals.length - 1;
+        double? plottedEquityFor(EquityHistorical history, int? index) {
+          if (index == lastIndex) {
+            return history.adjustedCloseEquity ?? history.adjustedOpenEquity;
+          }
+          return history.adjustedOpenEquity;
+        }
+
         TimeSeriesChart historicalChart = TimeSeriesChart(
           [
             charts.Series<EquityHistorical, DateTime>(
@@ -274,9 +299,9 @@ class _PortfolioChartWidgetState extends State<PortfolioChartWidget> {
                   Theme.of(context).colorScheme.primary),
               domainFn: (EquityHistorical history, _) => history.beginsAt!,
               measureFn: (EquityHistorical history, index) =>
-                  history.adjustedOpenEquity,
+                  plottedEquityFor(history, index),
               labelAccessorFn: (EquityHistorical history, index) => showBalances
-                  ? formatCompactNumber.format(history.adjustedOpenEquity)
+                  ? formatCompactNumber.format(plottedEquityFor(history, index))
                   : '••••••',
               data: allHistoricals,
             ),
@@ -300,15 +325,14 @@ class _PortfolioChartWidgetState extends State<PortfolioChartWidget> {
             ]
           ],
           key: ValueKey('portfolio-history-$showBalances'),
-          animate:
-              shouldAnimate && !provider.rangeSelectionMode && !isRangeActive,
+          animate: shouldAnimate && !rangeState.mode && !isRangeActive,
           zeroBound: false,
           open: open,
           close: close,
           showRangeAnnotationValues: showBalances,
           hidePrimaryMeasureAxisValues: !showBalances,
-          domainRangeStart: isRangeActive ? activeRangeStart.beginsAt : null,
-          domainRangeEnd: isRangeActive ? activeRangeEnd.beginsAt : null,
+          domainRangeStart: isRangeActive ? activeRangeStart : null,
+          domainRangeEnd: isRangeActive ? activeRangeEnd : null,
           onDomainResolverReady: (resolver) {
             _domainResolver = resolver;
           },
@@ -982,11 +1006,13 @@ class _PortfolioChartWidgetState extends State<PortfolioChartWidget> {
                   visualDensity: VisualDensity.compact,
                   onPressed: () {
                     HapticFeedback.lightImpact();
-                    final startPt =
-                        isRangeActive ? activeRangeStart : firstHistorical!;
-                    final endPt = isRangeActive
-                        ? activeRangeEnd
-                        : (provider.selection ?? lastHistorical!);
+                    final startPt = (isRangeActive
+                            ? provider.normalizedRangeStart
+                            : null) ??
+                        firstHistorical!;
+                    final endPt =
+                        (isRangeActive ? provider.normalizedRangeEnd : null) ??
+                            (provider.selection ?? lastHistorical!);
                     if (startPt.beginsAt == null || endPt.beginsAt == null) {
                       return;
                     }

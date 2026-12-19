@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_analytics/firebase_analytics.dart';
@@ -23,6 +24,10 @@ import 'package:robinhood_options_mobile/model/instrument_buying_power.dart';
 import 'package:robinhood_options_mobile/model/tax_lot.dart';
 import 'package:robinhood_options_mobile/model/wash_sale_record.dart';
 import 'package:robinhood_options_mobile/services/tax_optimization_service.dart';
+import 'package:robinhood_options_mobile/services/extended_hours_liquidity_guard.dart';
+import 'package:robinhood_options_mobile/services/risk_circuit_breaker_service.dart';
+import 'package:robinhood_options_mobile/services/robinhood_streamer_service.dart';
+import 'package:robinhood_options_mobile/widgets/extended_hours_liquidity_badge.dart';
 import 'package:robinhood_options_mobile/widgets/instrument_buying_power_widget.dart';
 import 'package:robinhood_options_mobile/model/schwab_order_preview.dart';
 import 'package:robinhood_options_mobile/services/schwab_service.dart';
@@ -43,7 +48,8 @@ class TradeInstrumentWidget extends StatefulWidget {
       this.instrument,
       this.positionType = "Buy",
       this.initialIsPaperTrade = false,
-      this.initialTaxLotStrategy});
+      this.initialTaxLotStrategy,
+      this.riskCircuitBreakerService});
 
   final FirebaseAnalytics analytics;
   final FirebaseAnalyticsObserver observer;
@@ -55,6 +61,7 @@ class TradeInstrumentWidget extends StatefulWidget {
   final String? positionType;
   final bool initialIsPaperTrade;
   final TaxLotStrategy? initialTaxLotStrategy;
+  final RiskCircuitBreakerService? riskCircuitBreakerService;
 
   @override
   State<TradeInstrumentWidget> createState() => _TradeInstrumentWidgetState();
@@ -84,6 +91,33 @@ class _TradeInstrumentWidgetState extends State<TradeInstrumentWidget> {
   InstrumentTradeWarnings? _instrumentWarnings;
   SchwabOrderPreview? _schwabPreview;
   PreTradeWashSaleRisk? _preTradeWashSaleRisk;
+  late RiskCircuitBreakerService _riskCircuitBreakerService;
+  StreamSubscription<RobinhoodEquityQuoteUpdate>? _liveQuoteSub;
+  double? _liveBidPrice;
+  double? _liveAskPrice;
+
+  SpreadLiquidityAssessment _evaluateSpreadLiquidity() {
+    final quote = widget.instrument?.quoteObj;
+    return _riskCircuitBreakerService.evaluateSpreadLiquidity(
+      bidPrice: _liveBidPrice ?? quote?.bidPrice,
+      askPrice: _liveAskPrice ?? quote?.askPrice,
+      isOption: false,
+      isPaperTrade: _isPaperTrade,
+      lastExtendedHoursPrice: quote?.lastExtendedHoursTradePrice,
+      previousClose: quote?.adjustedPreviousClose ?? quote?.previousClose,
+      quantity: double.tryParse(quantityCtl.text),
+    );
+  }
+
+  void _applyLimitAtMidpoint(SpreadLiquidityAssessment assessment) {
+    final mid = assessment.midpoint;
+    if (mid == null || !mid.isFinite || mid <= 0) return;
+    setState(() {
+      orderType = 'Limit';
+      priceCtl.text = mid.toStringAsFixed(2);
+      _updateEstimates();
+    });
+  }
 
   List<TaxLot> _taxLots = [];
   TaxLotStrategy _selectedTaxLotStrategy = TaxLotStrategy.fifo;
@@ -99,6 +133,8 @@ class _TradeInstrumentWidgetState extends State<TradeInstrumentWidget> {
         widget.initialTaxLotStrategy ?? TaxLotStrategy.fifo;
     _isPaperTrade = widget.brokerageUser.source == BrokerageSource.paper ||
         widget.initialIsPaperTrade;
+    _riskCircuitBreakerService =
+        widget.riskCircuitBreakerService ?? RiskCircuitBreakerService();
     widget.analytics.logScreenView(screenName: 'Trade Instrument');
 
     double price = widget.instrument?.quoteObj?.lastExtendedHoursTradePrice ??
@@ -125,6 +161,23 @@ class _TradeInstrumentWidgetState extends State<TradeInstrumentWidget> {
       } catch (_) {}
       _loadInstrumentBuyingPowerAndWarnings();
       _evaluatePreTradeWashSaleRisk();
+      if (widget.riskCircuitBreakerService == null) {
+        _riskCircuitBreakerService.loadConfig().then((_) {
+          if (mounted) setState(() {});
+        });
+      }
+      final streamer = RobinhoodStreamerService.activeInstance;
+      final sym = widget.instrument?.symbol.toUpperCase();
+      if (streamer != null && sym != null && sym.isNotEmpty) {
+        _liveQuoteSub = streamer.throttledEquityQuotes.listen((update) {
+          if (!mounted || update.symbol.toUpperCase() != sym) return;
+          if (update.bidPrice == null && update.askPrice == null) return;
+          setState(() {
+            if (update.bidPrice != null) _liveBidPrice = update.bidPrice;
+            if (update.askPrice != null) _liveAskPrice = update.askPrice;
+          });
+        });
+      }
       if (positionType == 'Sell') {
         _loadTaxLots();
       }
@@ -532,6 +585,7 @@ class _TradeInstrumentWidgetState extends State<TradeInstrumentWidget> {
 
   @override
   void dispose() {
+    _liveQuoteSub?.cancel();
     quantityCtl.dispose();
     priceCtl.dispose();
     stopPriceCtl.dispose();
@@ -579,7 +633,7 @@ class _TradeInstrumentWidgetState extends State<TradeInstrumentWidget> {
               Text('${widget.instrument!.symbol} Stock'),
               Text(formatCurrency.format(currentPrice),
                   style: theme.textTheme.labelMedium
-                      ?.copyWith(color: Colors.white70)),
+                      ?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
             ],
           ),
           actions: [
@@ -596,11 +650,20 @@ class _TradeInstrumentWidgetState extends State<TradeInstrumentWidget> {
 
   Widget _buildForm(BuildContext context) {
     final theme = Theme.of(context);
+    final spreadAssessment = _evaluateSpreadLiquidity();
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16.0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (spreadAssessment.shouldShowBanner) ...[
+            ExtendedHoursLiquidityBanner(
+              assessment: spreadAssessment,
+              orderType: orderType,
+              onSwitchToLimit: () => _applyLimitAtMidpoint(spreadAssessment),
+            ),
+            const SizedBox(height: 8),
+          ],
           // Instrument Trade Warnings Banner (if any)
           if (_instrumentWarnings != null &&
               _instrumentWarnings!.hasWarnings) ...[
@@ -1309,6 +1372,23 @@ class _TradeInstrumentWidgetState extends State<TradeInstrumentWidget> {
             const SizedBox(height: 12),
             _buildPreTradeWashSaleBanner(context, _preTradeWashSaleRisk!),
           ],
+          Builder(
+            builder: (context) {
+              final spreadAssessment = _evaluateSpreadLiquidity();
+              if (!spreadAssessment.shouldShowBanner) {
+                return const SizedBox.shrink();
+              }
+              return Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: ExtendedHoursLiquidityBanner(
+                  assessment: spreadAssessment,
+                  orderType: orderType,
+                  onSwitchToLimit: () =>
+                      _applyLimitAtMidpoint(spreadAssessment),
+                ),
+              );
+            },
+          ),
           if (_riskGuardWarning != null) ...[
             const SizedBox(height: 16),
             Container(
@@ -1501,6 +1581,29 @@ class _TradeInstrumentWidgetState extends State<TradeInstrumentWidget> {
                   Expanded(
                     child: Text(
                       "Order cannot be placed due to Schwab validation rejections. Please edit your order.",
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: theme.colorScheme.onErrorContainer,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            )
+          else if (_evaluateSpreadLiquidity().blocked)
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: theme.colorScheme.errorContainer,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                children: [
+                  Icon(Icons.block, color: theme.colorScheme.onErrorContainer),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      "Live order blocked by wide bid-ask spread guardrail. Edit your order or wait for tighter liquidity.",
                       style: theme.textTheme.bodyMedium?.copyWith(
                         color: theme.colorScheme.onErrorContainer,
                         fontWeight: FontWeight.bold,
@@ -1832,6 +1935,25 @@ class _TradeInstrumentWidgetState extends State<TradeInstrumentWidget> {
 
     if (_isPaperTrade) {
       await _placePaperOrder();
+      return;
+    }
+
+    final spreadAssessment = _evaluateSpreadLiquidity();
+    if (spreadAssessment.blocked) {
+      if (mounted) {
+        setState(() {
+          placingOrder = false;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              spreadAssessment.warningMessage ??
+                  'Live order blocked by wide bid-ask spread guardrail.',
+            ),
+            backgroundColor: Theme.of(context).colorScheme.error,
+          ),
+        );
+      }
       return;
     }
 

@@ -33,7 +33,7 @@ void main() {
   }
 
   void setLargeTestWindow(WidgetTester tester) {
-    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.physicalSize = const Size(1080, 3200);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(() {
       tester.view.resetPhysicalSize();
@@ -68,6 +68,7 @@ void main() {
       expect(find.text('Behavioral Tilt & Overtrading Safeguards'),
           findsOneWidget);
       expect(find.text('Minimum Margin Buffer'), findsOneWidget);
+      expect(find.text('Extended-Hours & Spread Guardrails'), findsOneWidget);
       expect(find.text('Cooling-Off Period Duration'), findsOneWidget);
       expect(find.text('Guardrail Test Mode'), findsOneWidget);
       expect(find.text('About Institutional Risk Guardrails'), findsOneWidget);

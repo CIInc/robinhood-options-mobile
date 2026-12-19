@@ -4,7 +4,9 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:robinhood_options_mobile/model/risk_circuit_breaker_config.dart';
 import 'package:robinhood_options_mobile/model/user.dart';
+import 'package:robinhood_options_mobile/services/extended_hours_liquidity_guard.dart';
 import 'package:robinhood_options_mobile/services/firestore_service.dart';
+import 'package:robinhood_options_mobile/utils/market_hours.dart';
 
 /// Service responsible for managing Autonomous Account Risk Circuit Breakers & Tilt Guardrails.
 class RiskCircuitBreakerService {
@@ -200,6 +202,36 @@ class RiskCircuitBreakerService {
     }
 
     return RiskEvaluationResult.ok;
+  }
+
+  /// Evaluate bid-ask spread width and extended-hours gap risk against the
+  /// configured max-spread guardrails. Paper trades are always bypassed.
+  SpreadLiquidityAssessment evaluateSpreadLiquidity({
+    required double? bidPrice,
+    required double? askPrice,
+    TradingSession? session,
+    bool isOption = false,
+    bool isPaperTrade = false,
+    double? lastExtendedHoursPrice,
+    double? previousClose,
+    double? quantity,
+  }) {
+    final maxSpread = isOption
+        ? _config.maxOptionBidAskSpreadPercent
+        : _config.maxBidAskSpreadPercent;
+    return ExtendedHoursLiquidityGuard.evaluateQuote(
+      bidPrice: bidPrice,
+      askPrice: askPrice,
+      session: session,
+      maxSpreadPercent: maxSpread,
+      isOption: isOption,
+      isPaperTrade: isPaperTrade,
+      guardrailsEnabled: _config.enabled,
+      blockOnExceed: _config.enabled && _config.blockOrdersOnWideSpread,
+      lastExtendedHoursPrice: lastExtendedHoursPrice,
+      previousClose: previousClose,
+      quantity: quantity,
+    );
   }
 
   /// Record outcome of a completed trade to monitor consecutive loss streaks
