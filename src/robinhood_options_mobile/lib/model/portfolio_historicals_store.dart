@@ -119,8 +119,10 @@ class PortfolioHistoricalsStore extends ChangeNotifier {
       updatedBars[updatedBars.length - 1] = EquityHistorical(
         isSingleBar ? last.adjustedOpenEquity : equity,
         equity,
-        (isSingleBar || !hasOpenEquity) ? last.openEquity : equity,
-        equity,
+        (isSingleBar || !hasOpenEquity)
+            ? last.openEquity
+            : last.openEquity! + diff,
+        last.closeEquity != null ? last.closeEquity! + diff : equity,
         last.openMarketValue,
         last.closeMarketValue != null ? last.closeMarketValue! + diff : null,
         last.beginsAt,

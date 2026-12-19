@@ -305,6 +305,7 @@ void main() {
   group('PortfolioHistoricalsStore.setLiveEquityValue', () {
     test('idempotently updates latest point without cumulative drift', () {
       final store = PortfolioHistoricalsStore();
+      final now = DateTime.now().toUtc();
       final p0 = EquityHistorical(
         1000,
         1000,
@@ -312,7 +313,7 @@ void main() {
         1000,
         800,
         800,
-        DateTime.utc(2026, 12, 18, 14, 30),
+        now.subtract(const Duration(minutes: 30)),
         0,
         'reg',
       );
@@ -323,7 +324,7 @@ void main() {
         1010,
         800,
         810,
-        DateTime.utc(2026, 12, 18, 15, 0),
+        now,
         10,
         'reg',
       );

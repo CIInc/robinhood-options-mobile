@@ -261,6 +261,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
   final ValueNotifier<int> _rhBadgeRevision = ValueNotifier<int>(0);
   final Map<String, InstrumentPosition> _rhEquityPositionIndex = {};
   final Map<String, String> _rhOptionSymbolIndex = {};
+  final Set<String> _rhOwnedEquitySymbols = {};
 
   // Drift-free REST-anchored live valuation state
   double? _rhBaselineEquity;
@@ -4079,13 +4080,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
         }
       }
       final desiredSet = symbols.toSet();
-      final stale = streamer.subscribedEquitySymbols
-          .where((s) => !desiredSet.contains(s))
-          .toList();
+      final stale =
+          _rhOwnedEquitySymbols.where((s) => !desiredSet.contains(s)).toList();
       if (stale.isNotEmpty) {
         streamer.unsubscribeEquities(stale);
+        _rhOwnedEquitySymbols.removeAll(stale);
       }
       if (symbols.isNotEmpty) {
+        _rhOwnedEquitySymbols.addAll(desiredSet);
         streamer.subscribeEquities(symbols);
         streamer.subscribeCandles(['${symbols.first}{=5m}']);
       }
@@ -4287,6 +4289,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
             !agg.account.contains(selectedAccountNumber)) {
           continue;
         }
+        // Only apply live deltas for single-leg option positions (multi-leg
+        // spreads populate optionInstrument from legs.first only).
+        if (agg.legs.length != 1) continue;
         final inst = agg.optionInstrument;
         if (inst == null) continue;
         final dxSym = _formatDxLinkOptionSymbol(inst);
@@ -4344,6 +4349,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
     _rhChartFlushPending = false;
     _rhStreamer?.dispose();
     _rhStreamer = null;
+    _rhOwnedEquitySymbols.clear();
     _resetRobinhoodLiveBaseline();
   }
 
