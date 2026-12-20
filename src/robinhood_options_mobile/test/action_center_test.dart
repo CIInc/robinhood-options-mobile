@@ -201,5 +201,79 @@ void main() {
       // Alert restored
       expect(find.text('Idle Cash Available'), findsOneWidget);
     });
+
+    testWidgets(
+        'omits bullet separator when metric and action wrap onto 2 lines',
+        (tester) async {
+      final alerts = [
+        const PortfolioAlert(
+          id: 'margin_1',
+          severity: PortfolioAlertSeverity.critical,
+          icon: Icons.warning_amber,
+          title: 'SPY \$595 PUT Margin Shock Pin Risk',
+          detail: 'Assignment notional exceeds buying power.',
+          metric: 'Deficit -\$77,495',
+          symbol: 'SPY',
+          category: 'Expirations',
+          actionLabel: 'Emergency Close',
+          target: PortfolioAlertTarget.zeroDteRadar,
+        ),
+      ];
+
+      // Narrow width forces metric + action to stack
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            width: 320,
+            child: SingleChildScrollView(
+              child: ActionCenterWidget(
+                alerts: alerts,
+                onAlertTap: (_) {},
+              ),
+            ),
+          ),
+        ),
+      ));
+
+      expect(find.text('Deficit -\$77,495'), findsOneWidget);
+      expect(find.text('Emergency Close →'), findsOneWidget);
+      expect(find.text('•'), findsNothing);
+    });
+
+    testWidgets('shows bullet separator when metric and action fit on one line',
+        (tester) async {
+      final alerts = [
+        const PortfolioAlert(
+          id: 'pin_1',
+          severity: PortfolioAlertSeverity.warning,
+          icon: Icons.warning_amber,
+          title: 'SPY Multi-Leg Pin-Cliff (1 DTE)',
+          detail: 'Spot sits inside pin-cliff zone.',
+          metric: 'IN PIN CLIFF',
+          symbol: 'SPY',
+          category: 'Expirations',
+          actionLabel: 'Close / Roll Spread',
+          target: PortfolioAlertTarget.zeroDteRadar,
+        ),
+      ];
+
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            width: 650,
+            child: SingleChildScrollView(
+              child: ActionCenterWidget(
+                alerts: alerts,
+                onAlertTap: (_) {},
+              ),
+            ),
+          ),
+        ),
+      ));
+
+      expect(find.text('IN PIN CLIFF'), findsOneWidget);
+      expect(find.text('Close / Roll Spread →'), findsOneWidget);
+      expect(find.text('•'), findsOneWidget);
+    });
   });
 }
