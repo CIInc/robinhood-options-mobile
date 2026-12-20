@@ -11,6 +11,7 @@ import 'package:robinhood_options_mobile/model/instrument_store.dart';
 import 'package:robinhood_options_mobile/model/option_historicals_store.dart';
 import 'package:robinhood_options_mobile/model/option_instrument.dart';
 import 'package:robinhood_options_mobile/model/option_instrument_store.dart';
+import 'package:robinhood_options_mobile/model/option_order_store.dart';
 import 'package:robinhood_options_mobile/model/portfolio_historicals_store.dart';
 import 'package:robinhood_options_mobile/model/quote_store.dart';
 import 'package:robinhood_options_mobile/services/demo_service.dart';
@@ -487,6 +488,40 @@ void main() {
       expect(userInfo!.firstName, equals('Demo'));
       expect(userInfo.lastName, equals('Account'));
       expect(userInfo.profileName, equals('Demo Account'));
+    });
+
+    test('streamOptionOrders anchors newest option order within last 30 days',
+        () async {
+      final store = OptionOrderStore();
+      final orders = await demoService.streamOptionOrders(demoUser, store).last;
+      expect(orders, isNotEmpty);
+      final newest = orders
+          .map((o) => o.createdAt)
+          .whereType<DateTime>()
+          .reduce((a, b) => a.isAfter(b) ? a : b);
+      expect(DateTime.now().difference(newest).inDays, lessThan(30));
+    });
+
+    test('getOptionOrders anchors newest option order within last 30 days',
+        () async {
+      final store = OptionOrderStore();
+      final orders = await demoService.getOptionOrders(demoUser, store, '');
+      expect(orders, isNotEmpty);
+      final newest = orders
+          .map((o) => o.createdAt)
+          .whereType<DateTime>()
+          .reduce((a, b) => a.isAfter(b) ? a : b);
+      expect(DateTime.now().difference(newest).inDays, lessThan(30));
+    });
+
+    test('getComboOrders anchors combo orders within last 30 days', () async {
+      final orders = await demoService.getComboOrders(demoUser);
+      expect(orders, isNotEmpty);
+      for (final order in orders) {
+        expect(order.createdAt, isNotNull);
+        expect(
+            DateTime.now().difference(order.createdAt!).inDays, lessThan(30));
+      }
     });
   });
 }
