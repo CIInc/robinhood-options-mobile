@@ -251,7 +251,11 @@ class _BackgroundActivityPanelState extends State<_BackgroundActivityPanel> {
                   ];
                   return ListTile(
                     dense: true,
-                    title: Text(entry['event'] as String? ?? 'unknown'),
+                    title: Text(
+                      _formatDiagnosticEvent(
+                        entry['event'] as String? ?? 'unknown',
+                      ),
+                    ),
                     subtitle: Text(details.join(' • ')),
                   );
                 }).toList(),
@@ -260,6 +264,12 @@ class _BackgroundActivityPanelState extends State<_BackgroundActivityPanel> {
           ),
         ],
       );
+
+  static String _formatDiagnosticEvent(String rawEvent) {
+    final cleaned = rawEvent.replaceAll('_', ' ').trim();
+    if (cleaned.isEmpty) return 'Unknown';
+    return '${cleaned[0].toUpperCase()}${cleaned.substring(1)}';
+  }
 }
 
 class _AgenticTradingSettingsWidgetState
