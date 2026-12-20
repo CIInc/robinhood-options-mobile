@@ -17,7 +17,7 @@ void main() {
             body: Center(
               child: SizedBox(
                 width: 300,
-                height: 200,
+                height: 209,
                 child: StrategyArchetypeCard(
                   archetype: archetype,
                   isSelected: false,
@@ -57,7 +57,7 @@ void main() {
             body: Center(
               child: SizedBox(
                 width: 300,
-                height: 200,
+                height: 209,
                 child: StrategyArchetypeCard(
                   archetype: archetype,
                   isSelected: true,
