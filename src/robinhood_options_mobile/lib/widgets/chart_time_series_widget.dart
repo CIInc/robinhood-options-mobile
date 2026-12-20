@@ -84,11 +84,11 @@ class _TimeSeriesChartState extends State<TimeSeriesChart> {
   Widget build(BuildContext context) {
     var brightness = MediaQuery.of(context).platformBrightness;
     var rangeAnnotationColor = charts.MaterialPalette.gray.shade900;
-    var rangeAnnotationLabelColor = charts.MaterialPalette.gray.shade500;
+    var rangeAnnotationLabelColor = charts.MaterialPalette.gray.shade400;
     var axisLabelColor = charts.MaterialPalette.gray.shade200;
     if (brightness == Brightness.light) {
       rangeAnnotationColor = charts.MaterialPalette.gray.shade100;
-      rangeAnnotationLabelColor = charts.MaterialPalette.gray.shade500;
+      rangeAnnotationLabelColor = charts.MaterialPalette.gray.shade700;
       axisLabelColor = charts.MaterialPalette.gray.shade800;
     }
     final measureAxisLabelColor = widget.hidePrimaryMeasureAxisValues
@@ -149,6 +149,12 @@ class _TimeSeriesChartState extends State<TimeSeriesChart> {
             //showAxisLine: true,
             renderSpec: charts.SmallTickRendererSpec(
                 labelStyle: charts.TextStyleSpec(color: axisLabelColor)),
+            tickFormatterSpec: const charts.AutoDateTimeTickFormatterSpec(
+              hour: charts.TimeFormatterSpec(
+                format: 'ha',
+                transitionFormat: 'MMM d ha',
+              ),
+            ),
             //tickProviderSpec:
             //    charts.AutoDateTimeTickProviderSpec(includeTime: true)
             // tickProviderSpec: charts.DayTickProviderSpec(increments: [364])
@@ -229,8 +235,9 @@ class _TimeSeriesChartState extends State<TimeSeriesChart> {
                                   widget.showRangeAnnotationValues)
                               : _rangeAnnotationLabel('open', widget.open!,
                                   widget.showRangeAnnotationValues),
+                      labelAnchor: charts.AnnotationLabelAnchor.start,
                       labelStyleSpec: charts.TextStyleSpec(
-                          fontSize: 14,
+                          fontSize: 13,
                           color: rangeAnnotationLabelColor), //axisLabelColor
                       color: rangeAnnotationColor // gray.shade200
                       ),
