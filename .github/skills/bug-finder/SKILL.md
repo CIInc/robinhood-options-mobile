@@ -179,6 +179,7 @@ Log each finding with: severity, exact route/flow, reproduction steps, runtime e
      git -C <scratch>/assets-wt push origin bug-finder-assets
      git worktree remove <scratch>/assets-wt
      ```
+   - **Mandatory for all UI-relevant changes (no exceptions):** Every PR that changes user-visible UI, copy, color, spacing, layout, or widget rendering **must** include annotated Before / After screenshots — even when the bug was discovered via static code audit (`rg -n`) or lives on a Pro-gated screen not reachable in the active simulator session. When a screen cannot be opened live on the simulator, render the exact before/after widget states with a temporary Flutter widget-screenshot test (`RepaintBoundary.toImage` + a real system font via `FontLoader`, deleted before commit), and note in the PR body that it was rendered via widget harness.
    - For **non-visual / runtime-only bugs** (where pixels are identical), include the before/after `get_runtime_errors` output in the PR body and explicitly label the screenshots as visually unchanged (do not present identical images as if they showed a visual diff).
 3. Run deterministic host checks on changed files:
    ```bash
@@ -200,7 +201,7 @@ Log each finding with: severity, exact route/flow, reproduction steps, runtime e
      - Open a PR via `gh pr create --body-file ...` containing:
        - Root cause & fix summary
        - Reproduction steps & test output
-       - **Highlighted side-by-side Before / After screenshots** (`https://github.com/<owner>/<repo>/blob/bug-finder-assets/<bug-slug>/before.png?raw=true` and `after.png?raw=true`) with a short caption naming exactly what changed (or before/after `get_runtime_errors` output for non-visual fixes)
+       - **Highlighted side-by-side Before / After screenshots (required gate for any UI-relevant change)** (`https://github.com/<owner>/<repo>/blob/bug-finder-assets/<bug-slug>/before.png?raw=true` and `after.png?raw=true`) with a short caption naming exactly what changed (do not open a UI-affecting PR without them; use a temporary widget-screenshot harness if the screen is Pro-gated or unreachable live, or before/after `get_runtime_errors` output for strictly non-visual fixes)
        - `Closes #<num>`
      - Post a verification comment on the issue with the PR link and pause for human review and merge.
 
