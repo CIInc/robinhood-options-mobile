@@ -264,6 +264,7 @@ class _FuturesTradingSettingsWidgetState
         labelText: label,
         hintText: hint,
         helperText: helperText,
+        helperMaxLines: 2,
         prefixIcon: Icon(icon, size: 20),
         suffixText: suffixText,
         border: OutlineInputBorder(
