@@ -4358,33 +4358,36 @@ class _AgenticTradingSettingsWidgetState
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Row(
-                        children: [
-                          Text(
-                            '$quantity shares @ \$${price.toStringAsFixed(2)}',
-                            style: const TextStyle(fontSize: 14),
-                          ),
-                          if (proposal?['rewardRiskRatio'] != null) ...[
-                            const SizedBox(width: 8),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 5, vertical: 1),
-                              decoration: BoxDecoration(
-                                color:
-                                    colorScheme.primary.withValues(alpha: 0.1),
-                                borderRadius: BorderRadius.circular(4),
-                              ),
-                              child: Text(
-                                'R:R ${(proposal!['rewardRiskRatio'] as num).toStringAsFixed(1)}',
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.bold,
-                                  color: colorScheme.primary,
+                      Flexible(
+                        child: Wrap(
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: 8,
+                          runSpacing: 4,
+                          children: [
+                            Text(
+                              '$quantity ${quantity == 1 ? 'share' : 'shares'} @ \$${price.toStringAsFixed(2)}',
+                              style: const TextStyle(fontSize: 14),
+                            ),
+                            if (proposal?['rewardRiskRatio'] != null)
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 5, vertical: 1),
+                                decoration: BoxDecoration(
+                                  color: colorScheme.primary
+                                      .withValues(alpha: 0.1),
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                                child: Text(
+                                  'R:R ${(proposal!['rewardRiskRatio'] as num).toStringAsFixed(1)}',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.bold,
+                                    color: colorScheme.primary,
+                                  ),
                                 ),
                               ),
-                            ),
                           ],
-                        ],
+                        ),
                       ),
                       if (confidence != null)
                         Container(
@@ -6116,7 +6119,7 @@ class _AgenticTradingSettingsWidgetState
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Macro RISK_OFF Policy',
+                  'Macro Risk-Off Policy',
                   style: TextStyle(
                     fontWeight: FontWeight.w600,
                     fontSize: 14,
@@ -6647,7 +6650,7 @@ class _AgenticTradingSettingsWidgetState
               const SizedBox(height: 4),
               Text(
                 '• Ignore: Continues buying normally regardless of macro market headwinds.\n'
-                '• Reduce Size (Recommended): Automatically scales down BUY sizes by your configured percentage (e.g. 50%) during RISK_OFF regimes to limit downside exposure.\n'
+                '• Reduce Size (Recommended): Automatically scales down BUY sizes by your configured percentage (e.g. 50%) during Risk-Off regimes to limit downside exposure.\n'
                 '• Block Entries: Halts all automated new BUY orders until the broad market stabilizes.',
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: colorScheme.onSurfaceVariant,
