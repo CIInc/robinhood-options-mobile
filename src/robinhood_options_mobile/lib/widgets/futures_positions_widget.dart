@@ -424,7 +424,7 @@ class _FuturesPositionsWidgetState extends State<FuturesPositionsWidget> {
                                               fontWeight: FontWeight.bold),
                                     ),
                                     Text(
-                                      '${formatCompactNumber.format(items.length)} positions, ${formatCompactNumber.format(contracts)} contracts${chartRowsOmitted > 0 ? ', charting top ${chartEntries.length}' : ''}',
+                                      '${formatCompactNumber.format(items.length)} ${items.length == 1 ? 'position' : 'positions'}, ${formatCompactNumber.format(contracts)} ${contracts == 1 ? 'contract' : 'contracts'}${chartRowsOmitted > 0 ? ', charting top ${chartEntries.length}' : ''}',
                                       style:
                                           Theme.of(context).textTheme.bodySmall,
                                     ),
