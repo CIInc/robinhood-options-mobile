@@ -21,11 +21,11 @@ enum MacroRiskOffPolicy {
   String get description {
     switch (this) {
       case MacroRiskOffPolicy.ignore:
-        return 'Continue opening BUY orders normally even during defensive (RISK_OFF) market conditions.';
+        return 'Continue opening BUY orders normally even during defensive (Risk-Off) market conditions.';
       case MacroRiskOffPolicy.reduceSize:
-        return 'Scale down BUY position sizes by a set percentage during defensive (RISK_OFF) market conditions to manage risk.';
+        return 'Scale down BUY position sizes by a set percentage during defensive (Risk-Off) market conditions to manage risk.';
       case MacroRiskOffPolicy.blockEntries:
-        return 'Halt all new automated BUY orders while the broad market is in a defensive (RISK_OFF) regime.';
+        return 'Halt all new automated BUY orders while the broad market is in a defensive (Risk-Off) regime.';
     }
   }
 }
@@ -743,9 +743,9 @@ class TradeStrategyConfig {
     check('Drawdown Protection', other.enableDrawdownProtection,
         enableDrawdownProtection);
     check('Max Drawdown', other.maxDrawdown, maxDrawdown);
-    check('Macro RISK_OFF Policy', other.macroRiskOffPolicy.label,
+    check('Macro Risk-Off Policy', other.macroRiskOffPolicy.label,
         macroRiskOffPolicy.label);
-    check('RISK_OFF Size Reduction', other.riskOffSizeReduction,
+    check('Risk-Off Size Reduction', other.riskOffSizeReduction,
         riskOffSizeReduction);
 
     // 5-Tier GEX Sequential Stop Queue
