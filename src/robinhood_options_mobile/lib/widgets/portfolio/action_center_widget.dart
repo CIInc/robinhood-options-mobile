@@ -401,36 +401,11 @@ class _ActionCenterWidgetState extends State<ActionCenterWidget> {
                   if (actionText != null || alert.metric != null)
                     Padding(
                       padding: const EdgeInsets.only(top: 6.0),
-                      child: Wrap(
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        spacing: 6.0,
-                        runSpacing: 2.0,
-                        children: [
-                          if (alert.metric != null)
-                            Text(
-                              alert.metric!,
-                              style: theme.textTheme.labelMedium?.copyWith(
-                                color: color,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          if (alert.metric != null && actionText != null)
-                            Text(
-                              '•',
-                              style: TextStyle(
-                                color: theme.colorScheme.onSurfaceVariant,
-                                fontSize: 10,
-                              ),
-                            ),
-                          if (actionText != null)
-                            Text(
-                              '$actionText →',
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                color: theme.colorScheme.primary,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                        ],
+                      child: _buildMetricActionRow(
+                        context,
+                        metric: alert.metric,
+                        actionText: actionText,
+                        color: color,
                       ),
                     ),
                 ],
@@ -474,6 +449,84 @@ class _ActionCenterWidgetState extends State<ActionCenterWidget> {
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildMetricActionRow(
+    BuildContext context, {
+    required String? metric,
+    required String? actionText,
+    required Color color,
+  }) {
+    final theme = Theme.of(context);
+    final metricStyle = theme.textTheme.labelMedium?.copyWith(
+      color: color,
+      fontWeight: FontWeight.bold,
+    );
+    final actionStyle = theme.textTheme.labelSmall?.copyWith(
+      color: theme.colorScheme.primary,
+      fontWeight: FontWeight.bold,
+    );
+    final dotStyle = TextStyle(
+      color: theme.colorScheme.onSurfaceVariant,
+      fontSize: 10,
+    );
+
+    if (metric == null) {
+      return Text('$actionText →', style: actionStyle);
+    }
+    if (actionText == null) {
+      return Text(metric, style: metricStyle);
+    }
+
+    final actionLabel = '$actionText →';
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final textDirection = Directionality.of(context);
+        final textScaler = MediaQuery.textScalerOf(context);
+
+        double measure(String text, TextStyle? style) {
+          final painter = TextPainter(
+            text: TextSpan(text: text, style: style),
+            maxLines: 1,
+            textDirection: textDirection,
+            textScaler: textScaler,
+          )..layout();
+          final width = painter.width;
+          painter.dispose();
+          return width;
+        }
+
+        const spacing = 6.0;
+        final singleLineWidth = measure(metric, metricStyle) +
+            spacing +
+            measure('•', dotStyle) +
+            spacing +
+            measure(actionLabel, actionStyle);
+
+        if (constraints.maxWidth.isFinite &&
+            singleLineWidth <= constraints.maxWidth) {
+          return Row(
+            children: [
+              Text(metric, style: metricStyle),
+              const SizedBox(width: spacing),
+              Text('•', style: dotStyle),
+              const SizedBox(width: spacing),
+              Text(actionLabel, style: actionStyle),
+            ],
+          );
+        }
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(metric, style: metricStyle),
+            const SizedBox(height: 2.0),
+            Text(actionLabel, style: actionStyle),
+          ],
+        );
+      },
     );
   }
 }
