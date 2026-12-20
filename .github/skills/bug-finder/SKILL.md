@@ -75,19 +75,25 @@ Systematically navigate core user flows (prioritizing `focus` when provided), ca
 - **Investors:** Check all 4 top tabs (`Feed`, `Leaderboard`, `Groups` badge, `Traders`) for clipping or overflow.
 - **Profile / Settings:** Confirm zero personal PII in Demo Mode.
 - **Visual Defect Checks:** Inspect every screenshot for red `ErrorWidget` screens, yellow/black `RenderFlex` overflow stripes, truncated/clipped/shrunk text, overlapping labels, faint contrast (check both light and dark when `theme=both`), missing/zero Demo data, and broken back navigation.
+- **Automated Widget-Tree Lint (optional fast pass):** Run `python3 .github/skills/bug-finder/scripts/lint_widget_tree.py <widget_tree.json>` against saved `widget_inspector(get_widget_tree)` output to flag raw enums (`LONG_CALL`, `RISK_OFF`), pluralization glitches (`1 positions`), missing thousand separators (`$28750`), and repeated adjacent labels before relying on visual inspection alone.
 
 Log each finding with: severity, exact route/flow, reproduction steps, runtime error stack trace (if any), and scratch screenshot path.
 
 ### Stage 3: Triage, Deduplicate & Rank
-1. Check open GitHub issues/PRs (`gh issue list --state open`, `gh pr list --state open`) to skip bugs already being fixed.
-2. Check any deferred findings note (e.g., `<artifactDir>/scratch/bug_finder_deferred.md` or previous summary) so lower-severity polish bugs aren't silently lost or endlessly rediscovered across `eco` runs.
+1. Check open GitHub issues **and open PR file lists** to avoid duplicating issues or creating merge conflicts with concurrent PRs:
+   ```bash
+   gh issue list --state open --limit 30
+   gh pr list --state open --json number,title,files
+   ```
+   Skip any bug whose target file(s) are already being edited in an open PR.
+2. Check `.github/skills/bug-finder/deferred.md` so lower-severity polish bugs aren't silently lost or endlessly rediscovered across `eco` runs.
 3. Rank reproducible bugs by severity:
    1. Crash / red `ErrorWidget` / runtime exception (`setState during build`, null-check error)
    2. Broken core navigation or dead tap target
    3. `RenderFlex` overflow / clipped or unreadable UI
    4. Missing/wrong Demo data (`$0.00` values, empty states where data should exist)
    5. Visual polish / contrast / balance-masking leak / accessibility (`Semantics`) defect
-4. Select the top `max_fixes` bug(s). Record any remaining lower-severity findings in the deferred log/summary. If `dry_run=true`, report the ranked findings and exit without modifying files.
+4. Select the top `max_fixes` bug(s). Record any remaining lower-severity findings in `.github/skills/bug-finder/deferred.md` (and remove entries once fixed). If `dry_run=true`, report the ranked findings and exit without modifying files.
 
 ### Stage 4: Capture "Before" Evidence & Apply Minimal Fix
 1. Keep the raw clean **Demo Mode** screenshot in scratch as `before_raw.png` (verify zero PII before saving!).
@@ -118,6 +124,14 @@ Log each finding with: severity, exact route/flow, reproduction steps, runtime e
        --rect <x1,y1,x2,y2> \
        --color green \
        --label "AFTER: <short fix description>"
+
+     # Optional combined side-by-side comparison (add --crop x1,y1,x2,y2 to zoom into tiny UI fixes):
+     /usr/bin/swift -module-cache-path /tmp/swift-module-cache \
+       .github/skills/bug-finder/scripts/annotate_screenshot.swift \
+       --side-by-side \
+       --before docs/images/bug-finder/<bug-slug>/before.png \
+       --after docs/images/bug-finder/<bug-slug>/after.png \
+       --output docs/images/bug-finder/<bug-slug>/comparison.png
      ```
      Verify both annotated images side by side via `read_file` to ensure the callout never obscures changed text/pixels.
    - For **non-visual / runtime-only bugs** (where pixels are identical), include the before/after `get_runtime_errors` output in the PR body and explicitly label the screenshots as visually unchanged (do not present identical images as if they showed a visual diff).
