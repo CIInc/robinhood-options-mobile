@@ -3854,12 +3854,18 @@ class _AgenticTradingSettingsWidgetState
                       );
                     },
                     borderRadius: BorderRadius.circular(12),
-                    child: _buildSummaryItem(
-                      context,
-                      'Today',
-                      '${AgenticTradingProvider.countTradesOn(agenticTradingProvider.autoTradeHistory, DateTime.now())} trades',
-                      Icons.today,
-                    ),
+                    child: Builder(builder: (context) {
+                      final todayTrades = AgenticTradingProvider.countTradesOn(
+                        agenticTradingProvider.autoTradeHistory,
+                        DateTime.now(),
+                      );
+                      return _buildSummaryItem(
+                        context,
+                        'Today',
+                        '$todayTrades ${todayTrades == 1 ? 'trade' : 'trades'}',
+                        Icons.today,
+                      );
+                    }),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -5934,7 +5940,7 @@ class _AgenticTradingSettingsWidgetState
         _buildSwitchListTile(
           'earningsBlackoutEnabled',
           'Earnings Blackout Gate',
-          'Pause automated BUY entries within ${agenticTradingProvider.config.earningsBlackoutDays} days of corporate earnings.',
+          'Pause automated BUY entries within ${agenticTradingProvider.config.earningsBlackoutDays} ${agenticTradingProvider.config.earningsBlackoutDays == 1 ? 'day' : 'days'} of corporate earnings.',
           agenticTradingProvider,
           value: agenticTradingProvider.config.earningsBlackoutEnabled,
           titleWidget: Row(

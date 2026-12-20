@@ -289,7 +289,12 @@ class _AutomatedDripSettingsWidgetState
           },
         );
       },
-    );
+    ).whenComplete(() {
+      symbolController.dispose();
+      targetPriceController.dispose();
+      discountController.dispose();
+      notesController.dispose();
+    });
   }
 
   void _simulateEvaluation() async {
