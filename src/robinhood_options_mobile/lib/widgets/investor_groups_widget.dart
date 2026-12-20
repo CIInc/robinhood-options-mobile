@@ -424,6 +424,8 @@ class _InvestorGroupsWidgetState extends State<InvestorGroupsWidget>
                 child: CupertinoSearchTextField(
                   controller: _searchController,
                   placeholder: 'Search groups by name...',
+                  prefixIcon: const Icon(Icons.search),
+                  suffixIcon: const Icon(Icons.cancel),
                   padding: const EdgeInsetsDirectional.fromSTEB(8, 10, 8, 10),
                   style: TextStyle(color: theme.textTheme.bodyLarge?.color),
                   onChanged: (value) {

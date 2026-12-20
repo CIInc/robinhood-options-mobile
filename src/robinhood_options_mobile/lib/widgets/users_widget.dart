@@ -142,6 +142,8 @@ class _UsersWidgetState extends State<UsersWidget> {
                 padding: const EdgeInsets.all(16.0),
                 sliver: SliverToBoxAdapter(
                     child: CupertinoSearchTextField(
+                  prefixIcon: const Icon(Icons.search),
+                  suffixIcon: const Icon(Icons.cancel),
                   style: TextStyle(
                       color: Theme.of(context).textTheme.bodyLarge!.color),
                   controller: _searchTermController,
