@@ -583,6 +583,7 @@ class _CopyTradeSettingsWidgetState extends State<CopyTradeSettingsWidget> {
                                     labelText: 'Start Time',
                                     helperText:
                                         'Start time for trading (HH:mm)',
+                                    helperMaxLines: 2,
                                     border: const OutlineInputBorder(),
                                     filled: true,
                                     prefixIcon: const Icon(Icons.access_time),
@@ -623,6 +624,7 @@ class _CopyTradeSettingsWidgetState extends State<CopyTradeSettingsWidget> {
                                   decoration: InputDecoration(
                                     labelText: 'End Time',
                                     helperText: 'End time for trading (HH:mm)',
+                                    helperMaxLines: 2,
                                     border: const OutlineInputBorder(),
                                     filled: true,
                                     prefixIcon:
@@ -688,6 +690,7 @@ class _CopyTradeSettingsWidgetState extends State<CopyTradeSettingsWidget> {
                               labelText: 'Stop Loss Adjustment (%)',
                               helperText:
                                   'Negative to tighten, positive to loosen',
+                              helperMaxLines: 2,
                               border: OutlineInputBorder(),
                               suffixText: '%',
                             ),
@@ -715,6 +718,7 @@ class _CopyTradeSettingsWidgetState extends State<CopyTradeSettingsWidget> {
                               labelText: 'Take Profit Adjustment (%)',
                               helperText:
                                   'Positive to increase, negative to decrease',
+                              helperMaxLines: 2,
                               border: OutlineInputBorder(),
                               suffixText: '%',
                             ),
@@ -762,6 +766,7 @@ class _CopyTradeSettingsWidgetState extends State<CopyTradeSettingsWidget> {
                           labelText: 'Copy Percentage (optional)',
                           helperText:
                               'Percentage of original trade size to copy (e.g. 50 for 50%)',
+                          helperMaxLines: 2,
                           border: OutlineInputBorder(),
                           filled: true,
                           prefixIcon: Icon(Icons.percent),
@@ -810,6 +815,7 @@ class _CopyTradeSettingsWidgetState extends State<CopyTradeSettingsWidget> {
                           labelText: 'Max Quantity (optional)',
                           helperText:
                               'Maximum quantity of shares/contracts to copy',
+                          helperMaxLines: 2,
                           border: OutlineInputBorder(),
                           filled: true,
                           prefixIcon: Icon(Icons.numbers),
@@ -826,6 +832,7 @@ class _CopyTradeSettingsWidgetState extends State<CopyTradeSettingsWidget> {
                         decoration: const InputDecoration(
                           labelText: 'Max Amount (optional)',
                           helperText: 'Maximum dollar amount per trade',
+                          helperMaxLines: 2,
                           border: OutlineInputBorder(),
                           filled: true,
                           prefixIcon: Icon(Icons.attach_money),
@@ -842,6 +849,7 @@ class _CopyTradeSettingsWidgetState extends State<CopyTradeSettingsWidget> {
                         decoration: const InputDecoration(
                           labelText: 'Max Daily Amount (optional)',
                           helperText: 'Maximum total dollar amount per day',
+                          helperMaxLines: 2,
                           border: OutlineInputBorder(),
                           filled: true,
                           prefixIcon: Icon(Icons.attach_money),
@@ -1013,6 +1021,7 @@ class _CopyTradeSettingsWidgetState extends State<CopyTradeSettingsWidget> {
                           labelText: 'Max Allocation Per Trade (\$, optional)',
                           helperText:
                               'Hard dollar cap for any single copied trade',
+                          helperMaxLines: 2,
                           border: OutlineInputBorder(),
                           filled: true,
                           prefixIcon: Icon(Icons.shield_outlined),
@@ -1032,6 +1041,7 @@ class _CopyTradeSettingsWidgetState extends State<CopyTradeSettingsWidget> {
                           labelText: 'Max Allocation % of Portfolio (optional)',
                           helperText:
                               'Max % of follower equity per trade (e.g. 5 for 5%)',
+                          helperMaxLines: 2,
                           border: OutlineInputBorder(),
                           filled: true,
                           prefixIcon: Icon(Icons.pie_chart_outline),
@@ -1052,6 +1062,7 @@ class _CopyTradeSettingsWidgetState extends State<CopyTradeSettingsWidget> {
                           labelText: 'Max Slippage Abort Threshold (bps)',
                           helperText:
                               'Abort trade if market price slippage exceeds this limit (e.g. 75 bps = 0.75%)',
+                          helperMaxLines: 2,
                           border: OutlineInputBorder(),
                           filled: true,
                           prefixIcon: Icon(Icons.speed),
@@ -1108,6 +1119,7 @@ class _CopyTradeSettingsWidgetState extends State<CopyTradeSettingsWidget> {
                                 decoration: const InputDecoration(
                                   labelText: 'Max Leader DD (%)',
                                   helperText: 'Disconnect if DD exceeds',
+                                  helperMaxLines: 2,
                                   border: OutlineInputBorder(),
                                   filled: true,
                                   suffixText: '%',
@@ -1127,6 +1139,7 @@ class _CopyTradeSettingsWidgetState extends State<CopyTradeSettingsWidget> {
                                 decoration: const InputDecoration(
                                   labelText: 'Max Divergence (%)',
                                   helperText: 'Disconnect if lag exceeds',
+                                  helperMaxLines: 2,
                                   border: OutlineInputBorder(),
                                   filled: true,
                                   suffixText: '%',
@@ -1170,6 +1183,7 @@ class _CopyTradeSettingsWidgetState extends State<CopyTradeSettingsWidget> {
                               labelText: 'Symbol Whitelist',
                               helperText:
                                   'Comma separated list of symbols to allow',
+                              helperMaxLines: 2,
                               border: OutlineInputBorder(),
                               filled: true,
                               prefixIcon: Icon(Icons.check_circle_outline),
@@ -1182,6 +1196,7 @@ class _CopyTradeSettingsWidgetState extends State<CopyTradeSettingsWidget> {
                               labelText: 'Symbol Blacklist',
                               helperText:
                                   'Comma separated list of symbols to block',
+                              helperMaxLines: 2,
                               border: OutlineInputBorder(),
                               filled: true,
                               prefixIcon: Icon(Icons.block),
@@ -1248,6 +1263,7 @@ class _CopyTradeSettingsWidgetState extends State<CopyTradeSettingsWidget> {
                                     labelText: 'Min Market Cap',
                                     helperText:
                                         'Minimum market cap (in millions)',
+                                    helperMaxLines: 2,
                                     border: OutlineInputBorder(),
                                     filled: true,
                                     prefixIcon: Icon(Icons.trending_up),
@@ -1267,6 +1283,7 @@ class _CopyTradeSettingsWidgetState extends State<CopyTradeSettingsWidget> {
                                     labelText: 'Max Market Cap',
                                     helperText:
                                         'Maximum market cap (in millions)',
+                                    helperMaxLines: 2,
                                     border: OutlineInputBorder(),
                                     filled: true,
                                     prefixIcon: Icon(Icons.trending_down),
