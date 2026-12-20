@@ -20,6 +20,7 @@ class UserListTile extends StatelessWidget {
     this.user,
     this.userId,
     this.showNavigation = true,
+    this.showPrivateInfo = false,
     required this.analytics,
     required this.observer,
     this.brokerageUser,
@@ -33,6 +34,7 @@ class UserListTile extends StatelessWidget {
   final User? user;
   final String? userId;
   final bool showNavigation;
+  final bool showPrivateInfo;
   final IBrokerageService? service;
 
   @override
@@ -52,8 +54,10 @@ class UserListTile extends StatelessWidget {
 
     final name =
         effectiveUser.name ?? effectiveUser.providerId?.capitalize() ?? 'Guest';
+    final showContactInfo = showPrivateInfo &&
+        (userRole == UserRole.admin || effectiveId == auth.currentUser?.uid);
     final List<String> details = [name];
-    if ((userRole == UserRole.admin || effectiveId == auth.currentUser?.uid) &&
+    if (showContactInfo &&
         (effectiveUser.email != null || effectiveUser.phoneNumber != null)) {
       details.add(effectiveUser.email ?? effectiveUser.phoneNumber!);
     } else if (effectiveUser.location != null &&
@@ -91,8 +95,7 @@ class UserListTile extends StatelessWidget {
             subtitle: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if ((userRole == UserRole.admin ||
-                        effectiveId == auth.currentUser?.uid) &&
+                if (showContactInfo &&
                     (effectiveUser.email != null ||
                         effectiveUser.phoneNumber != null))
                   Text(effectiveUser.email ?? effectiveUser.phoneNumber ?? '')

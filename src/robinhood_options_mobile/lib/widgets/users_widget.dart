@@ -31,6 +31,7 @@ class UsersWidget extends StatefulWidget {
   final User? user;
   final DocumentReference<User>? userDocRef;
   final bool showAppBar;
+  final bool isAdminView;
   const UsersWidget(
     this.auth,
     this.service, {
@@ -42,6 +43,7 @@ class UsersWidget extends StatefulWidget {
     this.user,
     this.userDocRef,
     this.showAppBar = true,
+    this.isAdminView = false,
   });
 
   @override
@@ -59,16 +61,17 @@ class _UsersWidgetState extends State<UsersWidget> {
       widget.brokerageUser?.source == BrokerageSource.demo ||
       widget.service is DemoService;
 
+  bool get _onlyPublic => !widget.isAdminView || userRole != UserRole.admin;
+
   @override
   void initState() {
     super.initState();
     _firestoreService = widget.firestoreService ?? FirestoreService();
     // _usersCollection = _firestoreService.userCollection;
 
-    final onlyPublic = userRole != UserRole.admin;
     _stream = _firestoreService.searchUsers(
       searchTerm: _searchTerm,
-      onlyPublic: onlyPublic,
+      onlyPublic: _onlyPublic,
     );
   }
 
@@ -151,70 +154,73 @@ class _UsersWidgetState extends State<UsersWidget> {
                   onChanged: (value) {
                     setState(() {
                       _searchTerm = value;
-                      final onlyPublic = userRole != UserRole.admin;
                       _stream = _firestoreService.searchUsers(
                         searchTerm: _searchTerm,
-                        onlyPublic: onlyPublic,
+                        onlyPublic: _onlyPublic,
                       );
                     });
                   },
                 ))),
-            StreamBuilder(
-                stream: _stream,
-                builder:
-                    (context, AsyncSnapshot<QuerySnapshot<User>> snapshot) {
-                  if (snapshot.hasError) {
-                    if (_isDemo) {
-                      return showSliverListWithUsers(_generateMockUsers());
-                    }
-                    return SliverToBoxAdapter(
-                        child: Padding(
-                      padding: const EdgeInsets.all(24.0),
-                      child: Center(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(Icons.info_outline,
-                                size: 40,
-                                color: Theme.of(context).colorScheme.outline),
-                            const SizedBox(height: 12),
-                            Text(
-                              'Unable to load traders',
-                              style: Theme.of(context).textTheme.titleSmall,
-                            ),
-                            const SizedBox(height: 4),
-                            SelectableText(
-                              '${snapshot.error}',
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .bodySmall
-                                  ?.copyWith(
-                                    color:
-                                        Theme.of(context).colorScheme.outline,
-                                  ),
-                              textAlign: TextAlign.center,
-                            ),
-                          ],
+            if (_isDemo && !widget.isAdminView)
+              showSliverListWithUsers(_generateMockUsers())
+            else
+              StreamBuilder(
+                  stream: _stream,
+                  builder:
+                      (context, AsyncSnapshot<QuerySnapshot<User>> snapshot) {
+                    if (snapshot.hasError) {
+                      if (_isDemo) {
+                        return showSliverListWithUsers(_generateMockUsers());
+                      }
+                      return SliverToBoxAdapter(
+                          child: Padding(
+                        padding: const EdgeInsets.all(24.0),
+                        child: Center(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.info_outline,
+                                  size: 40,
+                                  color: Theme.of(context).colorScheme.outline),
+                              const SizedBox(height: 12),
+                              Text(
+                                'Unable to load traders',
+                                style: Theme.of(context).textTheme.titleSmall,
+                              ),
+                              const SizedBox(height: 4),
+                              SelectableText(
+                                '${snapshot.error}',
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .bodySmall
+                                    ?.copyWith(
+                                      color:
+                                          Theme.of(context).colorScheme.outline,
+                                    ),
+                                textAlign: TextAlign.center,
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
-                    ));
-                  }
+                      ));
+                    }
 
-                  if (snapshot.connectionState == ConnectionState.waiting) {
-                    if (_isDemo) {
+                    if (snapshot.connectionState == ConnectionState.waiting) {
+                      if (_isDemo) {
+                        return showSliverListWithUsers(_generateMockUsers());
+                      }
+                      return const SliverToBoxAdapter(
+                          child: Center(child: CircularProgressIndicator()));
+                    }
+
+                    if ((snapshot.data == null ||
+                            snapshot.data!.docs.isEmpty) &&
+                        _isDemo) {
                       return showSliverListWithUsers(_generateMockUsers());
                     }
-                    return const SliverToBoxAdapter(
-                        child: Center(child: CircularProgressIndicator()));
-                  }
 
-                  if ((snapshot.data == null || snapshot.data!.docs.isEmpty) &&
-                      _isDemo) {
-                    return showSliverListWithUsers(_generateMockUsers());
-                  }
-
-                  return showSliverList(snapshot.data!);
-                }),
+                    return showSliverList(snapshot.data!);
+                  }),
             const SliverToBoxAdapter(child: SizedBox(height: 25.0)),
             if (kIsWeb) const WebPromotionBannerSliver(),
             if (!kIsWeb)
@@ -246,6 +252,7 @@ class _UsersWidgetState extends State<UsersWidget> {
               QueryDocumentSnapshot<User> document = querySnapshot.docs[index];
               return UserListTile(
                   document: document,
+                  showPrivateInfo: widget.isAdminView,
                   analytics: widget.analytics,
                   observer: widget.observer,
                   brokerageUser: widget.brokerageUser,
