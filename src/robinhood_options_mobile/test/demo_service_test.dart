@@ -5,6 +5,7 @@ import 'package:robinhood_options_mobile/model/brokerage_user.dart';
 import 'package:robinhood_options_mobile/model/forex_holding_store.dart';
 import 'package:robinhood_options_mobile/model/instrument.dart';
 import 'package:robinhood_options_mobile/model/instrument_historicals_store.dart';
+import 'package:robinhood_options_mobile/model/instrument_order_store.dart';
 import 'package:robinhood_options_mobile/model/instrument_position_store.dart';
 import 'package:robinhood_options_mobile/model/instrument_store.dart';
 import 'package:robinhood_options_mobile/model/option_historicals_store.dart';
@@ -109,6 +110,23 @@ void main() {
       expect(notifyCount, equals(0));
       await future;
       expect(notifyCount, equals(1));
+    });
+
+    test('getInstrumentOrders anchors closed round trip within last 30 days',
+        () async {
+      final store = InstrumentOrderStore();
+      final orders = await demoService.getInstrumentOrders(
+        demoUser,
+        store,
+        const [],
+      );
+
+      final closedSell = orders.firstWhere(
+        (o) => o.id == 'demo-closed-sell-2',
+      );
+      final ageDays = DateTime.now().toUtc().difference(closedSell.createdAt!);
+      expect(ageDays.inDays, lessThan(30));
+      expect(ageDays.inDays, greaterThanOrEqualTo(0));
     });
 
     test('getOptionChains generates dynamic Friday expirations and symbol',
