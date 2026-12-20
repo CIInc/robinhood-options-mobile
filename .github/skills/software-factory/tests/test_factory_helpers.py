@@ -726,6 +726,89 @@ class WorkflowHardeningImprovementsTest(unittest.TestCase):
             )
             self.assertFalse(blocked["allowed"])
 
+    def test_efficiency_upgrades_overlap_invariants_diff_stale_and_taxonomy(self):
+        from datetime import datetime, timedelta, timezone
+
+        # 1. Open PR file overlap detection
+        open_prs = [
+            {
+                "number": 390,
+                "title": "Spread Payoff Chart",
+                "files": [{"path": "src/robinhood_options_mobile/lib/widgets/spread_payoff_chart_widget.dart"}],
+            }
+        ]
+        overlaps = fp.check_open_pr_file_overlap(
+            ["src/robinhood_options_mobile/lib/widgets/spread_payoff_chart_widget.dart"],
+            open_prs=open_prs,
+        )
+        self.assertEqual(len(overlaps), 1)
+        self.assertEqual(overlaps[0]["pr"], 390)
+
+        # 2. Scoped invariants omit unrelated Cloud Functions rules for pure widget tasks
+        ui_invs = fp.build_applicable_invariants(
+            ["src/robinhood_options_mobile/lib/widgets/spread_payoff_chart_widget.dart"]
+        )
+        self.assertTrue(any("UI accessibility" in i for i in ui_invs))
+        self.assertFalse(any("Cloud Functions" in i for i in ui_invs))
+
+        fn_invs = fp.build_applicable_invariants(
+            ["src/robinhood_options_mobile/functions/src/gamma-exposure.ts"]
+        )
+        self.assertTrue(any("Cloud Functions" in i for i in fn_invs))
+        self.assertFalse(any("UI accessibility" in i for i in fn_invs))
+
+        # 3. Diff-only Critic prompt truncates oversized diffs safely
+        big_diff = "+line\n" * 5000
+        critic_prompt = fp.build_critic_diff_prompt(
+            title="Test",
+            criteria=["Works"],
+            target_files=["src/robinhood_options_mobile/lib/widgets/foo_widget.dart"],
+            diff_text=big_diff,
+            max_diff_chars=200,
+        )
+        self.assertIn("diff truncated at 200 chars", critic_prompt)
+        self.assertIn("avoid re-reading full multi-thousand-line files", critic_prompt)
+
+        # 4. External context staleness & closed-issue dedup
+        now = datetime(2026, 12, 19, 12, 0, tzinfo=timezone.utc)
+        fresh_digest = {
+            "developer_brief": {
+                "brief_date": (now - timedelta(days=2)).date().isoformat(),
+                "topics": [
+                    {"topic": "Interactive Multi-Leg Payoff Chart"},
+                    {"topic": "Intraday Agentic Trading Cron Cost Spike"},
+                ],
+            }
+        }
+        filtered = fp.filter_stale_context(
+            fresh_digest,
+            closed_issue_titles=["Interactive Multi-Leg Payoff Chart"],
+            max_age_days=14,
+            now=now,
+        )
+        remaining = [t["topic"] for t in filtered["developer_brief"]["topics"]]
+        self.assertEqual(remaining, ["Intraday Agentic Trading Cron Cost Spike"])
+
+        stale_digest = {
+            "developer_brief": {
+                "brief_date": (now - timedelta(days=30)).date().isoformat(),
+                "topics": [{"topic": "Old thread"}],
+            }
+        }
+        self.assertNotIn(
+            "developer_brief",
+            fp.filter_stale_context(stale_digest, max_age_days=14, now=now),
+        )
+
+        # 5. Failure-mode taxonomy
+        self.assertEqual(fp.classify_failure_reason(["RenderFlex overflowed"]), "widget_overflow")
+        self.assertEqual(fp.classify_failure_reason(["dart format failed"]), "format")
+        self.assertEqual(fp.classify_failure_reason(["dart analyze undefined_getter"]), "analyze")
+        self.assertEqual(fp.classify_failure_reason(["flutter test failed"]), "unit_test")
+        self.assertEqual(fp.classify_failure_reason(["missing screenshot"]), "ui_missing_runtime")
+        self.assertEqual(fp.classify_failure_reason(["PR closed without merging"]), "pr_rejected")
+        self.assertEqual(fp.classify_failure_reason(["balance masking violation"]), "critic_invariant")
+
     def test_pr_json_states_merged_open_and_closed_rejection(self):
         merged_proc = subprocess.CompletedProcess(
             args=["gh"],
