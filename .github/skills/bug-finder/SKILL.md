@@ -23,6 +23,7 @@ Optional parameters passed as text or key-value pairs:
 - `auto_pr`: `false` (default) or `true` — when `false`, always stop after local verification + annotated screenshots and ask before `git commit`, `git push`, `gh issue create`, or `gh pr create`.
 - `account`: `demo` (default), `paper`, or `both` — specifies which safe simulated account(s) to test (`BrokerageSource.demo` and/or `BrokerageSource.paper`). Never test on live brokerage accounts.
 - `max_fixes`: Maximum top-ranked bugs to fix/submit per run (convention: **`1`** — highest priority only; configurable up to cap **`3`**) to stay token-budget conscious and keep PRs small and reviewable.
+- `pr_strategy`: `per_bug` (default — 1 focused PR per fix for clean review and revert) or `batched` (groups small related P5 polish fixes into 1 PR).
 - `submit_issues`: `top` (default convention — files GitHub bug issue(s) for the selected top `max_fixes` bug(s) only), `all`, or `false` (always gated by `auto_pr=false` unless approved).
 - `budget_profile`: `eco` (default), `balanced`, or `max` — follows the same vendor-neutral tiering and hygiene rules as `software-factory`.
 - `focus`: Optional flow or area to prioritize (e.g., `"options"`, `"portfolio"`, `"action center"`, `"search"`, `"signals"`, `"investors"`, `"history"`, `"dark mode"`).
@@ -35,7 +36,7 @@ Optional parameters passed as text or key-value pairs:
 
 ## Safety & Privacy Gate (Non-Negotiable)
 
-1. **Simulated Accounts Only (`BrokerageSource.demo` / `BrokerageSource.paper`):** Verify the active account via `widget_inspector(get_widget_tree)` text (checking for `Demo • 5DM12345` or `PAPER` / `Paper Trading`, and absence of live brokerage account numbers) **before capturing any screenshot**. If a live account is active, switch to `Demo Account` or `Paper Trading` first. Never place live brokerage orders, never interact with real-account execution tickets, and never commit/attach screenshots containing personal account numbers, real balances, emails, or personal avatars. In Paper mode, keep all orders simulated and do not mutate real linked accounts.
+1. **Simulated Accounts Only (`BrokerageSource.demo` / `BrokerageSource.paper`):** Verify the active account via `widget_inspector(get_widget_tree)` text (checking for `Demo • 5DM12345` or `PAPER` / `Paper Trading`, and absence of live brokerage account numbers) **before capturing any screenshot**. If a live account is active, switch to `Demo Account` or `Paper Trading` first. Never place live brokerage orders, never interact with real-account execution tickets, and never commit/attach screenshots containing personal account numbers, real balances, emails, or personal avatars. Note: when signed in, **Paper Trading may still display your real photo avatar in the header** — verify and discard/mask before committing any Paper screenshot. In Paper mode, keep all orders simulated and do not mutate real linked accounts.
 2. **Never Mask Bugs with Silent Swallows:** Fix root causes (null guards with clear fallback UX, layout `Wrap`/`Expanded`/`FittedBox`, missing Demo fixtures, wrong state wiring). Never suppress exceptions with empty `catch (_) {}`.
 3. **Zero Plaintext Credentials & Invariant Compliance:** Every fix must obey the 7 core safety invariants in `AGENTS.md` (especially `SecureTokenStorage`, `FeatureAccessService`, `AccountStore.showBalances` masking, `RiskCircuitBreakerService`, and `320px` responsive layouts).
 4. **Budget Hygiene:** Read narrowly (`rg -n`, line ranges), run deterministic checks (`dart format`, `dart analyze <touched files>`, narrow `flutter test <impacted>.dart`) before Critic audit, and prefer `hot_reload` over full rebuilds.
@@ -77,6 +78,13 @@ Systematically navigate core user flows (prioritizing `focus` when provided), ca
 - **Investors:** Check all 4 top tabs (`Feed`, `Leaderboard`, `Groups` badge, `Traders`) for clipping or overflow.
 - **Profile / Settings:** Confirm zero personal PII in Demo/Paper screenshots.
 - **Paper Trading Mode (when `account=paper` or `both`):** Switch to `Paper Trading` via the account switcher, confirm the `PAPER` badge appears on order tickets and headers, verify simulated equity/option order entry flows (quote source isolation, bypassing live `RiskCircuitBreakerService` lockouts, and atomic fill/history updates), check Paper TP/SL exit context, and confirm Paper fills never touch live accounts.
+- **Auto-Trading in Paper Mode (when `account=paper` or `both`, or `focus=auto-trading`):** Never enable live brokerage auto-trading. In Paper mode only, inspect and test:
+  - Settings & eligibility alignment (`paperQuoteSource` selection, `AgenticTradingProvider.canScheduleBackgroundAutoTrading`, and config persistence isolation from profile updates).
+  - Live-quote BUY guard (`> 3%` deviation or quote-fetch failure blocks execution).
+  - Simulated Paper TP/SL exit monitoring (`monitorTakeProfitStopLoss` works with `account == null`, keeping exits simulated).
+  - Atomic Paper fills & duplicate-exit guard (`allowShort: false` on automated paper sells; no phantom shorts or mismatched duplicate rows per ticker).
+  - Authoritative sizing (`tradeQuantity` respected when `enableDynamicPositionSizing` is `false`; `RiskGuard` limits enforced).
+  - Proposal approval/rejection UI and retry behavior (only transient proposal failures retry; unknown outcomes never blindly resubmit).
 - **Visual Defect Checks:** Inspect every screenshot for red `ErrorWidget` screens, yellow/black `RenderFlex` overflow stripes, truncated/clipped/shrunk text, overlapping labels, faint contrast (check both light and dark when `theme=both`), missing/zero Demo data, and broken back navigation.
 - **Automated Widget-Tree Lint (optional fast pass):** Run `python3 .github/skills/bug-finder/scripts/lint_widget_tree.py <widget_tree.json>` against saved `widget_inspector(get_widget_tree)` output to flag raw enums (`LONG_CALL`, `RISK_OFF`), pluralization glitches (`1 positions`), missing thousand separators (`$28750`), and repeated adjacent labels before relying on visual inspection alone.
 
@@ -104,11 +112,11 @@ Log each finding with: severity, exact route/flow, reproduction steps, runtime e
    | 2 | P3 | … | … | screenshot / lint output | Deferred |
 
 5. **Select & submit the top `max_fixes` bug(s) (convention: top 1):**
-   - **Default convention:** Fix and submit **only the single #1 highest-priority bug** (`max_fixes=1`, `submit_issues=top`) per run so PRs stay focused, small, and easy to review. Override with `max_fixes=2..3` or `submit_issues=all|false` when desired.
-   - Save un-selected lower-priority findings to `.github/skills/bug-finder/deferred.md` (and remove entries once fixed).
+   - **Default convention:** Fix and submit **only the single #1 highest-priority bug** (`max_fixes=1`, `submit_issues=top`, `pr_strategy=per_bug`) per run so PRs stay focused, small, and easy to review. Override with `max_fixes=2..3`, `pr_strategy=batched`, or `submit_issues=all|false` when desired.
+   - **Conflict-free deferred tracking:** Do **not** edit `.github/skills/bug-finder/deferred.md` inside bug-fix PRs (it causes merge conflicts just like `CHANGELOG.md`). Instead, track deferred lower-priority items as GitHub issues labeled `bug-finder:backlog` (when approved or `auto_pr=true`) so they stay searchable and never conflict across concurrent PRs.
    - If `dry_run=true`: stop after printing the ranked table (and if `submit_issues=top` or `all` is approved, file GitHub bug issues using `--body-file` without editing code).
    - If `auto_pr=false` (default): ask for confirmation before filing GitHub issue(s), committing, pushing, or opening PR(s).
-   - If `auto_pr=true`: proceed end-to-end for the top `max_fixes` bug(s).
+   - If `auto_pr=true`: proceed end-to-end for the top `max_fixes` bug(s), following `pr_strategy`.
 
 ### Stage 4: Capture "Before" Evidence & Apply Minimal Fix
 1. Keep the raw clean **Demo Mode** screenshot in scratch as `before_raw.png` (verify zero PII before saving!).
