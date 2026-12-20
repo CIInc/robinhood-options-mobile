@@ -4,7 +4,7 @@ Compact index of validated specs, workflows, modes, entry points, and remaining 
 
 ## Safety & Navigation Gotchas
 - **Automated Trading entry point:** Tap `AutoTradeStatusBadgeWidget` (top-right countdown/avatar pill) to open **Automated Trading** in Paper mode — do **not** assume it is gated from the `PREVIEW` banner on `Signals`.
-- **PII warning:** `Investors → Traders` (`users_widget.dart`) displays live Firestore user names/emails/phone numbers even in Demo Mode. Never upload or attach screenshots from `Traders`.
+- **PII warning:** **Admin → Users** (`user_widget.dart` → `UsersWidget(isAdminView: true)`) displays live Firestore user emails/phone numbers for admins. Never upload or attach screenshots from **Admin → Users**. (`Investors → Traders` was fixed in PR `#488` to show only public profiles, and mock profiles in Demo Mode.)
 - **Driver navigation:** Use `finderType: "ByType", type: "BackButton"` instead of `PageBack`, and call `set_frame_sync(enabled: "false")` before tapping/scrolling animated screens.
 - **Asset hosting:** Push annotated screenshots to orphan branch `origin/bug-finder-assets` (never `main` or feature branches).
 
