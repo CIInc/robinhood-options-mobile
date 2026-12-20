@@ -890,6 +890,7 @@ class _AlertEditorPageState extends State<AlertEditorPage> {
                   decoration: const InputDecoration(
                     labelText: 'Smart Trigger Logic',
                     helperText: 'How conditions should be combined',
+                    helperMaxLines: 2,
                   ),
                   items: AlertLogic.values
                       .map((logic) => DropdownMenuItem(
