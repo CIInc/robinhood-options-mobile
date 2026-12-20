@@ -139,7 +139,8 @@ class _TimeSeriesChartState extends State<TimeSeriesChart> {
                 desiredMinTickCount: 6),
             tickFormatterSpec:
                 charts.BasicNumericTickFormatterSpec.fromNumberFormat(
-                    NumberFormat.compactSimpleCurrency()),
+              _selectMeasureAxisFormat(safeViewport, widget.seriesList),
+            ),
           ),
       secondaryMeasureAxis: widget.secondaryMeasureAxis,
       domainAxis: widget.domainAxis ??
@@ -271,6 +272,36 @@ class _TimeSeriesChartState extends State<TimeSeriesChart> {
     //widget.onSelected(selected);
   }
   */
+}
+
+/// Avoids duplicate rounded compact labels (e.g. two `$97.8K` ticks) when the
+/// plotted range is narrow relative to the compact `$0.1K` step.
+NumberFormat _selectMeasureAxisFormat(
+  charts.NumericExtents? viewport,
+  List<charts.Series<dynamic, DateTime>> seriesList,
+) {
+  double? minVal = viewport?.min.toDouble();
+  double? maxVal = viewport?.max.toDouble();
+  if (minVal == null || maxVal == null) {
+    for (final series in seriesList) {
+      for (var i = 0; i < series.data.length; i++) {
+        final raw = series.measureFn(i);
+        if (raw == null) continue;
+        final value = raw.toDouble();
+        if (!value.isFinite) continue;
+        minVal = minVal == null ? value : min(minVal, value);
+        maxVal = maxVal == null ? value : max(maxVal, value);
+      }
+    }
+  }
+  if (minVal != null && maxVal != null) {
+    final maxAbs = max(minVal.abs(), maxVal.abs());
+    final span = (maxVal - minVal).abs();
+    if (maxAbs >= 10000 && span > 0 && span < 1000) {
+      return NumberFormat.simpleCurrency(decimalDigits: 0);
+    }
+  }
+  return NumberFormat.compactSimpleCurrency();
 }
 
 String _rangeAnnotationLabel(String label, double value, bool showValue) {
