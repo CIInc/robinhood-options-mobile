@@ -4,6 +4,19 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.71.5] - 2026-12-20
+
+### Changed
+- chore(bug-finder): update PII warning to Admin Users ([#489](https://github.com/CIInc/robinhood-options-mobile/pull/489))
+- chore(bug-finder): add coverage ledger for validated workflows ([#487](https://github.com/CIInc/robinhood-options-mobile/pull/487))
+- chore(bug-finder): add doc-driven workflow and persistence testing ([#484](https://github.com/CIInc/robinhood-options-mobile/pull/484))
+
+### Fixed
+- fix(auto-trading): batched Paper workflow fixes (quote source, overflow, helper text, formatting) ([#491](https://github.com/CIInc/robinhood-options-mobile/pull/491))
+- fix(investors): restrict Traders tab to public profiles without PII ([#488](https://github.com/CIInc/robinhood-options-mobile/pull/488))
+- fix(auto-trading): read-only history detail and unclipped simplified chips ([#486](https://github.com/CIInc/robinhood-options-mobile/pull/486))
+- fix(auto-trading): format Trading Approvals totals with commas ([#483](https://github.com/CIInc/robinhood-options-mobile/pull/483))
+
 ## [0.71.4] - 2026-12-20
 
 ### Changed
