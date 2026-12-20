@@ -946,7 +946,9 @@ class _PortfolioChartWidgetState extends State<PortfolioChartWidget> {
                           ),
                         )),
                     Positioned(
-                      top: 0,
+                      top: (hasDistinctEquitySeries || hasMarketValueSeries)
+                          ? 34
+                          : 0,
                       right: 0,
                       child: IconButton(
                         icon: const Icon(Icons.fullscreen),
