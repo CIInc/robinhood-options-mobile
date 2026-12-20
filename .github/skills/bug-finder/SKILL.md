@@ -22,6 +22,7 @@ Optional parameters passed as text or key-value pairs:
   - In `autonomous` mode, completes the lifecycle end-to-end **only** when `auto_pr=true` is set (or no standing user rule forbids autonomous commits).
 - `auto_pr`: `false` (default) or `true` — when `false`, always stop after local verification + annotated screenshots and ask before `git commit`, `git push`, `gh issue create`, or `gh pr create`.
 - `account`: `demo` (default), `paper`, `both` (demo + paper), `live_readonly`, or `all` — specifies which account(s) to test (`BrokerageSource.demo`, `BrokerageSource.paper`, and/or read-only live brokerage accounts). Live accounts are **strictly read-only** (no orders, no auto-trading toggles, no destructive actions).
+- `min_fixes`: Minimum number of verified bugs to fix/submit before stopping (default: **`0`** — best-effort; must satisfy `0 <= min_fixes <= max_fixes`). While `fixes_submitted < min_fixes`, continue crawling uncovered flows and pulling eligible open `bug-finder:backlog` issues instead of stopping early after 1 fix (overrides `budget_profile=eco`'s preference for stopping at 1 PR). Never invent speculative or fake bugs to hit a quota: if both the crawl and eligible backlog are exhausted, stop cleanly and report why fewer than `min_fixes` were fixed.
 - `max_fixes`: Maximum top-ranked bugs to fix/submit per run (convention: **`1`** — highest priority only; configurable up to cap **`10`**) to stay token-budget conscious and keep PRs small and reviewable.
 - `pr_strategy`: `per_bug` (default — 1 focused PR per fix for clean review and revert) or `batched` (groups small related P5 polish fixes into 1 PR).
 - `submit_issues`: `top` (default convention — files GitHub bug issue(s) for the selected top `max_fixes` bug(s) only), `all`, or `false` (always gated by `auto_pr=false` unless approved).
@@ -115,10 +116,11 @@ Log each finding with: severity, exact route/flow, reproduction steps, runtime e
    | 1 | P1 | … | … | stack trace / screenshot | **Selected** |
    | 2 | P3 | … | … | screenshot / lint output | Deferred |
 
-5. **Select & submit the top `max_fixes` bug(s) (convention: top 1):**
-   - **Default convention:** Fix and submit **only the single #1 highest-priority bug** (`max_fixes=1`, `submit_issues=top`, `pr_strategy=per_bug`) per run so PRs stay focused, small, and easy to review. Override with `max_fixes=2..10`, `pr_strategy=batched`, or `submit_issues=all|false` when desired.
+5. **Select & submit between `min_fixes` and `max_fixes` bug(s) (convention: top 1):**
+   - **Default convention:** Fix and submit **only the single #1 highest-priority bug** (`min_fixes=0`, `max_fixes=1`, `submit_issues=top`, `pr_strategy=per_bug`) per run so PRs stay focused, small, and easy to review. Override with `max_fixes=2..10`, `min_fixes=1..max_fixes`, `pr_strategy=batched`, or `submit_issues=all|false` when desired.
+   - **Enforcing `min_fixes`:** When `min_fixes > 0`, do **not** stop after the first fix while `fixes_submitted < min_fixes` (even under `budget_profile=eco`). Continue crawling uncovered screens/tabs and pulling from eligible open `bug-finder:backlog` issues until `fixes_submitted >= min_fixes` or both the crawl and eligible backlog are exhausted. Never invent fake or low-signal cosmetic bugs to hit a quota — if exhausted early, stop cleanly and report the count completed and why.
    - **Conflict-free deferred tracking:** Track deferred lower-priority items as GitHub issues labeled `bug-finder:backlog` (when approved or `auto_pr=true`) so they stay searchable and never conflict across concurrent PRs.
-   - **Backlog fallback when no new bugs are found:** If the Stage 2 crawl finds **no new bugs** (or fewer than `max_fixes`), fill the remaining `max_fixes` slots from the highest-priority open `bug-finder:backlog` issues (skipping any that collide with open PRs). Re-verify each selected backlog issue on the running simulator before editing: if it no longer reproduces, comment with verification evidence and close it as already fixed instead of opening an empty PR; otherwise proceed through Stages 4–6 as normal with `Closes #<num>`.
+   - **Backlog fallback when no new bugs are found:** If the Stage 2 crawl finds **no new bugs** (or fewer than `max_fixes`), fill the remaining slots (required up to `min_fixes`, best-effort up to `max_fixes`) from the highest-priority open `bug-finder:backlog` issues (skipping any that collide with open PRs). Re-verify each selected backlog issue on the running simulator before editing: if it no longer reproduces, comment with verification evidence and close it as already fixed instead of opening an empty PR; otherwise proceed through Stages 4–6 as normal with `Closes #<num>`.
    - If `dry_run=true`: stop after printing the ranked table (and if `submit_issues=top` or `all` is approved, file GitHub bug issues using `--body-file` without editing code).
    - If `auto_pr=false` (default): ask for confirmation before filing GitHub issue(s), committing, pushing, or opening PR(s).
    - If `auto_pr=true`: proceed end-to-end for the top `max_fixes` bug(s), following `pr_strategy`.
@@ -212,5 +214,6 @@ To run `bug-finder` periodically while staying budget-conscious, create an Antig
   ```text
   /bug-finder mode=autonomous auto_pr=true max_fixes=1 budget_profile=eco
   ```
+  *(To require multiple fixes per run, add `min_fixes=3 max_fixes=3`.)*
 - **Prerequisites:** Keep the iOS Simulator booted with RealizeAlpha running in debug/driver mode (Demo Mode preferred). If no simulator is running when the schedule fires, the skill exits cleanly without spending credits.
 - **Human gate:** Never auto-merge bug-finder PRs; review the highlighted before/after screenshots and merge manually.
