@@ -94,7 +94,7 @@ Systematically navigate core user flows (prioritizing `focus` when provided), ca
 Log each finding with: severity, exact route/flow, reproduction steps, runtime error stack trace (if any), and scratch screenshot path.
 
 ### Stage 3: Collect, Deduplicate, Rank & Select Top Bug(s)
-1. **Collect all findings** from the Stage 2 crawl, `get_runtime_errors`, and `lint_widget_tree.py` into a single candidate list (including relevant items already tracked in `.github/skills/bug-finder/deferred.md`).
+1. **Collect all findings** from the Stage 2 crawl, `get_runtime_errors`, and `lint_widget_tree.py` into a single candidate list (including relevant open `bug-finder:backlog` GitHub issues).
 2. **Deduplicate & conflict-check** against open GitHub issues **and open PR file lists** so we never duplicate an issue or collide with concurrent PRs:
    ```bash
    gh issue list --state open --limit 30
@@ -116,7 +116,7 @@ Log each finding with: severity, exact route/flow, reproduction steps, runtime e
 
 5. **Select & submit the top `max_fixes` bug(s) (convention: top 1):**
    - **Default convention:** Fix and submit **only the single #1 highest-priority bug** (`max_fixes=1`, `submit_issues=top`, `pr_strategy=per_bug`) per run so PRs stay focused, small, and easy to review. Override with `max_fixes=2..10`, `pr_strategy=batched`, or `submit_issues=all|false` when desired.
-   - **Conflict-free deferred tracking:** Do **not** edit `.github/skills/bug-finder/deferred.md` inside bug-fix PRs (it causes merge conflicts just like `CHANGELOG.md`). Instead, track deferred lower-priority items as GitHub issues labeled `bug-finder:backlog` (when approved or `auto_pr=true`) so they stay searchable and never conflict across concurrent PRs.
+   - **Conflict-free deferred tracking:** Track deferred lower-priority items as GitHub issues labeled `bug-finder:backlog` (when approved or `auto_pr=true`) so they stay searchable and never conflict across concurrent PRs.
    - If `dry_run=true`: stop after printing the ranked table (and if `submit_issues=top` or `all` is approved, file GitHub bug issues using `--body-file` without editing code).
    - If `auto_pr=false` (default): ask for confirmation before filing GitHub issue(s), committing, pushing, or opening PR(s).
    - If `auto_pr=true`: proceed end-to-end for the top `max_fixes` bug(s), following `pr_strategy`.
