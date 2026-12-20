@@ -2259,7 +2259,9 @@ class _TradeSignalCardState extends State<_TradeSignalCard> {
                                     ],
                                   ],
                                 ),
-                                if (_instrumentName != null)
+                                if (_instrumentName != null &&
+                                    _instrumentName!.trim().toUpperCase() !=
+                                        symbol.trim().toUpperCase())
                                   Text(
                                     _instrumentName!,
                                     style: TextStyle(
