@@ -726,8 +726,9 @@ class _OptionPositionsWidgetState extends State<OptionPositionsWidget> {
       showBalances =
           Provider.of<AccountStore>(context, listen: false).showBalances;
     } catch (_) {}
+    final wholeCurrency = NumberFormat.simpleCurrency(decimalDigits: 0);
     final jumpText = showBalances
-        ? '+\$${top.currentScenario.marginJump.toStringAsFixed(0)}'
+        ? '+${wholeCurrency.format(top.currentScenario.marginJump)}'
         : '••••';
     final theme = Theme.of(context);
     final accent =
@@ -789,7 +790,7 @@ class _OptionPositionsWidgetState extends State<OptionPositionsWidget> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Pin-Cliff Radar · ${pinResults.length} spread(s) <= 3 DTE',
+                        'Pin-Cliff Radar · ${pinResults.length} ${pinResults.length == 1 ? 'spread' : 'spreads'} ≤ 3 DTE',
                         style: theme.textTheme.labelLarge?.copyWith(
                           fontWeight: FontWeight.bold,
                         ),
