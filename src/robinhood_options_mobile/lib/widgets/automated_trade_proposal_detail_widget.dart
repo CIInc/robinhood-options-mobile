@@ -420,7 +420,8 @@ class _AutomatedTradeProposalDetailWidgetState
                             const SizedBox(height: 2),
                             Text(
                               showBalances
-                                  ? '\$${_proposal.estimatedCost.toStringAsFixed(2)}'
+                                  ? NumberFormat.simpleCurrency()
+                                      .format(_proposal.estimatedCost)
                                   : masked,
                               style: TextStyle(
                                 fontSize: 18,

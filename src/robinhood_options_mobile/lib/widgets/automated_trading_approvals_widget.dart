@@ -324,7 +324,7 @@ class _AutomatedTradingApprovalsWidgetState
         Provider.of<AccountStore>(context, listen: false).showBalances;
     const masked = r'$••••••';
     final estimatedTotalLabel =
-        showBalances ? '\$${totalCost.toStringAsFixed(2)}' : masked;
+        showBalances ? NumberFormat.simpleCurrency().format(totalCost) : masked;
 
     final confirmed = await showDialog<bool>(
       context: context,
@@ -767,7 +767,8 @@ class _AutomatedTradingApprovalsWidgetState
                     context,
                     'Capital Impact',
                     showBalances
-                        ? '\$${totalCapital.toStringAsFixed(0)}'
+                        ? NumberFormat.simpleCurrency(decimalDigits: 0)
+                            .format(totalCapital)
                         : masked,
                     colorScheme.onSurface,
                   ),
@@ -1136,7 +1137,8 @@ class _AutomatedTradingApprovalsWidgetState
                     ),
                     Text(
                       showBalances
-                          ? '\$${proposal.estimatedCost.toStringAsFixed(2)}'
+                          ? NumberFormat.simpleCurrency()
+                              .format(proposal.estimatedCost)
                           : masked,
                       style: TextStyle(
                         fontSize: 14,
@@ -1461,7 +1463,8 @@ class _AutomatedTradingApprovalsWidgetState
                             if (price > 0 && qty is num)
                               Text(
                                 showBalances
-                                    ? '\$${(price * qty).toStringAsFixed(2)}'
+                                    ? NumberFormat.simpleCurrency()
+                                        .format(price * qty)
                                     : masked,
                                 style: const TextStyle(
                                     fontWeight: FontWeight.w600, fontSize: 13),
