@@ -296,6 +296,7 @@ void main() {
     testWidgets(
         'renders Pin-Cliff card, masks balances, blocks aggregate view, fits 320px',
         (tester) async {
+      final upcomingExp = DateTime.now().add(const Duration(days: 2));
       final pos = _spread(
         symbol: 'SPY',
         strategy: 'short_put_vertical',
@@ -305,18 +306,18 @@ void main() {
               optionType: 'put',
               positionType: 'short',
               strike: 600,
-              exp: exp2d),
+              exp: upcomingExp),
           _leg(
               id: 'l2',
               optionType: 'put',
               positionType: 'long',
               strike: 595,
-              exp: exp2d),
+              exp: upcomingExp),
         ],
         qty: 1,
       );
       final inst = _makeInstrument('SPY', 598.0);
-      final optInst = _makeOptionInst('SPY', 600.0, exp2d);
+      final optInst = _makeOptionInst('SPY', 600.0, upcomingExp);
       final accountStore = AccountStore()..toggleShowBalances();
       final analytics = _FakeAnalytics();
 
