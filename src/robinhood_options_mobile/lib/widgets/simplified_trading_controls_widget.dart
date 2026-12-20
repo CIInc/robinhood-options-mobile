@@ -138,7 +138,7 @@ class SimplifiedTradingControlsWidget extends StatelessWidget {
         ),
         const SizedBox(height: 10),
         SizedBox(
-          height: 209,
+          height: 220,
           child: ListView.builder(
             scrollDirection: Axis.horizontal,
             itemCount: StrategyArchetypes.curated.length,

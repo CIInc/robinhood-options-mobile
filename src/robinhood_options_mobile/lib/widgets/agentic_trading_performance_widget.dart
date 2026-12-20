@@ -472,7 +472,9 @@ class _AgenticTradingPerformanceWidgetState
                       ),
                       const SizedBox(height: 12),
                       Text(
-                        'No executed trades yet',
+                        allHistory.isEmpty
+                            ? 'No executed trades yet'
+                            : 'No executed trades for the selected filter',
                         style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.bold,

@@ -1,4 +1,5 @@
 import 'package:intl/intl.dart';
+import 'package:robinhood_options_mobile/enums.dart';
 import 'package:robinhood_options_mobile/model/account_store.dart';
 import 'package:robinhood_options_mobile/model/agentic_trading_config.dart';
 import 'package:robinhood_options_mobile/model/agentic_trading_provider.dart';
@@ -197,7 +198,7 @@ class AutoTradingReadinessService {
         id: 'oauth_token',
         title: 'Brokerage OAuth Token',
         subtitle:
-            '${selected.source.name} does not support live automated execution. Select Robinhood or Schwab.',
+            '${_brokerageDisplayName(selected.source)} does not support live automated execution. Select Robinhood, Schwab, or Public.com.',
         status: PreFlightCheckStatus.fail,
         remediationLabel: 'Switch Account',
         remediationType: PreFlightRemediationType.linkBrokerage,
@@ -216,6 +217,7 @@ class AutoTradingReadinessService {
   }) {
     final title =
         isLiveMode ? 'Brokerage OAuth Token' : 'Brokerage & Quote Session';
+    final sourceLabel = _brokerageDisplayName(user.source);
     final creds = user.oauth2Client?.credentials;
 
     if (creds != null) {
@@ -224,7 +226,7 @@ class AutoTradingReadinessService {
           id: 'oauth_token',
           title: title,
           subtitle:
-              '${user.source.name} session expired and cannot auto-refresh. Re-authenticate before proceeding.',
+              '$sourceLabel session expired and cannot auto-refresh. Re-authenticate before proceeding.',
           status: isLiveMode
               ? PreFlightCheckStatus.fail
               : PreFlightCheckStatus.warning,
@@ -236,8 +238,8 @@ class AutoTradingReadinessService {
         id: 'oauth_token',
         title: title,
         subtitle: creds.isExpired
-            ? '${user.source.name} token ready (will auto-refresh on next cycle).'
-            : '${user.source.name} OAuth session valid & active.',
+            ? '$sourceLabel token ready (will auto-refresh on next cycle).'
+            : '$sourceLabel OAuth session valid & active.',
         status: PreFlightCheckStatus.pass,
       );
     }
@@ -246,7 +248,7 @@ class AutoTradingReadinessService {
       return PreFlightCheckItem(
         id: 'oauth_token',
         title: title,
-        subtitle: '${user.source.name} credentials loaded & ready.',
+        subtitle: '$sourceLabel credentials loaded & ready.',
         status: PreFlightCheckStatus.pass,
       );
     }
@@ -255,7 +257,7 @@ class AutoTradingReadinessService {
       id: 'oauth_token',
       title: title,
       subtitle:
-          'Unable to verify active OAuth token for ${user.source.name}; reconnect if requests fail.',
+          'Unable to verify active OAuth token for $sourceLabel; reconnect if requests fail.',
       status: PreFlightCheckStatus.warning,
       remediationLabel: 'Reconnect',
       remediationType: PreFlightRemediationType.linkBrokerage,
@@ -431,7 +433,7 @@ class AutoTradingReadinessService {
         id: 'background_execution',
         title: 'Background Task & Battery',
         subtitle:
-            '${readiness.platform.toUpperCase()} background scheduler & battery permissions ready.',
+            '${_platformDisplayName(readiness.platform)} background scheduler & battery permissions ready.',
         status: PreFlightCheckStatus.pass,
       );
     }
@@ -492,4 +494,23 @@ class AutoTradingReadinessService {
         );
     }
   }
+
+  static String _brokerageDisplayName(BrokerageSource source) =>
+      switch (source) {
+        BrokerageSource.robinhood => 'Robinhood',
+        BrokerageSource.schwab => 'Schwab',
+        BrokerageSource.public => 'Public.com',
+        BrokerageSource.fidelity => 'Fidelity',
+        BrokerageSource.paper => 'Paper',
+        BrokerageSource.demo => 'Demo',
+        BrokerageSource.plaid => 'Plaid',
+      };
+
+  static String _platformDisplayName(String platform) =>
+      switch (platform.toLowerCase()) {
+        'ios' => 'iOS',
+        'android' => 'Android',
+        'macos' => 'macOS',
+        _ => platform.toUpperCase(),
+      };
 }
