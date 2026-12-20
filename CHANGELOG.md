@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.71.6] - 2026-12-20
+
+### Fixed
+- fix(auto-trading): batched Round 4 full-depth fixes (currency commas, pluralization, dark contrast) ([#497](https://github.com/CIInc/robinhood-options-mobile/pull/497))
+- fix(auto-trading): batched Round 3 full-depth fixes (helperMaxLines, dark contrast, 320px wrap) ([#495](https://github.com/CIInc/robinhood-options-mobile/pull/495))
+- fix(auto-trading): batched Round 2 fixes (strategy badges, backtesting, journal labels) ([#493](https://github.com/CIInc/robinhood-options-mobile/pull/493))
+
 ## [0.71.5] - 2026-12-20
 
 ### Changed
