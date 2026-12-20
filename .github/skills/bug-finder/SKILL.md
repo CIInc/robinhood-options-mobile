@@ -21,7 +21,9 @@ Optional parameters passed as text or key-value pairs:
   - In `interactive` mode, discovers bugs, applies and verifies the top fix(es) locally, and asks for user confirmation before committing, pushing, opening issues, or creating PRs.
   - In `autonomous` mode, completes the lifecycle end-to-end **only** when `auto_pr=true` is set (or no standing user rule forbids autonomous commits).
 - `auto_pr`: `false` (default) or `true` — when `false`, always stop after local verification + annotated screenshots and ask before `git commit`, `git push`, `gh issue create`, or `gh pr create`.
-- `max_fixes`: Maximum bugs fixed per run (default: `1`, cap: `3`) to stay token-budget conscious.
+- `account`: `demo` (default), `paper`, or `both` — specifies which safe simulated account(s) to test (`BrokerageSource.demo` and/or `BrokerageSource.paper`). Never test on live brokerage accounts.
+- `max_fixes`: Maximum top-ranked bugs to fix/submit per run (convention: **`1`** — highest priority only; configurable up to cap **`3`**) to stay token-budget conscious and keep PRs small and reviewable.
+- `submit_issues`: `top` (default convention — files GitHub bug issue(s) for the selected top `max_fixes` bug(s) only), `all`, or `false` (always gated by `auto_pr=false` unless approved).
 - `budget_profile`: `eco` (default), `balanced`, or `max` — follows the same vendor-neutral tiering and hygiene rules as `software-factory`.
 - `focus`: Optional flow or area to prioritize (e.g., `"options"`, `"portfolio"`, `"action center"`, `"search"`, `"signals"`, `"investors"`, `"history"`, `"dark mode"`).
 - `theme`: `current` (default), `light`, `dark`, or `both` — when `both`, re-checks key screens in light and dark mode to catch contrast defects.
@@ -33,7 +35,7 @@ Optional parameters passed as text or key-value pairs:
 
 ## Safety & Privacy Gate (Non-Negotiable)
 
-1. **Demo Mode Only (`BrokerageSource.demo`):** Verify the active account via `widget_inspector(get_widget_tree)` text (checking for `Demo • 5DM12345` or absence of live brokerage account numbers) **before capturing any screenshot**. If a live account is active, switch to `Demo Account` first. Never place live brokerage orders, never interact with real-account execution tickets, and never commit/attach screenshots containing personal account numbers, real balances, emails, or personal avatars.
+1. **Simulated Accounts Only (`BrokerageSource.demo` / `BrokerageSource.paper`):** Verify the active account via `widget_inspector(get_widget_tree)` text (checking for `Demo • 5DM12345` or `PAPER` / `Paper Trading`, and absence of live brokerage account numbers) **before capturing any screenshot**. If a live account is active, switch to `Demo Account` or `Paper Trading` first. Never place live brokerage orders, never interact with real-account execution tickets, and never commit/attach screenshots containing personal account numbers, real balances, emails, or personal avatars. In Paper mode, keep all orders simulated and do not mutate real linked accounts.
 2. **Never Mask Bugs with Silent Swallows:** Fix root causes (null guards with clear fallback UX, layout `Wrap`/`Expanded`/`FittedBox`, missing Demo fixtures, wrong state wiring). Never suppress exceptions with empty `catch (_) {}`.
 3. **Zero Plaintext Credentials & Invariant Compliance:** Every fix must obey the 7 core safety invariants in `AGENTS.md` (especially `SecureTokenStorage`, `FeatureAccessService`, `AccountStore.showBalances` masking, `RiskCircuitBreakerService`, and `320px` responsive layouts).
 4. **Budget Hygiene:** Read narrowly (`rg -n`, line ranges), run deterministic checks (`dart format`, `dart analyze <touched files>`, narrow `flutter test <impacted>.dart`) before Critic audit, and prefer `hot_reload` over full rebuilds.
@@ -58,7 +60,7 @@ Optional parameters passed as text or key-value pairs:
    - `dtd(command: "listDtdUris")` → `dtd(command: "connect", uri: ...)` → `dtd(command: "listConnectedApps")`
    - Call `flutter_driver_command(command: "set_frame_sync", enabled: "false")` so continuous home-screen animations do not stall driver commands.
    - Call `get_runtime_errors(clearRuntimeErrors: true)` to establish a clean baseline.
-3. **Verify Demo Mode before any screenshot:** Use `widget_inspector(command: "get_widget_tree", summaryOnly: true)` and inspect text previews for `Demo • 5DM12345` (never print live account balances). If a live account is active, tap the account switcher and select `Demo Account` first.
+3. **Verify Simulated Account before any screenshot:** Use `widget_inspector(command: "get_widget_tree", summaryOnly: true)` and inspect text previews for `Demo • 5DM12345` or `Paper Trading` / `PAPER` (never print live account balances). If a live account is active, tap the account switcher and select `Demo Account` or `Paper Trading` matching `account` first.
 
 #### Flutter Driver Navigation Gotchas
 - Prefer `finderType: "ByType", type: "BackButton"` over `PageBack` — `PageBack` times out on screens using `SliverAppBar` or custom leading buttons.
@@ -73,27 +75,40 @@ Systematically navigate core user flows (prioritizing `focus` when provided), ca
 - **Search:** Verify `Macro Market State` card (truncation, raw enums, loading indicator, guidance text) and search bar flow.
 - **Signals:** Check Pro Preview banner copy, card subtitles, duplicate labels, and filter chips.
 - **Investors:** Check all 4 top tabs (`Feed`, `Leaderboard`, `Groups` badge, `Traders`) for clipping or overflow.
-- **Profile / Settings:** Confirm zero personal PII in Demo Mode.
+- **Profile / Settings:** Confirm zero personal PII in Demo/Paper screenshots.
+- **Paper Trading Mode (when `account=paper` or `both`):** Switch to `Paper Trading` via the account switcher, confirm the `PAPER` badge appears on order tickets and headers, verify simulated equity/option order entry flows (quote source isolation, bypassing live `RiskCircuitBreakerService` lockouts, and atomic fill/history updates), check Paper TP/SL exit context, and confirm Paper fills never touch live accounts.
 - **Visual Defect Checks:** Inspect every screenshot for red `ErrorWidget` screens, yellow/black `RenderFlex` overflow stripes, truncated/clipped/shrunk text, overlapping labels, faint contrast (check both light and dark when `theme=both`), missing/zero Demo data, and broken back navigation.
 - **Automated Widget-Tree Lint (optional fast pass):** Run `python3 .github/skills/bug-finder/scripts/lint_widget_tree.py <widget_tree.json>` against saved `widget_inspector(get_widget_tree)` output to flag raw enums (`LONG_CALL`, `RISK_OFF`), pluralization glitches (`1 positions`), missing thousand separators (`$28750`), and repeated adjacent labels before relying on visual inspection alone.
 
 Log each finding with: severity, exact route/flow, reproduction steps, runtime error stack trace (if any), and scratch screenshot path.
 
-### Stage 3: Triage, Deduplicate & Rank
-1. Check open GitHub issues **and open PR file lists** to avoid duplicating issues or creating merge conflicts with concurrent PRs:
+### Stage 3: Collect, Deduplicate, Rank & Select Top Bug(s)
+1. **Collect all findings** from the Stage 2 crawl, `get_runtime_errors`, and `lint_widget_tree.py` into a single candidate list (including relevant items already tracked in `.github/skills/bug-finder/deferred.md`).
+2. **Deduplicate & conflict-check** against open GitHub issues **and open PR file lists** so we never duplicate an issue or collide with concurrent PRs:
    ```bash
    gh issue list --state open --limit 30
    gh pr list --state open --json number,title,files
    ```
-   Skip any bug whose target file(s) are already being edited in an open PR.
-2. Check `.github/skills/bug-finder/deferred.md` so lower-severity polish bugs aren't silently lost or endlessly rediscovered across `eco` runs.
-3. Rank reproducible bugs by severity:
-   1. Crash / red `ErrorWidget` / runtime exception (`setState during build`, null-check error)
-   2. Broken core navigation or dead tap target
-   3. `RenderFlex` overflow / clipped or unreadable UI
-   4. Missing/wrong Demo data (`$0.00` values, empty states where data should exist)
-   5. Visual polish / contrast / balance-masking leak / accessibility (`Semantics`) defect
-4. Select the top `max_fixes` bug(s). Record any remaining lower-severity findings in `.github/skills/bug-finder/deferred.md` (and remove entries once fixed). If `dry_run=true`, report the ranked findings and exit without modifying files.
+   Skip any bug that matches an open issue or whose target file(s) are already being edited in an open PR.
+3. **Rank every candidate by priority** using severity first, then user visibility and blast radius:
+   1. **P1 — Crash / Runtime Exception:** Red `ErrorWidget`, `setState during build`, null-check crash
+   2. **P2 — Broken Flow:** Dead tap target, broken navigation, order/sheet failure
+   3. **P3 — Layout / Readability:** `RenderFlex` overflow, clipped/truncated text, raw enum labels
+   4. **P4 — Data / Fixture Defect:** `$0.00` synthetic values, stale Demo dates leaving default filters empty
+   5. **P5 — Visual / A11y Polish:** Contrast nudge, missing thousand separators, pluralization, duplicate labels, `Semantics`
+4. **Present a ranked Priority Table** before acting (so the user can inspect the full batch at a glance):
+
+   | Rank | Priority | Area / Route | Bug Summary | Evidence | Status |
+   | --- | --- | --- | --- | --- | --- |
+   | 1 | P1 | … | … | stack trace / screenshot | **Selected** |
+   | 2 | P3 | … | … | screenshot / lint output | Deferred |
+
+5. **Select & submit the top `max_fixes` bug(s) (convention: top 1):**
+   - **Default convention:** Fix and submit **only the single #1 highest-priority bug** (`max_fixes=1`, `submit_issues=top`) per run so PRs stay focused, small, and easy to review. Override with `max_fixes=2..3` or `submit_issues=all|false` when desired.
+   - Save un-selected lower-priority findings to `.github/skills/bug-finder/deferred.md` (and remove entries once fixed).
+   - If `dry_run=true`: stop after printing the ranked table (and if `submit_issues=top` or `all` is approved, file GitHub bug issues using `--body-file` without editing code).
+   - If `auto_pr=false` (default): ask for confirmation before filing GitHub issue(s), committing, pushing, or opening PR(s).
+   - If `auto_pr=true`: proceed end-to-end for the top `max_fixes` bug(s).
 
 ### Stage 4: Capture "Before" Evidence & Apply Minimal Fix
 1. Keep the raw clean **Demo Mode** screenshot in scratch as `before_raw.png` (verify zero PII before saving!).
