@@ -349,10 +349,14 @@ class _InstrumentHistoricalPositionsWidgetState
               ),
               const SizedBox(width: 8),
               Text(
-                '${isSpreadProfitable ? "+" : ""}${formatCurrency.format(spread)} (${formatPercentage.format(spreadPct)})',
+                '${spread > 0 ? "+" : ""}${formatCurrency.format(spread)} (${formatPercentage.format(spreadPct)})',
                 style: theme.textTheme.labelMedium?.copyWith(
                   fontWeight: FontWeight.bold,
-                  color: isSpreadProfitable ? Colors.green : Colors.red,
+                  color: spread == 0
+                      ? theme.colorScheme.onSurfaceVariant
+                      : spread > 0
+                          ? Colors.green
+                          : Colors.red,
                 ),
               ),
             ],
