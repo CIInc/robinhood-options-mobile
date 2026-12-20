@@ -1096,6 +1096,7 @@ class BacktestRunTabState extends State<BacktestRunTab> {
                     initiallyExpanded: true,
                     children: [
                       Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Expanded(
                             child: _buildTextField(
