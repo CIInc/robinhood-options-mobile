@@ -455,6 +455,10 @@ RealizeAlpha organizes its software factory capabilities into modular skills loc
 - **Location**: [`.github/skills/software-implementation/SKILL.md`](../.github/skills/software-implementation/SKILL.md)
 - **Role**: Single-item focused implementation engine. Executes the 5-stage Maker-Verifier-Critic loop, self-healing quality gates, invariant audits, and Dual-Mode git lifecycle.
 
+### 3. `bug-finder`
+- **Location**: [`.github/skills/bug-finder/SKILL.md`](../.github/skills/bug-finder/SKILL.md)
+- **Role**: Autonomous **Simulator E2E Explorer & Auto-Fix** skill. Connects to the running simulator/device via `flutter_dart-mcp-server` in **Demo Mode**, crawls core flows to discover crashes, overflows, broken navigation, Demo data issues, and visual defects, applies a minimal root-cause fix + regression test, verifies live via `hot_reload`, and opens a PR with **Before / After** screenshots (designed for scheduled `/automation` runs with `budget_profile=eco` and `max_fixes=1`).
+
 ### 3. `software-ideation`
 - **Location**: [`.github/skills/software-ideation/SKILL.md`](../.github/skills/software-ideation/SKILL.md)
 - **Role**: Discovers, shapes, and ranks candidate roadmap proposals by cross-referencing `ROADMAP.md` and GitHub issues. Evaluates proposals against the **Software Factory Readiness Rubric** (bounded scope, testable without external live credentials, adheres to 7 safety invariants).

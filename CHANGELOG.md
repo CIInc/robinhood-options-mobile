@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- **Bug Finder Simulator E2E Skill ([docs](docs/software-factory.md)):** Added `.github/skills/bug-finder/SKILL.md` defining an autonomous 6-stage Demo-Mode simulator explorer and auto-fix loop using `flutter_dart-mcp-server` (`dtd`, `flutter_driver_command`, `get_runtime_errors`, `hot_reload`) and `xcrun simctl io screenshot` to discover crashes, overflows, broken flows, Demo data issues, and visual defects, apply minimal fixes with regression tests, and open PRs with side-by-side **Before / After** screenshots (compatible with scheduled `/automation` runs and `budget_profile=eco`).
+
 ## [0.71.0] - 2026-12-19
 
 ### Added
