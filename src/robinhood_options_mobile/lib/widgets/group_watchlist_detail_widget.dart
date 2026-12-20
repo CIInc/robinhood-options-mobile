@@ -1048,10 +1048,8 @@ class _GroupWatchlistDetailWidgetState
             children: [
               Text(
                 label,
-                style: Theme.of(context)
-                    .textTheme
-                    .labelSmall
-                    ?.copyWith(color: Colors.grey[600]),
+                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant),
               ),
               const SizedBox(height: 4),
               Text(
@@ -1097,10 +1095,8 @@ class _GroupWatchlistDetailWidgetState
           const SizedBox(height: 16),
           Text(
             'Loading $section...',
-            style: Theme.of(context)
-                .textTheme
-                .bodyMedium
-                ?.copyWith(color: Colors.grey[600]),
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant),
           ),
         ],
       ),
@@ -1136,7 +1132,7 @@ class _GroupWatchlistDetailWidgetState
               error,
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: Colors.grey[600],
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
             ),
             const SizedBox(height: 24),
@@ -1670,7 +1666,7 @@ class _GroupWatchlistDetailWidgetState
       Text(
         'Manage who has access to this watchlist',
         style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: Colors.grey[600],
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
             ),
       ),
       const SizedBox(height: 16),
@@ -1821,7 +1817,7 @@ class _GroupWatchlistDetailWidgetState
               Text(
                 description,
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: Colors.grey[600],
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
               ),
             ],
@@ -1878,7 +1874,7 @@ class _GroupWatchlistDetailWidgetState
         Text(
           'Manage this watchlist',
           style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: Colors.grey[600],
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),
         ),
         const SizedBox(height: 16),
