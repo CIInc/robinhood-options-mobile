@@ -3955,8 +3955,13 @@ class DemoService implements IBrokerageService {
       BrokerageUser user, OptionHistoricalsStore store, List<String> ids,
       {Bounds chartBoundsFilter = Bounds.regular,
       ChartDateSpan chartDateSpanFilter = ChartDateSpan.day}) async {
-    final historicals =
-        _generateMockOptionHistoricals(chartDateSpanFilter, chartBoundsFilter);
+    final historicals = await Future<OptionHistoricals>.delayed(
+      Duration.zero,
+      () => _generateMockOptionHistoricals(
+        chartDateSpanFilter,
+        chartBoundsFilter,
+      ),
+    );
     store.addOrUpdate(historicals);
     return historicals;
   }
