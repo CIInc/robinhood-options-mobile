@@ -523,5 +523,31 @@ void main() {
             DateTime.now().difference(order.createdAt!).inDays, lessThan(30));
       }
     });
+
+    test('streamDividends anchors newest dividend within last 30 days',
+        () async {
+      final instrumentStore = InstrumentStore();
+      final dividends =
+          await demoService.streamDividends(demoUser, instrumentStore).last;
+      expect(dividends, isNotEmpty);
+      final newest = dividends
+          .map((d) => DateTime.tryParse('${(d as Map)['record_date'] ?? ''}'))
+          .whereType<DateTime>()
+          .reduce((a, b) => a.isAfter(b) ? a : b);
+      expect(DateTime.now().difference(newest).inDays, lessThan(30));
+    });
+
+    test('streamInterests anchors newest interest payment within last 30 days',
+        () async {
+      final instrumentStore = InstrumentStore();
+      final interests =
+          await demoService.streamInterests(demoUser, instrumentStore).last;
+      expect(interests, isNotEmpty);
+      final newest = interests
+          .map((i) => DateTime.tryParse('${(i as Map)['pay_date'] ?? ''}'))
+          .whereType<DateTime>()
+          .reduce((a, b) => a.isAfter(b) ? a : b);
+      expect(DateTime.now().difference(newest).inDays, lessThan(30));
+    });
   });
 }
