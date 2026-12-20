@@ -4,6 +4,24 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.71.4] - 2026-12-20
+
+### Changed
+- chore(bug-finder): require before/after screenshots for all UI PRs ([#477](https://github.com/CIInc/robinhood-options-mobile/pull/477))
+
+### Fixed
+- fix(auto-trading): singular labels, neutral P&L chart, and DRIP controller dispose ([#481](https://github.com/CIInc/robinhood-options-mobile/pull/481))
+- fix(auto-trading): singular share/trade copy and DRIP row overflow ([#479](https://github.com/CIInc/robinhood-options-mobile/pull/479))
+- fix(auto-trading): format remaining RISK_OFF copy as Risk-Off ([#476](https://github.com/CIInc/robinhood-options-mobile/pull/476))
+- fix(auto-trading-settings): format RISK_OFF copy, 1-share plural, and wrap ([#474](https://github.com/CIInc/robinhood-options-mobile/pull/474))
+- fix(auto-trading): guard ATR pct divide-by-zero, overflow, and 1-share copy ([#472](https://github.com/CIInc/robinhood-options-mobile/pull/472))
+- fix(auto-trading): style neutral expectancy and break-even P&L neutrally ([#470](https://github.com/CIInc/robinhood-options-mobile/pull/470))
+- fix(auto-trading): mask Estimated Total in batch-approve dialog ([#468](https://github.com/CIInc/robinhood-options-mobile/pull/468))
+- fix(signals): render flat 0.00% change and P&L in neutral grey ([#466](https://github.com/CIInc/robinhood-options-mobile/pull/466))
+- fix(whale-watch): style neutral 0.00 flow scores without misleading + sign ([#464](https://github.com/CIInc/robinhood-options-mobile/pull/464))
+- fix(gex): prevent C/P ratio truncation on GEX Leaders rows ([#462](https://github.com/CIInc/robinhood-options-mobile/pull/462))
+- fix(carry-trade): format macro climate label and space pair metrics ([#460](https://github.com/CIInc/robinhood-options-mobile/pull/460))
+
 ## [0.71.3] - 2026-12-20
 
 ### Changed
