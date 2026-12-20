@@ -126,7 +126,7 @@ class _AutomatedTradeProposalDetailWidgetState
         content: Text(
           'This will submit a '
           '${provider.config.paperTradingMode ? 'paper ' : 'live '}'
-          '${_proposal.action.name.toUpperCase()} order for ${_proposal.quantity} shares of '
+          '${_proposal.action.name.toUpperCase()} order for ${_proposal.quantity} ${_proposal.quantity == 1 ? 'share' : 'shares'} of '
           '${_proposal.symbol} at approx. \$${_proposal.price.toStringAsFixed(2)}.\n\n'
           'Are you sure you want to proceed?',
         ),
@@ -400,7 +400,7 @@ class _AutomatedTradeProposalDetailWidgetState
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              '${_proposal.quantity} shares @ \$${_proposal.price.toStringAsFixed(2)}',
+                              '${_proposal.quantity} ${_proposal.quantity == 1 ? 'share' : 'shares'} @ \$${_proposal.price.toStringAsFixed(2)}',
                               style: const TextStyle(
                                 fontSize: 16,
                                 fontWeight: FontWeight.w600,
@@ -739,13 +739,18 @@ class _AutomatedTradeProposalDetailWidgetState
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text(
-                            'Adaptive Stop Loss (${_proposal.atrStopMultiplier ?? 1.5}x ATR)',
-                            style: theme.textTheme.bodyMedium,
+                          Flexible(
+                            child: Text(
+                              'Adaptive Stop Loss (${_proposal.atrStopMultiplier ?? 1.5}x ATR)',
+                              style: theme.textTheme.bodyMedium,
+                            ),
                           ),
+                          const SizedBox(width: 8),
                           Text(
                             _proposal.atrStopPrice != null
-                                ? '\$${_proposal.atrStopPrice!.toStringAsFixed(2)} (-${((_proposal.price - _proposal.atrStopPrice!) / _proposal.price * 100).toStringAsFixed(1)}%)'
+                                ? (_proposal.price > 0
+                                    ? '\$${_proposal.atrStopPrice!.toStringAsFixed(2)} (-${((_proposal.price - _proposal.atrStopPrice!) / _proposal.price * 100).toStringAsFixed(1)}%)'
+                                    : '\$${_proposal.atrStopPrice!.toStringAsFixed(2)}')
                                 : 'N/A',
                             style: const TextStyle(
                               fontWeight: FontWeight.bold,
@@ -758,13 +763,18 @@ class _AutomatedTradeProposalDetailWidgetState
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text(
-                            'Dynamic Profit Target (${_proposal.atrProfitMultiplier ?? 3.0}x ATR)',
-                            style: theme.textTheme.bodyMedium,
+                          Flexible(
+                            child: Text(
+                              'Dynamic Profit Target (${_proposal.atrProfitMultiplier ?? 3.0}x ATR)',
+                              style: theme.textTheme.bodyMedium,
+                            ),
                           ),
+                          const SizedBox(width: 8),
                           Text(
                             _proposal.atrTargetPrice != null
-                                ? '\$${_proposal.atrTargetPrice!.toStringAsFixed(2)} (+${((_proposal.atrTargetPrice! - _proposal.price) / _proposal.price * 100).toStringAsFixed(1)}%)'
+                                ? (_proposal.price > 0
+                                    ? '\$${_proposal.atrTargetPrice!.toStringAsFixed(2)} (+${((_proposal.atrTargetPrice! - _proposal.price) / _proposal.price * 100).toStringAsFixed(1)}%)'
+                                    : '\$${_proposal.atrTargetPrice!.toStringAsFixed(2)}')
                                 : 'N/A',
                             style: const TextStyle(
                               fontWeight: FontWeight.bold,
