@@ -91,6 +91,26 @@ void main() {
       expect(optHist.bounds, equals(convertChartBoundsFilter(Bounds.regular)));
     });
 
+    test(
+        'getOptionHistoricals does not notify store synchronously during build',
+        () async {
+      final store = OptionHistoricalsStore();
+      var notifyCount = 0;
+      store.addListener(() => notifyCount++);
+
+      final future = demoService.getOptionHistoricals(
+        demoUser,
+        store,
+        ['demo-opt-id'],
+        chartDateSpanFilter: ChartDateSpan.day,
+        chartBoundsFilter: Bounds.regular,
+      );
+
+      expect(notifyCount, equals(0));
+      await future;
+      expect(notifyCount, equals(1));
+    });
+
     test('getOptionChains generates dynamic Friday expirations and symbol',
         () async {
       final chain = await demoService.getOptionChains(demoUser, 'SPY');
