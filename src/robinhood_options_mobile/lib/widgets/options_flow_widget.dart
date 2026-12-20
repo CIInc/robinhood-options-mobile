@@ -104,7 +104,7 @@ class _OptionsFlowWidgetState extends State<OptionsFlowWidget> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Options Flow Analysis'),
+        title: const Text('Options Flow'),
         actions: [
           IconButton(
             icon: const Icon(Icons.menu_book_outlined),
