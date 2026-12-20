@@ -123,6 +123,7 @@ class _OptionDefensePlaybookWidgetState
     final theme = Theme.of(context);
     final threat = _playbook.threat;
 
+    final isDark = theme.brightness == Brightness.dark;
     Color threatPrimaryColor;
     Color threatContainerColor;
     Color onThreatContainerColor;
@@ -131,27 +132,38 @@ class _OptionDefensePlaybookWidgetState
     switch (threat.level) {
       case OptionDefenseThreatLevel.critical:
         threatPrimaryColor = Colors.red.shade700;
-        threatContainerColor = Colors.red.shade900.withValues(alpha: 0.25);
-        onThreatContainerColor = Colors.red.shade200;
+        threatContainerColor = isDark
+            ? Colors.red.shade900.withValues(alpha: 0.25)
+            : Colors.red.shade50;
+        onThreatContainerColor =
+            isDark ? Colors.red.shade200 : Colors.red.shade900;
         threatIcon = Icons.error_rounded;
         break;
       case OptionDefenseThreatLevel.breached:
         threatPrimaryColor = Colors.deepOrange.shade600;
-        threatContainerColor =
-            Colors.deepOrange.shade900.withValues(alpha: 0.25);
-        onThreatContainerColor = Colors.deepOrange.shade200;
+        threatContainerColor = isDark
+            ? Colors.deepOrange.shade900.withValues(alpha: 0.25)
+            : Colors.deepOrange.shade50;
+        onThreatContainerColor =
+            isDark ? Colors.deepOrange.shade200 : Colors.deepOrange.shade900;
         threatIcon = Icons.warning_rounded;
         break;
       case OptionDefenseThreatLevel.caution:
         threatPrimaryColor = Colors.amber.shade700;
-        threatContainerColor = Colors.amber.shade900.withValues(alpha: 0.25);
-        onThreatContainerColor = Colors.amber.shade200;
+        threatContainerColor = isDark
+            ? Colors.amber.shade900.withValues(alpha: 0.25)
+            : Colors.amber.shade50;
+        onThreatContainerColor =
+            isDark ? Colors.amber.shade200 : Colors.amber.shade900;
         threatIcon = Icons.report_problem_rounded;
         break;
       case OptionDefenseThreatLevel.safe:
-        threatPrimaryColor = Colors.green.shade600;
-        threatContainerColor = Colors.green.shade900.withValues(alpha: 0.25);
-        onThreatContainerColor = Colors.green.shade200;
+        threatPrimaryColor = Colors.green.shade700;
+        threatContainerColor = isDark
+            ? Colors.green.shade900.withValues(alpha: 0.25)
+            : Colors.green.shade50;
+        onThreatContainerColor =
+            isDark ? Colors.green.shade200 : Colors.green.shade900;
         threatIcon = Icons.shield_rounded;
         break;
     }
