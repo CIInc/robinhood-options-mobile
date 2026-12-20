@@ -2088,7 +2088,9 @@ class _AgenticTradingPerformanceWidgetState
         domainFn: (PnLData pnl, _) => pnl.timestamp,
         measureFn: (PnLData pnl, _) => pnl.amount,
         colorFn: (_, __) => charts.ColorUtil.fromDartColor(
-          cumulativePnL >= 0 ? Colors.green : Colors.red,
+          cumulativePnL.abs() < 0.005
+              ? Theme.of(context).colorScheme.outline
+              : (cumulativePnL > 0 ? Colors.green : Colors.red),
         ),
       ),
     ];

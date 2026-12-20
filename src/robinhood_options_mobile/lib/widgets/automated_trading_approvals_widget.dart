@@ -329,9 +329,9 @@ class _AutomatedTradingApprovalsWidgetState
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogCtx) => AlertDialog(
-        title: Text('Approve $count Proposals?'),
+        title: Text('Approve $count ${count == 1 ? 'Proposal' : 'Proposals'}?'),
         content: Text(
-          'This will execute $count orders sequentially '
+          'This will execute $count ${count == 1 ? 'order' : 'orders'} sequentially '
           '(${provider.config.paperTradingMode ? "Paper Simulation" : "Live Broker"})\n'
           'Estimated Total: $estimatedTotalLabel\n\n'
           r'Each order undergoes live-quote validation (> 3% deviation guard) and buying power verification.',
