@@ -138,7 +138,7 @@ Log each finding with: severity, exact route/flow, reproduction steps, runtime e
      /usr/bin/swift -module-cache-path /tmp/swift-module-cache \
        .github/skills/bug-finder/scripts/annotate_screenshot.swift \
        --input <scratch>/before_raw.png \
-       --output docs/images/bug-finder/<bug-slug>/before.png \
+       --output <scratch>/<bug-slug>/before.png \
        --rect <x1,y1,x2,y2> \
        --color red \
        --label "BEFORE: <short defect description>"
@@ -146,7 +146,7 @@ Log each finding with: severity, exact route/flow, reproduction steps, runtime e
      /usr/bin/swift -module-cache-path /tmp/swift-module-cache \
        .github/skills/bug-finder/scripts/annotate_screenshot.swift \
        --input <scratch>/after_raw.png \
-       --output docs/images/bug-finder/<bug-slug>/after.png \
+       --output <scratch>/<bug-slug>/after.png \
        --rect <x1,y1,x2,y2> \
        --color green \
        --label "AFTER: <short fix description>"
@@ -155,11 +155,23 @@ Log each finding with: severity, exact route/flow, reproduction steps, runtime e
      /usr/bin/swift -module-cache-path /tmp/swift-module-cache \
        .github/skills/bug-finder/scripts/annotate_screenshot.swift \
        --side-by-side \
-       --before docs/images/bug-finder/<bug-slug>/before.png \
-       --after docs/images/bug-finder/<bug-slug>/after.png \
-       --output docs/images/bug-finder/<bug-slug>/comparison.png
+       --before <scratch>/<bug-slug>/before.png \
+       --after <scratch>/<bug-slug>/after.png \
+       --output <scratch>/<bug-slug>/comparison.png
      ```
      Verify both annotated images side by side via `read_file` to ensure the callout never obscures changed text/pixels.
+     **Do NOT commit screenshots to `main` or feature branches.** Upload them to the dedicated `bug-finder-assets` orphan branch in Stage 6 (using a temporary `git worktree`):
+     ```bash
+     git fetch origin bug-finder-assets
+     git worktree add <scratch>/assets-wt origin/bug-finder-assets
+     mkdir -p <scratch>/assets-wt/<bug-slug>
+     cp <scratch>/<bug-slug>/*.png <scratch>/assets-wt/<bug-slug>/
+     git -C <scratch>/assets-wt checkout -B bug-finder-assets origin/bug-finder-assets
+     git -C <scratch>/assets-wt add <bug-slug>/
+     git -C <scratch>/assets-wt commit -m "chore(assets): add <bug-slug> screenshots"
+     git -C <scratch>/assets-wt push origin bug-finder-assets
+     git worktree remove <scratch>/assets-wt
+     ```
    - For **non-visual / runtime-only bugs** (where pixels are identical), include the before/after `get_runtime_errors` output in the PR body and explicitly label the screenshots as visually unchanged (do not present identical images as if they showed a visual diff).
 3. Run deterministic host checks on changed files:
    ```bash
@@ -181,7 +193,7 @@ Log each finding with: severity, exact route/flow, reproduction steps, runtime e
      - Open a PR via `gh pr create --body-file ...` containing:
        - Root cause & fix summary
        - Reproduction steps & test output
-       - **Highlighted side-by-side Before / After screenshots** (`https://raw.githubusercontent.com/<owner>/<repo>/<branch>/docs/images/bug-finder/<bug-slug>/before.png` and `after.png`) with a short caption naming exactly what changed (or before/after `get_runtime_errors` output for non-visual fixes)
+       - **Highlighted side-by-side Before / After screenshots** (`https://github.com/<owner>/<repo>/blob/bug-finder-assets/<bug-slug>/before.png?raw=true` and `after.png?raw=true`) with a short caption naming exactly what changed (or before/after `get_runtime_errors` output for non-visual fixes)
        - `Closes #<num>`
      - Post a verification comment on the issue with the PR link and pause for human review and merge.
 
