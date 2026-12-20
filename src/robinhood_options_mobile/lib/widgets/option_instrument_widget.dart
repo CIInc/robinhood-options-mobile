@@ -389,6 +389,54 @@ class _OptionInstrumentWidgetState extends State<OptionInstrumentWidget> {
                       optionInstrumentStore, optionPosition, instrument);
                 },
               ),
+              Consumer<OptionInstrumentStore>(
+                builder: (context, optionInstrumentStore, child) {
+                  final liveInstrument = optionInstrumentStore.items
+                          .firstWhereOrNull((element) =>
+                              element.id == widget.optionInstrument.id) ??
+                      optionInstrument;
+                  final marketData = liveInstrument.optionMarketData;
+                  if (marketData == null ||
+                      marketData.adjustedMarkPrice == null) {
+                    return const SliverToBoxAdapter(child: SizedBox.shrink());
+                  }
+                  return SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16.0, 4.0, 16.0, 12.0),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          AnimatedPriceText(
+                            price: marketData.adjustedMarkPrice!,
+                            format: formatCurrency,
+                            style: TextStyle(
+                              fontSize: 32.0,
+                              fontWeight: FontWeight.bold,
+                              color: Theme.of(context).colorScheme.onSurface,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          DefaultTextStyle.merge(
+                            style: TextStyle(
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .onSurfaceVariant,
+                            ),
+                            child: PriceChangeIndicator(
+                              changeToday: marketData.changeToday,
+                              changePercentToday: marketData.changePercentToday,
+                              formatPercentage: formatPercentage,
+                              formatCurrency: formatCurrency,
+                              fontSize: 15.0,
+                              iconSize: 18.0,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
               if (done == false) ...[
                 const SliverToBoxAdapter(
                     child: SizedBox(
@@ -1345,7 +1393,7 @@ class _OptionInstrumentWidgetState extends State<OptionInstrumentWidget> {
 
   Widget _buildSliverAppBar(OptionInstrumentStore optionInstrumentStore,
       OptionAggregatePosition? optionPosition, Instrument? instrument) {
-    final double expandedHeight = optionPosition != null ? 184.0 : 172.0;
+    const double expandedHeight = 160.0;
     final optionInstrument = optionInstrumentStore.items.firstWhereOrNull(
             (element) => element.id == widget.optionInstrument.id) ??
         widget.optionInstrument;
@@ -1392,7 +1440,7 @@ class _OptionInstrumentWidgetState extends State<OptionInstrumentWidget> {
                 child: Text(
                   optionInstrument.chainSymbol,
                   style: TextStyle(
-                    fontSize: 28.0,
+                    fontSize: 21.0,
                     fontWeight: FontWeight.bold,
                     color: Theme.of(context).appBarTheme.foregroundColor,
                   ),
@@ -1427,42 +1475,16 @@ class _OptionInstrumentWidgetState extends State<OptionInstrumentWidget> {
             ],
           ),
           if (optionSubtitle.isNotEmpty) ...[
-            const SizedBox(height: 2),
+            const SizedBox(height: 6),
             Text(
               optionSubtitle,
               style: TextStyle(
-                fontSize: 16.0,
-                fontWeight: FontWeight.w500,
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                fontSize: 19.0,
+                fontWeight: FontWeight.normal,
+                color: Theme.of(context).appBarTheme.foregroundColor,
               ),
-              maxLines: 1,
+              maxLines: 2,
               overflow: TextOverflow.ellipsis,
-            ),
-          ],
-          if (marketData != null && marketData.adjustedMarkPrice != null) ...[
-            const SizedBox(height: 6),
-            AnimatedPriceText(
-              price: marketData.adjustedMarkPrice!,
-              format: formatCurrency,
-              style: TextStyle(
-                fontSize: 24.0,
-                fontWeight: FontWeight.bold,
-                color: Theme.of(context).appBarTheme.foregroundColor,
-              ),
-            ),
-            const SizedBox(height: 2),
-            DefaultTextStyle.merge(
-              style: TextStyle(
-                color: Theme.of(context).appBarTheme.foregroundColor,
-              ),
-              child: PriceChangeIndicator(
-                changeToday: marketData.changeToday,
-                changePercentToday: marketData.changePercentToday,
-                formatPercentage: formatPercentage,
-                formatCurrency: formatCurrency,
-                fontSize: 14.0,
-                iconSize: 16.0,
-              ),
             ),
           ],
         ],
