@@ -77,7 +77,7 @@ Log each finding with: severity, exact route/flow, reproduction steps, runtime e
 3. Select the top `max_fixes` bug(s). If `dry_run=true`, report the ranked findings and exit without modifying files.
 
 ### Stage 4: Capture "Before" Evidence & Apply Minimal Fix
-1. For visual/UI bugs, copy the clean **Demo Mode** screenshot to `docs/images/bug-finder/<bug-slug>/before.png` (verify zero PII before saving!).
+1. For visual/UI bugs, copy the clean **Demo Mode** screenshot to `docs/images/bug-finder/<bug-slug>/before.png` (verify zero PII before saving!). Keep the raw capture in scratch as `before_raw.png` if you plan to annotate a copy.
 2. Locate the exact offending file/line via stack trace or `rg -n` (do not read giant files in full).
 3. Apply the smallest root-cause fix preserving existing architecture and safety invariants.
 4. Add or update a focused regression unit/widget test under `src/robinhood_options_mobile/test/` covering the bug.
@@ -87,6 +87,8 @@ Log each finding with: severity, exact route/flow, reproduction steps, runtime e
 2. Re-walk the **exact same reproduction flow**:
    - Confirm `get_runtime_errors` reports **zero** new errors.
    - For visual/UI bugs, capture `docs/images/bug-finder/<bug-slug>/after.png` and inspect both `before.png` and `after.png` side by side via `read_file`.
+   - **Highlight the changed region on both screenshots** so reviewers can spot the fix immediately (e.g., use Pillow/ImageMagick to draw a crisp red rectangle around the defect in `before.png` and a green rectangle around the fixed area in `after.png`, optionally with a short label or cropped zoom inset — and never obscure the changed text/pixels). Verify the annotated images via `read_file`.
+   - For **non-visual / runtime-only bugs** (where pixels are identical), include the before/after `get_runtime_errors` output in the PR body and note explicitly beneath the screenshots that the UI appearance is unchanged (avoid presenting identical images as if they showed a visual diff).
 3. Run deterministic host checks on changed files:
    ```bash
    cd src/robinhood_options_mobile && dart format <changed files>
@@ -104,7 +106,7 @@ Log each finding with: severity, exact route/flow, reproduction steps, runtime e
    - Push the branch and open a PR (`gh pr create`) with:
      - Root cause & fix summary
      - Reproduction steps & test output
-     - **Side-by-side Before / After screenshots** using `https://raw.githubusercontent.com/<owner>/<repo>/<branch>/docs/images/bug-finder/<bug-slug>/before.png` and `after.png` (when visual)
+     - **Side-by-side Before / After screenshots** using `https://raw.githubusercontent.com/<owner>/<repo>/<branch>/docs/images/bug-finder/<bug-slug>/before.png` and `after.png` (with the changed area highlighted in red/green + a short caption naming exactly what changed; for non-visual runtime fixes, label the UI as unchanged and show the before/after error output)
      - `Closes #<num>`
    - Post a verification comment on the issue with the PR link and screenshots, then pause for human review and merge.
 
