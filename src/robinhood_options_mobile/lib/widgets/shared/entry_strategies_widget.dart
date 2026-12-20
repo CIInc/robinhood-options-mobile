@@ -981,6 +981,7 @@ class EntryStrategiesWidget extends StatelessWidget {
         labelStyle:
             TextStyle(fontSize: 13, color: colorScheme.onSurfaceVariant),
         helperText: helperText,
+        helperMaxLines: 2,
         helperStyle: TextStyle(
             color: colorScheme.onSurfaceVariant.withValues(alpha: 0.7)),
         suffixText: suffixText,

@@ -253,7 +253,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Paper • paper_account'));
+    await tester.tap(find.text('Paper Trading'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('rh-account'));
     await tester.pumpAndSettle();

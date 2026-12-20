@@ -239,7 +239,7 @@ void main() {
       );
       await tester.pump();
 
-      expect(find.text('RealizeAlpha Pro Preview'), findsOneWidget);
+      expect(find.text('RealizeAlpha Pro'), findsOneWidget);
       expect(find.text('PREVIEW'), findsOneWidget);
       expect(find.text('Sign In'), findsOneWidget);
       expect(find.byIcon(Icons.lock_outline), findsNothing);
@@ -294,7 +294,7 @@ void main() {
       );
       await tester.pump();
 
-      expect(find.text('RealizeAlpha Pro Preview'), findsOneWidget);
+      expect(find.text('RealizeAlpha Pro'), findsOneWidget);
       expect(find.text('PREVIEW'), findsOneWidget);
       expect(find.text('Unlock Pro'), findsOneWidget);
       expect(find.text('Sign In'), findsNothing);
@@ -347,7 +347,7 @@ void main() {
       );
       await tester.pump();
 
-      expect(find.text('RealizeAlpha Pro Preview'), findsOneWidget);
+      expect(find.text('RealizeAlpha Pro'), findsOneWidget);
       expect(find.text('PREVIEW'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
@@ -620,7 +620,7 @@ void main() {
 
       // No Pro locked card for Pro user
       expect(find.text('Unlock 2+ More Real-Time Signals'), findsNothing);
-      expect(find.text('RealizeAlpha Pro Preview'), findsNothing);
+      expect(find.text('RealizeAlpha Pro'), findsNothing);
 
       // All indicators rendered, no locked indicator chip
       expect(find.text('+3 Pro Indicators'), findsNothing);

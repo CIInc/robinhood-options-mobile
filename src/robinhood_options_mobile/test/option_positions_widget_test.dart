@@ -39,10 +39,10 @@ void main() {
     await tester.pumpWidget(_app(brokerageUser, positions));
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('3 positions, 4 contracts, 2 underlying'),
+    expect(find.textContaining('3 positions, 4 contracts, 2 underlyings'),
         findsOneWidget);
     expect(find.text('2 positions, 3 contracts'), findsOneWidget);
-    expect(find.text('1 positions, 1 contracts'), findsOneWidget);
+    expect(find.text('1 position, 1 contract'), findsOneWidget);
     expect(find.textContaining('150 Call +1'), findsOneWidget);
     expect(find.textContaining('155 Call +2'), findsOneWidget);
     expect(find.textContaining('400 Call +1'), findsOneWidget);

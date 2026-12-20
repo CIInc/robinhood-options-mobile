@@ -575,7 +575,7 @@ void main() {
       expect(
           alert.detail,
           contains(
-              'Assignment notional (\$90000) exceeds buying power (\$35000) by \$55000'));
+              'Assignment notional (\$90,000) exceeds buying power (\$35,000) by \$55,000'));
       expect(alert.payload?['isMarginShock'], isTrue);
       expect(alert.payload?['notionalObligation'], 90000.0);
       expect(alert.payload?['marginDeficit'], 55000.0);

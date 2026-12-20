@@ -315,7 +315,7 @@ class _TradeSignalsPageState extends State<TradeSignalsPage> {
                 LayoutBuilder(
                   builder: (context, constraints) {
                     final title = Text(
-                      'RealizeAlpha Pro Preview',
+                      'RealizeAlpha Pro',
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.titleSmall?.copyWith(

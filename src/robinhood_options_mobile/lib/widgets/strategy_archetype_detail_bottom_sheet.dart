@@ -374,14 +374,14 @@ class StrategyArchetypeDetailBottomSheet extends StatelessWidget {
                             ? '${(config.riskPerTrade * 100).toStringAsFixed(1)}% Risk • ${config.atrMultiplier}x ATR'
                             : (config.isTargetDollar
                                 ? '\$${config.targetDollarAllocation.toStringAsFixed(0)} per order'
-                                : '${config.tradeQuantity} shares per order'),
+                                : '${config.tradeQuantity} ${config.tradeQuantity == 1 ? 'share' : 'shares'} per order'),
                       ),
                       _buildParameterRow(
                         context: context,
                         label:
                             'Position Sizing (${config.positionLimitMode.label})',
                         value: config.isMaxSharesPositionLimit
-                            ? '${config.maxPositionSize} shares ceiling'
+                            ? '${config.maxPositionSize} ${config.maxPositionSize == 1 ? 'share' : 'shares'} ceiling'
                             : '${(config.maxPortfolioConcentration * 100).toInt()}% of Portfolio ceiling',
                       ),
                       _buildParameterRow(
@@ -393,7 +393,8 @@ class StrategyArchetypeDetailBottomSheet extends StatelessWidget {
                       _buildParameterRow(
                         context: context,
                         label: 'Daily Trade Limit',
-                        value: '${config.dailyTradeLimit} trades / day',
+                        value:
+                            '${config.dailyTradeLimit} ${config.dailyTradeLimit == 1 ? 'trade' : 'trades'} / day',
                       ),
                       _buildParameterRow(
                         context: context,

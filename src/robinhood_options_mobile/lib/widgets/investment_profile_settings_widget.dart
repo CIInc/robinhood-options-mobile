@@ -345,6 +345,7 @@ class _InvestmentProfileSettingsWidgetState
                 decoration: InputDecoration(
                   labelText: 'Investment Goal',
                   helperText: 'What are your primary investment objectives?',
+                  helperMaxLines: 2,
                   border: const OutlineInputBorder(),
                   prefixIcon:
                       Icon(Icons.flag_outlined, color: colorScheme.primary),
@@ -378,6 +379,7 @@ class _InvestmentProfileSettingsWidgetState
                 decoration: InputDecoration(
                   labelText: 'Time Horizon',
                   helperText: 'How long do you plan to invest?',
+                  helperMaxLines: 2,
                   border: const OutlineInputBorder(),
                   prefixIcon: Icon(Icons.schedule, color: colorScheme.primary),
                   filled: true,
@@ -403,6 +405,7 @@ class _InvestmentProfileSettingsWidgetState
                 decoration: InputDecoration(
                   labelText: 'Risk Tolerance',
                   helperText: 'How comfortable are you with market volatility?',
+                  helperMaxLines: 2,
                   border: const OutlineInputBorder(),
                   prefixIcon: Icon(Icons.speed, color: colorScheme.primary),
                   filled: true,
@@ -440,6 +443,7 @@ class _InvestmentProfileSettingsWidgetState
                         hintText: '0.00',
                         helperText:
                             'Current total value of your investment portfolio',
+                        helperMaxLines: 2,
                         border: const OutlineInputBorder(),
                         prefixText: '\$ ',
                         prefixIcon: Icon(Icons.account_balance_wallet_outlined,

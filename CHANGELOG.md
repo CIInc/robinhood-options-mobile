@@ -8,6 +8,112 @@ All notable changes to this project will be documented in this file.
 - **Software Factory Efficiency, Diff-Only Critic & Weekly Digest Upgrades ([docs](docs/software-factory.md)):** Added `check_branch_freshness()` and `check_open_pr_file_overlap()` pre-flight guards, `build_applicable_invariants()` task-scoped invariant selection, `build_critic_diff_prompt()` bounded diff-only Critic auditing (12k char cap), `filter_stale_context()` (14-day staleness + closed-issue dedup), `classify_failure_reason()` failure-mode taxonomy surfaced in `metrics_summary.py` (`Failure-Mode Breakdown`), and the zero-LLM-call `.github/workflows/software-factory-weekly-digest.yml` Monday cron workflow; added unit tests in `test_factory_helpers.py`.
 - **Software Factory Token Budget Profiles & Rolling Weekly Run Cap ([docs](docs/software-factory.md)):** Added vendor-neutral `budget_profile` (`eco` default, `balanced`, `max`), complexity-based `role_model_for(role, task_size=...)` (`small` `Maker` tasks use `flash` in `eco`), persistent `.agents/.factory_config.json` + `FACTORY_*` env var defaults, adaptive downshift (`>= 60%` → `eco` / `max_iterations=1`, `>= 100%` → zero-call pause), weighted `estimated_cost_units` / `weekly_weight_limit`, pre-flight 3-line budget estimate, and rolling 7-day `weekly_run_limit` guard in `.github/skills/software-factory/scripts/factory_pipeline.py`; surfaced `Runs (Last 7 Days)`, `Cost Units (Last 7 Days)`, and `Budget Profile` in `metrics_summary.py`; forwarded `--budget-profile`, `--weekly-run-limit`, `--weekly-weight-limit`, and `--config` in `scripts/factory.sh`; documented vendor-specific options, config examples, and token-hygiene rules in `.github/skills/software-factory/SKILL.md` and `docs/software-factory.md`; and added unit tests in `test_factory_helpers.py`.
 
+## [0.71.6] - 2026-12-20
+
+### Fixed
+- fix(auto-trading): batched Round 4 full-depth fixes (currency commas, pluralization, dark contrast) ([#497](https://github.com/CIInc/robinhood-options-mobile/pull/497))
+- fix(auto-trading): batched Round 3 full-depth fixes (helperMaxLines, dark contrast, 320px wrap) ([#495](https://github.com/CIInc/robinhood-options-mobile/pull/495))
+- fix(auto-trading): batched Round 2 fixes (strategy badges, backtesting, journal labels) ([#493](https://github.com/CIInc/robinhood-options-mobile/pull/493))
+
+## [0.71.5] - 2026-12-20
+
+### Changed
+- chore(bug-finder): update PII warning to Admin Users ([#489](https://github.com/CIInc/robinhood-options-mobile/pull/489))
+- chore(bug-finder): add coverage ledger for validated workflows ([#487](https://github.com/CIInc/robinhood-options-mobile/pull/487))
+- chore(bug-finder): add doc-driven workflow and persistence testing ([#484](https://github.com/CIInc/robinhood-options-mobile/pull/484))
+
+### Fixed
+- fix(auto-trading): batched Paper workflow fixes (quote source, overflow, helper text, formatting) ([#491](https://github.com/CIInc/robinhood-options-mobile/pull/491))
+- fix(investors): restrict Traders tab to public profiles without PII ([#488](https://github.com/CIInc/robinhood-options-mobile/pull/488))
+- fix(auto-trading): read-only history detail and unclipped simplified chips ([#486](https://github.com/CIInc/robinhood-options-mobile/pull/486))
+- fix(auto-trading): format Trading Approvals totals with commas ([#483](https://github.com/CIInc/robinhood-options-mobile/pull/483))
+
+## [0.71.4] - 2026-12-20
+
+### Changed
+- chore(bug-finder): require before/after screenshots for all UI PRs ([#477](https://github.com/CIInc/robinhood-options-mobile/pull/477))
+
+### Fixed
+- fix(auto-trading): singular labels, neutral P&L chart, and DRIP controller dispose ([#481](https://github.com/CIInc/robinhood-options-mobile/pull/481))
+- fix(auto-trading): singular share/trade copy and DRIP row overflow ([#479](https://github.com/CIInc/robinhood-options-mobile/pull/479))
+- fix(auto-trading): format remaining RISK_OFF copy as Risk-Off ([#476](https://github.com/CIInc/robinhood-options-mobile/pull/476))
+- fix(auto-trading-settings): format RISK_OFF copy, 1-share plural, and wrap ([#474](https://github.com/CIInc/robinhood-options-mobile/pull/474))
+- fix(auto-trading): guard ATR pct divide-by-zero, overflow, and 1-share copy ([#472](https://github.com/CIInc/robinhood-options-mobile/pull/472))
+- fix(auto-trading): style neutral expectancy and break-even P&L neutrally ([#470](https://github.com/CIInc/robinhood-options-mobile/pull/470))
+- fix(auto-trading): mask Estimated Total in batch-approve dialog ([#468](https://github.com/CIInc/robinhood-options-mobile/pull/468))
+- fix(signals): render flat 0.00% change and P&L in neutral grey ([#466](https://github.com/CIInc/robinhood-options-mobile/pull/466))
+- fix(whale-watch): style neutral 0.00 flow scores without misleading + sign ([#464](https://github.com/CIInc/robinhood-options-mobile/pull/464))
+- fix(gex): prevent C/P ratio truncation on GEX Leaders rows ([#462](https://github.com/CIInc/robinhood-options-mobile/pull/462))
+- fix(carry-trade): format macro climate label and space pair metrics ([#460](https://github.com/CIInc/robinhood-options-mobile/pull/460))
+
+## [0.71.3] - 2026-12-20
+
+### Changed
+- chore(skills): add min_fixes parameter to bug-finder ([#458](https://github.com/CIInc/robinhood-options-mobile/pull/458))
+
+### Fixed
+- fix(whale-watch): avoid overlapping labels on divergence scatter plot ([#457](https://github.com/CIInc/robinhood-options-mobile/pull/457))
+- fix(congress): display 4 KPI summary tiles in 2x2 grid ([#455](https://github.com/CIInc/robinhood-options-mobile/pull/455))
+- fix(options-flow): shorten AppBar title to prevent truncation ([#453](https://github.com/CIInc/robinhood-options-mobile/pull/453))
+- fix(history): use singular 'share' for 1-share dividend rows ([#450](https://github.com/CIInc/robinhood-options-mobile/pull/450))
+- fix(history): anchor Demo dividend and interest dates relative to now ([#448](https://github.com/CIInc/robinhood-options-mobile/pull/448))
+- fix(charts): style Total Cost target line as thin dashed marker ([#447](https://github.com/CIInc/robinhood-options-mobile/pull/447))
+
+## [0.71.2] - 2026-12-20
+
+### Changed
+- chore(bug-finder): sweep and resolve sibling bug occurrences across codebase ([#451](https://github.com/CIInc/robinhood-options-mobile/pull/451))
+- chore(bug-finder): fall back to open bug-finder:backlog issues when no new bugs found ([#441](https://github.com/CIInc/robinhood-options-mobile/pull/441))
+- chore(bug-finder): store screenshots on bug-finder-assets orphan branch ([#436](https://github.com/CIInc/robinhood-options-mobile/pull/436))
+
+### Fixed
+- fix(history): rename 'Interests' tab label to 'Interest' ([#446](https://github.com/CIInc/robinhood-options-mobile/pull/446))
+- fix(history): anchor Demo option and combo order dates relative to now ([#443](https://github.com/CIInc/robinhood-options-mobile/pull/443))
+- fix(leaderboard): fit ALL period chip and wrap location label ([#442](https://github.com/CIInc/robinhood-options-mobile/pull/442))
+- fix(investors): use Material Icons in CupertinoSearchTextField ([#438](https://github.com/CIInc/robinhood-options-mobile/pull/438))
+- fix(history): wrap Historical Cycles subtitle to prevent exit price truncation ([#435](https://github.com/CIInc/robinhood-options-mobile/pull/435))
+- fix(home-chart): improve range annotation contrast and hour tick format ([#433](https://github.com/CIInc/robinhood-options-mobile/pull/433))
+
+## [0.71.1] - 2026-12-20
+
+### Added
+- **Bug Finder Simulator E2E Skill ([docs](docs/software-factory.md)):** Added `.github/skills/bug-finder/SKILL.md`, the zero-dependency macOS Swift annotator `.github/skills/bug-finder/scripts/annotate_screenshot.swift` (bounding boxes, labels, `--side-by-side`, and `--crop` zoom mode), `.github/skills/bug-finder/scripts/lint_widget_tree.py` (raw enums, pluralization, unformatted dollars, repeated labels), and `.github/skills/bug-finder/deferred.md` backlog tracking. Defines a 6-stage Demo-Mode simulator explorer and auto-fix loop across core tabs (`Portfolio`, `Options`, `Instrument`, `History`, `Search`, `Signals`, `Investors`, `Defense Playbook`, with optional `theme=both` and `viewport=compact`), cross-PR file conflict checks, conflict-free PR hygiene (skipping `CHANGELOG.md` edits and using `--body-file`), and a safe `mode=interactive` / `auto_pr=false` default (approval required before committing/pushing/opening PRs unless `auto_pr=true` is passed for scheduled `/automation` runs).
+- **WhatsApp Export Compaction Collector ([docs](docs/software-factory.md)):** Added `.agents/context/scripts/collect_whatsapp_digest.py` to parse iOS/Android WhatsApp `.txt`/`.zip` exports, anonymize senders (`Dev A`, `Dev B`, …), scrub emails, SSNs, phone numbers, Firebase UIDs, API/bearer tokens, Luhn-valid cards, and dollar balances `>= $1,000` (with or without commas) before summarization, generate compaction-style prompts (forbidding raw verbatim dumps while allowing brief, sanitized quotes when critical) or invoke any CLI summarizer (`--mode command --summarizer-cmd`), support `--ingest-json`/`--merge`, and fail-closed validate `.agents/context/developer_brief.json` via `validate_context.py`; added unit tests in `.agents/context/scripts/test_collect_whatsapp_digest.py` and documented usage in `.agents/context/README.md` and `docs/software-factory.md`.
+
+### Fixed
+- **Investors `Leaderboard` Tab Label Clipping (`InvestorGroupsWidget`):** Reduced `TabBar.labelPadding` to `EdgeInsets.symmetric(horizontal: 4.0)` and wrapped the `Leaderboard` tab label in `FittedBox(fit: BoxFit.scaleDown)` so it no longer clips mid-word to `Leaderboa` on `iPhone 18 Pro` or narrower viewports.
+- **Option Detail Build-Phase `notifyListeners()` Crash in Demo Mode (`DemoService`):** Deferred `store.addOrUpdate(historicals)` inside `DemoService.getOptionHistoricals` using `await Future<OptionHistoricals>.delayed(Duration.zero, ...)` (matching `getQuote`), preventing `setState() or markNeedsBuild() called during build` when `_OptionInstrumentWidgetState.build` requests option historicals. Added a regression test in `test/demo_service_test.dart`.
+- **Defense Playbook Threat Banner Light-Mode Contrast ([#397](https://github.com/CIInc/robinhood-options-mobile/issues/397)):** Discovered via `/bug-finder` on iPhone 18 Pro. Replaced hardcoded dark-mode text colors (`Colors.*.shade200` over `shade900.withValues(alpha: 0.25)`) in `OptionDefensePlaybookWidget` with brightness-aware palettes (`shade50` container + `shade900` foreground in light mode, keeping `shade900` tint + `shade200` foreground in dark mode) across all 4 threat levels (`critical`, `breached`, `caution`, `safe`).
+- **Option Detail Expanded App Bar Scale & Hierarchy (`AssetDetailSliverAppBar`, `OptionInstrumentWidget`):** Set `expandedTitleScale: 1.0` on `FlexibleSpaceBar` to eliminate Flutter's default `1.5×` scaling, aligned `expandedHeight` to `160.0` (matching `InstrumentWidget` and `ForexInstrumentWidget`), moved the option mark price (`32px` bold) and daily change (`15px`) into a hero block below the app bar, and gave the expanded bar a clean 2-line title (`21px` bold ticker + `19px` strike/type/expiration subtitle).
+
+### Added
+- feat(skill): Allow strictly read-only live account testing in bug-finder ([#420](https://github.com/CIInc/robinhood-options-mobile/pull/420))
+- feat(skill): Add Paper auto-trading checklist, pr_strategy, and backlog issues ([#413](https://github.com/CIInc/robinhood-options-mobile/pull/413))
+- feat(skill): Add Paper Trading account testing and priority-ranking convention ([#410](https://github.com/CIInc/robinhood-options-mobile/pull/410))
+- feat(factory): Add bug-finder simulator E2E skill with before/after PR screenshots ([#396](https://github.com/CIInc/robinhood-options-mobile/pull/396))
+- feat(factory): Add WhatsApp export compaction collector for developer digests ([#392](https://github.com/CIInc/robinhood-options-mobile/pull/392))
+
+### Changed
+- chore(skill): Remove stale deferred.md in favor of bug-finder:backlog issues ([#421](https://github.com/CIInc/robinhood-options-mobile/pull/421))
+
+### Fixed
+- fix(profile): return full 'Demo Account' profile name in DemoService ([#432](https://github.com/CIInc/robinhood-options-mobile/pull/432))
+- fix(tests): update 4 stale test assertions failing on main ([#431](https://github.com/CIInc/robinhood-options-mobile/pull/431))
+- fix(history): Anchor Demo order timestamps so Past Month shows round trips (#427) ([#430](https://github.com/CIInc/robinhood-options-mobile/pull/430))
+- fix(options): use plural 'underlyings' in Options subtitle ([#425](https://github.com/CIInc/robinhood-options-mobile/pull/425))
+- fix(action-center): omit bullet dot when metric and action wrap ([#423](https://github.com/CIInc/robinhood-options-mobile/pull/423))
+- fix(charts): Prevent duplicate rounded Y-axis ticks on narrow ranges (#418) ([#419](https://github.com/CIInc/robinhood-options-mobile/pull/419))
+- fix(paper): Filter portfolio historicals to selected ChartDateSpan (#416) ([#417](https://github.com/CIInc/robinhood-options-mobile/pull/417))
+- fix(paper): Hide personal avatar, format Paper header, and prevent legend overlap (#414) ([#415](https://github.com/CIInc/robinhood-options-mobile/pull/415))
+- fix(options): Format Pin-Cliff Radar and Margin Shock dollar values and pluralization (#411) ([#412](https://github.com/CIInc/robinhood-options-mobile/pull/412))
+- fix(ui): Fix options pluralization, duplicate Signals subtitle, and Pro Preview title (#408) ([#409](https://github.com/CIInc/robinhood-options-mobile/pull/409))
+- fix(alerts): Format Action Center dollar amounts with thousand separators (#406) ([#407](https://github.com/CIInc/robinhood-options-mobile/pull/407))
+- fix(search): Format Macro status label and unclip Guidance text (#404) ([#405](https://github.com/CIInc/robinhood-options-mobile/pull/405))
+- fix(investors): Prevent Leaderboard tab label clipping (#402) ([#403](https://github.com/CIInc/robinhood-options-mobile/pull/403))
+- fix(options): Fix expanded SliverAppBar scale and header hierarchy ([#401](https://github.com/CIInc/robinhood-options-mobile/pull/401))
+- fix(demo): Defer OptionHistoricalsStore notification out of build phase (#399) ([#400](https://github.com/CIInc/robinhood-options-mobile/pull/400))
+- fix(options): Fix Defense Playbook threat banner contrast in light mode (#397) ([#398](https://github.com/CIInc/robinhood-options-mobile/pull/398))
+
 ## [0.71.0] - 2026-12-19
 
 ### Added

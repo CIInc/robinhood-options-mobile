@@ -2259,7 +2259,9 @@ class _TradeSignalCardState extends State<_TradeSignalCard> {
                                     ],
                                   ],
                                 ),
-                                if (_instrumentName != null)
+                                if (_instrumentName != null &&
+                                    _instrumentName!.trim().toUpperCase() !=
+                                        symbol.trim().toUpperCase())
                                   Text(
                                     _instrumentName!,
                                     style: TextStyle(
@@ -2293,18 +2295,31 @@ class _TradeSignalCardState extends State<_TradeSignalCard> {
                                                     null &&
                                                 _quote!.previousClose != null &&
                                                 _quote!.previousClose! > 0)
-                                              Text(
-                                                "${_quote!.lastTradePrice! - _quote!.previousClose! > 0 ? "+" : ""}${formatPercentage.format(((_quote!.lastTradePrice! - _quote!.previousClose!) / _quote!.previousClose!))}",
-                                                style: TextStyle(
-                                                  fontSize: 12.0,
-                                                  fontWeight: FontWeight.w500,
-                                                  color: (_quote!.lastTradePrice! -
-                                                              _quote!
-                                                                  .previousClose!) >
-                                                          0
-                                                      ? Colors.green
-                                                      : Colors.red,
-                                                ),
+                                              Builder(
+                                                builder: (context) {
+                                                  final pctChange = (_quote!
+                                                              .lastTradePrice! -
+                                                          _quote!
+                                                              .previousClose!) /
+                                                      _quote!.previousClose!;
+                                                  final isNeutral =
+                                                      pctChange.abs() < 0.00005;
+                                                  return Text(
+                                                    "${pctChange > 0 && !isNeutral ? "+" : ""}${formatPercentage.format(isNeutral ? 0 : pctChange)}",
+                                                    style: TextStyle(
+                                                      fontSize: 12.0,
+                                                      fontWeight:
+                                                          FontWeight.w500,
+                                                      color: isNeutral
+                                                          ? Theme.of(context)
+                                                              .colorScheme
+                                                              .outline
+                                                          : (pctChange > 0
+                                                              ? Colors.green
+                                                              : Colors.red),
+                                                    ),
+                                                  );
+                                                },
                                               ),
                                           ],
                                         ),
@@ -2479,17 +2494,23 @@ class _TradeSignalCardState extends State<_TradeSignalCard> {
           if (quote?.lastTradePrice != null &&
               (position.averageBuyPrice ?? 0) > 0) ...[
             const SizedBox(width: 4),
-            Text(
-              "${(quote!.lastTradePrice! - position.averageBuyPrice!) / position.averageBuyPrice! > 0 ? "+" : ""}${NumberFormat.percentPattern().format((quote.lastTradePrice! - position.averageBuyPrice!) / position.averageBuyPrice!)}",
-              style: TextStyle(
-                fontSize: 10,
-                fontWeight: FontWeight.bold,
-                color: ((quote.lastTradePrice! - position.averageBuyPrice!) /
-                            position.averageBuyPrice!) >
-                        0
-                    ? Colors.green
-                    : Colors.red,
-              ),
+            Builder(
+              builder: (context) {
+                final pnlPct =
+                    (quote!.lastTradePrice! - position.averageBuyPrice!) /
+                        position.averageBuyPrice!;
+                final isNeutral = pnlPct.abs() < 0.00005;
+                return Text(
+                  "${pnlPct > 0 && !isNeutral ? "+" : ""}${NumberFormat.percentPattern().format(isNeutral ? 0 : pnlPct)}",
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.bold,
+                    color: isNeutral
+                        ? Theme.of(context).colorScheme.outline
+                        : (pnlPct > 0 ? Colors.green : Colors.red),
+                  ),
+                );
+              },
             ),
           ],
         ],

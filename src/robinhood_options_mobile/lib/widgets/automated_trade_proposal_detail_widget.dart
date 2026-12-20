@@ -34,6 +34,7 @@ class AutomatedTradeProposalDetailWidget extends StatefulWidget {
   final FirebaseAnalytics? analytics;
   final FirebaseAnalyticsObserver? observer;
   final GenerativeService? generativeService;
+  final bool isReadOnly;
 
   const AutomatedTradeProposalDetailWidget({
     super.key,
@@ -45,6 +46,7 @@ class AutomatedTradeProposalDetailWidget extends StatefulWidget {
     this.analytics,
     this.observer,
     this.generativeService,
+    this.isReadOnly = false,
   });
 
   @override
@@ -126,8 +128,8 @@ class _AutomatedTradeProposalDetailWidgetState
         content: Text(
           'This will submit a '
           '${provider.config.paperTradingMode ? 'paper ' : 'live '}'
-          '${_proposal.action.name.toUpperCase()} order for ${_proposal.quantity} shares of '
-          '${_proposal.symbol} at approx. \$${_proposal.price.toStringAsFixed(2)}.\n\n'
+          '${_proposal.action.name.toUpperCase()} order for ${_proposal.quantity} ${_proposal.quantity == 1 ? 'share' : 'shares'} of '
+          '${_proposal.symbol} at approx. ${NumberFormat.simpleCurrency().format(_proposal.price)}.\n\n'
           'Are you sure you want to proceed?',
         ),
         actions: [
@@ -400,7 +402,7 @@ class _AutomatedTradeProposalDetailWidgetState
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              '${_proposal.quantity} shares @ \$${_proposal.price.toStringAsFixed(2)}',
+                              '${_proposal.quantity} ${_proposal.quantity == 1 ? 'share' : 'shares'} @ ${NumberFormat.simpleCurrency().format(_proposal.price)}',
                               style: const TextStyle(
                                 fontSize: 16,
                                 fontWeight: FontWeight.w600,
@@ -420,7 +422,8 @@ class _AutomatedTradeProposalDetailWidgetState
                             const SizedBox(height: 2),
                             Text(
                               showBalances
-                                  ? '\$${_proposal.estimatedCost.toStringAsFixed(2)}'
+                                  ? NumberFormat.simpleCurrency()
+                                      .format(_proposal.estimatedCost)
                                   : masked,
                               style: TextStyle(
                                 fontSize: 18,
@@ -739,13 +742,18 @@ class _AutomatedTradeProposalDetailWidgetState
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text(
-                            'Adaptive Stop Loss (${_proposal.atrStopMultiplier ?? 1.5}x ATR)',
-                            style: theme.textTheme.bodyMedium,
+                          Flexible(
+                            child: Text(
+                              'Adaptive Stop Loss (${_proposal.atrStopMultiplier ?? 1.5}x ATR)',
+                              style: theme.textTheme.bodyMedium,
+                            ),
                           ),
+                          const SizedBox(width: 8),
                           Text(
                             _proposal.atrStopPrice != null
-                                ? '\$${_proposal.atrStopPrice!.toStringAsFixed(2)} (-${((_proposal.price - _proposal.atrStopPrice!) / _proposal.price * 100).toStringAsFixed(1)}%)'
+                                ? (_proposal.price > 0
+                                    ? '\$${_proposal.atrStopPrice!.toStringAsFixed(2)} (-${((_proposal.price - _proposal.atrStopPrice!) / _proposal.price * 100).toStringAsFixed(1)}%)'
+                                    : '\$${_proposal.atrStopPrice!.toStringAsFixed(2)}')
                                 : 'N/A',
                             style: const TextStyle(
                               fontWeight: FontWeight.bold,
@@ -758,13 +766,18 @@ class _AutomatedTradeProposalDetailWidgetState
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text(
-                            'Dynamic Profit Target (${_proposal.atrProfitMultiplier ?? 3.0}x ATR)',
-                            style: theme.textTheme.bodyMedium,
+                          Flexible(
+                            child: Text(
+                              'Dynamic Profit Target (${_proposal.atrProfitMultiplier ?? 3.0}x ATR)',
+                              style: theme.textTheme.bodyMedium,
+                            ),
                           ),
+                          const SizedBox(width: 8),
                           Text(
                             _proposal.atrTargetPrice != null
-                                ? '\$${_proposal.atrTargetPrice!.toStringAsFixed(2)} (+${((_proposal.atrTargetPrice! - _proposal.price) / _proposal.price * 100).toStringAsFixed(1)}%)'
+                                ? (_proposal.price > 0
+                                    ? '\$${_proposal.atrTargetPrice!.toStringAsFixed(2)} (+${((_proposal.atrTargetPrice! - _proposal.price) / _proposal.price * 100).toStringAsFixed(1)}%)'
+                                    : '\$${_proposal.atrTargetPrice!.toStringAsFixed(2)}')
                                 : 'N/A',
                             style: const TextStyle(
                               fontWeight: FontWeight.bold,
@@ -960,87 +973,91 @@ class _AutomatedTradeProposalDetailWidgetState
               },
             ),
 
-            const SizedBox(height: 80), // Padding for sticky bottom buttons
+            SizedBox(
+              height: widget.isReadOnly ? 24 : 80,
+            ), // Padding for sticky bottom buttons
           ],
         ),
       ),
-      bottomNavigationBar: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: theme.scaffoldBackgroundColor,
-          border: Border(
-            top: BorderSide(
-              color: colorScheme.outlineVariant.withValues(alpha: 0.3),
-            ),
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.05),
-              blurRadius: 10,
-              offset: const Offset(0, -4),
-            ),
-          ],
-        ),
-        child: SafeArea(
-          child: Row(
-            children: [
-              Expanded(
-                child: OutlinedButton(
-                  onPressed: _isProcessing
-                      ? null
-                      : () => _handleReject(context, provider),
-                  style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    side: BorderSide(color: colorScheme.error),
-                    foregroundColor: colorScheme.error,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                  child: const Text(
-                    'Reject Proposal',
-                    style: TextStyle(fontWeight: FontWeight.bold),
+      bottomNavigationBar: widget.isReadOnly
+          ? null
+          : Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: theme.scaffoldBackgroundColor,
+                border: Border(
+                  top: BorderSide(
+                    color: colorScheme.outlineVariant.withValues(alpha: 0.3),
                   ),
                 ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                flex: 2,
-                child: FilledButton(
-                  onPressed: _isProcessing || isEmergencyStop
-                      ? null
-                      : () => _handleApprove(context, provider),
-                  style: FilledButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    backgroundColor: isBuy ? Colors.green : Colors.red,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.05),
+                    blurRadius: 10,
+                    offset: const Offset(0, -4),
                   ),
-                  child: _isProcessing
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            valueColor:
-                                AlwaysStoppedAnimation<Color>(Colors.white),
-                          ),
-                        )
-                      : Text(
-                          'Approve ${isBuy ? "BUY" : "SELL"} Order',
-                          style: const TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 15,
-                            color: Colors.white,
+                ],
+              ),
+              child: SafeArea(
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: _isProcessing
+                            ? null
+                            : () => _handleReject(context, provider),
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          side: BorderSide(color: colorScheme.error),
+                          foregroundColor: colorScheme.error,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
                           ),
                         ),
+                        child: const Text(
+                          'Reject Proposal',
+                          style: TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      flex: 2,
+                      child: FilledButton(
+                        onPressed: _isProcessing || isEmergencyStop
+                            ? null
+                            : () => _handleApprove(context, provider),
+                        style: FilledButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          backgroundColor: isBuy ? Colors.green : Colors.red,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        child: _isProcessing
+                            ? const SizedBox(
+                                width: 20,
+                                height: 20,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  valueColor: AlwaysStoppedAnimation<Color>(
+                                      Colors.white),
+                                ),
+                              )
+                            : Text(
+                                'Approve ${isBuy ? "BUY" : "SELL"} Order',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 15,
+                                  color: Colors.white,
+                                ),
+                              ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            ],
-          ),
-        ),
-      ),
+            ),
     );
   }
 

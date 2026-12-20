@@ -476,14 +476,18 @@ class _SmartMoneyDivergenceHeatmapWidgetState
                 context,
                 'Smart Money',
                 item.smartMoneyScore,
-                item.smartMoneyScore >= 0 ? Colors.green : Colors.red,
+                item.smartMoneyScore.abs() < 0.005
+                    ? colorScheme.outline
+                    : (item.smartMoneyScore > 0 ? Colors.green : Colors.red),
               ),
               const SizedBox(height: 4),
               _buildFlowRow(
                 context,
                 'Retail Flow',
                 item.retailScore,
-                item.retailScore >= 0 ? Colors.blue : Colors.orange,
+                item.retailScore.abs() < 0.005
+                    ? colorScheme.outline
+                    : (item.retailScore > 0 ? Colors.blue : Colors.orange),
               ),
               if (item.activeSignals.isNotEmpty) ...[
                 const SizedBox(height: 8),
@@ -526,6 +530,11 @@ class _SmartMoneyDivergenceHeatmapWidgetState
   ) {
     final theme = Theme.of(context);
     final pct = ((score + 1.0) / 2.0).clamp(0.0, 1.0);
+    final isNeutral = score.abs() < 0.005;
+    final formattedScore = isNeutral
+        ? '0.00'
+        : '${score > 0 ? '+' : ''}${score.toStringAsFixed(2)}';
+    final displayColor = isNeutral ? theme.colorScheme.outline : color;
     return Row(
       children: [
         SizedBox(
@@ -541,7 +550,7 @@ class _SmartMoneyDivergenceHeatmapWidgetState
             child: LinearProgressIndicator(
               value: pct,
               minHeight: 6,
-              color: color,
+              color: displayColor,
               backgroundColor: theme.colorScheme.surfaceContainerHighest,
             ),
           ),
@@ -550,11 +559,11 @@ class _SmartMoneyDivergenceHeatmapWidgetState
         SizedBox(
           width: 42,
           child: Text(
-            '${score >= 0 ? '+' : ''}${score.toStringAsFixed(2)}',
+            formattedScore,
             textAlign: TextAlign.right,
             style: theme.textTheme.labelSmall?.copyWith(
               fontWeight: FontWeight.bold,
-              color: color,
+              color: displayColor,
             ),
           ),
         ),
@@ -759,6 +768,14 @@ class _QuadrantScatterPainter extends CustomPainter {
     final plotW = size.width - pad * 2;
     final plotH = size.height - pad * 2;
 
+    // 1. Draw all points first so labels never paint underneath circles.
+    final plotted = <({
+      SmartMoneyConvergenceResult item,
+      double x,
+      double y,
+      double r,
+      bool isHighlighted
+    })>[];
     for (final item in items) {
       final isHighlighted = highlightedSymbols.contains(item.symbol);
       final x = pad + ((item.retailScore.clamp(-1.0, 1.0) + 1.0) / 2.0) * plotW;
@@ -771,21 +788,75 @@ class _QuadrantScatterPainter extends CustomPainter {
           : 4.5;
 
       canvas.drawCircle(Offset(x, y), radius, Paint()..color = color);
+      plotted.add(
+        (item: item, x: x, y: y, r: radius, isHighlighted: isHighlighted),
+      );
+    }
 
+    // 2. Place labels greedily (highlighted & highest conviction first) to
+    // prevent overlapping text blobs when points cluster along an axis.
+    plotted.sort((a, b) {
+      if (a.isHighlighted != b.isHighlighted) {
+        return a.isHighlighted ? -1 : 1;
+      }
+      return b.item.convergenceScore.compareTo(a.item.convergenceScore);
+    });
+
+    final placedRects = <Rect>[
+      const Rect.fromLTWH(4, 2, 82, 16), // "Smart Money +" corner label
+      Rect.fromLTWH(size.width - 48, cy + 1, 46, 16), // "Retail +" corner label
+    ];
+    final dotRects = <Rect>[
+      for (final point in plotted)
+        Rect.fromCircle(
+          center: Offset(point.x, point.y),
+          radius: point.r + 1.5,
+        ),
+    ];
+
+    for (final point in plotted) {
       final tp = TextPainter(
         text: TextSpan(
-          text: item.symbol,
+          text: point.item.symbol,
           style: TextStyle(
             fontSize: 10,
             fontWeight: FontWeight.w700,
-            color: labelColor.withValues(alpha: isHighlighted ? 0.95 : 0.35),
+            color:
+                labelColor.withValues(alpha: point.isHighlighted ? 0.95 : 0.45),
           ),
         ),
         textDirection: ui.TextDirection.ltr,
       )..layout();
-      final lx = (x + radius + 3).clamp(4.0, size.width - tp.width - 4.0);
-      final ly = (y - tp.height / 2).clamp(2.0, size.height - tp.height - 2.0);
-      tp.paint(canvas, Offset(lx, ly));
+
+      final candidates = <Offset>[
+        Offset(point.x + point.r + 3, point.y - tp.height / 2),
+        Offset(point.x - tp.width / 2, point.y - point.r - tp.height - 3),
+        Offset(point.x - tp.width / 2, point.y + point.r + 3),
+        Offset(point.x - point.r - tp.width - 3, point.y - tp.height / 2),
+        Offset(point.x + point.r + 2, point.y - point.r - tp.height - 2),
+        Offset(point.x + point.r + 2, point.y + point.r + 2),
+        Offset(point.x - point.r - tp.width - 2,
+            point.y - point.r - tp.height - 2),
+        Offset(point.x - point.r - tp.width - 2, point.y + point.r + 2),
+      ];
+
+      Offset? chosen;
+      for (final offset in candidates) {
+        final lx = offset.dx.clamp(4.0, size.width - tp.width - 4.0);
+        final ly = offset.dy.clamp(2.0, size.height - tp.height - 2.0);
+        final rect = Rect.fromLTWH(lx - 2, ly - 1, tp.width + 4, tp.height + 2);
+        if (placedRects.every((placed) => !placed.overlaps(rect)) &&
+            dotRects.every((dot) => !dot.overlaps(rect))) {
+          chosen = Offset(lx, ly);
+          placedRects.add(rect);
+          break;
+        }
+      }
+
+      if (chosen != null) {
+        tp.paint(canvas, chosen);
+      }
+      tp.dispose();
     }
   }
 
@@ -804,6 +875,7 @@ class _QuadrantScatterPainter extends CustomPainter {
       textDirection: ui.TextDirection.ltr,
     )..layout();
     tp.paint(canvas, offset);
+    tp.dispose();
   }
 
   @override

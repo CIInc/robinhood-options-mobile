@@ -138,7 +138,7 @@ class SimplifiedTradingControlsWidget extends StatelessWidget {
         ),
         const SizedBox(height: 10),
         SizedBox(
-          height: 185,
+          height: 220,
           child: ListView.builder(
             scrollDirection: Axis.horizontal,
             itemCount: StrategyArchetypes.curated.length,
@@ -297,37 +297,34 @@ class SimplifiedTradingControlsWidget extends StatelessWidget {
                       'Current risk tuning: Stop Loss ${_formatPercent(strategy.stopLossPercent)}, '
                       'Take Profit ${_formatPercent(strategy.takeProfitPercent)}, '
                       'Trade Size ${strategy.isTargetDollar ? "\$${strategy.targetDollarAllocation.toInt()} target" : (strategy.isDynamicSizing ? "Dynamic ${(strategy.riskPerTrade * 100).toInt()}% risk" : "${strategy.tradeQuantity} shares")}',
-                  child: SingleChildScrollView(
+                  child: Wrap(
                     key: const ValueKey('risk-comfort-metrics-scroll'),
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: [
-                        _buildRiskMetricPill(
-                          context,
-                          label: 'Stop Loss',
-                          value: _formatPercent(strategy.stopLossPercent),
-                          color: Colors.redAccent,
-                        ),
-                        const SizedBox(width: 8),
-                        _buildRiskMetricPill(
-                          context,
-                          label: 'Take Profit',
-                          value: _formatPercent(strategy.takeProfitPercent),
-                          color: Colors.green,
-                        ),
-                        const SizedBox(width: 8),
-                        _buildRiskMetricPill(
-                          context,
-                          label: 'Trade Size',
-                          value: strategy.isTargetDollar
-                              ? '\$${strategy.targetDollarAllocation.toInt()} target'
-                              : (strategy.isDynamicSizing
-                                  ? 'Dynamic (${(strategy.riskPerTrade * 100).toInt()}% risk)'
-                                  : '${strategy.tradeQuantity} sh'),
-                          color: colorScheme.primary,
-                        ),
-                      ],
-                    ),
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      _buildRiskMetricPill(
+                        context,
+                        label: 'Stop Loss',
+                        value: _formatPercent(strategy.stopLossPercent),
+                        color: Colors.redAccent,
+                      ),
+                      _buildRiskMetricPill(
+                        context,
+                        label: 'Take Profit',
+                        value: _formatPercent(strategy.takeProfitPercent),
+                        color: Colors.green,
+                      ),
+                      _buildRiskMetricPill(
+                        context,
+                        label: 'Trade Size',
+                        value: strategy.isTargetDollar
+                            ? '\$${strategy.targetDollarAllocation.toInt()} target'
+                            : (strategy.isDynamicSizing
+                                ? 'Dynamic (${(strategy.riskPerTrade * 100).toInt()}% risk)'
+                                : '${strategy.tradeQuantity} sh'),
+                        color: colorScheme.primary,
+                      ),
+                    ],
                   ),
                 ),
               ],

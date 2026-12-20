@@ -417,7 +417,7 @@ class _GroupPerformanceAnalyticsWidgetState
                     Icon(
                       Icons.info_outline,
                       size: 14,
-                      color: Colors.grey[600],
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
                   ],
                 ),
@@ -1711,7 +1711,7 @@ class _MemberComparisonDialog extends StatelessWidget {
           Text(
             label,
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: Colors.grey[600],
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
           ),
           Text(

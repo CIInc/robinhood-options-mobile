@@ -5,11 +5,13 @@ import 'package:robinhood_options_mobile/model/brokerage_user.dart';
 import 'package:robinhood_options_mobile/model/forex_holding_store.dart';
 import 'package:robinhood_options_mobile/model/instrument.dart';
 import 'package:robinhood_options_mobile/model/instrument_historicals_store.dart';
+import 'package:robinhood_options_mobile/model/instrument_order_store.dart';
 import 'package:robinhood_options_mobile/model/instrument_position_store.dart';
 import 'package:robinhood_options_mobile/model/instrument_store.dart';
 import 'package:robinhood_options_mobile/model/option_historicals_store.dart';
 import 'package:robinhood_options_mobile/model/option_instrument.dart';
 import 'package:robinhood_options_mobile/model/option_instrument_store.dart';
+import 'package:robinhood_options_mobile/model/option_order_store.dart';
 import 'package:robinhood_options_mobile/model/portfolio_historicals_store.dart';
 import 'package:robinhood_options_mobile/model/quote_store.dart';
 import 'package:robinhood_options_mobile/services/demo_service.dart';
@@ -89,6 +91,43 @@ void main() {
 
       expect(optHist.span, equals(convertChartSpanFilter(ChartDateSpan.week)));
       expect(optHist.bounds, equals(convertChartBoundsFilter(Bounds.regular)));
+    });
+
+    test(
+        'getOptionHistoricals does not notify store synchronously during build',
+        () async {
+      final store = OptionHistoricalsStore();
+      var notifyCount = 0;
+      store.addListener(() => notifyCount++);
+
+      final future = demoService.getOptionHistoricals(
+        demoUser,
+        store,
+        ['demo-opt-id'],
+        chartDateSpanFilter: ChartDateSpan.day,
+        chartBoundsFilter: Bounds.regular,
+      );
+
+      expect(notifyCount, equals(0));
+      await future;
+      expect(notifyCount, equals(1));
+    });
+
+    test('getInstrumentOrders anchors closed round trip within last 30 days',
+        () async {
+      final store = InstrumentOrderStore();
+      final orders = await demoService.getInstrumentOrders(
+        demoUser,
+        store,
+        const [],
+      );
+
+      final closedSell = orders.firstWhere(
+        (o) => o.id == 'demo-closed-sell-2',
+      );
+      final ageDays = DateTime.now().toUtc().difference(closedSell.createdAt!);
+      expect(ageDays.inDays, lessThan(30));
+      expect(ageDays.inDays, greaterThanOrEqualTo(0));
     });
 
     test('getOptionChains generates dynamic Friday expirations and symbol',
@@ -441,6 +480,74 @@ void main() {
       final monthHist = await demoService.getForexHistoricals(demoUser, btcId,
           chartDateSpanFilter: ChartDateSpan.month);
       expect(monthHist.historicals.isNotEmpty, isTrue);
+    });
+
+    test('getUser returns full Demo Account profile name', () async {
+      final userInfo = await demoService.getUser(demoUser);
+      expect(userInfo, isNotNull);
+      expect(userInfo!.firstName, equals('Demo'));
+      expect(userInfo.lastName, equals('Account'));
+      expect(userInfo.profileName, equals('Demo Account'));
+    });
+
+    test('streamOptionOrders anchors newest option order within last 30 days',
+        () async {
+      final store = OptionOrderStore();
+      final orders = await demoService.streamOptionOrders(demoUser, store).last;
+      expect(orders, isNotEmpty);
+      final newest = orders
+          .map((o) => o.createdAt)
+          .whereType<DateTime>()
+          .reduce((a, b) => a.isAfter(b) ? a : b);
+      expect(DateTime.now().difference(newest).inDays, lessThan(30));
+    });
+
+    test('getOptionOrders anchors newest option order within last 30 days',
+        () async {
+      final store = OptionOrderStore();
+      final orders = await demoService.getOptionOrders(demoUser, store, '');
+      expect(orders, isNotEmpty);
+      final newest = orders
+          .map((o) => o.createdAt)
+          .whereType<DateTime>()
+          .reduce((a, b) => a.isAfter(b) ? a : b);
+      expect(DateTime.now().difference(newest).inDays, lessThan(30));
+    });
+
+    test('getComboOrders anchors combo orders within last 30 days', () async {
+      final orders = await demoService.getComboOrders(demoUser);
+      expect(orders, isNotEmpty);
+      for (final order in orders) {
+        expect(order.createdAt, isNotNull);
+        expect(
+            DateTime.now().difference(order.createdAt!).inDays, lessThan(30));
+      }
+    });
+
+    test('streamDividends anchors newest dividend within last 30 days',
+        () async {
+      final instrumentStore = InstrumentStore();
+      final dividends =
+          await demoService.streamDividends(demoUser, instrumentStore).last;
+      expect(dividends, isNotEmpty);
+      final newest = dividends
+          .map((d) => DateTime.tryParse('${(d as Map)['record_date'] ?? ''}'))
+          .whereType<DateTime>()
+          .reduce((a, b) => a.isAfter(b) ? a : b);
+      expect(DateTime.now().difference(newest).inDays, lessThan(30));
+    });
+
+    test('streamInterests anchors newest interest payment within last 30 days',
+        () async {
+      final instrumentStore = InstrumentStore();
+      final interests =
+          await demoService.streamInterests(demoUser, instrumentStore).last;
+      expect(interests, isNotEmpty);
+      final newest = interests
+          .map((i) => DateTime.tryParse('${(i as Map)['pay_date'] ?? ''}'))
+          .whereType<DateTime>()
+          .reduce((a, b) => a.isAfter(b) ? a : b);
+      expect(DateTime.now().difference(newest).inDays, lessThan(30));
     });
   });
 }

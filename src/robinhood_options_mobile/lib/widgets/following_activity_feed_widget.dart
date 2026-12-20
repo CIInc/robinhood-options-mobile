@@ -974,7 +974,7 @@ class _FollowingActivityFeedWidgetState
             ),
             const SizedBox(height: 8),
             Text(
-              'Follow top traders from the Leaderboard or Discover tab to see their trades, shared ideas, and clone strategies.',
+              'Follow top traders from the Leaderboard or Traders tab to see their trades, shared ideas, and clone strategies.',
               textAlign: TextAlign.center,
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: theme.disabledColor,

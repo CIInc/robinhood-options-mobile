@@ -264,6 +264,7 @@ class _FuturesTradingSettingsWidgetState
         labelText: label,
         hintText: hint,
         helperText: helperText,
+        helperMaxLines: 2,
         prefixIcon: Icon(icon, size: 20),
         suffixText: suffixText,
         border: OutlineInputBorder(
@@ -784,7 +785,7 @@ class _FuturesTradingSettingsWidgetState
                 Expanded(
                   child: _buildSummaryItem(
                     'Today',
-                    '${todayHistory.length} trades',
+                    '${todayHistory.length} ${todayHistory.length == 1 ? 'trade' : 'trades'}',
                     Icons.today,
                   ),
                 ),
@@ -792,9 +793,13 @@ class _FuturesTradingSettingsWidgetState
                 Expanded(
                   child: _buildSummaryItem(
                     'Performance',
-                    '${totalPnl >= 0 ? '+' : ''}\$${totalPnl.toStringAsFixed(2)}',
+                    '${totalPnl > 0 ? '+' : ''}${NumberFormat.simpleCurrency().format(totalPnl)}',
                     Icons.analytics,
-                    color: totalPnl >= 0 ? Colors.green : Colors.red,
+                    color: totalPnl == 0
+                        ? Theme.of(context).colorScheme.onSurfaceVariant
+                        : totalPnl > 0
+                            ? Colors.green
+                            : Colors.red,
                   ),
                 ),
               ],

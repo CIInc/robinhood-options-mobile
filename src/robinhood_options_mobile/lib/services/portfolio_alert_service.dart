@@ -2941,7 +2941,7 @@ class PortfolioAlertService {
         'opt-pin-risk-${pos.id.isNotEmpty ? pos.id : symbol}-$daysToExpiration';
 
     final detail = isMarginShock
-        ? '$contractDesc is pinned within ${proximityPct.toStringAsFixed(1)}% of strike at $daysToExpiration DTE. Assignment notional (\$${notionalObligation.toStringAsFixed(0)}) exceeds buying power (\$${availableBuyingPower.toStringAsFixed(0)}) by \$${marginDeficit.toStringAsFixed(0)}! Close or roll before market close.'
+        ? '$contractDesc is pinned within ${proximityPct.toStringAsFixed(1)}% of strike at $daysToExpiration DTE. Assignment notional (${_currency.format(notionalObligation)}) exceeds buying power (${_currency.format(availableBuyingPower)}) by ${_currency.format(marginDeficit)}! Close or roll before market close.'
         : '$contractDesc is pinned within ${proximityPct.toStringAsFixed(1)}% of strike at $daysToExpiration DTE. After-hours unhedged assignment hazard; close or roll before market close.';
 
     return PortfolioAlert(
@@ -2953,7 +2953,7 @@ class PortfolioAlertService {
           : '$contractDesc 0DTE/1DTE Pin Risk',
       detail: detail,
       metric: isMarginShock
-          ? 'Deficit -\$${marginDeficit.toStringAsFixed(0)}'
+          ? 'Deficit -${_currency.format(marginDeficit)}'
           : 'Pin ${proximityPct.toStringAsFixed(2)}%',
       target: PortfolioAlertTarget.strategies,
       symbol: symbol,
@@ -3009,10 +3009,9 @@ class PortfolioAlertService {
     final zoneLabel =
         '[\$${zone.shortStrike.toStringAsFixed(0)}, \$${zone.longStrike.toStringAsFixed(0)}]';
     final marginJumpStr =
-        showBalances ? '\$${scenario.marginJump.toStringAsFixed(0)}' : '••••';
-    final deficitStr = showBalances
-        ? '\$${scenario.buyingPowerDeficit.toStringAsFixed(0)}'
-        : '••••';
+        showBalances ? _currency.format(scenario.marginJump) : '••••';
+    final deficitStr =
+        showBalances ? _currency.format(scenario.buyingPowerDeficit) : '••••';
 
     return PortfolioAlert(
       id: id,

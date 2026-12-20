@@ -171,6 +171,7 @@ class _InvestorGroupsWidgetState extends State<InvestorGroupsWidget>
               controller: _tabController,
               indicatorWeight: 3,
               indicatorSize: TabBarIndicatorSize.tab,
+              labelPadding: const EdgeInsets.symmetric(horizontal: 4.0),
               tabs: [
                 const Tab(
                   icon: Icon(Icons.dynamic_feed_rounded),
@@ -178,7 +179,14 @@ class _InvestorGroupsWidgetState extends State<InvestorGroupsWidget>
                 ),
                 const Tab(
                   icon: Icon(Icons.emoji_events_rounded),
-                  text: 'Leaderboard',
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      'Leaderboard',
+                      maxLines: 1,
+                      softWrap: false,
+                    ),
+                  ),
                 ),
                 Tab(
                   child: Stack(
@@ -277,6 +285,7 @@ class _InvestorGroupsWidgetState extends State<InvestorGroupsWidget>
                   user: widget.user,
                   userDocRef: widget.userDocRef,
                   showAppBar: false,
+                  isAdminView: false,
                 ),
               ],
             ),
@@ -416,6 +425,8 @@ class _InvestorGroupsWidgetState extends State<InvestorGroupsWidget>
                 child: CupertinoSearchTextField(
                   controller: _searchController,
                   placeholder: 'Search groups by name...',
+                  prefixIcon: const Icon(Icons.search),
+                  suffixIcon: const Icon(Icons.cancel),
                   padding: const EdgeInsetsDirectional.fromSTEB(8, 10, 8, 10),
                   style: TextStyle(color: theme.textTheme.bodyLarge?.color),
                   onChanged: (value) {

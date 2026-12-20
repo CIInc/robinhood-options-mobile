@@ -472,7 +472,9 @@ class _AgenticTradingPerformanceWidgetState
                       ),
                       const SizedBox(height: 12),
                       Text(
-                        'No executed trades yet',
+                        allHistory.isEmpty
+                            ? 'No executed trades yet'
+                            : 'No executed trades for the selected filter',
                         style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.bold,
@@ -1314,7 +1316,7 @@ class _AgenticTradingPerformanceWidgetState
             ),
             const SizedBox(height: 8),
             Text(
-              'Baseline: ${baseline.label} • ${isPaper ? 'Paper' : 'Live'} (${realized.completedTrades} trades)',
+              'Baseline: ${baseline.label} • ${isPaper ? 'Paper' : 'Live'} (${realized.completedTrades} ${realized.completedTrades == 1 ? 'trade' : 'trades'})',
               style: TextStyle(
                 fontSize: 12,
                 color: colorScheme.onSurfaceVariant,
@@ -1908,8 +1910,8 @@ class _AgenticTradingPerformanceWidgetState
                         const SizedBox(height: 4),
                         Text(
                           _isShowBalances(context)
-                              ? '$quantity shares @ ${_currencyFormat.format(price)}'
-                              : '$quantity shares @ ••••',
+                              ? '$quantity ${quantity == 1 ? 'share' : 'shares'} @ ${_currencyFormat.format(price)}'
+                              : '$quantity ${quantity == 1 ? 'share' : 'shares'} @ ••••',
                           style: TextStyle(
                             fontSize: 13,
                             color: colorScheme.onSurface.withValues(alpha: 0.7),
@@ -1919,27 +1921,37 @@ class _AgenticTradingPerformanceWidgetState
                     ),
                   ),
                   if (profitLoss != null)
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Text(
-                          _formatSignedCurrency(
-                              profitLoss, _isShowBalances(context)),
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                            color: profitLoss >= 0 ? Colors.green : Colors.red,
-                          ),
-                        ),
-                        Text(
-                          profitLoss >= 0 ? 'Profit' : 'Loss',
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: (profitLoss >= 0 ? Colors.green : Colors.red)
-                                .withValues(alpha: 0.7),
-                          ),
-                        ),
-                      ],
+                    Builder(
+                      builder: (context) {
+                        final isNeutral = profitLoss.abs() < 0.005;
+                        final pnlColor = isNeutral
+                            ? Theme.of(context).colorScheme.outline
+                            : (profitLoss > 0 ? Colors.green : Colors.red);
+                        final pnlLabel = isNeutral
+                            ? 'Break-even'
+                            : (profitLoss > 0 ? 'Profit' : 'Loss');
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Text(
+                              _formatSignedCurrency(
+                                  profitLoss, _isShowBalances(context)),
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.bold,
+                                color: pnlColor,
+                              ),
+                            ),
+                            Text(
+                              pnlLabel,
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: pnlColor.withValues(alpha: 0.7),
+                              ),
+                            ),
+                          ],
+                        );
+                      },
                     )
                   else
                     Icon(
@@ -2078,7 +2090,9 @@ class _AgenticTradingPerformanceWidgetState
         domainFn: (PnLData pnl, _) => pnl.timestamp,
         measureFn: (PnLData pnl, _) => pnl.amount,
         colorFn: (_, __) => charts.ColorUtil.fromDartColor(
-          cumulativePnL >= 0 ? Colors.green : Colors.red,
+          cumulativePnL.abs() < 0.005
+              ? Theme.of(context).colorScheme.outline
+              : (cumulativePnL > 0 ? Colors.green : Colors.red),
         ),
       ),
     ];
@@ -2821,51 +2835,58 @@ class _AgenticTradingPerformanceWidgetState
               ),
               const SizedBox(width: 12),
               Expanded(
-                child: Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: (expectancy > 0 ? Colors.green : Colors.red)
-                        .withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: (expectancy > 0 ? Colors.green : Colors.red)
-                          .withValues(alpha: 0.3),
-                    ),
-                  ),
-                  child: Column(
-                    children: [
-                      Icon(
-                        Icons.calculate,
-                        size: 24,
-                        color: expectancy > 0 ? Colors.green : Colors.red,
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        'Expectancy',
-                        style: TextStyle(
-                          fontSize: 10,
-                          color: colorScheme.onSurface.withValues(alpha: 0.7),
-                        ),
-                        textAlign: TextAlign.center,
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        _formatSignedCurrency(expectancy, showBalances),
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                          color: expectancy > 0 ? Colors.green : Colors.red,
+                child: Builder(
+                  builder: (context) {
+                    final expectancyColor = expectancy.abs() < 0.005
+                        ? colorScheme.outline
+                        : (expectancy > 0 ? Colors.green : Colors.red);
+                    return Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: expectancyColor.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: expectancyColor.withValues(alpha: 0.3),
                         ),
                       ),
-                      Text(
-                        'Per trade',
-                        style: TextStyle(
-                          fontSize: 9,
-                          color: colorScheme.onSurface.withValues(alpha: 0.5),
-                        ),
+                      child: Column(
+                        children: [
+                          Icon(
+                            Icons.calculate,
+                            size: 24,
+                            color: expectancyColor,
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            'Expectancy',
+                            style: TextStyle(
+                              fontSize: 10,
+                              color:
+                                  colorScheme.onSurface.withValues(alpha: 0.7),
+                            ),
+                            textAlign: TextAlign.center,
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            _formatSignedCurrency(expectancy, showBalances),
+                            style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.bold,
+                              color: expectancyColor,
+                            ),
+                          ),
+                          Text(
+                            'Per trade',
+                            style: TextStyle(
+                              fontSize: 9,
+                              color:
+                                  colorScheme.onSurface.withValues(alpha: 0.5),
+                            ),
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
+                    );
+                  },
                 ),
               ),
             ],

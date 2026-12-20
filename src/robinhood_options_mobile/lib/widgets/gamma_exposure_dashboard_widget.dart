@@ -843,7 +843,7 @@ class _GammaExposureDashboardWidgetState
                   child: Row(
                     children: [
                       SizedBox(
-                        width: 80,
+                        width: 64,
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
@@ -869,29 +869,14 @@ class _GammaExposureDashboardWidgetState
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Text(
-                                  item.formattedNetGEX,
-                                  style: theme.textTheme.labelMedium?.copyWith(
-                                    fontWeight: FontWeight.bold,
-                                    color: item.totalNetGEX >= 0
-                                        ? Colors.green
-                                        : Colors.red,
-                                  ),
-                                ),
-                                const SizedBox(width: 4),
-                                Flexible(
-                                  child: Text(
-                                    'C/P: ${(item.gexRatio * 100).toStringAsFixed(0)}/${((1 - item.gexRatio) * 100).toStringAsFixed(0)}',
-                                    style: theme.textTheme.bodySmall?.copyWith(
-                                        fontSize: 10,
-                                        color: theme.colorScheme.outline),
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
-                              ],
+                            Text(
+                              item.formattedNetGEX,
+                              style: theme.textTheme.labelMedium?.copyWith(
+                                fontWeight: FontWeight.bold,
+                                color: item.totalNetGEX >= 0
+                                    ? Colors.green
+                                    : Colors.red,
+                              ),
                             ),
                             const SizedBox(height: 4),
                             ClipRRect(
@@ -920,10 +905,20 @@ class _GammaExposureDashboardWidgetState
                                 ),
                               ),
                             ),
+                            const SizedBox(height: 3),
+                            Text(
+                              'C/P: ${(item.gexRatio * 100).toStringAsFixed(0)}/${((1 - item.gexRatio) * 100).toStringAsFixed(0)}',
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                fontSize: 10,
+                                color: theme.colorScheme.outline,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ],
                         ),
                       ),
-                      const SizedBox(width: 16),
+                      const SizedBox(width: 12),
                       Container(
                         padding: const EdgeInsets.symmetric(
                             horizontal: 8, vertical: 4),

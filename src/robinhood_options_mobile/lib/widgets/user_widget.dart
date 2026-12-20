@@ -2525,6 +2525,7 @@ class _UserWidgetState extends State<UserWidget> {
                                                             user: user,
                                                             userDocRef:
                                                                 userDocumentReference,
+                                                            isAdminView: true,
                                                           )));
                                         }
                                       },

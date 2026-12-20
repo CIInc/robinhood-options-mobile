@@ -349,10 +349,14 @@ class _InstrumentHistoricalPositionsWidgetState
               ),
               const SizedBox(width: 8),
               Text(
-                '${isSpreadProfitable ? "+" : ""}${formatCurrency.format(spread)} (${formatPercentage.format(spreadPct)})',
+                '${spread > 0 ? "+" : ""}${formatCurrency.format(spread)} (${formatPercentage.format(spreadPct)})',
                 style: theme.textTheme.labelMedium?.copyWith(
                   fontWeight: FontWeight.bold,
-                  color: isSpreadProfitable ? Colors.green : Colors.red,
+                  color: spread == 0
+                      ? theme.colorScheme.onSurfaceVariant
+                      : spread > 0
+                          ? Colors.green
+                          : Colors.red,
                 ),
               ),
             ],
@@ -459,79 +463,81 @@ class _InstrumentHistoricalPositionsWidgetState
             ),
           ],
         ),
-        subtitle: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Expanded(
-              child: Text(
-                '${formatNumber.format(cycle.totalShares)} shares • ${formatCurrency.format(cycle.averageBuyPrice)} → ${formatCurrency.format(cycle.averageSellPrice)}',
+        subtitle: Padding(
+          padding: const EdgeInsets.only(top: 2),
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              Text(
+                '${formatNumber.format(cycle.totalShares)} ${cycle.totalShares == 1 ? "share" : "shares"} • ${formatCurrency.format(cycle.averageBuyPrice)} → ${formatCurrency.format(cycle.averageSellPrice)}',
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
-                overflow: TextOverflow.ellipsis,
               ),
-            ),
-            const SizedBox(width: 8),
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  '${cycle.isProfitable ? "+" : ""}${formatPercentage.format(cycle.realizedGainLossPercent)}',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    fontWeight: FontWeight.bold,
-                    color: cycle.statusColor,
-                  ),
-                ),
-                const SizedBox(width: 4),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-                  decoration: BoxDecoration(
-                    color: theme.colorScheme.surfaceContainerHighest,
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                  child: Text(
-                    cycle.formattedHoldDuration,
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      fontSize: 10,
-                      color: theme.colorScheme.onSurfaceVariant,
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    '${cycle.isProfitable ? "+" : ""}${formatPercentage.format(cycle.realizedGainLossPercent)}',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      fontWeight: FontWeight.bold,
+                      color: cycle.statusColor,
                     ),
                   ),
-                ),
-                if (cycle.hasSplits) ...[
                   const SizedBox(width: 4),
                   Container(
                     padding:
                         const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
                     decoration: BoxDecoration(
-                      color: theme.colorScheme.primaryContainer
-                          .withValues(alpha: 0.7),
+                      color: theme.colorScheme.surfaceContainerHighest,
                       borderRadius: BorderRadius.circular(4),
                     ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.call_split,
-                          size: 10,
-                          color: theme.colorScheme.onPrimaryContainer,
-                        ),
-                        const SizedBox(width: 2),
-                        Text(
-                          cycle.splitsApplied.first.shortRatioBadge,
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            fontSize: 10,
-                            fontWeight: FontWeight.bold,
-                            color: theme.colorScheme.onPrimaryContainer,
-                          ),
-                        ),
-                      ],
+                    child: Text(
+                      cycle.formattedHoldDuration,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        fontSize: 10,
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
                     ),
                   ),
+                  if (cycle.hasSplits) ...[
+                    const SizedBox(width: 4),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 4, vertical: 1),
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.primaryContainer
+                            .withValues(alpha: 0.7),
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.call_split,
+                            size: 10,
+                            color: theme.colorScheme.onPrimaryContainer,
+                          ),
+                          const SizedBox(width: 2),
+                          Text(
+                            cycle.splitsApplied.first.shortRatioBadge,
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              fontSize: 10,
+                              fontWeight: FontWeight.bold,
+                              color: theme.colorScheme.onPrimaryContainer,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ],
-              ],
-            ),
-          ],
+              ),
+            ],
+          ),
         ),
         onTap: () => _showCycleDetailsBottomSheet(context, cycle),
       ),

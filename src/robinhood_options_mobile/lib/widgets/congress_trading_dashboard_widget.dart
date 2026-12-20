@@ -378,46 +378,54 @@ class _CongressTradingDashboardWidgetState
         .toSet()
         .length;
 
-    return Row(
+    return Column(
       children: [
-        Expanded(
-          child: _buildMetricTile(
-            context,
-            title: 'Tracked',
-            value: '${data.totalTrades}',
-            icon: Icons.receipt_long,
-            color: Theme.of(context).colorScheme.primary,
-          ),
+        Row(
+          children: [
+            Expanded(
+              child: _buildMetricTile(
+                context,
+                title: 'Tracked',
+                value: '${data.totalTrades}',
+                icon: Icons.receipt_long,
+                color: Theme.of(context).colorScheme.primary,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: _buildMetricTile(
+                context,
+                title: 'Buy Vol (Est)',
+                value: currencyCompact.format(data.totalPurchases),
+                icon: Icons.trending_up,
+                color: Colors.green,
+              ),
+            ),
+          ],
         ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: _buildMetricTile(
-            context,
-            title: 'Buy Vol (Est)',
-            value: currencyCompact.format(data.totalPurchases),
-            icon: Icons.trending_up,
-            color: Colors.green,
-          ),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: _buildMetricTile(
-            context,
-            title: 'Sell Vol (Est)',
-            value: currencyCompact.format(data.totalSales),
-            icon: Icons.trending_down,
-            color: Colors.red,
-          ),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: _buildMetricTile(
-            context,
-            title: 'Held Overlap',
-            value: '$overlapCount',
-            icon: Icons.pie_chart,
-            color: Colors.purple,
-          ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Expanded(
+              child: _buildMetricTile(
+                context,
+                title: 'Sell Vol (Est)',
+                value: currencyCompact.format(data.totalSales),
+                icon: Icons.trending_down,
+                color: Colors.red,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: _buildMetricTile(
+                context,
+                title: 'Held Overlap',
+                value: '$overlapCount',
+                icon: Icons.pie_chart,
+                color: Colors.purple,
+              ),
+            ),
+          ],
         ),
       ],
     );

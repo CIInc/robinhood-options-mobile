@@ -360,7 +360,10 @@ class _InstrumentPositionsWidgetState extends State<InstrumentPositionsWidget> {
         customSeriesRenderers: [
           charts.BarTargetLineRendererConfig<String>(
               customRendererId: 'customLine',
-              groupingType: charts.BarGroupingType.grouped)
+              groupingType: charts.BarGroupingType.grouped,
+              strokeWidthPx: 2.0,
+              overDrawPx: 4,
+              dashPattern: const [3, 3])
         ],
         barGroupingType: null,
         domainAxis: charts.OrdinalAxisSpec(

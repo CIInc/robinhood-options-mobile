@@ -483,7 +483,10 @@ class _OptionPositionsWidgetState extends State<OptionPositionsWidget> {
         customSeriesRenderers: [
           charts.BarTargetLineRendererConfig<String>(
               customRendererId: 'customLine',
-              groupingType: charts.BarGroupingType.grouped)
+              groupingType: charts.BarGroupingType.grouped,
+              strokeWidthPx: 2.0,
+              overDrawPx: 4,
+              dashPattern: const [3, 3])
         ],
         barGroupingType: null,
         domainAxis: charts.OrdinalAxisSpec(
@@ -559,7 +562,7 @@ class _OptionPositionsWidgetState extends State<OptionPositionsWidget> {
                               ]
                             ]),
                             Text(
-                              "${formatCompactNumber.format(widget.filteredOptionPositions.length)} positions, ${formatCompactNumber.format(contracts)} contracts${groupedOptionAggregatePositions.length > 1 ? ", ${formatCompactNumber.format(groupedOptionAggregatePositions.length)} underlying" : ""}"
+                              "${formatCompactNumber.format(widget.filteredOptionPositions.length)} ${widget.filteredOptionPositions.length == 1 ? 'position' : 'positions'}, ${formatCompactNumber.format(contracts)} ${contracts == 1 ? 'contract' : 'contracts'}${groupedOptionAggregatePositions.length > 1 ? ", ${formatCompactNumber.format(groupedOptionAggregatePositions.length)} underlyings" : ""}"
                               // Say so rather than letting the missing bars read as
                               // missing positions; the full page has all of them.
                               "${chartRowsOmitted > 0 ? ", charting top ${widget.chartRowLimit}" : ""}",
@@ -726,8 +729,9 @@ class _OptionPositionsWidgetState extends State<OptionPositionsWidget> {
       showBalances =
           Provider.of<AccountStore>(context, listen: false).showBalances;
     } catch (_) {}
+    final wholeCurrency = NumberFormat.simpleCurrency(decimalDigits: 0);
     final jumpText = showBalances
-        ? '+\$${top.currentScenario.marginJump.toStringAsFixed(0)}'
+        ? '+${wholeCurrency.format(top.currentScenario.marginJump)}'
         : '••••';
     final theme = Theme.of(context);
     final accent =
@@ -789,7 +793,7 @@ class _OptionPositionsWidgetState extends State<OptionPositionsWidget> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Pin-Cliff Radar · ${pinResults.length} spread(s) <= 3 DTE',
+                        'Pin-Cliff Radar · ${pinResults.length} ${pinResults.length == 1 ? 'spread' : 'spreads'} ≤ 3 DTE',
                         style: theme.textTheme.labelLarge?.copyWith(
                           fontWeight: FontWeight.bold,
                         ),
@@ -1385,7 +1389,8 @@ class _OptionPositionsWidgetState extends State<OptionPositionsWidget> {
               ? ops.first.instrumentObj!.simpleName ??
                   ops.first.instrumentObj!.name
               : ops.first.symbol),
-          subtitle: Text("${ops.length} positions, $contracts contracts"),
+          subtitle: Text(
+              "${ops.length} ${ops.length == 1 ? 'position' : 'positions'}, $contracts ${contracts == 1 ? 'contract' : 'contracts'}"),
           trailing: Wrap(spacing: 8, children: [
             if (icon != null) ...[
               icon,

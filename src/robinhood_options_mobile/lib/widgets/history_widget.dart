@@ -1183,7 +1183,7 @@ class _HistoryPageState extends State<HistoryPage>
                           Tab(text: 'Options'),
                           Tab(text: 'Combos'),
                           Tab(text: 'Dividends'),
-                          Tab(text: 'Interests'),
+                          Tab(text: 'Interest'),
                           Tab(text: 'Activity'),
                         ],
                       ),
@@ -2385,7 +2385,7 @@ class _HistoryPageState extends State<HistoryPage>
                                     children: [
                                       const SizedBox(height: 4),
                                       Text(
-                                          "${formatNumber.format(double.parse(dividend!["position"]))} shares on ${formatDate.format(DateTime.parse(dividend!["payable_date"]))}", // ${formatDate.format(DateTime.parse(dividend!["record_date"]))}s
+                                          "${formatNumber.format(double.parse(dividend!["position"]))} ${double.parse(dividend!["position"]) == 1 ? "share" : "shares"} on ${formatDate.format(DateTime.parse(dividend!["payable_date"]))}",
                                           style: TextStyle(
                                               fontSize: 12,
                                               color: Theme.of(context)

@@ -178,6 +178,8 @@ class _InvestorGroupManageMembersWidgetState
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
           child: CupertinoSearchTextField(
+            prefixIcon: const Icon(Icons.search),
+            suffixIcon: const Icon(Icons.cancel),
             style: TextStyle(
               color: Theme.of(context).textTheme.bodyLarge?.color,
             ),
@@ -411,6 +413,8 @@ class _InvestorGroupManageMembersWidgetState
         Padding(
           padding: const EdgeInsets.all(16.0),
           child: CupertinoSearchTextField(
+            prefixIcon: const Icon(Icons.search),
+            suffixIcon: const Icon(Icons.cancel),
             style: TextStyle(
               color: Theme.of(context).textTheme.bodyLarge?.color,
             ),

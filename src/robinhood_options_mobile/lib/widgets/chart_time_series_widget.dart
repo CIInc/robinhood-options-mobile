@@ -84,11 +84,11 @@ class _TimeSeriesChartState extends State<TimeSeriesChart> {
   Widget build(BuildContext context) {
     var brightness = MediaQuery.of(context).platformBrightness;
     var rangeAnnotationColor = charts.MaterialPalette.gray.shade900;
-    var rangeAnnotationLabelColor = charts.MaterialPalette.gray.shade500;
+    var rangeAnnotationLabelColor = charts.MaterialPalette.gray.shade400;
     var axisLabelColor = charts.MaterialPalette.gray.shade200;
     if (brightness == Brightness.light) {
       rangeAnnotationColor = charts.MaterialPalette.gray.shade100;
-      rangeAnnotationLabelColor = charts.MaterialPalette.gray.shade500;
+      rangeAnnotationLabelColor = charts.MaterialPalette.gray.shade700;
       axisLabelColor = charts.MaterialPalette.gray.shade800;
     }
     final measureAxisLabelColor = widget.hidePrimaryMeasureAxisValues
@@ -139,7 +139,8 @@ class _TimeSeriesChartState extends State<TimeSeriesChart> {
                 desiredMinTickCount: 6),
             tickFormatterSpec:
                 charts.BasicNumericTickFormatterSpec.fromNumberFormat(
-                    NumberFormat.compactSimpleCurrency()),
+              _selectMeasureAxisFormat(safeViewport, widget.seriesList),
+            ),
           ),
       secondaryMeasureAxis: widget.secondaryMeasureAxis,
       domainAxis: widget.domainAxis ??
@@ -148,6 +149,12 @@ class _TimeSeriesChartState extends State<TimeSeriesChart> {
             //showAxisLine: true,
             renderSpec: charts.SmallTickRendererSpec(
                 labelStyle: charts.TextStyleSpec(color: axisLabelColor)),
+            tickFormatterSpec: const charts.AutoDateTimeTickFormatterSpec(
+              hour: charts.TimeFormatterSpec(
+                format: 'ha',
+                transitionFormat: 'MMM d ha',
+              ),
+            ),
             //tickProviderSpec:
             //    charts.AutoDateTimeTickProviderSpec(includeTime: true)
             // tickProviderSpec: charts.DayTickProviderSpec(increments: [364])
@@ -228,8 +235,9 @@ class _TimeSeriesChartState extends State<TimeSeriesChart> {
                                   widget.showRangeAnnotationValues)
                               : _rangeAnnotationLabel('open', widget.open!,
                                   widget.showRangeAnnotationValues),
+                      labelAnchor: charts.AnnotationLabelAnchor.start,
                       labelStyleSpec: charts.TextStyleSpec(
-                          fontSize: 14,
+                          fontSize: 13,
                           color: rangeAnnotationLabelColor), //axisLabelColor
                       color: rangeAnnotationColor // gray.shade200
                       ),
@@ -271,6 +279,36 @@ class _TimeSeriesChartState extends State<TimeSeriesChart> {
     //widget.onSelected(selected);
   }
   */
+}
+
+/// Avoids duplicate rounded compact labels (e.g. two `$97.8K` ticks) when the
+/// plotted range is narrow relative to the compact `$0.1K` step.
+NumberFormat _selectMeasureAxisFormat(
+  charts.NumericExtents? viewport,
+  List<charts.Series<dynamic, DateTime>> seriesList,
+) {
+  double? minVal = viewport?.min.toDouble();
+  double? maxVal = viewport?.max.toDouble();
+  if (minVal == null || maxVal == null) {
+    for (final series in seriesList) {
+      for (var i = 0; i < series.data.length; i++) {
+        final raw = series.measureFn(i);
+        if (raw == null) continue;
+        final value = raw.toDouble();
+        if (!value.isFinite) continue;
+        minVal = minVal == null ? value : min(minVal, value);
+        maxVal = maxVal == null ? value : max(maxVal, value);
+      }
+    }
+  }
+  if (minVal != null && maxVal != null) {
+    final maxAbs = max(minVal.abs(), maxVal.abs());
+    final span = (maxVal - minVal).abs();
+    if (maxAbs >= 10000 && span > 0 && span < 1000) {
+      return NumberFormat.simpleCurrency(decimalDigits: 0);
+    }
+  }
+  return NumberFormat.compactSimpleCurrency();
 }
 
 String _rangeAnnotationLabel(String label, double value, bool showValue) {

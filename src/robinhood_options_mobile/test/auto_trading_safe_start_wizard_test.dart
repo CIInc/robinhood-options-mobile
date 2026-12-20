@@ -435,6 +435,40 @@ void main() {
       provider.dispose();
     });
 
+    test('formats Public.com brokerage label and iOS platform casing cleanly',
+        () async {
+      final userStore = BrokerageUserStore([], 0);
+      userStore.addOrUpdate(
+        BrokerageUser(
+            BrokerageSource.public, 'public_tester', 'token_json', null),
+      );
+      final report = await AutoTradingReadinessService.runChecks(
+        config: buildConfig(paperTradingMode: true),
+        brokerageUserStore: userStore,
+        inspectPlatformReadiness: () async =>
+            const BackgroundExecutionReadiness(
+          platform: 'ios',
+          isReady: true,
+          statusSummary: 'Ready',
+        ),
+        getCurrentTradingSession: () => TradingSession.closed,
+        isTradingSessionAllowed: ({
+          required allowPreMarket,
+          required allowAfterHours,
+        }) =>
+            false,
+      );
+
+      final oauthCheck = report.checks.firstWhere((c) => c.id == 'oauth_token');
+      expect(oauthCheck.subtitle, 'Public.com credentials loaded & ready.');
+      final bgCheck =
+          report.checks.firstWhere((c) => c.id == 'background_execution');
+      expect(
+        bgCheck.subtitle,
+        'iOS background scheduler & battery permissions ready.',
+      );
+    });
+
     test('AgenticTradingProvider.runDryRunCycle is non-mutating', () async {
       final provider = AgenticTradingProvider();
       final result = await provider.runDryRunCycle(

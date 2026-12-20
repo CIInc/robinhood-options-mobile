@@ -157,8 +157,8 @@ class _AutomatedTradingApprovalsWidgetState
         title: Text('Approve Live ${target.action.toDisplayString()} Order?'),
         content: Text(
           'Submit live brokerage ${target.action.toDisplayString()} order for '
-          '${target.quantity} shares of ${target.symbol} at approx. '
-          '\$${target.price.toStringAsFixed(2)}?\n\n'
+          '${target.quantity} ${target.quantity == 1 ? 'share' : 'shares'} of ${target.symbol} at approx. '
+          '${NumberFormat.simpleCurrency().format(target.price)}?\n\n'
           'Live orders remain protected by the <=3% quote deviation guard and '
           'Risk Circuit Breakers.',
         ),
@@ -206,7 +206,10 @@ class _AutomatedTradingApprovalsWidgetState
     });
   }
 
-  void _openDetail(AutomatedTradeProposal proposal) {
+  void _openDetail(
+    AutomatedTradeProposal proposal, {
+    bool isReadOnly = false,
+  }) {
     Navigator.push(
       context,
       MaterialPageRoute(
@@ -219,6 +222,7 @@ class _AutomatedTradingApprovalsWidgetState
           analytics: widget.analytics,
           observer: widget.observer,
           generativeService: widget.generativeService,
+          isReadOnly: isReadOnly,
         ),
       ),
     );
@@ -320,15 +324,20 @@ class _AutomatedTradingApprovalsWidgetState
     final count = targets.length;
     final totalCost =
         targets.fold<double>(0.0, (total, p) => total + p.estimatedCost);
+    final showBalances =
+        Provider.of<AccountStore>(context, listen: false).showBalances;
+    const masked = r'$••••••';
+    final estimatedTotalLabel =
+        showBalances ? NumberFormat.simpleCurrency().format(totalCost) : masked;
 
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogCtx) => AlertDialog(
-        title: Text('Approve $count Proposals?'),
+        title: Text('Approve $count ${count == 1 ? 'Proposal' : 'Proposals'}?'),
         content: Text(
-          'This will execute $count orders sequentially '
+          'This will execute $count ${count == 1 ? 'order' : 'orders'} sequentially '
           '(${provider.config.paperTradingMode ? "Paper Simulation" : "Live Broker"})\n'
-          'Estimated Total: \$${totalCost.toStringAsFixed(2)}\n\n'
+          'Estimated Total: $estimatedTotalLabel\n\n'
           r'Each order undergoes live-quote validation (> 3% deviation guard) and buying power verification.',
         ),
         actions: [
@@ -762,7 +771,8 @@ class _AutomatedTradingApprovalsWidgetState
                     context,
                     'Capital Impact',
                     showBalances
-                        ? '\$${totalCapital.toStringAsFixed(0)}'
+                        ? NumberFormat.simpleCurrency(decimalDigits: 0)
+                            .format(totalCapital)
                         : masked,
                     colorScheme.onSurface,
                   ),
@@ -968,7 +978,7 @@ class _AutomatedTradingApprovalsWidgetState
     final actionColor = proposal.isBuy ? Colors.green : Colors.red;
 
     final semanticsLabel =
-        '${proposal.action.name.toUpperCase()} ${proposal.quantity} shares of ${proposal.symbol} at ${proposal.price} dollars. Estimated total: ${showBalances ? proposal.estimatedCost.toStringAsFixed(0) : "masked"}. Confidence: ${proposal.confidence ?? "unknown"} percent.';
+        '${proposal.action.name.toUpperCase()} ${proposal.quantity} ${proposal.quantity == 1 ? 'share' : 'shares'} of ${proposal.symbol} at ${proposal.price} dollars. Estimated total: ${showBalances ? proposal.estimatedCost.toStringAsFixed(0) : "masked"}. Confidence: ${proposal.confidence ?? "unknown"} percent.';
 
     return Semantics(
       label: semanticsLabel,
@@ -1125,13 +1135,14 @@ class _AutomatedTradingApprovalsWidgetState
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Text(
-                      '${proposal.quantity} shares @ \$${proposal.price.toStringAsFixed(2)}',
+                      '${proposal.quantity} ${proposal.quantity == 1 ? 'share' : 'shares'} @ ${NumberFormat.simpleCurrency().format(proposal.price)}',
                       style: const TextStyle(
                           fontSize: 13, fontWeight: FontWeight.w500),
                     ),
                     Text(
                       showBalances
-                          ? '\$${proposal.estimatedCost.toStringAsFixed(2)}'
+                          ? NumberFormat.simpleCurrency()
+                              .format(proposal.estimatedCost)
                           : masked,
                       style: TextStyle(
                         fontSize: 14,
@@ -1373,10 +1384,16 @@ class _AutomatedTradingApprovalsWidgetState
                 child: InkWell(
                   borderRadius: BorderRadius.circular(12),
                   onTap: () {
-                    final proposalMap = item['proposal'] is Map
-                        ? Map<String, dynamic>.from(item['proposal'] as Map)
-                        : Map<String, dynamic>.from(item);
-                    _openDetail(AutomatedTradeProposal.fromMap(proposalMap));
+                    final mergedMap = Map<String, dynamic>.from(item);
+                    if (item['proposal'] is Map) {
+                      mergedMap['proposal'] = Map<String, dynamic>.from(
+                        item['proposal'] as Map,
+                      );
+                    }
+                    _openDetail(
+                      AutomatedTradeProposal.fromMap(mergedMap),
+                      isReadOnly: true,
+                    );
                   },
                   child: Padding(
                     padding: const EdgeInsets.all(12),
@@ -1440,7 +1457,7 @@ class _AutomatedTradingApprovalsWidgetState
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  '$action ${qty != null ? "$qty shares" : ""} ${price > 0 ? "@ \$${price.toStringAsFixed(2)}" : ""}',
+                                  '$action ${qty != null ? "$qty ${qty == 1 ? 'share' : 'shares'}" : ""} ${price > 0 ? "@ ${NumberFormat.simpleCurrency().format(price)}" : ""}',
                                   style: TextStyle(
                                     fontSize: 12,
                                     color: colorScheme.onSurfaceVariant,
@@ -1456,7 +1473,8 @@ class _AutomatedTradingApprovalsWidgetState
                             if (price > 0 && qty is num)
                               Text(
                                 showBalances
-                                    ? '\$${(price * qty).toStringAsFixed(2)}'
+                                    ? NumberFormat.simpleCurrency()
+                                        .format(price * qty)
                                     : masked,
                                 style: const TextStyle(
                                     fontWeight: FontWeight.w600, fontSize: 13),

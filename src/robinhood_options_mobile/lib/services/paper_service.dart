@@ -805,6 +805,83 @@ class PaperService implements IBrokerageService {
     );
   }
 
+  /// Filters [points] to the requested [span] relative to [now], preserving a
+  /// baseline anchor at the cutoff boundary so short spans like `1H` / `1D`
+  /// never leak multi-month history onto the chart x-axis.
+  static List<EquityHistorical> filterHistoricalsForSpan(
+    List<EquityHistorical> points,
+    ChartDateSpan span,
+    DateTime now,
+  ) {
+    if (points.isEmpty || span == ChartDateSpan.all) {
+      return List<EquityHistorical>.from(points);
+    }
+
+    final DateTime cutoff = switch (span) {
+      ChartDateSpan.hour => now.subtract(const Duration(hours: 1)),
+      ChartDateSpan.day => now.subtract(const Duration(days: 1)),
+      ChartDateSpan.week => now.subtract(const Duration(days: 7)),
+      ChartDateSpan.month ||
+      ChartDateSpan.rolling_30 =>
+        now.subtract(const Duration(days: 30)),
+      ChartDateSpan.rolling_60 => now.subtract(const Duration(days: 60)),
+      ChartDateSpan.month_3 ||
+      ChartDateSpan.rolling_90 =>
+        now.subtract(const Duration(days: 90)),
+      ChartDateSpan.ytd => DateTime(now.year, 1, 1),
+      ChartDateSpan.year => now.subtract(const Duration(days: 365)),
+      ChartDateSpan.year_2 => now.subtract(const Duration(days: 730)),
+      ChartDateSpan.year_3 => now.subtract(const Duration(days: 1095)),
+      ChartDateSpan.year_5 => now.subtract(const Duration(days: 1825)),
+      ChartDateSpan.all => now,
+    };
+
+    final sorted = List<EquityHistorical>.from(points)
+      ..sort((a, b) {
+        final ta = a.beginsAt ?? DateTime.fromMillisecondsSinceEpoch(0);
+        final tb = b.beginsAt ?? DateTime.fromMillisecondsSinceEpoch(0);
+        return ta.compareTo(tb);
+      });
+
+    EquityHistorical? beforeCutoff;
+    final inWindow = <EquityHistorical>[];
+    for (final pt in sorted) {
+      final ts = pt.beginsAt;
+      if (ts == null) continue;
+      if (ts.isBefore(cutoff)) {
+        beforeCutoff = pt;
+      } else {
+        inWindow.add(pt);
+      }
+    }
+
+    if (beforeCutoff != null &&
+        (inWindow.isEmpty ||
+            inWindow.first.beginsAt == null ||
+            inWindow.first.beginsAt!.isAfter(cutoff))) {
+      final anchorEquity = beforeCutoff.adjustedCloseEquity ??
+          beforeCutoff.closeEquity ??
+          beforeCutoff.adjustedOpenEquity ??
+          beforeCutoff.openEquity;
+      inWindow.insert(
+        0,
+        EquityHistorical(
+          anchorEquity,
+          anchorEquity,
+          anchorEquity,
+          anchorEquity,
+          beforeCutoff.adjustedCloseEquity ?? anchorEquity,
+          beforeCutoff.closeEquity ?? anchorEquity,
+          cutoff,
+          0.0,
+          beforeCutoff.session,
+        ),
+      );
+    }
+
+    return inWindow.isNotEmpty ? inWindow : sorted;
+  }
+
   @override
   Future<PortfolioHistoricals> getPortfolioHistoricals(
       BrokerageUser user,
@@ -819,24 +896,31 @@ class PaperService implements IBrokerageService {
     final snapshot = await _equitySnapshot(user, userId);
     final balance = snapshot.equity;
     final previousClose = snapshot.previousClose ?? balance;
+    final now = DateTime.now();
 
-    // Append the live valuation as the latest point.
-    final equityHistoricals =
-        List<EquityHistorical>.from(snapshot.equityHistoricals);
-    equityHistoricals.add(EquityHistorical(
-      balance, // adjustedOpenEquity
-      balance, // adjustedCloseEquity
-      previousClose, // openEquity
-      balance, // closeEquity
-      balance,
-      balance,
-      DateTime.now(),
-      balance - previousClose, // netReturn vs previous close
-      'regular',
-    ));
+    // Append the live valuation as the latest point, then filter to the
+    // requested span so `1D` / `1W` / `1M` never show stale multi-month axes.
+    final rawHistoricals =
+        List<EquityHistorical>.from(snapshot.equityHistoricals)
+          ..add(EquityHistorical(
+            balance, // adjustedOpenEquity
+            balance, // adjustedCloseEquity
+            previousClose, // openEquity
+            balance, // closeEquity
+            balance,
+            balance,
+            now,
+            balance - previousClose, // netReturn vs previous close
+            'regular',
+          ));
+    final equityHistoricals = filterHistoricalsForSpan(
+      rawHistoricals,
+      chartDateSpanFilter,
+      now,
+    );
 
-    // The period open is the first point in the series; the change the UI
-    // derives (close - open) is now meaningful instead of always zero.
+    // The period open is the first point in the filtered series; the change
+    // the UI derives (close - open) now reflects the selected timeframe.
     final firstPoint = equityHistoricals.first;
     final openEquity =
         firstPoint.adjustedOpenEquity ?? firstPoint.openEquity ?? balance;

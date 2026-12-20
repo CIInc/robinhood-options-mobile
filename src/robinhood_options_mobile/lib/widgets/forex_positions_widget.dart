@@ -224,14 +224,11 @@ class _ForexPositionsWidgetState extends State<ForexPositionsWidget> {
         primaryMeasureAxis: primaryMeasureAxis,
         customSeriesRenderers: [
           charts.BarTargetLineRendererConfig<String>(
-              //overDrawOuterPx: 10,
-              //overDrawPx: 10,
-              // strokeWidthPx: 4,
               customRendererId: 'customLine',
-              groupingType: charts.BarGroupingType.grouped)
-          // charts.LineRendererConfig(
-          //     // ID used to link series to this renderer.
-          //     customRendererId: 'customLine')
+              groupingType: charts.BarGroupingType.grouped,
+              strokeWidthPx: 2.0,
+              overDrawPx: 4,
+              dashPattern: const [3, 3])
         ],
         barGroupingType: null,
         domainAxis: charts.OrdinalAxisSpec(

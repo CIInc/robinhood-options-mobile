@@ -251,7 +251,11 @@ class _BackgroundActivityPanelState extends State<_BackgroundActivityPanel> {
                   ];
                   return ListTile(
                     dense: true,
-                    title: Text(entry['event'] as String? ?? 'unknown'),
+                    title: Text(
+                      _formatDiagnosticEvent(
+                        entry['event'] as String? ?? 'unknown',
+                      ),
+                    ),
                     subtitle: Text(details.join(' • ')),
                   );
                 }).toList(),
@@ -260,6 +264,12 @@ class _BackgroundActivityPanelState extends State<_BackgroundActivityPanel> {
           ),
         ],
       );
+
+  static String _formatDiagnosticEvent(String rawEvent) {
+    final cleaned = rawEvent.replaceAll('_', ' ').trim();
+    if (cleaned.isEmpty) return 'Unknown';
+    return '${cleaned[0].toUpperCase()}${cleaned.substring(1)}';
+  }
 }
 
 class _AgenticTradingSettingsWidgetState
@@ -590,6 +600,7 @@ class _AgenticTradingSettingsWidgetState
         labelStyle:
             TextStyle(fontSize: 13, color: colorScheme.onSurfaceVariant),
         helperText: helperText,
+        helperMaxLines: 3,
         helperStyle: TextStyle(
             color: colorScheme.onSurfaceVariant.withValues(alpha: 0.7)),
         prefixIcon: Icon(icon,
@@ -1826,10 +1837,10 @@ class _AgenticTradingSettingsWidgetState
           Expanded(
             child: Text(
               hasPaperQuoteSource
-                  ? 'Paper quotes use the configured source, independently of the account you are viewing. Live orders use the active account and require Robinhood or Schwab.'
+                  ? 'Paper quotes use the configured source, independently of the account you are viewing. Live orders use the active account and require Robinhood, Schwab, or Public.com.'
                   : hasBrokerage
-                      ? 'No supported Paper quote source is available in this device account list. Reconnect Robinhood or Schwab, or choose Automatic in Execution Settings.'
-                      : 'Connect a Robinhood or Schwab account on this device to provide Paper quotes or enable automated Live execution. You can configure your strategy now.',
+                      ? 'No supported Paper quote source is available in this device account list. Reconnect Robinhood, Schwab, or Public.com, or choose Automatic in Execution Settings.'
+                      : 'Connect a Robinhood, Schwab, or Public.com account on this device to provide Paper quotes or enable automated Live execution. You can configure your strategy now.',
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: colorScheme.onSecondaryContainer,
                   ),
@@ -2581,7 +2592,7 @@ class _AgenticTradingSettingsWidgetState
         ),
         const SizedBox(height: 12),
         SizedBox(
-          height: 185,
+          height: 220,
           child: ListView.builder(
             scrollDirection: Axis.horizontal,
             itemCount: StrategyArchetypes.curated.length,
@@ -3385,6 +3396,7 @@ class _AgenticTradingSettingsWidgetState
                 agenticTradingProvider,
                 hasSupportedBrokerage,
                 hasBrokerage,
+                hasPaperQuoteSource,
                 linkedQuoteSources,
                 selectedBrokerage?.source,
                 automaticPaperQuoteSource,
@@ -3854,12 +3866,18 @@ class _AgenticTradingSettingsWidgetState
                       );
                     },
                     borderRadius: BorderRadius.circular(12),
-                    child: _buildSummaryItem(
-                      context,
-                      'Today',
-                      '${AgenticTradingProvider.countTradesOn(agenticTradingProvider.autoTradeHistory, DateTime.now())} trades',
-                      Icons.today,
-                    ),
+                    child: Builder(builder: (context) {
+                      final todayTrades = AgenticTradingProvider.countTradesOn(
+                        agenticTradingProvider.autoTradeHistory,
+                        DateTime.now(),
+                      );
+                      return _buildSummaryItem(
+                        context,
+                        'Today',
+                        '$todayTrades ${todayTrades == 1 ? 'trade' : 'trades'}',
+                        Icons.today,
+                      );
+                    }),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -4062,7 +4080,7 @@ class _AgenticTradingSettingsWidgetState
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
-                  '${agenticTradingProvider.activityLog.length} items',
+                  '${agenticTradingProvider.activityLog.length} ${agenticTradingProvider.activityLog.length == 1 ? 'item' : 'items'}',
                   style: TextStyle(
                     fontSize: 12,
                     color: colorScheme.onSurfaceVariant,
@@ -4358,33 +4376,36 @@ class _AgenticTradingSettingsWidgetState
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Row(
-                        children: [
-                          Text(
-                            '$quantity shares @ \$${price.toStringAsFixed(2)}',
-                            style: const TextStyle(fontSize: 14),
-                          ),
-                          if (proposal?['rewardRiskRatio'] != null) ...[
-                            const SizedBox(width: 8),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 5, vertical: 1),
-                              decoration: BoxDecoration(
-                                color:
-                                    colorScheme.primary.withValues(alpha: 0.1),
-                                borderRadius: BorderRadius.circular(4),
-                              ),
-                              child: Text(
-                                'R:R ${(proposal!['rewardRiskRatio'] as num).toStringAsFixed(1)}',
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.bold,
-                                  color: colorScheme.primary,
+                      Flexible(
+                        child: Wrap(
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: 8,
+                          runSpacing: 4,
+                          children: [
+                            Text(
+                              '$quantity ${quantity == 1 ? 'share' : 'shares'} @ ${NumberFormat.simpleCurrency().format(price)}',
+                              style: const TextStyle(fontSize: 14),
+                            ),
+                            if (proposal?['rewardRiskRatio'] != null)
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 5, vertical: 1),
+                                decoration: BoxDecoration(
+                                  color: colorScheme.primary
+                                      .withValues(alpha: 0.1),
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                                child: Text(
+                                  'R:R ${(proposal!['rewardRiskRatio'] as num).toStringAsFixed(1)}',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.bold,
+                                    color: colorScheme.primary,
+                                  ),
                                 ),
                               ),
-                            ),
                           ],
-                        ],
+                        ),
                       ),
                       if (confidence != null)
                         Container(
@@ -4735,6 +4756,7 @@ class _AgenticTradingSettingsWidgetState
                 TextStyle(fontSize: 13, color: colorScheme.onSurfaceVariant),
             helperText:
                 'Target symbols to scan. When empty, scans liquid S&P 500 universe. Add symbols to restrict scans exclusively to your watchlist.',
+            helperMaxLines: 3,
             helperStyle: TextStyle(
                 color: colorScheme.onSurfaceVariant.withValues(alpha: 0.7)),
             prefixIcon: Icon(Icons.filter_list,
@@ -5186,6 +5208,7 @@ class _AgenticTradingSettingsWidgetState
     AgenticTradingProvider agenticTradingProvider,
     bool hasSupportedBrokerage,
     bool hasBrokerage,
+    bool hasPaperQuoteSource,
     Set<BrokerageSource> linkedQuoteSources,
     BrokerageSource? activeSource,
     BrokerageSource? automaticPaperQuoteSource,
@@ -5202,8 +5225,8 @@ class _AgenticTradingSettingsWidgetState
             title: const Text('Automated Paper Tests'),
             subtitle: Text(
               hasBrokerage
-                  ? 'Link Robinhood or Schwab to provide Paper quotes. Live orders require the active account to be Robinhood or Schwab.'
-                  : 'Link a Robinhood or Schwab account to provide Paper quotes and run automated Paper tests.',
+                  ? 'Link Robinhood, Schwab, or Public.com to provide Paper quotes. Live orders require the active account to be Robinhood, Schwab, or Public.com.'
+                  : 'Link a Robinhood, Schwab, or Public.com account to provide Paper quotes and run automated Paper tests.',
             ),
             contentPadding:
                 const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
@@ -5283,9 +5306,9 @@ class _AgenticTradingSettingsWidgetState
               ],
             ),
             subtitle: Text(
-              hasSupportedBrokerage
+              hasSupportedBrokerage || hasPaperQuoteSource
                   ? 'Simulate orders with real-time quotes. Paper cash, positions and fills stay separate — no real money is used.'
-                  : 'Link Robinhood or Schwab to provide Paper quotes. Paper orders remain simulated.',
+                  : 'Link Robinhood, Schwab, or Public.com to provide Paper quotes. Paper orders remain simulated.',
               style: TextStyle(
                 fontSize: 13,
                 color: colorScheme.onSurfaceVariant.withValues(alpha: 0.8),
@@ -5931,7 +5954,7 @@ class _AgenticTradingSettingsWidgetState
         _buildSwitchListTile(
           'earningsBlackoutEnabled',
           'Earnings Blackout Gate',
-          'Pause automated BUY entries within ${agenticTradingProvider.config.earningsBlackoutDays} days of corporate earnings.',
+          'Pause automated BUY entries within ${agenticTradingProvider.config.earningsBlackoutDays} ${agenticTradingProvider.config.earningsBlackoutDays == 1 ? 'day' : 'days'} of corporate earnings.',
           agenticTradingProvider,
           value: agenticTradingProvider.config.earningsBlackoutEnabled,
           titleWidget: Row(
@@ -6116,7 +6139,7 @@ class _AgenticTradingSettingsWidgetState
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Macro RISK_OFF Policy',
+                  'Macro Risk-Off Policy',
                   style: TextStyle(
                     fontWeight: FontWeight.w600,
                     fontSize: 14,
@@ -6647,7 +6670,7 @@ class _AgenticTradingSettingsWidgetState
               const SizedBox(height: 4),
               Text(
                 '• Ignore: Continues buying normally regardless of macro market headwinds.\n'
-                '• Reduce Size (Recommended): Automatically scales down BUY sizes by your configured percentage (e.g. 50%) during RISK_OFF regimes to limit downside exposure.\n'
+                '• Reduce Size (Recommended): Automatically scales down BUY sizes by your configured percentage (e.g. 50%) during Risk-Off regimes to limit downside exposure.\n'
                 '• Block Entries: Halts all automated new BUY orders until the broad market stabilizes.',
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: colorScheme.onSurfaceVariant,

@@ -5260,7 +5260,7 @@ class AgenticTradingProvider with ChangeNotifier {
               ((currentPrice - entryPrice) / entryPrice) * 100;
 
           _log(
-              '📈 $symbol (automated): Entry=\$$entryPrice, Current=\$$currentPrice, P/L=${profitLossPercent.toStringAsFixed(2)}%');
+              '📈 $symbol (automated): Entry=\$${entryPrice.toStringAsFixed(2)}, Current=\$${currentPrice.toStringAsFixed(2)}, P/L=${profitLossPercent.toStringAsFixed(2)}%');
 
           bool shouldExit = false;
           bool isMarketCloseExit = false;
@@ -5289,7 +5289,8 @@ class AgenticTradingProvider with ChangeNotifier {
               currentPrice > prevHighestPrice ? currentPrice : prevHighestPrice;
           if (newHighestPrice != prevHighestPrice) {
             buyTrade['highestPrice'] = newHighestPrice;
-            _log('🔼 $symbol new highest price since entry: $newHighestPrice');
+            _log(
+                '🔼 $symbol new highest price since entry: \$${newHighestPrice.toStringAsFixed(2)}');
           }
 
           final prevHighestProfit =

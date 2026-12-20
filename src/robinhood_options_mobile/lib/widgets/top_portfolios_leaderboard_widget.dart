@@ -376,12 +376,12 @@ class _TopPortfoliosLeaderboardWidgetState
                               ...LeaderboardTimePeriod.values.map((period) {
                                 final isSelected = _selectedPeriod == period;
                                 return Padding(
-                                  padding: const EdgeInsets.only(right: 6.0),
+                                  padding: const EdgeInsets.only(right: 4.0),
                                   child: ChoiceChip(
                                     label: Text(
                                       period.label,
                                       style: TextStyle(
-                                        fontSize: 13,
+                                        fontSize: 12,
                                         fontWeight: isSelected
                                             ? FontWeight.w600
                                             : FontWeight.normal,
@@ -399,8 +399,10 @@ class _TopPortfoliosLeaderboardWidgetState
                                     backgroundColor: theme
                                         .colorScheme.surfaceContainerHighest
                                         .withValues(alpha: 0.35),
+                                    labelPadding: const EdgeInsets.symmetric(
+                                        horizontal: 2),
                                     padding: const EdgeInsets.symmetric(
-                                        horizontal: 10, vertical: 4),
+                                        horizontal: 6, vertical: 2),
                                     materialTapTargetSize:
                                         MaterialTapTargetSize.shrinkWrap,
                                     shape: RoundedRectangleBorder(
@@ -1068,7 +1070,10 @@ class _TopPortfoliosLeaderboardWidgetState
                           ],
                         ),
                         const SizedBox(height: 2),
-                        Row(
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
                             // Reputation Badge
                             Container(
@@ -1098,20 +1103,14 @@ class _TopPortfoliosLeaderboardWidgetState
                               ),
                             ),
                             if (entry.location != null &&
-                                entry.location!.isNotEmpty) ...[
-                              const SizedBox(width: 6),
-                              Flexible(
-                                child: Text(
-                                  entry.location!,
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: theme.colorScheme.outline,
-                                    fontSize: 11,
-                                  ),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
+                                entry.location!.isNotEmpty)
+                              Text(
+                                entry.location!,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: theme.colorScheme.outline,
+                                  fontSize: 11,
                                 ),
                               ),
-                            ],
                           ],
                         ),
                       ],
