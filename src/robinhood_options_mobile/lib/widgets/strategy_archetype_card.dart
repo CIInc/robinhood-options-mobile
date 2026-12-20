@@ -178,7 +178,9 @@ class StrategyArchetypeCard extends StatelessWidget {
                 const Spacer(),
 
                 // Strategy Trait Badges (Mode & Target Market Regime)
-                Row(
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
                   children: [
                     _buildTraitChip(
                       context,
@@ -192,13 +194,11 @@ class StrategyArchetypeCard extends StatelessWidget {
                           ? Colors.purple
                           : Colors.teal,
                     ),
-                    const SizedBox(width: 6),
                     _buildTraitChip(
                       context,
                       icon: Icons.speed,
                       label: archetype.targetMarketRegime,
                       color: colorScheme.onSurfaceVariant,
-                      flexible: true,
                     ),
                   ],
                 ),
@@ -230,29 +230,18 @@ class StrategyArchetypeCard extends StatelessWidget {
         children: [
           Icon(icon, size: 12, color: color),
           const SizedBox(width: 4),
-          flexible
-              ? Flexible(
-                  child: Text(
-                    label,
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: color,
-                      fontWeight: FontWeight.w600,
-                      fontSize: 10,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                )
-              : Text(
-                  label,
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: color,
-                    fontWeight: FontWeight.w600,
-                    fontSize: 10,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
+          Flexible(
+            child: Text(
+              label,
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: color,
+                fontWeight: FontWeight.w600,
+                fontSize: 10,
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
         ],
       ),
     );

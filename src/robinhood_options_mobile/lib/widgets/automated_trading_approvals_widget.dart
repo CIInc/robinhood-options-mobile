@@ -206,7 +206,10 @@ class _AutomatedTradingApprovalsWidgetState
     });
   }
 
-  void _openDetail(AutomatedTradeProposal proposal) {
+  void _openDetail(
+    AutomatedTradeProposal proposal, {
+    bool isReadOnly = false,
+  }) {
     Navigator.push(
       context,
       MaterialPageRoute(
@@ -219,6 +222,7 @@ class _AutomatedTradingApprovalsWidgetState
           analytics: widget.analytics,
           observer: widget.observer,
           generativeService: widget.generativeService,
+          isReadOnly: isReadOnly,
         ),
       ),
     );
@@ -1380,10 +1384,16 @@ class _AutomatedTradingApprovalsWidgetState
                 child: InkWell(
                   borderRadius: BorderRadius.circular(12),
                   onTap: () {
-                    final proposalMap = item['proposal'] is Map
-                        ? Map<String, dynamic>.from(item['proposal'] as Map)
-                        : Map<String, dynamic>.from(item);
-                    _openDetail(AutomatedTradeProposal.fromMap(proposalMap));
+                    final mergedMap = Map<String, dynamic>.from(item);
+                    if (item['proposal'] is Map) {
+                      mergedMap['proposal'] = Map<String, dynamic>.from(
+                        item['proposal'] as Map,
+                      );
+                    }
+                    _openDetail(
+                      AutomatedTradeProposal.fromMap(mergedMap),
+                      isReadOnly: true,
+                    );
                   },
                   child: Padding(
                     padding: const EdgeInsets.all(12),

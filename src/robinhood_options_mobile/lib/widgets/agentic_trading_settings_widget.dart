@@ -2581,7 +2581,7 @@ class _AgenticTradingSettingsWidgetState
         ),
         const SizedBox(height: 12),
         SizedBox(
-          height: 185,
+          height: 209,
           child: ListView.builder(
             scrollDirection: Axis.horizontal,
             itemCount: StrategyArchetypes.curated.length,
