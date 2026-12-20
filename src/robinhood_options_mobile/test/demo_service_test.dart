@@ -480,5 +480,13 @@ void main() {
           chartDateSpanFilter: ChartDateSpan.month);
       expect(monthHist.historicals.isNotEmpty, isTrue);
     });
+
+    test('getUser returns full Demo Account profile name', () async {
+      final userInfo = await demoService.getUser(demoUser);
+      expect(userInfo, isNotNull);
+      expect(userInfo!.firstName, equals('Demo'));
+      expect(userInfo.lastName, equals('Account'));
+      expect(userInfo.profileName, equals('Demo Account'));
+    });
   });
 }
