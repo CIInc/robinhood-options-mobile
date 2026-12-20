@@ -129,7 +129,7 @@ class _AutomatedTradeProposalDetailWidgetState
           'This will submit a '
           '${provider.config.paperTradingMode ? 'paper ' : 'live '}'
           '${_proposal.action.name.toUpperCase()} order for ${_proposal.quantity} ${_proposal.quantity == 1 ? 'share' : 'shares'} of '
-          '${_proposal.symbol} at approx. \$${_proposal.price.toStringAsFixed(2)}.\n\n'
+          '${_proposal.symbol} at approx. ${NumberFormat.simpleCurrency().format(_proposal.price)}.\n\n'
           'Are you sure you want to proceed?',
         ),
         actions: [

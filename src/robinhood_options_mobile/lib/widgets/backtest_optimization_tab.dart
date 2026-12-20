@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
+import 'package:intl/intl.dart';
 import 'package:robinhood_options_mobile/model/backtesting_models.dart';
 import 'package:robinhood_options_mobile/model/user.dart';
 import 'package:robinhood_options_mobile/widgets/backtesting_widget.dart';
@@ -384,8 +385,10 @@ class _BacktestOptimizationTabState extends State<BacktestOptimizationTab>
             leading: CircleAvatar(
               backgroundColor: isTopRank
                   ? Theme.of(context).colorScheme.primary
-                  : Colors.grey.shade200,
-              foregroundColor: isTopRank ? Colors.white : Colors.black87,
+                  : Theme.of(context).colorScheme.surfaceContainerHighest,
+              foregroundColor: isTopRank
+                  ? Theme.of(context).colorScheme.onPrimary
+                  : Theme.of(context).colorScheme.onSurface,
               radius: 14,
               child: Text('${index + 1}',
                   style: const TextStyle(
@@ -394,10 +397,14 @@ class _BacktestOptimizationTabState extends State<BacktestOptimizationTab>
             title: Row(
               children: [
                 Text(
-                  '\$${result.totalReturn.toStringAsFixed(2)}',
+                  NumberFormat.simpleCurrency().format(result.totalReturn),
                   style: TextStyle(
                     fontWeight: FontWeight.bold,
-                    color: isNetProfitPositive ? Colors.green : Colors.red,
+                    color: result.totalReturn == 0
+                        ? Theme.of(context).colorScheme.onSurfaceVariant
+                        : isNetProfitPositive
+                            ? Colors.green
+                            : Colors.red,
                   ),
                 ),
                 const SizedBox(width: 8),

@@ -4080,7 +4080,7 @@ class _AgenticTradingSettingsWidgetState
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
-                  '${agenticTradingProvider.activityLog.length} items',
+                  '${agenticTradingProvider.activityLog.length} ${agenticTradingProvider.activityLog.length == 1 ? 'item' : 'items'}',
                   style: TextStyle(
                     fontSize: 12,
                     color: colorScheme.onSurfaceVariant,
