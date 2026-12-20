@@ -51,10 +51,47 @@ permissions:
   pull-requests: read
 
 jobs:
-  analyze_and_test:
-    name: Analyze and Test
+  changes:
+    name: Detect Changed Components
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 5
+    outputs:
+      flutter: ${{ github.event_name == 'workflow_dispatch' && 'true' || steps.filter.outputs.flutter }}
+      functions: ${{ github.event_name == 'workflow_dispatch' && 'true' || steps.filter.outputs.functions }}
+    steps:
+      - name: Checkout source
+        if: github.event_name != 'workflow_dispatch'
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Path Filter
+        id: filter
+        if: github.event_name != 'workflow_dispatch'
+        uses: dorny/paths-filter@v3
+        with:
+          filters: |
+            flutter:
+              - 'src/robinhood_options_mobile/lib/**'
+              - 'src/robinhood_options_mobile/test/**'
+              - 'src/robinhood_options_mobile/pubspec.yaml'
+              - 'src/robinhood_options_mobile/pubspec.lock'
+              - 'src/robinhood_options_mobile/analysis_options.yaml'
+              - 'src/robinhood_options_mobile/assets/**'
+              - 'src/robinhood_options_mobile/android/**'
+              - 'src/robinhood_options_mobile/ios/**'
+              - 'src/robinhood_options_mobile/web/**'
+              - '.github/workflows/cd.yml'
+            functions:
+              - 'src/robinhood_options_mobile/functions/**'
+              - '.github/workflows/cd.yml'
+
+  flutter_analyze:
+    name: Flutter Format & Analyze
+    needs: [changes]
+    if: needs.changes.outputs.flutter == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: src/robinhood_options_mobile
@@ -71,6 +108,72 @@ jobs:
       - name: Install Flutter dependencies
         run: flutter pub get
 
+      - name: Auto-format Dart code
+        run: dart format .
+
+      - name: Commit and push Dart formatting corrections
+        run: |
+          if [ -n "$(git status --porcelain)" ]; then
+            echo "Dart formatting corrections detected. Committing changes..."
+            git config user.name "github-actions[bot]"
+            git config user.email "github-actions[bot]@users.noreply.github.com"
+            git add -A
+            git commit -m "style: auto-format Dart code [skip ci]"
+            if [ "${{ github.event_name }}" = "pull_request" ]; then
+              git push origin HEAD:${{ github.head_ref }} || (git pull --rebase --autostash origin ${{ github.head_ref }} && git push origin HEAD:${{ github.head_ref }}) || echo "Could not push to PR branch (check branch protection or permissions)."
+            else
+              git push || (git pull --rebase --autostash origin main && git push) || echo "Could not push to branch."
+            fi
+          else
+            echo "No Dart formatting corrections needed."
+          fi
+        working-directory: ${{ github.workspace }}
+
+      - name: Analyze project source
+        run: flutter analyze --no-fatal-infos
+
+  flutter_test:
+    name: Flutter Tests (Shard ${{ matrix.shard }})
+    needs: [changes]
+    if: needs.changes.outputs.flutter == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
+    defaults:
+      run:
+        working-directory: src/robinhood_options_mobile
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v5
+
+      - name: Install Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Install Flutter dependencies
+        run: flutter pub get
+
+      - name: Run Flutter tests (shard ${{ matrix.shard }}/4)
+        run: flutter test --no-pub --reporter=compact --total-shards=4 --shard-index=${{ matrix.shard }}
+
+  functions_check:
+    name: Firebase Functions Lint, Build & Test
+    needs: [changes]
+    if: needs.changes.outputs.functions == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: src/robinhood_options_mobile/functions
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v5
+
       - name: Setup Node.js
         uses: actions/setup-node@v5
         with:
@@ -80,56 +183,58 @@ jobs:
 
       - name: Install Firebase Functions dependencies
         run: npm ci
-        working-directory: src/robinhood_options_mobile/functions
 
-      - name: Auto-format Dart code
-        run: dart format .
-
-      - name: Auto-format Firebase Functions code
+      - name: Auto-format and lint Firebase Functions code
         run: npm run lint:fix
-        working-directory: src/robinhood_options_mobile/functions
 
-      - name: Commit and push formatting corrections
+      - name: Commit and push Functions formatting corrections
         run: |
           if [ -n "$(git status --porcelain)" ]; then
-            echo "Formatting corrections detected. Committing changes..."
+            echo "Functions formatting corrections detected. Committing changes..."
             git config user.name "github-actions[bot]"
             git config user.email "github-actions[bot]@users.noreply.github.com"
             git add -A
-            git commit -m "style: auto-format Dart and Functions code [skip ci]"
+            git commit -m "style: auto-format Functions code [skip ci]"
             if [ "${{ github.event_name }}" = "pull_request" ]; then
-              git push origin HEAD:${{ github.head_ref }} || echo "Could not push to PR branch (check branch protection or permissions)."
+              git push origin HEAD:${{ github.head_ref }} || (git pull --rebase --autostash origin ${{ github.head_ref }} && git push origin HEAD:${{ github.head_ref }}) || echo "Could not push to PR branch (check branch protection or permissions)."
             else
-              git push || echo "Could not push to branch."
+              git push || (git pull --rebase --autostash origin main && git push) || echo "Could not push to branch."
             fi
           else
-            echo "No formatting corrections needed."
+            echo "No Functions formatting corrections needed."
           fi
         working-directory: ${{ github.workspace }}
 
-      - name: Verify Dart code formatting
-        run: dart format --output=none --set-exit-if-changed .
-
-      - name: Verify Firebase Functions code formatting and linting
-        run: npm run lint
-        working-directory: src/robinhood_options_mobile/functions
-
       - name: Build Firebase Functions (TypeScript check)
         run: npm run build
-        working-directory: src/robinhood_options_mobile/functions
-
-      - name: Analyze project source
-        run: flutter analyze --no-fatal-infos
-
-      # Your project will need to have tests in test/ and a dependency on
-      # package:test for this step to succeed. Note that Flutter projects will
-      # want to change this to 'flutter test'.
-      - name: Run Flutter tests
-        run: flutter test
 
       - name: Run Firebase Functions tests
         run: npm test
-        working-directory: src/robinhood_options_mobile/functions
+
+  analyze_and_test:
+    name: Analyze and Test
+    needs: [changes, flutter_analyze, flutter_test, functions_check]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify all required checks passed
+        env:
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          FLUTTER_ANALYZE_RESULT: ${{ needs.flutter_analyze.result }}
+          FLUTTER_TEST_RESULT: ${{ needs.flutter_test.result }}
+          FUNCTIONS_CHECK_RESULT: ${{ needs.functions_check.result }}
+        run: |
+          echo "changes=${CHANGES_RESULT}"
+          echo "flutter_analyze=${FLUTTER_ANALYZE_RESULT}"
+          echo "flutter_test=${FLUTTER_TEST_RESULT}"
+          echo "functions_check=${FUNCTIONS_CHECK_RESULT}"
+          for result in "$CHANGES_RESULT" "$FLUTTER_ANALYZE_RESULT" "$FLUTTER_TEST_RESULT" "$FUNCTIONS_CHECK_RESULT"; do
+            if [ "$result" = "failure" ] || [ "$result" = "cancelled" ]; then
+              echo "::error::One or more Analyze and Test checks failed or were cancelled."
+              exit 1
+            fi
+          done
 
   plan_release:
     name: Plan & Cut TestFlight Release Cohort
