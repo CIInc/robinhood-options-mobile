@@ -601,6 +601,7 @@ class OptionDefensePlaybook {
 
     // Prepend dedicated tactical actions for Pin Risk & Margin Shock
     if (isPinRisk) {
+      final wholeCurrency = NumberFormat.simpleCurrency(decimalDigits: 0);
       actions.insert(
         0,
         DefensePlaybookAction(
@@ -610,10 +611,10 @@ class OptionDefensePlaybook {
               : 'Close or Roll Pinned Leg (Pin Risk)',
           badge: isMarginShock ? 'MARGIN SHOCK' : 'PIN RISK DEFENSE',
           objective: isMarginShock
-              ? 'Prevent \$${marginDeficit!.toStringAsFixed(0)} margin deficit and forced broker liquidation.'
+              ? 'Prevent ${wholeCurrency.format(marginDeficit!)} margin deficit and forced broker liquidation.'
               : 'Eliminate after-hours exercise uncertainty and avoid overnight unhedged equity assignment.',
           rationale: isMarginShock
-              ? 'Assignment notional (\$${notionalObligation!.toStringAsFixed(0)}) exceeds buying power (\$${availableBuyingPower!.toStringAsFixed(0)}) by \$${marginDeficit!.toStringAsFixed(0)}. Account faces immediate margin call if assigned.'
+              ? 'Assignment notional (${wholeCurrency.format(notionalObligation!)}) exceeds buying power (${wholeCurrency.format(availableBuyingPower!)}) by ${wholeCurrency.format(marginDeficit!)}. Account faces immediate margin call if assigned.'
               : 'Spot is pinned within 1.0% of strike on expiration. Counterparties can exercise up to 5:30 PM ET after market close regardless of closing print.',
           suggestedPreset: RollPreset.rollOut,
           urgency: OptionDefenseThreatLevel.critical,
