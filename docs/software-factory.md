@@ -456,15 +456,19 @@ RealizeAlpha organizes its software factory capabilities into modular skills loc
 - **Location**: [`.github/skills/software-implementation/SKILL.md`](../.github/skills/software-implementation/SKILL.md)
 - **Role**: Single-item focused implementation engine. Executes the 5-stage Maker-Verifier-Critic loop, self-healing quality gates, invariant audits, and Dual-Mode git lifecycle.
 
-### 3. `software-ideation`
+### 3. `bug-finder`
+- **Location**: [`.github/skills/bug-finder/SKILL.md`](../.github/skills/bug-finder/SKILL.md) (helpers: [`annotate_screenshot.swift`](../.github/skills/bug-finder/scripts/annotate_screenshot.swift), [`lint_widget_tree.py`](../.github/skills/bug-finder/scripts/lint_widget_tree.py), backlog: [`deferred.md`](../.github/skills/bug-finder/deferred.md))
+- **Role**: **Simulator E2E Explorer & Auto-Fix** skill. Connects to the running simulator/device via `flutter_dart-mcp-server` in **Demo Mode**, crawls core flows (`Portfolio`, `Options`, `Instrument`, `History`, `Search`, `Signals`, `Investors`, `Defense Playbook`, with optional `theme=both` and `viewport=compact`), runs automated widget-tree checks (`lint_widget_tree.py`), deduplicates against open issues, open PR file lists, and `deferred.md`, applies minimal root-cause fixes + regression tests, verifies live via `hot_reload`, and generates highlighted **Before / After** and `--side-by-side` / `--crop` comparison screenshots via the bundled macOS Swift annotator. Skips `CHANGELOG.md` edits in bug-finder PRs to avoid merge conflicts, and defaults to `mode=interactive` and `auto_pr=false` (stops for approval before committing/pushing/opening PRs unless `auto_pr=true` is explicitly passed for scheduled `/automation` runs with `budget_profile=eco` and `max_fixes=1`).
+
+### 4. `software-ideation`
 - **Location**: [`.github/skills/software-ideation/SKILL.md`](../.github/skills/software-ideation/SKILL.md)
 - **Role**: Discovers, shapes, and ranks candidate roadmap proposals by cross-referencing `ROADMAP.md` and GitHub issues. Evaluates proposals against the **Software Factory Readiness Rubric** (bounded scope, testable without external live credentials, adheres to 7 safety invariants).
 
-### 4. `update-docs`
+### 5. `update-docs`
 - **Location**: [`.github/skills/update-docs/SKILL.md`](../.github/skills/update-docs/SKILL.md)
 - **Role**: Automated documentation synchronization and roadmap invariant checking. Verifies `Quick Stats`, caps `Key Highlights` at $3-5$ items, and ensures `pubspec.yaml` semantic version consistency.
 
-### 5. `software-release`
+### 6. `software-release`
 - **Location**: [`.github/skills/software-release/SKILL.md`](../.github/skills/software-release/SKILL.md)
 - **Role**: Prepares semantic releases (`pubspec.yaml`, `CHANGELOG.md`, `ROADMAP.md`) from merged feature work, verifies all claimed `[x]` items have tests, then pushes a release branch and opens a PR against `main`. A human must review and merge the PR to trigger CI/CD; there is no separate pre-publication approval, and the workflow never pushes release commits/tags directly to `main` or merges the PR.
 
