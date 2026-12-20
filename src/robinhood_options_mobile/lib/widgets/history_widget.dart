@@ -1183,7 +1183,7 @@ class _HistoryPageState extends State<HistoryPage>
                           Tab(text: 'Options'),
                           Tab(text: 'Combos'),
                           Tab(text: 'Dividends'),
-                          Tab(text: 'Interests'),
+                          Tab(text: 'Interest'),
                           Tab(text: 'Activity'),
                         ],
                       ),
