@@ -9,6 +9,7 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 - **Option Detail Build-Phase `notifyListeners()` Crash in Demo Mode (`DemoService`):** Deferred `store.addOrUpdate(historicals)` inside `DemoService.getOptionHistoricals` using `await Future<OptionHistoricals>.delayed(Duration.zero, ...)` (matching `getQuote`), preventing `setState() or markNeedsBuild() called during build` when `_OptionInstrumentWidgetState.build` requests option historicals. Added a regression test in `test/demo_service_test.dart`.
+- **Option Detail Expanded App Bar Scale & Hierarchy (`AssetDetailSliverAppBar`, `OptionInstrumentWidget`):** Set `expandedTitleScale: 1.0` on `FlexibleSpaceBar` to eliminate Flutter's default `1.5×` scaling, aligned `expandedHeight` to `160.0` (matching `InstrumentWidget` and `ForexInstrumentWidget`), moved the option mark price (`32px` bold) and daily change (`15px`) into a hero block below the app bar, and gave the expanded bar a clean 2-line title (`21px` bold ticker + `19px` strike/type/expiration subtitle).
 
 ## [0.71.0] - 2026-12-19
 
