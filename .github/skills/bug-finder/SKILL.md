@@ -98,9 +98,10 @@ Log each finding with: severity, exact route/flow, reproduction steps, runtime e
 2. **Deduplicate & conflict-check** against open GitHub issues **and open PR file lists** so we never duplicate an issue or collide with concurrent PRs:
    ```bash
    gh issue list --state open --limit 30
+   gh issue list --state open --label bug-finder:backlog --limit 30
    gh pr list --state open --json number,title,files
    ```
-   Skip any bug that matches an open issue or whose target file(s) are already being edited in an open PR.
+   Skip any **new** finding that matches an open issue (already tracked) or whose target file(s) are already being edited in an open PR. Keep open `bug-finder:backlog` issues available as fallback candidates (unless their target files collide with an open PR).
 3. **Rank every candidate by priority** using severity first, then user visibility and blast radius:
    1. **P1 — Crash / Runtime Exception:** Red `ErrorWidget`, `setState during build`, null-check crash
    2. **P2 — Broken Flow:** Dead tap target, broken navigation, order/sheet failure
@@ -117,6 +118,7 @@ Log each finding with: severity, exact route/flow, reproduction steps, runtime e
 5. **Select & submit the top `max_fixes` bug(s) (convention: top 1):**
    - **Default convention:** Fix and submit **only the single #1 highest-priority bug** (`max_fixes=1`, `submit_issues=top`, `pr_strategy=per_bug`) per run so PRs stay focused, small, and easy to review. Override with `max_fixes=2..10`, `pr_strategy=batched`, or `submit_issues=all|false` when desired.
    - **Conflict-free deferred tracking:** Track deferred lower-priority items as GitHub issues labeled `bug-finder:backlog` (when approved or `auto_pr=true`) so they stay searchable and never conflict across concurrent PRs.
+   - **Backlog fallback when no new bugs are found:** If the Stage 2 crawl finds **no new bugs** (or fewer than `max_fixes`), fill the remaining `max_fixes` slots from the highest-priority open `bug-finder:backlog` issues (skipping any that collide with open PRs). Re-verify each selected backlog issue on the running simulator before editing: if it no longer reproduces, comment with verification evidence and close it as already fixed instead of opening an empty PR; otherwise proceed through Stages 4–6 as normal with `Closes #<num>`.
    - If `dry_run=true`: stop after printing the ranked table (and if `submit_issues=top` or `all` is approved, file GitHub bug issues using `--body-file` without editing code).
    - If `auto_pr=false` (default): ask for confirmation before filing GitHub issue(s), committing, pushing, or opening PR(s).
    - If `auto_pr=true`: proceed end-to-end for the top `max_fixes` bug(s), following `pr_strategy`.
