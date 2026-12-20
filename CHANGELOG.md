@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+- **Defense Playbook Threat Banner Light-Mode Contrast ([#397](https://github.com/CIInc/robinhood-options-mobile/issues/397)):** Discovered via `/bug-finder` on iPhone 18 Pro. Replaced hardcoded dark-mode text colors (`Colors.*.shade200` over `shade900.withValues(alpha: 0.25)`) in `OptionDefensePlaybookWidget` with brightness-aware palettes (`shade50` container + `shade900` foreground in light mode, keeping `shade900` tint + `shade200` foreground in dark mode) across all 4 threat levels (`critical`, `breached`, `caution`, `safe`).
+
 ## [0.71.0] - 2026-12-19
 
 ### Added
