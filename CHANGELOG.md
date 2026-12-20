@@ -7,6 +7,9 @@ All notable changes to this project will be documented in this file.
 ### Added
 - **WhatsApp Export Compaction Collector ([docs](docs/software-factory.md)):** Added `.agents/context/scripts/collect_whatsapp_digest.py` to parse iOS/Android WhatsApp `.txt`/`.zip` exports, anonymize senders (`Dev A`, `Dev B`, …), scrub emails, SSNs, phone numbers, Firebase UIDs, API/bearer tokens, Luhn-valid cards, and dollar balances `>= $1,000` (with or without commas) before summarization, generate compaction-style prompts (forbidding raw verbatim dumps while allowing brief, sanitized quotes when critical) or invoke any CLI summarizer (`--mode command --summarizer-cmd`), support `--ingest-json`/`--merge`, and fail-closed validate `.agents/context/developer_brief.json` via `validate_context.py`; added unit tests in `.agents/context/scripts/test_collect_whatsapp_digest.py` and documented usage in `.agents/context/README.md` and `docs/software-factory.md`.
 
+### Fixed
+- **Option Detail Expanded App Bar Scale & Hierarchy (`AssetDetailSliverAppBar`, `OptionInstrumentWidget`):** Set `expandedTitleScale: 1.0` on `FlexibleSpaceBar` to eliminate Flutter's default `1.5×` scaling of the expanded header, tightened `expandedHeight` (`240/210` → `184/172`), and split the flat single-line title into a 2-line hierarchy (bold `28px` ticker, `16px` muted strike/type/expiration subtitle, `24px` bold price, `14px` change indicator).
+
 ## [0.71.0] - 2026-12-19
 
 ### Added
