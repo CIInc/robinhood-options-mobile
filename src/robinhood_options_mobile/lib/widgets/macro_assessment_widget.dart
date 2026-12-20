@@ -155,7 +155,7 @@ class _MacroAssessmentWidgetState extends State<MacroAssessmentWidget> {
                                     .textTheme
                                     .titleMedium
                                     ?.copyWith(fontWeight: FontWeight.bold),
-                                maxLines: 1,
+                                maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
                               ),
                               Wrap(
@@ -222,7 +222,7 @@ class _MacroAssessmentWidgetState extends State<MacroAssessmentWidget> {
                               color: statusColor.withValues(alpha: 0.5)),
                         ),
                         child: Text(
-                          assessment.status,
+                          _formatStatusLabel(assessment.status),
                           style: TextStyle(
                             color: statusColor,
                             fontWeight: FontWeight.bold,
@@ -429,23 +429,15 @@ class _MacroAssessmentWidgetState extends State<MacroAssessmentWidget> {
                             ],
                           ),
                           const SizedBox(height: 4),
-                          Container(
-                            constraints: const BoxConstraints(maxHeight: 70),
-                            child: Text(
-                              _getStrategyImplication(assessment.status),
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .bodySmall
-                                  ?.copyWith(
-                                    // fontStyle: FontStyle.italic,
-                                    height: 1.3,
-                                    fontSize: 11,
-                                    color: colorScheme.onSurface
-                                        .withValues(alpha: 0.8),
-                                  ),
-                              maxLines: 4,
-                              overflow: TextOverflow.ellipsis,
-                            ),
+                          Text(
+                            _getStrategyImplication(assessment.status),
+                            style:
+                                Theme.of(context).textTheme.bodySmall?.copyWith(
+                                      height: 1.3,
+                                      fontSize: 11,
+                                      color: colorScheme.onSurface
+                                          .withValues(alpha: 0.8),
+                                    ),
                           ),
                         ],
                       ),
@@ -742,6 +734,17 @@ class _MacroAssessmentWidgetState extends State<MacroAssessmentWidget> {
         ),
       ],
     );
+  }
+
+  static String _formatStatusLabel(String status) {
+    final trimmed = status.trim();
+    if (trimmed.isEmpty) return trimmed;
+    return trimmed
+        .split(RegExp(r'[_\s]+'))
+        .where((part) => part.isNotEmpty)
+        .map((part) =>
+            '${part[0].toUpperCase()}${part.substring(1).toLowerCase()}')
+        .join(' ');
   }
 
   Color _getStatusColor(BuildContext context, String? status) {
