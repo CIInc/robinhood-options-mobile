@@ -320,6 +320,11 @@ class _AutomatedTradingApprovalsWidgetState
     final count = targets.length;
     final totalCost =
         targets.fold<double>(0.0, (total, p) => total + p.estimatedCost);
+    final showBalances =
+        Provider.of<AccountStore>(context, listen: false).showBalances;
+    const masked = r'$••••••';
+    final estimatedTotalLabel =
+        showBalances ? '\$${totalCost.toStringAsFixed(2)}' : masked;
 
     final confirmed = await showDialog<bool>(
       context: context,
@@ -328,7 +333,7 @@ class _AutomatedTradingApprovalsWidgetState
         content: Text(
           'This will execute $count orders sequentially '
           '(${provider.config.paperTradingMode ? "Paper Simulation" : "Live Broker"})\n'
-          'Estimated Total: \$${totalCost.toStringAsFixed(2)}\n\n'
+          'Estimated Total: $estimatedTotalLabel\n\n'
           r'Each order undergoes live-quote validation (> 3% deviation guard) and buying power verification.',
         ),
         actions: [
