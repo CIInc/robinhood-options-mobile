@@ -22,7 +22,7 @@ Optional parameters passed as text or key-value pairs:
   - In `autonomous` mode, completes the lifecycle end-to-end **only** when `auto_pr=true` is set (or no standing user rule forbids autonomous commits).
 - `auto_pr`: `false` (default) or `true` — when `false`, always stop after local verification + annotated screenshots and ask before `git commit`, `git push`, `gh issue create`, or `gh pr create`.
 - `account`: `demo` (default), `paper`, or `both` — specifies which safe simulated account(s) to test (`BrokerageSource.demo` and/or `BrokerageSource.paper`). Never test on live brokerage accounts.
-- `max_fixes`: Maximum top-ranked bugs to fix/submit per run (convention: **`1`** — highest priority only; configurable up to cap **`3`**) to stay token-budget conscious and keep PRs small and reviewable.
+- `max_fixes`: Maximum top-ranked bugs to fix/submit per run (convention: **`1`** — highest priority only; configurable up to cap **`10`**) to stay token-budget conscious and keep PRs small and reviewable.
 - `pr_strategy`: `per_bug` (default — 1 focused PR per fix for clean review and revert) or `batched` (groups small related P5 polish fixes into 1 PR).
 - `submit_issues`: `top` (default convention — files GitHub bug issue(s) for the selected top `max_fixes` bug(s) only), `all`, or `false` (always gated by `auto_pr=false` unless approved).
 - `budget_profile`: `eco` (default), `balanced`, or `max` — follows the same vendor-neutral tiering and hygiene rules as `software-factory`.
@@ -112,7 +112,7 @@ Log each finding with: severity, exact route/flow, reproduction steps, runtime e
    | 2 | P3 | … | … | screenshot / lint output | Deferred |
 
 5. **Select & submit the top `max_fixes` bug(s) (convention: top 1):**
-   - **Default convention:** Fix and submit **only the single #1 highest-priority bug** (`max_fixes=1`, `submit_issues=top`, `pr_strategy=per_bug`) per run so PRs stay focused, small, and easy to review. Override with `max_fixes=2..3`, `pr_strategy=batched`, or `submit_issues=all|false` when desired.
+   - **Default convention:** Fix and submit **only the single #1 highest-priority bug** (`max_fixes=1`, `submit_issues=top`, `pr_strategy=per_bug`) per run so PRs stay focused, small, and easy to review. Override with `max_fixes=2..10`, `pr_strategy=batched`, or `submit_issues=all|false` when desired.
    - **Conflict-free deferred tracking:** Do **not** edit `.github/skills/bug-finder/deferred.md` inside bug-fix PRs (it causes merge conflicts just like `CHANGELOG.md`). Instead, track deferred lower-priority items as GitHub issues labeled `bug-finder:backlog` (when approved or `auto_pr=true`) so they stay searchable and never conflict across concurrent PRs.
    - If `dry_run=true`: stop after printing the ranked table (and if `submit_issues=top` or `all` is approved, file GitHub bug issues using `--body-file` without editing code).
    - If `auto_pr=false` (default): ask for confirmation before filing GitHub issue(s), committing, pushing, or opening PR(s).
