@@ -285,6 +285,7 @@ class _InvestorGroupsWidgetState extends State<InvestorGroupsWidget>
                   user: widget.user,
                   userDocRef: widget.userDocRef,
                   showAppBar: false,
+                  isAdminView: false,
                 ),
               ],
             ),
