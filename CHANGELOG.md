@@ -6,6 +6,7 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 - **Bug Finder Simulator E2E Skill ([docs](docs/software-factory.md)):** Added `.github/skills/bug-finder/SKILL.md` defining an autonomous 6-stage Demo-Mode simulator explorer and auto-fix loop using `flutter_dart-mcp-server` (`dtd`, `flutter_driver_command`, `get_runtime_errors`, `hot_reload`) and `xcrun simctl io screenshot` to discover crashes, overflows, broken flows, Demo data issues, and visual defects, apply minimal fixes with regression tests, and open PRs with side-by-side **Before / After** screenshots (compatible with scheduled `/automation` runs and `budget_profile=eco`).
+- **WhatsApp Export Compaction Collector ([docs](docs/software-factory.md)):** Added `.agents/context/scripts/collect_whatsapp_digest.py` to parse iOS/Android WhatsApp `.txt`/`.zip` exports, anonymize senders (`Dev A`, `Dev B`, …), scrub emails, SSNs, phone numbers, Firebase UIDs, API/bearer tokens, Luhn-valid cards, and dollar balances `>= $1,000` (with or without commas) before summarization, generate compaction-style prompts (forbidding raw verbatim dumps while allowing brief, sanitized quotes when critical) or invoke any CLI summarizer (`--mode command --summarizer-cmd`), support `--ingest-json`/`--merge`, and fail-closed validate `.agents/context/developer_brief.json` via `validate_context.py`; added unit tests in `.agents/context/scripts/test_collect_whatsapp_digest.py` and documented usage in `.agents/context/README.md` and `docs/software-factory.md`.
 
 ## [0.71.0] - 2026-12-19
 
