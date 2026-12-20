@@ -420,29 +420,19 @@ void main() {
       );
       expect(tester.takeException(), isNull);
 
-      final chipsScroll =
+      final chipsWrap =
           find.byKey(const ValueKey('capital-allocation-chips-scroll'));
-      expect(chipsScroll, findsOneWidget);
-      expect(
-        tester.widget<SingleChildScrollView>(chipsScroll).scrollDirection,
-        Axis.horizontal,
-      );
-      expect(
-        tester.getTopLeft(find.widgetWithText(ChoiceChip, '10%')).dy,
-        tester.getTopLeft(find.widgetWithText(ChoiceChip, '100%')).dy,
-      );
+      expect(chipsWrap, findsOneWidget);
+      expect(tester.widget(chipsWrap), isA<Wrap>());
+      expect(find.widgetWithText(ChoiceChip, '10%'), findsOneWidget);
+      expect(find.widgetWithText(ChoiceChip, '100%'), findsOneWidget);
 
-      final riskMetricsScroll =
+      final riskMetricsWrap =
           find.byKey(const ValueKey('risk-comfort-metrics-scroll'));
-      expect(riskMetricsScroll, findsOneWidget);
-      expect(
-        tester.widget<SingleChildScrollView>(riskMetricsScroll).scrollDirection,
-        Axis.horizontal,
-      );
-      expect(
-        tester.getTopLeft(find.text('Stop Loss: ')).dy,
-        tester.getTopLeft(find.text('Trade Size: ')).dy,
-      );
+      expect(riskMetricsWrap, findsOneWidget);
+      expect(tester.widget(riskMetricsWrap), isA<Wrap>());
+      expect(find.text('Stop Loss: '), findsOneWidget);
+      expect(find.text('Trade Size: '), findsOneWidget);
 
       final switchToQuantPro =
           find.byKey(const ValueKey('switch-to-quant-pro-button'));

@@ -192,24 +192,20 @@ class CapitalBudgetCard extends StatelessWidget {
               label: formatPercent(clampedPercent),
               onChanged: (value) => onAllocationChanged(value / 100.0),
             ),
-            SingleChildScrollView(
+            Wrap(
               key: chipsScrollKey ??
                   const ValueKey('capital-allocation-chips-scroll'),
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  for (final preset in const [10, 25, 50, 75, 100])
-                    Padding(
-                      padding: EdgeInsets.only(right: preset == 100 ? 0 : 8),
-                      child: ChoiceChip(
-                        label: Text('$preset%'),
-                        selected: (clampedPercent - preset).abs() < 0.5,
-                        visualDensity: VisualDensity.compact,
-                        onSelected: (_) => onAllocationChanged(preset / 100.0),
-                      ),
-                    ),
-                ],
-              ),
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                for (final preset in const [10, 25, 50, 75, 100])
+                  ChoiceChip(
+                    label: Text('$preset%'),
+                    selected: (clampedPercent - preset).abs() < 0.5,
+                    visualDensity: VisualDensity.compact,
+                    onSelected: (_) => onAllocationChanged(preset / 100.0),
+                  ),
+              ],
             ),
           ],
         ),
