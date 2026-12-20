@@ -4,6 +4,21 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.71.2] - 2026-12-20
+
+### Changed
+- chore(bug-finder): sweep and resolve sibling bug occurrences across codebase ([#451](https://github.com/CIInc/robinhood-options-mobile/pull/451))
+- chore(bug-finder): fall back to open bug-finder:backlog issues when no new bugs found ([#441](https://github.com/CIInc/robinhood-options-mobile/pull/441))
+- chore(bug-finder): store screenshots on bug-finder-assets orphan branch ([#436](https://github.com/CIInc/robinhood-options-mobile/pull/436))
+
+### Fixed
+- fix(history): rename 'Interests' tab label to 'Interest' ([#446](https://github.com/CIInc/robinhood-options-mobile/pull/446))
+- fix(history): anchor Demo option and combo order dates relative to now ([#443](https://github.com/CIInc/robinhood-options-mobile/pull/443))
+- fix(leaderboard): fit ALL period chip and wrap location label ([#442](https://github.com/CIInc/robinhood-options-mobile/pull/442))
+- fix(investors): use Material Icons in CupertinoSearchTextField ([#438](https://github.com/CIInc/robinhood-options-mobile/pull/438))
+- fix(history): wrap Historical Cycles subtitle to prevent exit price truncation ([#435](https://github.com/CIInc/robinhood-options-mobile/pull/435))
+- fix(home-chart): improve range annotation contrast and hour tick format ([#433](https://github.com/CIInc/robinhood-options-mobile/pull/433))
+
 ## [0.71.1] - 2026-12-20
 
 ### Added
