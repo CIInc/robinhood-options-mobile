@@ -48,3 +48,28 @@ python3 .agents/context/scripts/validate_context.py --generate-sample all
 
 The factory runs both template and staged-file validation automatically before
 loading this context into an agent prompt. Invalid context prevents ingestion.
+
+---
+
+## 5. WhatsApp Export Compaction Collector
+
+Use `scripts/collect_whatsapp_digest.py` to convert an exported WhatsApp `.txt` or `.zip` chat into a sanitized, compaction-summarized `developer_brief.json` (never staging raw verbatim transcripts):
+
+```bash
+# 1. Print a compaction prompt for an AI/IDE session (zero API keys)
+python3 .agents/context/scripts/collect_whatsapp_digest.py \
+  --input ~/Downloads/whatsapp_export.zip --mode prompt
+
+# 2. Run through a CLI summarizer that reads stdin and returns JSON
+python3 .agents/context/scripts/collect_whatsapp_digest.py \
+  --input ~/Downloads/_chat.txt --mode command \
+  --summarizer-cmd "gemini-api generate --model gemini-2.5-flash" --merge
+
+# 3. Validate and merge compacted JSON directly into developer_brief.json
+python3 .agents/context/scripts/collect_whatsapp_digest.py \
+  --ingest-json compacted_topics.json --merge
+```
+
+- Anonymizes senders (`Dev A`, `Dev B`, …) and scrubs emails, SSNs, phone numbers, Firebase UIDs, bearer/API tokens, Luhn-valid cards, and dollar balances `>= $1,000` (with or without commas) **before** summarization.
+- Forbids verbatim transcript dumps while allowing brief, sanitized quotes that preserve critical context or exact technical phrasing.
+- Atomically writes `developer_brief.json` only after `validate_context.py` passes (fail-closed).
