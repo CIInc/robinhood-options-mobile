@@ -277,6 +277,24 @@ class _CarryTradeOptimizerWidgetState extends State<CarryTradeOptimizerWidget>
     );
   }
 
+  String _formatMacroRegime(String regime) {
+    switch (regime) {
+      case 'RISK_OFF':
+        return 'Risk-Off';
+      case 'RISK_ON':
+        return 'Risk-On';
+      case 'NEUTRAL':
+        return 'Neutral';
+      default:
+        return regime
+            .split('_')
+            .where((part) => part.isNotEmpty)
+            .map((part) =>
+                '${part[0].toUpperCase()}${part.substring(1).toLowerCase()}')
+            .join(' ');
+    }
+  }
+
   Widget _buildOpportunitiesTab(ThemeData theme, String macroRegime) {
     final pairs = _carryPairs;
     final centralBanks = CarryTradeOptimizer.getCentralBankRates();
@@ -384,7 +402,7 @@ class _CarryTradeOptimizerWidgetState extends State<CarryTradeOptimizerWidget>
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Macro Climate: $macroRegime',
+                        'Macro Climate: ${_formatMacroRegime(macroRegime)}',
                         style: theme.textTheme.titleSmall?.copyWith(
                           fontWeight: FontWeight.bold,
                         ),
@@ -574,6 +592,7 @@ class _CarryTradeOptimizerWidgetState extends State<CarryTradeOptimizerWidget>
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Expanded(
+                        flex: 4,
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
@@ -594,7 +613,9 @@ class _CarryTradeOptimizerWidgetState extends State<CarryTradeOptimizerWidget>
                           ],
                         ),
                       ),
+                      const SizedBox(width: 8),
                       Expanded(
+                        flex: 4,
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
@@ -614,9 +635,11 @@ class _CarryTradeOptimizerWidgetState extends State<CarryTradeOptimizerWidget>
                           ],
                         ),
                       ),
+                      const SizedBox(width: 8),
                       Expanded(
+                        flex: 3,
                         child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                          crossAxisAlignment: CrossAxisAlignment.end,
                           children: [
                             Text(
                               'Carry / Risk',
