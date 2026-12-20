@@ -237,6 +237,7 @@ class AssetDetailSliverAppBar extends StatelessWidget {
 
                   return FlexibleSpaceBar(
                     centerTitle: false,
+                    expandedTitleScale: 1.0,
                     titlePadding: const EdgeInsetsDirectional.only(
                       start: 16.0,
                       end: 16.0,
