@@ -559,7 +559,7 @@ class _OptionPositionsWidgetState extends State<OptionPositionsWidget> {
                               ]
                             ]),
                             Text(
-                              "${formatCompactNumber.format(widget.filteredOptionPositions.length)} ${widget.filteredOptionPositions.length == 1 ? 'position' : 'positions'}, ${formatCompactNumber.format(contracts)} ${contracts == 1 ? 'contract' : 'contracts'}${groupedOptionAggregatePositions.length > 1 ? ", ${formatCompactNumber.format(groupedOptionAggregatePositions.length)} underlying" : ""}"
+                              "${formatCompactNumber.format(widget.filteredOptionPositions.length)} ${widget.filteredOptionPositions.length == 1 ? 'position' : 'positions'}, ${formatCompactNumber.format(contracts)} ${contracts == 1 ? 'contract' : 'contracts'}${groupedOptionAggregatePositions.length > 1 ? ", ${formatCompactNumber.format(groupedOptionAggregatePositions.length)} underlyings" : ""}"
                               // Say so rather than letting the missing bars read as
                               // missing positions; the full page has all of them.
                               "${chartRowsOmitted > 0 ? ", charting top ${widget.chartRowLimit}" : ""}",
