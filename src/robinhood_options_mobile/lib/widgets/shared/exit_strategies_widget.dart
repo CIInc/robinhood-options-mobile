@@ -445,7 +445,7 @@ class _ExitStrategiesWidgetState extends State<ExitStrategiesWidget> {
         _buildStrategyCard(
           context,
           'Stop 4: Macro Regime Stop',
-          'Macro defense: automatically exit position if broad market shifts into a RISK_OFF regime after entry',
+          'Macro defense: automatically exit position if broad market shifts into a Risk-Off regime after entry',
           widget.enableMacroRegimeStop,
           (val) {
             widget.onMacroRegimeStopChanged?.call(val);
