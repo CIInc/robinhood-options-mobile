@@ -349,9 +349,13 @@ class ExpandedSliverAppBar extends StatelessWidget {
         final activeUser = user ?? brokerageUserStore.currentUser;
         if (activeUser != null) {
           final selectedAccount = accountStore.selectedAccount;
-          subtitle = activeUser.source.enumValue().capitalize();
-          if (selectedAccount != null) {
-            subtitle = '$subtitle • ${selectedAccount.accountNumber}';
+          if (activeUser.source == BrokerageSource.paper) {
+            subtitle = 'Paper Trading';
+          } else {
+            subtitle = activeUser.source.enumValue().capitalize();
+            if (selectedAccount != null) {
+              subtitle = '$subtitle • ${selectedAccount.accountNumber}';
+            }
           }
         }
       }
@@ -457,6 +461,7 @@ class ExpandedSliverAppBar extends StatelessWidget {
                   userDocRef: userDocRef,
                   service: service,
                   userAvatar: (user?.source == BrokerageSource.demo ||
+                          user?.source == BrokerageSource.paper ||
                           auth.currentUser!.photoURL == null)
                       ? const Icon(Icons.account_circle)
                       : CircleAvatar(
