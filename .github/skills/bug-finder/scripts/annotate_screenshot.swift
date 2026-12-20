@@ -165,7 +165,6 @@ if sideBySide {
         afterCG = cropCGImage(afterCG, frac: frac)
     }
 
-    let gap = 24
     let pad = 24
     let headerH = 56
     let panelH = max(beforeCG.height, afterCG.height)
