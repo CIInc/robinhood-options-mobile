@@ -158,7 +158,7 @@ class _AutomatedTradingApprovalsWidgetState
         content: Text(
           'Submit live brokerage ${target.action.toDisplayString()} order for '
           '${target.quantity} ${target.quantity == 1 ? 'share' : 'shares'} of ${target.symbol} at approx. '
-          '\$${target.price.toStringAsFixed(2)}?\n\n'
+          '${NumberFormat.simpleCurrency().format(target.price)}?\n\n'
           'Live orders remain protected by the <=3% quote deviation guard and '
           'Risk Circuit Breakers.',
         ),
@@ -1135,7 +1135,7 @@ class _AutomatedTradingApprovalsWidgetState
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Text(
-                      '${proposal.quantity} ${proposal.quantity == 1 ? 'share' : 'shares'} @ \$${proposal.price.toStringAsFixed(2)}',
+                      '${proposal.quantity} ${proposal.quantity == 1 ? 'share' : 'shares'} @ ${NumberFormat.simpleCurrency().format(proposal.price)}',
                       style: const TextStyle(
                           fontSize: 13, fontWeight: FontWeight.w500),
                     ),
@@ -1457,7 +1457,7 @@ class _AutomatedTradingApprovalsWidgetState
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  '$action ${qty != null ? "$qty ${qty == 1 ? 'share' : 'shares'}" : ""} ${price > 0 ? "@ \$${price.toStringAsFixed(2)}" : ""}',
+                                  '$action ${qty != null ? "$qty ${qty == 1 ? 'share' : 'shares'}" : ""} ${price > 0 ? "@ ${NumberFormat.simpleCurrency().format(price)}" : ""}',
                                   style: TextStyle(
                                     fontSize: 12,
                                     color: colorScheme.onSurfaceVariant,

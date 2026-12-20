@@ -402,7 +402,7 @@ class _AutomatedTradeProposalDetailWidgetState
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              '${_proposal.quantity} ${_proposal.quantity == 1 ? 'share' : 'shares'} @ \$${_proposal.price.toStringAsFixed(2)}',
+                              '${_proposal.quantity} ${_proposal.quantity == 1 ? 'share' : 'shares'} @ ${NumberFormat.simpleCurrency().format(_proposal.price)}',
                               style: const TextStyle(
                                 fontSize: 16,
                                 fontWeight: FontWeight.w600,

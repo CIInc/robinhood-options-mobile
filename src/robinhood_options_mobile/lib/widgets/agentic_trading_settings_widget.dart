@@ -590,6 +590,7 @@ class _AgenticTradingSettingsWidgetState
         labelStyle:
             TextStyle(fontSize: 13, color: colorScheme.onSurfaceVariant),
         helperText: helperText,
+        helperMaxLines: 3,
         helperStyle: TextStyle(
             color: colorScheme.onSurfaceVariant.withValues(alpha: 0.7)),
         prefixIcon: Icon(icon,
@@ -1826,10 +1827,10 @@ class _AgenticTradingSettingsWidgetState
           Expanded(
             child: Text(
               hasPaperQuoteSource
-                  ? 'Paper quotes use the configured source, independently of the account you are viewing. Live orders use the active account and require Robinhood or Schwab.'
+                  ? 'Paper quotes use the configured source, independently of the account you are viewing. Live orders use the active account and require Robinhood, Schwab, or Public.com.'
                   : hasBrokerage
-                      ? 'No supported Paper quote source is available in this device account list. Reconnect Robinhood or Schwab, or choose Automatic in Execution Settings.'
-                      : 'Connect a Robinhood or Schwab account on this device to provide Paper quotes or enable automated Live execution. You can configure your strategy now.',
+                      ? 'No supported Paper quote source is available in this device account list. Reconnect Robinhood, Schwab, or Public.com, or choose Automatic in Execution Settings.'
+                      : 'Connect a Robinhood, Schwab, or Public.com account on this device to provide Paper quotes or enable automated Live execution. You can configure your strategy now.',
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: colorScheme.onSecondaryContainer,
                   ),
@@ -2581,7 +2582,7 @@ class _AgenticTradingSettingsWidgetState
         ),
         const SizedBox(height: 12),
         SizedBox(
-          height: 209,
+          height: 220,
           child: ListView.builder(
             scrollDirection: Axis.horizontal,
             itemCount: StrategyArchetypes.curated.length,
@@ -3385,6 +3386,7 @@ class _AgenticTradingSettingsWidgetState
                 agenticTradingProvider,
                 hasSupportedBrokerage,
                 hasBrokerage,
+                hasPaperQuoteSource,
                 linkedQuoteSources,
                 selectedBrokerage?.source,
                 automaticPaperQuoteSource,
@@ -4371,7 +4373,7 @@ class _AgenticTradingSettingsWidgetState
                           runSpacing: 4,
                           children: [
                             Text(
-                              '$quantity ${quantity == 1 ? 'share' : 'shares'} @ \$${price.toStringAsFixed(2)}',
+                              '$quantity ${quantity == 1 ? 'share' : 'shares'} @ ${NumberFormat.simpleCurrency().format(price)}',
                               style: const TextStyle(fontSize: 14),
                             ),
                             if (proposal?['rewardRiskRatio'] != null)
@@ -4744,6 +4746,7 @@ class _AgenticTradingSettingsWidgetState
                 TextStyle(fontSize: 13, color: colorScheme.onSurfaceVariant),
             helperText:
                 'Target symbols to scan. When empty, scans liquid S&P 500 universe. Add symbols to restrict scans exclusively to your watchlist.',
+            helperMaxLines: 3,
             helperStyle: TextStyle(
                 color: colorScheme.onSurfaceVariant.withValues(alpha: 0.7)),
             prefixIcon: Icon(Icons.filter_list,
@@ -5195,6 +5198,7 @@ class _AgenticTradingSettingsWidgetState
     AgenticTradingProvider agenticTradingProvider,
     bool hasSupportedBrokerage,
     bool hasBrokerage,
+    bool hasPaperQuoteSource,
     Set<BrokerageSource> linkedQuoteSources,
     BrokerageSource? activeSource,
     BrokerageSource? automaticPaperQuoteSource,
@@ -5211,8 +5215,8 @@ class _AgenticTradingSettingsWidgetState
             title: const Text('Automated Paper Tests'),
             subtitle: Text(
               hasBrokerage
-                  ? 'Link Robinhood or Schwab to provide Paper quotes. Live orders require the active account to be Robinhood or Schwab.'
-                  : 'Link a Robinhood or Schwab account to provide Paper quotes and run automated Paper tests.',
+                  ? 'Link Robinhood, Schwab, or Public.com to provide Paper quotes. Live orders require the active account to be Robinhood, Schwab, or Public.com.'
+                  : 'Link a Robinhood, Schwab, or Public.com account to provide Paper quotes and run automated Paper tests.',
             ),
             contentPadding:
                 const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
@@ -5292,9 +5296,9 @@ class _AgenticTradingSettingsWidgetState
               ],
             ),
             subtitle: Text(
-              hasSupportedBrokerage
+              hasSupportedBrokerage || hasPaperQuoteSource
                   ? 'Simulate orders with real-time quotes. Paper cash, positions and fills stay separate — no real money is used.'
-                  : 'Link Robinhood or Schwab to provide Paper quotes. Paper orders remain simulated.',
+                  : 'Link Robinhood, Schwab, or Public.com to provide Paper quotes. Paper orders remain simulated.',
               style: TextStyle(
                 fontSize: 13,
                 color: colorScheme.onSurfaceVariant.withValues(alpha: 0.8),

@@ -71,6 +71,31 @@ void main() {
 
       expect(find.text('ACTIVE'), findsOneWidget);
     });
+
+    testWidgets('All curated archetypes render at 280x220 without overflow',
+        (tester) async {
+      for (final archetype in StrategyArchetypes.curated) {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: Center(
+                child: SizedBox(
+                  width: 280,
+                  height: 220,
+                  child: StrategyArchetypeCard(
+                    archetype: archetype,
+                    isSelected: true,
+                    onTap: () {},
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        expect(tester.takeException(), isNull,
+            reason: '${archetype.name} overflowed at 280x220');
+      }
+    });
   });
 
   group('StrategyArchetypeDetailBottomSheet Widget Tests', () {
