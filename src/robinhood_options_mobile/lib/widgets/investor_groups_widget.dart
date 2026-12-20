@@ -171,6 +171,7 @@ class _InvestorGroupsWidgetState extends State<InvestorGroupsWidget>
               controller: _tabController,
               indicatorWeight: 3,
               indicatorSize: TabBarIndicatorSize.tab,
+              labelPadding: const EdgeInsets.symmetric(horizontal: 4.0),
               tabs: [
                 const Tab(
                   icon: Icon(Icons.dynamic_feed_rounded),
@@ -178,7 +179,14 @@ class _InvestorGroupsWidgetState extends State<InvestorGroupsWidget>
                 ),
                 const Tab(
                   icon: Icon(Icons.emoji_events_rounded),
-                  text: 'Leaderboard',
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      'Leaderboard',
+                      maxLines: 1,
+                      softWrap: false,
+                    ),
+                  ),
                 ),
                 Tab(
                   child: Stack(
