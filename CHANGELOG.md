@@ -4,6 +4,19 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.71.3] - 2026-12-20
+
+### Changed
+- chore(skills): add min_fixes parameter to bug-finder ([#458](https://github.com/CIInc/robinhood-options-mobile/pull/458))
+
+### Fixed
+- fix(whale-watch): avoid overlapping labels on divergence scatter plot ([#457](https://github.com/CIInc/robinhood-options-mobile/pull/457))
+- fix(congress): display 4 KPI summary tiles in 2x2 grid ([#455](https://github.com/CIInc/robinhood-options-mobile/pull/455))
+- fix(options-flow): shorten AppBar title to prevent truncation ([#453](https://github.com/CIInc/robinhood-options-mobile/pull/453))
+- fix(history): use singular 'share' for 1-share dividend rows ([#450](https://github.com/CIInc/robinhood-options-mobile/pull/450))
+- fix(history): anchor Demo dividend and interest dates relative to now ([#448](https://github.com/CIInc/robinhood-options-mobile/pull/448))
+- fix(charts): style Total Cost target line as thin dashed marker ([#447](https://github.com/CIInc/robinhood-options-mobile/pull/447))
+
 ## [0.71.2] - 2026-12-20
 
 ### Changed
