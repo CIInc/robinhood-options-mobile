@@ -418,7 +418,7 @@ class DemoService implements IBrokerageService {
       'first_name': 'Demo',
       'last_name': 'Account',
       'origin': {'locality': 'US'},
-      'profile_name': 'Account',
+      'profile_name': 'Demo Account',
       'created_at': '2015-02-11T13:14:48.784036-05:00',
       'moderation_removed': null
     };
