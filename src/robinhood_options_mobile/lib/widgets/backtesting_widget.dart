@@ -894,6 +894,7 @@ class BacktestRunTabState extends State<BacktestRunTab> {
       decoration: InputDecoration(
         labelText: label,
         helperText: helperText,
+        helperMaxLines: 2,
         suffixText: suffixText,
         prefixIcon: prefixIcon != null ? Icon(prefixIcon) : null,
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
@@ -4074,17 +4075,29 @@ class _BacktestHistoryTabState extends State<_BacktestHistoryTab> {
                                   Container(
                                     padding: const EdgeInsets.all(8),
                                     decoration: BoxDecoration(
-                                      color:
-                                          (isProfit ? Colors.green : Colors.red)
-                                              .withValues(alpha: 0.1),
+                                      color: (result.totalReturnPercent == 0
+                                              ? Theme.of(context)
+                                                  .colorScheme
+                                                  .onSurfaceVariant
+                                              : isProfit
+                                                  ? Colors.green
+                                                  : Colors.red)
+                                          .withValues(alpha: 0.1),
                                       borderRadius: BorderRadius.circular(8),
                                     ),
                                     child: Icon(
-                                      isProfit
-                                          ? Icons.trending_up
-                                          : Icons.trending_down,
-                                      color:
-                                          isProfit ? Colors.green : Colors.red,
+                                      result.totalReturnPercent == 0
+                                          ? Icons.trending_flat
+                                          : isProfit
+                                              ? Icons.trending_up
+                                              : Icons.trending_down,
+                                      color: result.totalReturnPercent == 0
+                                          ? Theme.of(context)
+                                              .colorScheme
+                                              .onSurfaceVariant
+                                          : isProfit
+                                              ? Colors.green
+                                              : Colors.red,
                                       size: 24,
                                     ),
                                   ),
@@ -4147,12 +4160,17 @@ class _BacktestHistoryTabState extends State<_BacktestHistoryTab> {
                                     ),
                                   ),
                                   Text(
-                                    '${result.totalReturnPercent >= 0 ? '+' : ''}${result.totalReturnPercent.toStringAsFixed(2)}%',
+                                    '${result.totalReturnPercent > 0 ? '+' : ''}${result.totalReturnPercent.toStringAsFixed(2)}%',
                                     style: TextStyle(
                                       fontSize: 20,
                                       fontWeight: FontWeight.bold,
-                                      color:
-                                          isProfit ? Colors.green : Colors.red,
+                                      color: result.totalReturnPercent == 0
+                                          ? Theme.of(context)
+                                              .colorScheme
+                                              .onSurfaceVariant
+                                          : isProfit
+                                              ? Colors.green
+                                              : Colors.red,
                                     ),
                                   ),
                                 ],
@@ -4162,7 +4180,7 @@ class _BacktestHistoryTabState extends State<_BacktestHistoryTab> {
                                 children: [
                                   _buildHistoryMetric(
                                     Icons.analytics_outlined,
-                                    '${result.totalTrades} trades',
+                                    '${result.totalTrades} ${result.totalTrades == 1 ? 'trade' : 'trades'}',
                                   ),
                                   const SizedBox(width: 16),
                                   _buildHistoryMetric(

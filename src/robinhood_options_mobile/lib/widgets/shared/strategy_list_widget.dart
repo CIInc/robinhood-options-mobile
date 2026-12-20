@@ -361,56 +361,50 @@ class StrategyListWidget extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 16),
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                physics: const BouncingScrollPhysics(),
-                child: Row(
-                  children: [
-                    _buildStatBadge(
-                      context,
-                      '',
-                      template.config.interval,
-                      Theme.of(context).colorScheme.tertiary,
-                      icon: Icons.timer_outlined,
-                    ),
-                    const SizedBox(width: 8),
-                    _buildStatBadge(
-                      context,
-                      'TP',
-                      '${template.config.takeProfitPercent.toStringAsFixed(1)}%',
-                      Colors.green,
-                      icon: Icons.trending_up_rounded,
-                    ),
-                    const SizedBox(width: 8),
-                    _buildStatBadge(
-                      context,
-                      'SL',
-                      '${template.config.stopLossPercent.toStringAsFixed(1)}%',
-                      Colors.red,
-                      icon: Icons.trending_down_rounded,
-                    ),
-                    const SizedBox(width: 8),
-                    _buildStatBadge(
-                      context,
-                      'R/R',
-                      template.config.stopLossPercent == 0
-                          ? 'Inf'
-                          : (template.config.takeProfitPercent /
-                                  template.config.stopLossPercent)
-                              .toStringAsFixed(1),
-                      Theme.of(context).colorScheme.primary,
-                      icon: Icons.balance_rounded,
-                    ),
-                    const SizedBox(width: 8),
-                    _buildStatBadge(
-                      context,
-                      'Risk',
-                      '${(template.config.riskPerTrade * 100).toStringAsFixed(1)}%',
-                      Colors.orange,
-                      icon: Icons.shield_outlined,
-                    ),
-                  ],
-                ),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  _buildStatBadge(
+                    context,
+                    '',
+                    template.config.interval,
+                    Theme.of(context).colorScheme.tertiary,
+                    icon: Icons.timer_outlined,
+                  ),
+                  _buildStatBadge(
+                    context,
+                    'TP',
+                    '${template.config.takeProfitPercent.toStringAsFixed(1)}%',
+                    Colors.green,
+                    icon: Icons.trending_up_rounded,
+                  ),
+                  _buildStatBadge(
+                    context,
+                    'SL',
+                    '${template.config.stopLossPercent.toStringAsFixed(1)}%',
+                    Colors.red,
+                    icon: Icons.trending_down_rounded,
+                  ),
+                  _buildStatBadge(
+                    context,
+                    'R/R',
+                    template.config.stopLossPercent == 0
+                        ? 'Inf'
+                        : (template.config.takeProfitPercent /
+                                template.config.stopLossPercent)
+                            .toStringAsFixed(1),
+                    Theme.of(context).colorScheme.primary,
+                    icon: Icons.balance_rounded,
+                  ),
+                  _buildStatBadge(
+                    context,
+                    'Risk',
+                    '${(template.config.riskPerTrade * 100).toStringAsFixed(1)}%',
+                    Colors.orange,
+                    icon: Icons.shield_outlined,
+                  ),
+                ],
               ),
               const SizedBox(height: 12),
               Wrap(
