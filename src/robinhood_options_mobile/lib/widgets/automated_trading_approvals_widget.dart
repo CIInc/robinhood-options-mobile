@@ -157,7 +157,7 @@ class _AutomatedTradingApprovalsWidgetState
         title: Text('Approve Live ${target.action.toDisplayString()} Order?'),
         content: Text(
           'Submit live brokerage ${target.action.toDisplayString()} order for '
-          '${target.quantity} shares of ${target.symbol} at approx. '
+          '${target.quantity} ${target.quantity == 1 ? 'share' : 'shares'} of ${target.symbol} at approx. '
           '\$${target.price.toStringAsFixed(2)}?\n\n'
           'Live orders remain protected by the <=3% quote deviation guard and '
           'Risk Circuit Breakers.',
@@ -973,7 +973,7 @@ class _AutomatedTradingApprovalsWidgetState
     final actionColor = proposal.isBuy ? Colors.green : Colors.red;
 
     final semanticsLabel =
-        '${proposal.action.name.toUpperCase()} ${proposal.quantity} shares of ${proposal.symbol} at ${proposal.price} dollars. Estimated total: ${showBalances ? proposal.estimatedCost.toStringAsFixed(0) : "masked"}. Confidence: ${proposal.confidence ?? "unknown"} percent.';
+        '${proposal.action.name.toUpperCase()} ${proposal.quantity} ${proposal.quantity == 1 ? 'share' : 'shares'} of ${proposal.symbol} at ${proposal.price} dollars. Estimated total: ${showBalances ? proposal.estimatedCost.toStringAsFixed(0) : "masked"}. Confidence: ${proposal.confidence ?? "unknown"} percent.';
 
     return Semantics(
       label: semanticsLabel,
@@ -1130,7 +1130,7 @@ class _AutomatedTradingApprovalsWidgetState
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Text(
-                      '${proposal.quantity} shares @ \$${proposal.price.toStringAsFixed(2)}',
+                      '${proposal.quantity} ${proposal.quantity == 1 ? 'share' : 'shares'} @ \$${proposal.price.toStringAsFixed(2)}',
                       style: const TextStyle(
                           fontSize: 13, fontWeight: FontWeight.w500),
                     ),
@@ -1445,7 +1445,7 @@ class _AutomatedTradingApprovalsWidgetState
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  '$action ${qty != null ? "$qty shares" : ""} ${price > 0 ? "@ \$${price.toStringAsFixed(2)}" : ""}',
+                                  '$action ${qty != null ? "$qty ${qty == 1 ? 'share' : 'shares'}" : ""} ${price > 0 ? "@ \$${price.toStringAsFixed(2)}" : ""}',
                                   style: TextStyle(
                                     fontSize: 12,
                                     color: colorScheme.onSurfaceVariant,

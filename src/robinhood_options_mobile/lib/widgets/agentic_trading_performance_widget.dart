@@ -1314,7 +1314,7 @@ class _AgenticTradingPerformanceWidgetState
             ),
             const SizedBox(height: 8),
             Text(
-              'Baseline: ${baseline.label} • ${isPaper ? 'Paper' : 'Live'} (${realized.completedTrades} trades)',
+              'Baseline: ${baseline.label} • ${isPaper ? 'Paper' : 'Live'} (${realized.completedTrades} ${realized.completedTrades == 1 ? 'trade' : 'trades'})',
               style: TextStyle(
                 fontSize: 12,
                 color: colorScheme.onSurfaceVariant,
@@ -1908,8 +1908,8 @@ class _AgenticTradingPerformanceWidgetState
                         const SizedBox(height: 4),
                         Text(
                           _isShowBalances(context)
-                              ? '$quantity shares @ ${_currencyFormat.format(price)}'
-                              : '$quantity shares @ ••••',
+                              ? '$quantity ${quantity == 1 ? 'share' : 'shares'} @ ${_currencyFormat.format(price)}'
+                              : '$quantity ${quantity == 1 ? 'share' : 'shares'} @ ••••',
                           style: TextStyle(
                             fontSize: 13,
                             color: colorScheme.onSurface.withValues(alpha: 0.7),
