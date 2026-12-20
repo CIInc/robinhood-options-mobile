@@ -126,9 +126,12 @@ Log each finding with: severity, exact route/flow, reproduction steps, runtime e
 ### Stage 4: Capture "Before" Evidence & Apply Minimal Fix
 1. Keep the raw clean **Demo Mode** screenshot in scratch as `before_raw.png` (verify zero PII before saving!).
 2. Locate the exact offending file/line via stack trace or `rg -n` (do not read giant files in full).
-3. Create a fresh branch `fix/bug-finder-<bug-slug>` from `origin/main` (avoid working directly on `main` or another PR's branch).
-4. Apply the smallest root-cause fix preserving existing architecture and safety invariants.
-5. Add or update a focused regression unit/widget test under `src/robinhood_options_mobile/test/` when the bug has testable logic or layout behavior (include `320px` pump coverage when `viewport=compact`).
+3. **Sweep for sibling occurrences across the codebase:** Before editing, run a targeted `rg -n` search for the same buggy pattern, widget, helper, or fixture across `src/robinhood_options_mobile/lib/` and `test/`.
+   - Resolve **all** non-conflicting occurrences in the same PR (keep the change minimal and cohesive — avoid unrelated refactors).
+   - If a sibling file is already being modified by an open PR, leave it out of the current PR to avoid merge conflicts and note it in a `bug-finder:backlog` issue (or PR note) to follow up after merge.
+4. Create a fresh branch `fix/bug-finder-<bug-slug>` from `origin/main` (avoid working directly on `main` or another PR's branch).
+5. Apply the smallest root-cause fix across all selected occurrences while preserving existing architecture and safety invariants.
+6. Add or update focused regression unit/widget test(s) under `src/robinhood_options_mobile/test/` when the bug has testable logic or layout behavior (include `320px` pump coverage when `viewport=compact`).
 
 ### Stage 5: Live Verification, Highlighted "After" Evidence & Quality Gate
 1. Run `hot_reload` (or `hot_restart` for startup/fixture changes) on the connected simulator.
