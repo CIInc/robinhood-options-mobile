@@ -27,7 +27,9 @@ Optional parameters passed as text or key-value pairs:
 - `pr_strategy`: `per_bug` (default — 1 focused PR per fix for clean review and revert) or `batched` (groups small related P5 polish fixes into 1 PR).
 - `submit_issues`: `top` (default convention — files GitHub bug issue(s) for the selected top `max_fixes` bug(s) only), `all`, or `false` (always gated by `auto_pr=false` unless approved).
 - `budget_profile`: `eco` (default), `balanced`, or `max` — follows the same vendor-neutral tiering and hygiene rules as `software-factory`.
-- `focus`: Optional flow or area to prioritize (e.g., `"options"`, `"portfolio"`, `"action center"`, `"search"`, `"signals"`, `"investors"`, `"history"`, `"dark mode"`).
+- `focus`: Optional flow or area to prioritize (e.g., `"options"`, `"portfolio"`, `"action center"`, `"search"`, `"signals"`, `"investors"`, `"history"`, `"dark mode"`, `"automated trading"`).
+- `spec`: Optional doc path(s) (e.g., `docs/agentic-trading.md`, `docs/advanced-order-types.md`) to build a doc-driven test charter from. When omitted, maps `focus` (or the least-recently-tested doc under `docs/`) automatically.
+- `depth`: `visual` (default — fast screen/layout sweep), `workflow` (doc-driven functional & persistence testing in Demo/Paper, including `hot_restart` round-trip checks), or `full` (combines `visual` + `workflow` + `theme=both` + `viewport=compact`).
 - `theme`: `current` (default), `light`, `dark`, or `both` — when `both`, re-checks key screens in light and dark mode to catch contrast defects.
 - `viewport`: `device` (default) or `compact` — when `compact`, also verifies narrow (`320px`) layout safety via widget tests or constraint checks.
 - `recheck_closed`: `false` (default) or `true` — when `true`, includes flows tied to recently closed bug issues to catch regressions.
@@ -71,8 +73,16 @@ Optional parameters passed as text or key-value pairs:
 - Prefer `finderType: "ByType", type: "BackButton"` over `PageBack` — `PageBack` times out on screens using `SliverAppBar` or custom leading buttons.
 - `widget_inspector(get_widget_tree)` returns the base route and may omit pushed modal/overlay routes (e.g., `Defense Playbook`). If navigation state is unclear, call `hot_restart` to return cleanly to the root route (and re-run `set_frame_sync(enabled: "false")`).
 
-### Stage 2: Exploratory E2E Crawl & Bug Discovery
-Systematically navigate core user flows (prioritizing `focus` when provided), calling `get_runtime_errors` after every transition and capturing full-screen screenshots with `xcrun simctl io <udid> screenshot <scratch_path>` (inspected via `read_file`):
+### Stage 2: Doc-Driven Test Charter & Exploratory E2E Crawl
+
+#### 2A. Doc-Driven Test Charter (when `depth=workflow`, `depth=full`, or `spec` is provided)
+1. **Load matching feature specs narrowly:** Read the relevant `docs/*.md` file(s) matching `spec` or `focus` (e.g., `docs/agentic-trading.md`, `docs/agentic-risk-copilot.md`, `docs/advanced-order-types.md`, `docs/backtesting.md`, `docs/combo-orders.md`, `docs/copy-trading.md`, `docs/custom-alerts.md`, `docs/gamma-exposure-analysis.md`, `docs/feature-access-and-beta-gating.md`), plus the relevant core invariants in `AGENTS.md`.
+2. **Write 5–10 testable functional assertions** before navigating the simulator (e.g., *"Toggling a safe setting persists across `hot_restart`," "Stopping auto-trading updates `AutoTradeStatusBadgeWidget`," "Approvals History totals format `$1,000+` with commas," "Balance masking hides dialog totals too"*).
+3. **Entry-point reality check:** Never assume a screen is blocked/Pro-gated solely from a banner on another tab (such as the `PREVIEW` banner on `Signals`). Always tap the real entry widget (e.g., `AutoTradeStatusBadgeWidget` for **Automated Trading**) before concluding a screen is unreachable live.
+4. **Rotate coverage across runs:** Note which `docs/*.md` spec(s) and flows were exercised in the final summary (and prefer the least-recently-tested doc when no `focus`/`spec` is given).
+
+#### 2B. Exploratory E2E Crawl & Stateful Workflow Testing
+Systematically navigate core user flows (prioritizing `focus` and the Stage 2A test charter when provided), calling `get_runtime_errors` after every transition and capturing full-screen screenshots with `xcrun simctl io <udid> screenshot <scratch_path>` (inspected via `read_file`):
 - **Portfolio Home:** chart, drag-range/`Why it moved?`, balance-mask eye toggle (`••••`), Action Center cards (check number formatting & wrapping), Today's Movers.
 - **Options:** Options list & bar chart (check for `$0.00` synthetic values, tick-label overlaps, pluralization), Pin-Cliff Radar banner, tap into position detail (`OptionInstrumentWidget`), expanded/collapsed app bar scale & hierarchy, top action bar legibility, Greeks, Defense Playbook + `SpreadPayoffChartWidget` (`Now | Exp` toggle & slider).
 - **Instrument & Trading:** Search → stock detail (`InstrumentWidget`), collapsed `SliverAppBar` transition & tap-to-scroll-to-top, Option Chain, `MultiLegSpreadBuilderSheet` templates & payoff diagram (view only; never submit live orders).
@@ -89,6 +99,10 @@ Systematically navigate core user flows (prioritizing `focus` when provided), ca
   - Atomic Paper fills & duplicate-exit guard (`allowShort: false` on automated paper sells; no phantom shorts or mismatched duplicate rows per ticker).
   - Authoritative sizing (`tradeQuantity` respected when `enableDynamicPositionSizing` is `false`; `RiskGuard` limits enforced).
   - Proposal approval/rejection UI and retry behavior (only transient proposal failures retry; unknown outcomes never blindly resubmit).
+- **Stateful Workflow & Persistence Checks (when `depth=workflow` or `full`, Demo/Paper only):**
+  - **Settings round-trip:** Toggle a safe setting (e.g., `Require Approval`, `Earnings Blackout Gate`, `Quant Pro` ↔ `Simplified`), switch tabs, call `hot_restart`, and verify the setting actually persisted (no stale overwrites or missing listeners).
+  - **Interactive entry points & controls:** Open **Automated Trading** via `AutoTradeStatusBadgeWidget`, exercise **Run Pre-Flight Health Check**, **Trading Monitoring** (`All Events` / `Executed` / `Rejected` / `Exits` filters), **Proposal Detail**, **Activity Log**, **Strategy Archetypes** apply/cancel, and **Auto-Trade Performance** (`Stats` / `History` + timeframe chips).
+  - **Boundary & formatting states:** Check `0` and `1` counts (singular/plural + neutral color), `$1,000+` comma separators, `showBalances=false` masking on cards **and confirmation dialogs**, empty/error states, and `320px` overflow safety.
 - **Visual Defect Checks:** Inspect every screenshot for red `ErrorWidget` screens, yellow/black `RenderFlex` overflow stripes, truncated/clipped/shrunk text, overlapping labels, faint contrast (check both light and dark when `theme=both`), missing/zero Demo data, and broken back navigation.
 - **Automated Widget-Tree Lint (optional fast pass):** Run `python3 .github/skills/bug-finder/scripts/lint_widget_tree.py <widget_tree.json>` against saved `widget_inspector(get_widget_tree)` output to flag raw enums (`LONG_CALL`, `RISK_OFF`), pluralization glitches (`1 positions`), missing thousand separators (`$28750`), and repeated adjacent labels before relying on visual inspection alone.
 
