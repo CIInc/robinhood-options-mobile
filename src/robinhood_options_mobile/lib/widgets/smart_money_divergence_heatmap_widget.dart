@@ -476,14 +476,18 @@ class _SmartMoneyDivergenceHeatmapWidgetState
                 context,
                 'Smart Money',
                 item.smartMoneyScore,
-                item.smartMoneyScore >= 0 ? Colors.green : Colors.red,
+                item.smartMoneyScore.abs() < 0.005
+                    ? colorScheme.outline
+                    : (item.smartMoneyScore > 0 ? Colors.green : Colors.red),
               ),
               const SizedBox(height: 4),
               _buildFlowRow(
                 context,
                 'Retail Flow',
                 item.retailScore,
-                item.retailScore >= 0 ? Colors.blue : Colors.orange,
+                item.retailScore.abs() < 0.005
+                    ? colorScheme.outline
+                    : (item.retailScore > 0 ? Colors.blue : Colors.orange),
               ),
               if (item.activeSignals.isNotEmpty) ...[
                 const SizedBox(height: 8),
@@ -526,6 +530,11 @@ class _SmartMoneyDivergenceHeatmapWidgetState
   ) {
     final theme = Theme.of(context);
     final pct = ((score + 1.0) / 2.0).clamp(0.0, 1.0);
+    final isNeutral = score.abs() < 0.005;
+    final formattedScore = isNeutral
+        ? '0.00'
+        : '${score > 0 ? '+' : ''}${score.toStringAsFixed(2)}';
+    final displayColor = isNeutral ? theme.colorScheme.outline : color;
     return Row(
       children: [
         SizedBox(
@@ -541,7 +550,7 @@ class _SmartMoneyDivergenceHeatmapWidgetState
             child: LinearProgressIndicator(
               value: pct,
               minHeight: 6,
-              color: color,
+              color: displayColor,
               backgroundColor: theme.colorScheme.surfaceContainerHighest,
             ),
           ),
@@ -550,11 +559,11 @@ class _SmartMoneyDivergenceHeatmapWidgetState
         SizedBox(
           width: 42,
           child: Text(
-            '${score >= 0 ? '+' : ''}${score.toStringAsFixed(2)}',
+            formattedScore,
             textAlign: TextAlign.right,
             style: theme.textTheme.labelSmall?.copyWith(
               fontWeight: FontWeight.bold,
-              color: color,
+              color: displayColor,
             ),
           ),
         ),
