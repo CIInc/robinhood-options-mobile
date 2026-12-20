@@ -742,8 +742,10 @@ class _AutomatedDripSettingsWidgetState
                         ],
                       ),
                       const SizedBox(height: 6),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        spacing: 8,
+                        runSpacing: 2,
                         children: [
                           Text(
                             _dateFormat.format(tx.timestamp),
