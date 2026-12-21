@@ -2273,9 +2273,22 @@ def main(argv=None):
     if _AGENTS_STUBBED:
         log("Standalone mode: agents are stubbed; ideation, rubric scores and the "
             "execution DAG are only produced under run_workflow.")
-    asyncio.run(run_pipeline())
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        asyncio.run(run_pipeline())
+        return
+    raise RuntimeError(
+        "factory_pipeline.py was started inside an already-running event loop "
+        "(run_workflow). Launch it through scripts/factory_workflow.py instead, "
+        "which loads this module and awaits run_pipeline() at the top level."
+    )
 
 
 # Run only when executed (CLI or run_workflow), never on plain import.
-if __name__ == "__main__" or _INJECTED_ARGS is not None:
+# `factory_workflow.py` sets `_FACTORY_EMBEDDED` so it can await
+# `run_pipeline()` itself inside the run_workflow event loop.
+if not globals().get("_FACTORY_EMBEDDED") and (
+    __name__ == "__main__" or _INJECTED_ARGS is not None
+):
     main()

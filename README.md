@@ -486,7 +486,7 @@ Run inline in this conversation (not via run_workflow) and pause for my confirma
 5. Docs/ROADMAP sync & Git commit
 ```
 
-> **Note:** Background `run_workflow` runs of [`factory_pipeline.py`](.github/skills/software-factory/scripts/factory_pipeline.py) with `mode="interactive"` execute 1 cycle through Phases 1–4 automatically and stop before Phase 5 (`git commit`, `git push`, `gh issue close`), because background workflow scripts cannot prompt mid-run. Running inline in chat allows pausing at every step.
+> **Note:** Background `run_workflow` runs of [`factory_workflow.py`](.github/skills/software-factory/scripts/factory_workflow.py) with `mode="interactive"` execute 1 cycle through Phases 1–4 automatically and stop before Phase 5 (`git commit`, `git push`, `gh issue close`), because background workflow scripts cannot prompt mid-run. Running inline in chat allows pausing at every step.
 
 **Local Developer CLI (`./scripts/factory.sh`):**
 

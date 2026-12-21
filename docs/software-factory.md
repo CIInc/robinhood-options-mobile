@@ -80,7 +80,7 @@ Parallel multi-item execution via `run_workflow` (real agents):
 
 ```python
 call_tool("run_workflow",
-  ScriptPath=".github/skills/software-factory/scripts/factory_pipeline.py",
+  ScriptPath=".github/skills/software-factory/scripts/factory_workflow.py",
   Description="Execute autonomous software factory loop for v0.62.x",
   Args={
     "mode": "autonomous",
@@ -131,7 +131,7 @@ The factory supports vendor-neutral **budget profiles** and an optional **rollin
 **2. `run_workflow` script arguments:**
 ```python
 call_tool("run_workflow",
-  ScriptPath=".github/skills/software-factory/scripts/factory_pipeline.py",
+  ScriptPath=".github/skills/software-factory/scripts/factory_workflow.py",
   Description="Budget-capped software factory run",
   Args={
     "mode": "autonomous",
@@ -530,7 +530,7 @@ RealizeAlpha organizes its software factory capabilities into modular skills loc
 
 ### 1. `software-factory`
 - **Location**: [`.github/skills/software-factory/SKILL.md`](../.github/skills/software-factory/SKILL.md)
-- **Workflow Script**: [`.github/skills/software-factory/scripts/factory_pipeline.py`](../.github/skills/software-factory/scripts/factory_pipeline.py)
+- **Workflow Script**: [`.github/skills/software-factory/scripts/factory_workflow.py`](../.github/skills/software-factory/scripts/factory_workflow.py) (`run_workflow` launcher) loading [`factory_pipeline.py`](../.github/skills/software-factory/scripts/factory_pipeline.py)
 - **Role**: Top-level autonomous closed-loop factory orchestrator. Runs the closed loop: Ideate $\to$ Triage $\to$ Parallel Maker/Critic Implementation $\to$ Docs Sync $\to$ Feature PR Lifecycle across multiple iterations.
 
 ### 2. `software-implementation`

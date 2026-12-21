@@ -17,7 +17,7 @@ gate; the next autonomous invocation verifies that pending PRs are merged.
 
 Optional parameters passed as text or key-value pairs:
 - `mode`: `autonomous` (default) or `interactive`
-  - In `autonomous` mode (`run_workflow` via `factory_pipeline.py`), high-confidence ideation items are discovered when needed, scored against the Factory Readiness Rubric, and implemented through Maker-Verifier-Critic loops; verified changes are committed to a feature branch and submitted as pull requests. The run pauses after PR creation. A human reviews and merges the PR; that merge is the sole approval gate. On the next autonomous invocation, the runner verifies pending PRs (`MERGED` fast-forwards `main`, `OPEN` pauses, `CLOSED` unmerged is recorded as a human rejection so runs never deadlock). Issues remain open until merge; use a closing keyword in the PR body.
+  - In `autonomous` mode (`run_workflow` via `factory_workflow.py`, which loads `factory_pipeline.py`), high-confidence ideation items are discovered when needed, scored against the Factory Readiness Rubric, and implemented through Maker-Verifier-Critic loops; verified changes are committed to a feature branch and submitted as pull requests. The run pauses after PR creation. A human reviews and merges the PR; that merge is the sole approval gate. On the next autonomous invocation, the runner verifies pending PRs (`MERGED` fast-forwards `main`, `OPEN` pauses, `CLOSED` unmerged is recorded as a human rejection so runs never deadlock). Issues remain open until merge; use a closing keyword in the PR body.
   - In `interactive` mode, run **inline in the main chat conversation** (not via `run_workflow`, which cannot prompt mid-script), pausing for explicit user checkpoints after Ideation, Triage/Spec, Maker + Tests, Critic, and Docs/PR preparation. Commits, branch pushes, PR creation, and issue closures are held unless explicitly requested. The standalone CLI uses stub agents and does not provide an approval UI.
 - `stages`: `full`, `ideate`, `implement-batch`, or `single`. `single` limits triage to one task; `implement-batch` uses `max_parallel`. The pipeline defaults to `full`.
 - `max_parallel`: `1..4` concurrent worker items (default: `1`); values outside that range are rejected.
@@ -188,14 +188,14 @@ Release cutting to TestFlight is automated in CD after feature PRs merge:
 
 For multi-item parallel execution or staged pipeline chaining, run the Python workflow script located at:
 ```
-.github/skills/software-factory/scripts/factory_pipeline.py
+.github/skills/software-factory/scripts/factory_workflow.py
 ```
 
 Pass arguments via `Args`:
 ```python
 # Example run_workflow invocation
 call_tool("run_workflow",
-  ScriptPath=".github/skills/software-factory/scripts/factory_pipeline.py",
+  ScriptPath=".github/skills/software-factory/scripts/factory_workflow.py",
   Description="Execute autonomous software factory pipeline for v0.62.x",
   Args={
     "mode": "autonomous",

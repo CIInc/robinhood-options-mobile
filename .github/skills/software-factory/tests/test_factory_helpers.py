@@ -45,6 +45,40 @@ class ImportSideEffectsTest(unittest.TestCase):
         self.assertNotIn("Starting Software Factory pipeline", _import_out.getvalue())
 
 
+class WorkflowEntryPointTest(unittest.TestCase):
+    def test_main_inside_running_loop_points_to_workflow_launcher(self):
+        import asyncio
+
+        async def _call_main():
+            with patch.object(fp, "configure"), patch.object(fp, "_INJECTED_ARGS", {}):
+                fp.main([])
+
+        with self.assertRaises(RuntimeError) as ctx:
+            asyncio.run(_call_main())
+        self.assertIn("factory_workflow.py", str(ctx.exception))
+
+    def test_workflow_launcher_compiles_with_top_level_await(self):
+        import ast
+
+        launcher = REPO_ROOT / ".github/skills/software-factory/scripts/factory_workflow.py"
+        code = compile(
+            launcher.read_text(encoding="utf-8"),
+            str(launcher),
+            "exec",
+            flags=ast.PyCF_ALLOW_TOP_LEVEL_AWAIT,
+        )
+        self.assertTrue(code.co_flags & 0x80, "launcher must be a coroutine-style module")
+
+    def test_workflow_launcher_is_invalid_for_plain_import(self):
+        launcher = REPO_ROOT / ".github/skills/software-factory/scripts/factory_workflow.py"
+        with self.assertRaises(SyntaxError):
+            compile(launcher.read_text(encoding="utf-8"), str(launcher), "exec")
+
+    def test_pipeline_has_no_top_level_await(self):
+        pipeline = REPO_ROOT / ".github/skills/software-factory/scripts/factory_pipeline.py"
+        compile(pipeline.read_text(encoding="utf-8"), str(pipeline), "exec")
+
+
 class FactoryCliTest(unittest.TestCase):
     def _run_and_capture(self, arguments):
         with tempfile.TemporaryDirectory() as directory:
