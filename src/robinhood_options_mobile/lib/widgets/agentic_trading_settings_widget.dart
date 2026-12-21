@@ -7088,13 +7088,6 @@ class _AgenticTradingSettingsWidgetState
       icon: Icons.show_chart,
       initiallyExpanded: initiallyExpanded,
       children: [
-        AiStrategyCopilotEntryCard(
-          key: const Key('entry_strategies_ai_copilot_card'),
-          title: 'Tune entry rules with AI Copilot',
-          compact: true,
-          onTap: _openAiStrategyCopilot,
-        ),
-        const SizedBox(height: 12),
         EntryStrategiesWidget(
           requireAllIndicatorsGreen: agenticTradingProvider
               .config.strategyConfig.requireAllIndicatorsGreen,

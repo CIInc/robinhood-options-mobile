@@ -28,9 +28,6 @@ import 'package:robinhood_options_mobile/widgets/portfolio/analytics/regime_attr
 import 'package:robinhood_options_mobile/model/brokerage_user.dart';
 import 'package:robinhood_options_mobile/services/ibrokerage_service.dart';
 import 'package:robinhood_options_mobile/services/generative_service.dart';
-import 'package:robinhood_options_mobile/services/feature_access_service.dart';
-import 'package:robinhood_options_mobile/enums.dart';
-import 'package:robinhood_options_mobile/widgets/ai_strategy_copilot_sheet.dart';
 import 'package:robinhood_options_mobile/main.dart';
 import 'package:robinhood_options_mobile/widgets/trade_signals_page.dart';
 
@@ -75,35 +72,6 @@ class _BacktestingWidgetState extends State<BacktestingWidget>
     });
   }
 
-  void _openAiStrategyCopilot() {
-    final aiEnabled = FeatureAccessService.instance.isFeatureEnabled(
-      FeatureBundle.aiResearch,
-      userRole: widget.user?.role,
-      user: widget.user,
-    );
-    if (!aiEnabled) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Enable AI Market Copilot & Assistant in Beta Labs to use Strategy Copilot.',
-          ),
-        ),
-      );
-      return;
-    }
-
-    final currentConfig = _runTabKey.currentState?.getStrategyConfig() ??
-        widget.prefilledStrategyConfig ??
-        TradeStrategyConfig();
-    AiStrategyCopilotSheet.show(
-      context,
-      currentConfig: currentConfig,
-      onApply: (clampedStrategy) {
-        _runTabKey.currentState?.loadConfig(clampedStrategy);
-      },
-    );
-  }
-
   @override
   void dispose() {
     _tabController.dispose();
@@ -137,7 +105,6 @@ class _BacktestingWidgetState extends State<BacktestingWidget>
             prefilledSymbol: widget.prefilledSymbol,
             prefilledConfig: widget.prefilledConfig,
             prefilledStrategyConfig: widget.prefilledStrategyConfig,
-            onOpenAiCopilot: _openAiStrategyCopilot,
           ),
           _BacktestHistoryTab(
             user: widget.user,
@@ -171,7 +138,6 @@ class BacktestRunTab extends StatefulWidget {
   final String? prefilledSymbol;
   final AgenticTradingConfig? prefilledConfig;
   final TradeStrategyConfig? prefilledStrategyConfig;
-  final VoidCallback? onOpenAiCopilot;
 
   const BacktestRunTab({
     super.key,
@@ -183,7 +149,6 @@ class BacktestRunTab extends StatefulWidget {
     this.prefilledSymbol,
     this.prefilledConfig,
     this.prefilledStrategyConfig,
-    this.onOpenAiCopilot,
   });
 
   @override
@@ -763,17 +728,7 @@ class BacktestRunTabState extends State<BacktestRunTab> {
                 ),
               ),
             ],
-            if (widget.onOpenAiCopilot != null) ...[
-              const SizedBox(height: 12),
-              AiStrategyCopilotEntryCard(
-                key: const Key('backtest_ai_copilot_entry_card'),
-                title: 'Build or tune strategy with AI Copilot',
-                subtitle: 'Plain-English setup • RiskGuard & 60d preview',
-                compact: true,
-                onTap: widget.onOpenAiCopilot!,
-              ),
-            ],
-            if (_loadedTemplate == null) const SizedBox(height: 16),
+            if (_loadedTemplate == null) const SizedBox(height: 20),
             Row(
               children: [
                 Expanded(
