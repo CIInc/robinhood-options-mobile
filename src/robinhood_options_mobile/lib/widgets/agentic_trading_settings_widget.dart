@@ -1681,14 +1681,6 @@ class _AgenticTradingSettingsWidgetState
     return Scaffold(
       appBar: AppBar(
         title: const Text('Automated Trading'),
-        actions: [
-          IconButton(
-            key: const Key('open_ai_strategy_copilot_button'),
-            icon: const Icon(Icons.auto_awesome),
-            tooltip: 'AI Strategy Copilot',
-            onPressed: _openAiStrategyCopilot,
-          ),
-        ],
       ),
       body: GestureDetector(
         onTap: () {
@@ -2058,18 +2050,19 @@ class _AgenticTradingSettingsWidgetState
           children: [
             // 1. Curated Strategy Archetypes Section
             _buildArchetypesSection(context),
+
+            // 2. Strategy Execution Style (Moved from Auto-Trading primary card)
+            _buildStrategyStyleSelector(context, agenticTradingProvider),
             const SizedBox(height: 12),
+
+            // 3. AI Strategy Copilot (paired next to Strategy Templates)
             AiStrategyCopilotEntryCard(
               key: const Key('strategy_section_ai_copilot_card'),
               onTap: _openAiStrategyCopilot,
             ),
             const SizedBox(height: 12),
 
-            // 2. Strategy Execution Style (Moved from Auto-Trading primary card)
-            _buildStrategyStyleSelector(context, agenticTradingProvider),
-            const SizedBox(height: 12),
-
-            // 3. Progressive Disclosure: Collapsible Custom & Advanced Strategy Templates
+            // 4. Progressive Disclosure: Collapsible Custom & Advanced Strategy Templates
             Card(
               elevation: 0,
               margin: const EdgeInsets.symmetric(horizontal: 4.0),

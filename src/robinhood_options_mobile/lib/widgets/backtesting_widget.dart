@@ -115,14 +115,6 @@ class _BacktestingWidgetState extends State<BacktestingWidget>
     return Scaffold(
       appBar: AppBar(
         title: const Text('Backtesting'),
-        actions: [
-          IconButton(
-            key: const Key('backtesting_ai_copilot_button'),
-            icon: const Icon(Icons.auto_awesome),
-            tooltip: 'AI Strategy Copilot',
-            onPressed: _openAiStrategyCopilot,
-          ),
-        ],
         bottom: TabBar(
           controller: _tabController,
           tabs: const [
