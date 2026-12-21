@@ -399,22 +399,19 @@ class _InvestorGroupsWidgetState extends State<InvestorGroupsWidget>
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // Row 1: Category Pills
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                _buildGroupCategoryPill('all', 'All Groups', Icons.public),
-                const SizedBox(width: 8),
-                _buildGroupCategoryPill('my_groups', 'My Groups', Icons.groups),
-                const SizedBox(width: 8),
-                _buildGroupCategoryPill(
-                  'invitations',
-                  'Invitations',
-                  Icons.mail_outline,
-                  badgeCount: _pendingInvitationCount,
-                ),
-              ],
-            ),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              _buildGroupCategoryPill('all', 'All Groups', Icons.public),
+              _buildGroupCategoryPill('my_groups', 'My Groups', Icons.groups),
+              _buildGroupCategoryPill(
+                'invitations',
+                'Invitations',
+                Icons.mail_outline,
+                badgeCount: _pendingInvitationCount,
+              ),
+            ],
           ),
           const SizedBox(height: 10),
 
@@ -603,7 +600,9 @@ class _InvestorGroupsWidgetState extends State<InvestorGroupsWidget>
       selectedColor: theme.colorScheme.primaryContainer,
       backgroundColor:
           theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+      labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+      visualDensity: VisualDensity.compact,
       materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
