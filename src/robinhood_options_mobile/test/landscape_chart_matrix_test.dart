@@ -8,6 +8,7 @@ import 'package:robinhood_options_mobile/model/instrument_historicals_store.dart
 import 'package:robinhood_options_mobile/model/multi_leg_order_entry.dart';
 import 'package:robinhood_options_mobile/model/option_strategy.dart';
 import 'package:robinhood_options_mobile/model/quote.dart';
+import 'package:robinhood_options_mobile/model/quote_store.dart';
 import 'package:robinhood_options_mobile/model/instrument_historical.dart';
 import 'package:robinhood_options_mobile/model/instrument_historicals.dart';
 import 'package:robinhood_options_mobile/widgets/full_screen_instrument_chart_widget.dart';
@@ -375,6 +376,9 @@ void main() {
           ),
           ChangeNotifierProvider<InstrumentHistoricalsSelectionStore>(
             create: (_) => InstrumentHistoricalsSelectionStore(),
+          ),
+          ChangeNotifierProvider<QuoteStore>(
+            create: (_) => QuoteStore(),
           ),
         ],
         child: MaterialApp(
