@@ -8,7 +8,6 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
-import 'package:intl/intl.dart';
 import 'package:robinhood_options_mobile/constants.dart';
 import 'package:robinhood_options_mobile/enums.dart';
 import 'package:robinhood_options_mobile/model/instrument_position.dart';
@@ -318,9 +317,11 @@ class _InstrumentPositionsWidgetState extends State<InstrumentPositionsWidget> {
                 const charts.BasicNumericTickProviderSpec(zeroBound: true),
             renderSpec: charts.GridlineRendererSpec(
                 labelStyle: charts.TextStyleSpec(color: axisLabelColor)),
-            tickFormatterSpec:
-                charts.BasicNumericTickFormatterSpec.fromNumberFormat(
-                    NumberFormat.compactSimpleCurrency()),
+            tickFormatterSpec: charts.BasicNumericTickFormatterSpec(
+              (value) => (value == null || value == 0)
+                  ? '\$0'
+                  : formatCompactCurrency.format(value),
+            ),
           );
 
     charts.NumericAxisSpec? secondaryMeasureAxis;
@@ -339,9 +340,11 @@ class _InstrumentPositionsWidgetState extends State<InstrumentPositionsWidget> {
           viewport: secondaryExtents,
           renderSpec: charts.SmallTickRendererSpec(
               labelStyle: charts.TextStyleSpec(color: axisLabelColor)),
-          tickFormatterSpec:
-              charts.BasicNumericTickFormatterSpec.fromNumberFormat(
-                  NumberFormat.compactSimpleCurrency()),
+          tickFormatterSpec: charts.BasicNumericTickFormatterSpec(
+            (value) => (value == null || value == 0)
+                ? '\$0'
+                : formatCompactCurrency.format(value),
+          ),
           tickProviderSpec:
               charts.StaticNumericTickProviderSpec(secondaryTicks),
         );
