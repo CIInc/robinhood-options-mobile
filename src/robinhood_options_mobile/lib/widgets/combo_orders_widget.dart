@@ -89,10 +89,14 @@ class _ComboOrdersWidgetState extends State<ComboOrdersWidget> {
                     ),
                   ),
                   Text(
-                    '${netPremiumBalance >= 0 ? "+" : "-"}${formatCurrency.format(netPremiumBalance.abs())}',
+                    netPremiumBalance.abs() < 0.005
+                        ? formatCurrency.format(0)
+                        : '${netPremiumBalance > 0 ? "+" : "-"}${formatCurrency.format(netPremiumBalance.abs())}',
                     style: theme.textTheme.titleSmall?.copyWith(
                       fontWeight: FontWeight.bold,
-                      color: netPremiumBalance >= 0 ? Colors.green : Colors.red,
+                      color: netPremiumBalance.abs() < 0.005
+                          ? theme.colorScheme.onSurfaceVariant
+                          : (netPremiumBalance > 0 ? Colors.green : Colors.red),
                     ),
                   ),
                 ],
@@ -165,36 +169,72 @@ class _ComboOrdersWidgetState extends State<ComboOrdersWidget> {
           ),
         ),
       ),
-      sliver: SliverList(
-        delegate: SliverChildBuilderDelegate(
-          (context, index) {
-            if (index == displayCount) {
-              return Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 16.0, vertical: 4.0),
-                child: Center(
-                  child: TextButton.icon(
-                    onPressed: () {
-                      setState(() {
-                        _showAll = !_showAll;
-                      });
-                    },
-                    icon:
-                        Icon(_showAll ? Icons.expand_less : Icons.expand_more),
-                    label: Text(_showAll
-                        ? 'Show Less'
-                        : 'Show All (${filteredOrders.length})'),
-                  ),
+      sliver: filteredOrders.isEmpty
+          ? SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                    horizontal: 16.0, vertical: 32.0),
+                child: Column(
+                  children: [
+                    Icon(
+                      Icons.layers_outlined,
+                      size: 40,
+                      color: theme.colorScheme.onSurfaceVariant
+                          .withValues(alpha: 0.6),
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      orderFilters.isEmpty
+                          ? 'No combo orders yet'
+                          : 'No matching combo orders',
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      orderFilters.isEmpty
+                          ? 'Multi-leg stock and option packages will appear here.'
+                          : 'Try clearing or changing the active order filters.',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                  ],
                 ),
-              );
-            }
+              ),
+            )
+          : SliverList(
+              delegate: SliverChildBuilderDelegate(
+                (context, index) {
+                  if (index == displayCount) {
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 16.0, vertical: 4.0),
+                      child: Center(
+                        child: TextButton.icon(
+                          onPressed: () {
+                            setState(() {
+                              _showAll = !_showAll;
+                            });
+                          },
+                          icon: Icon(
+                              _showAll ? Icons.expand_less : Icons.expand_more),
+                          label: Text(_showAll
+                              ? 'Show Less'
+                              : 'Show All (${filteredOrders.length})'),
+                        ),
+                      ),
+                    );
+                  }
 
-            final order = filteredOrders[index];
-            return _buildOrderTile(order, theme);
-          },
-          childCount: displayCount + (hasOverflow ? 1 : 0),
-        ),
-      ),
+                  final order = filteredOrders[index];
+                  return _buildOrderTile(order, theme);
+                },
+                childCount: displayCount + (hasOverflow ? 1 : 0),
+              ),
+            ),
     );
   }
 
