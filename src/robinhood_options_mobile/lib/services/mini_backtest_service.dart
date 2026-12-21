@@ -1,5 +1,7 @@
 import 'dart:math' as math;
+import 'package:flutter/foundation.dart';
 import 'package:robinhood_options_mobile/model/trade_strategy_config.dart';
+import 'package:robinhood_options_mobile/services/yahoo_service.dart';
 
 /// Single OHLCV bar for fast on-device mini-backtest simulation.
 class MiniBacktestBar {
@@ -75,11 +77,15 @@ class MiniBacktestMetrics {
 class MiniBacktestService {
   static List<MiniBacktestBar>? _cachedSpyBars;
   static bool _hasLiveCache = false;
+  static DateTime? _liveCacheFetchedAt;
+  static Future<bool>? _inFlightHydration;
+  static const Duration _liveCacheTtl = Duration(hours: 6);
 
   /// Replaces the in-memory cached 60-day S&P 500 bars (e.g., from live cache
   /// or tests).
   static void setCachedBars(List<MiniBacktestBar>? bars) {
     _hasLiveCache = bars != null && bars.isNotEmpty;
+    _liveCacheFetchedAt = _hasLiveCache ? DateTime.now() : null;
     _cachedSpyBars =
         bars == null ? null : List<MiniBacktestBar>.unmodifiable(bars);
   }
@@ -87,6 +93,64 @@ class MiniBacktestService {
   /// Whether cached bars were explicitly hydrated from live/test data rather
   /// than the deterministic representative fallback series.
   static bool get hasLiveCache => _hasLiveCache;
+
+  /// Fetches and caches the latest ~60 daily `SPY` bars from Yahoo Finance.
+  ///
+  /// Uses a 6-hour in-memory TTL and deduplicates concurrent requests. Fails
+  /// soft (returning `false`) so the deterministic fallback remains available
+  /// offline or in tests.
+  static Future<bool> hydrateLiveSpyBars({YahooService? yahooService}) {
+    final now = DateTime.now();
+    if (_hasLiveCache &&
+        _liveCacheFetchedAt != null &&
+        now.difference(_liveCacheFetchedAt!) < _liveCacheTtl) {
+      return Future.value(true);
+    }
+    final inFlight = _inFlightHydration;
+    if (inFlight != null) return inFlight;
+
+    final future = () async {
+      try {
+        final service = yahooService ?? YahooService();
+        final candles = await service.getHistoricals('SPY', '3mo', '1d');
+        final bars = <MiniBacktestBar>[];
+        for (final c in candles) {
+          final date = c.beginsAt;
+          final open = c.openPrice;
+          final close = c.closePrice;
+          final high = c.highPrice;
+          final low = c.lowPrice;
+          if (date == null ||
+              open == null ||
+              close == null ||
+              high == null ||
+              low == null ||
+              close <= 0) {
+            continue;
+          }
+          bars.add(MiniBacktestBar(
+            date: date,
+            open: open,
+            high: high,
+            low: low,
+            close: close,
+            volume: c.volume.toDouble(),
+          ));
+        }
+        if (bars.length < 20) return false;
+        final recent = bars.length > 60 ? bars.sublist(bars.length - 60) : bars;
+        setCachedBars(recent);
+        return true;
+      } catch (e) {
+        debugPrint('MiniBacktestService: live SPY hydration failed: $e');
+        return false;
+      } finally {
+        _inFlightHydration = null;
+      }
+    }();
+    _inFlightHydration = future;
+    return future;
+  }
 
   /// Returns cached 60-day S&P 500 (`SPY`) daily bars, seeding a deterministic
   /// representative series when no live cache has been hydrated yet.

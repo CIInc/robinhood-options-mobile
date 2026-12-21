@@ -284,6 +284,23 @@ class _AiStrategyCopilotSheetState extends State<AiStrategyCopilotSheet> {
       widget.currentConfig,
       bars: widget.backtestBars,
     );
+    if (widget.backtestBars == null &&
+        widget.generator == null &&
+        !MiniBacktestService.hasLiveCache) {
+      MiniBacktestService.hydrateLiveSpyBars().then((hydrated) {
+        if (!hydrated || !mounted) return;
+        setState(() {
+          _baselineMetrics = MiniBacktestService.runMiniBacktest(
+            widget.currentConfig,
+          );
+          if (_result != null) {
+            _suggestedMetrics = MiniBacktestService.runMiniBacktest(
+              _result!.config,
+            );
+          }
+        });
+      });
+    }
   }
 
   void _onPromptChanged() {
