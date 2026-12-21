@@ -221,6 +221,37 @@ class RobinhoodChartBarUpdate {
   });
 }
 
+/// Lightweight per-asset-class DXLink streaming activity snapshot.
+class RobinhoodStreamFeedStats {
+  final int ticks;
+  final int trades;
+  final String? lastSymbol;
+  final DateTime? lastTickAt;
+  final DateTime? lastTradeAt;
+
+  const RobinhoodStreamFeedStats({
+    this.ticks = 0,
+    this.trades = 0,
+    this.lastSymbol,
+    this.lastTickAt,
+    this.lastTradeAt,
+  });
+
+  RobinhoodStreamFeedStats record({
+    required String symbol,
+    required bool isTrade,
+    required DateTime timestamp,
+  }) {
+    return RobinhoodStreamFeedStats(
+      ticks: ticks + 1,
+      trades: isTrade ? trades + 1 : trades,
+      lastSymbol: symbol,
+      lastTickAt: timestamp,
+      lastTradeAt: isTrade ? timestamp : lastTradeAt,
+    );
+  }
+}
+
 /// Typedef for fetching the DXLink streaming token (injectable for tests).
 typedef RobinhoodTokenFetcher = Future<RobinhoodStreamingToken?> Function(
   BrokerageUser user,
@@ -314,6 +345,37 @@ class RobinhoodStreamerService {
   bool _disposed = false;
   bool _isPaused = false;
   bool _feedChannelOpen = false;
+  bool _feedChannelRequested = false;
+  String? _lastServerError;
+
+  final Map<String, RobinhoodStreamFeedStats> _feedStats = {
+    'equity': const RobinhoodStreamFeedStats(),
+    'equityEth': const RobinhoodStreamFeedStats(),
+    'option': const RobinhoodStreamFeedStats(),
+    'futures': const RobinhoodStreamFeedStats(),
+    'crypto': const RobinhoodStreamFeedStats(),
+  };
+
+  /// Unmodifiable snapshot of per-asset-class streaming counters.
+  Map<String, RobinhoodStreamFeedStats> get feedStats =>
+      Map.unmodifiable(_feedStats);
+
+  /// Most recent server-reported DXLink error message, if any.
+  String? get lastServerError => _lastServerError;
+
+  void _recordFeedStat(
+    String bucket,
+    String symbol, {
+    required bool isTrade,
+    required DateTime timestamp,
+  }) {
+    final prev = _feedStats[bucket] ?? const RobinhoodStreamFeedStats();
+    _feedStats[bucket] = prev.record(
+      symbol: symbol,
+      isTrade: isTrade,
+      timestamp: timestamp,
+    );
+  }
 
   // Active subscriptions (cached across reconnects & pause/resume)
   final Set<String> _equitySymbols = {};
@@ -586,7 +648,10 @@ class RobinhoodStreamerService {
       case 'AUTH_STATE':
         final authState = msg['state']?.toString();
         if (authState == 'AUTHORIZED') {
-          _openFeedChannel();
+          if (!_feedChannelOpen && !_feedChannelRequested) {
+            _feedChannelRequested = true;
+            _openFeedChannel();
+          }
         } else if (authState == 'UNAUTHORIZED') {
           // If server asks for auth before SETUP finishes, resend once if token ready
           final dxToken = _streamingToken;
@@ -608,8 +673,10 @@ class RobinhoodStreamerService {
         final channel = msg['channel'];
         if (channel == feedChannelId) {
           _feedChannelOpen = true;
+          _feedChannelRequested = false;
           _reconnectAttempts = 0;
           _authRetryUsed = false;
+          _lastServerError = null;
           _sendFeedSetup();
           _setState(RobinhoodStreamerState.connected);
           _resubscribeAll();
@@ -632,6 +699,7 @@ class RobinhoodStreamerService {
       case 'KEEPALIVE':
         break;
       case 'ERROR':
+        _lastServerError = '${msg['error']}: ${msg['message']}';
         debugPrint(
           'RobinhoodStreamerService server error: ${msg['error']} ${msg['message']}',
         );
@@ -713,6 +781,7 @@ class RobinhoodStreamerService {
         final bidSize = _toInt(map['bidSize']);
         final askSize = _toInt(map['askSize']);
         if (isCrypto) {
+          _recordFeedStat('crypto', symbol, isTrade: false, timestamp: now);
           _cryptoQuoteController.add(RobinhoodCryptoQuoteUpdate(
             symbol: symbol,
             bidPrice: bid,
@@ -720,6 +789,7 @@ class RobinhoodStreamerService {
             timestamp: now,
           ));
         } else if (isOption) {
+          _recordFeedStat('option', symbol, isTrade: false, timestamp: now);
           final mark =
               (bid != null && ask != null) ? (bid + ask) / 2.0 : (bid ?? ask);
           _optionQuoteController.add(RobinhoodOptionQuoteUpdate(
@@ -730,6 +800,7 @@ class RobinhoodStreamerService {
             timestamp: now,
           ));
         } else if (isFuture) {
+          _recordFeedStat('futures', symbol, isTrade: false, timestamp: now);
           _futuresQuoteController.add(RobinhoodFuturesQuoteUpdate(
             symbol: symbol,
             bidPrice: bid,
@@ -737,6 +808,7 @@ class RobinhoodStreamerService {
             timestamp: now,
           ));
         } else {
+          _recordFeedStat('equity', symbol, isTrade: false, timestamp: now);
           _equityQuoteController.add(RobinhoodEquityQuoteUpdate(
             symbol: symbol,
             bidPrice: bid,
@@ -751,6 +823,7 @@ class RobinhoodStreamerService {
         final price = _toDouble(map['price']);
         final vol = _toDouble(map['dayVolume'] ?? map['volume']);
         if (isCrypto) {
+          _recordFeedStat('crypto', symbol, isTrade: true, timestamp: now);
           _cryptoQuoteController.add(RobinhoodCryptoQuoteUpdate(
             symbol: symbol,
             lastPrice: price,
@@ -758,12 +831,14 @@ class RobinhoodStreamerService {
             timestamp: now,
           ));
         } else if (isOption) {
+          _recordFeedStat('option', symbol, isTrade: true, timestamp: now);
           _optionQuoteController.add(RobinhoodOptionQuoteUpdate(
             symbol: symbol,
             lastPrice: price,
             timestamp: now,
           ));
         } else if (isFuture) {
+          _recordFeedStat('futures', symbol, isTrade: true, timestamp: now);
           _futuresQuoteController.add(RobinhoodFuturesQuoteUpdate(
             symbol: symbol,
             lastPrice: price,
@@ -771,6 +846,7 @@ class RobinhoodStreamerService {
             timestamp: now,
           ));
         } else {
+          _recordFeedStat('equity', symbol, isTrade: true, timestamp: now);
           _equityQuoteController.add(RobinhoodEquityQuoteUpdate(
             symbol: symbol,
             lastPrice: price,
@@ -781,6 +857,7 @@ class RobinhoodStreamerService {
         break;
       case 'TradeETH':
         if (!isCrypto && !isOption && !isFuture) {
+          _recordFeedStat('equityEth', symbol, isTrade: true, timestamp: now);
           final price = _toDouble(map['price']);
           final vol = _toDouble(map['dayVolume'] ?? map['volume']);
           _equityQuoteController.add(RobinhoodEquityQuoteUpdate(
@@ -1098,12 +1175,14 @@ class RobinhoodStreamerService {
       'RobinhoodStreamerService socket error: ${_sanitizeError(error)}',
     );
     _feedChannelOpen = false;
+    _feedChannelRequested = false;
     _setState(RobinhoodStreamerState.error);
     _scheduleReconnect();
   }
 
   void _handleSocketDone() {
     _feedChannelOpen = false;
+    _feedChannelRequested = false;
     _keepaliveTimer?.cancel();
     if (_disposed || _isPaused) return;
     _setState(RobinhoodStreamerState.disconnected);
@@ -1129,6 +1208,7 @@ class RobinhoodStreamerService {
     _keepaliveTimer?.cancel();
     _reconnectTimer?.cancel();
     _feedChannelOpen = false;
+    _feedChannelRequested = false;
     _user = null;
     _streamingToken = null;
     _activeInstances.remove(this);
