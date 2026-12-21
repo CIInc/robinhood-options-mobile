@@ -386,6 +386,19 @@ users/{userId}/backtest_templates/{templateId}
 - **Instant On-Device 60-Day Mini-Backtest (`MiniBacktestService`):** Runs an $O(1)$-auxiliary-space simulation over cached S&P 500 bars to display Win Rate %, Profit Factor, Max Drawdown %, and Trade Count before 1-tap apply.
 - **Accessibility & Narrow Viewports:** Parameter diff cards, safety banners, and score cards use consolidated `Semantics` labels and wrap cleanly down to `320px` viewports.
 
+#### Screenshots (iPhone 18 Pro, Paper Mode)
+| Entry Point | Initial Sheet | Prompt Selected |
+|---|---|---|
+| ![Automated Trading entry point](images/ai-strategy-copilot/00-auto-trading-entry.png) | ![AI Strategy Copilot initial sheet](images/ai-strategy-copilot/01-copilot-sheet-initial.png) | ![Prompt starter selected](images/ai-strategy-copilot/02-copilot-prompt-selected.png) |
+
+| Rationale, Notes & 60d Score Card | Parameter Diff & 1-Tap Apply |
+|---|---|
+| ![Rationale, Strategy Notes, and 60d Mini-Backtest Score Card](images/ai-strategy-copilot/04-copilot-backtest-and-diff.png) | ![Parameter Diff and Apply Strategy Config button](images/ai-strategy-copilot/05-copilot-diff-apply.png) |
+
+- **Automated Trading Entry:** Sparkles icon button in the `Automated Trading` app bar opens `AiStrategyCopilotSheet`.
+- **Instant Baseline:** Shows the 60-day S&P 500 (`SPY`) mini-backtest baseline before generating a proposal.
+- **Safety & Comparison:** Live `generateStrategyConfig` output displays Strategy Rationale, amber Strategy Notes / RiskGuard Safeguards Applied banner, delta-aware 60d score card (handling `∞` profit factor cleanly as `vs curr: ∞`), parameter diff card, and 1-tap `Apply Strategy Config` action.
+
 ### With Live Trading
 - Uses same `AgenticTradingConfig` model
 - Same technical indicator parameters

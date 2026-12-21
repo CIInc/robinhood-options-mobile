@@ -1071,7 +1071,7 @@ function sanitizeStrategyPatch(
 }
 
 export const generateStrategyConfig = https.onCall(
-  { secrets: ["GEMINI_API_KEY"] },
+  { secrets: ["GEMINI_API_KEY"], invoker: "public" },
   async (request) => {
     if (!request.auth) {
       throw new https.HttpsError(

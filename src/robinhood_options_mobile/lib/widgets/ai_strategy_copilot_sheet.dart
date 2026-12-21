@@ -479,7 +479,14 @@ class _AiStrategyCopilotSheetState extends State<AiStrategyCopilotSheet> {
         delta: (baseline != null &&
                 metrics.numberOfTrades > 0 &&
                 baseline.numberOfTrades > 0)
-            ? _formatDelta(metrics.profitFactor - baseline.profitFactor)
+            ? ((baseline.profitFactor >= 99.9 ||
+                    !baseline.profitFactor.isFinite)
+                ? 'vs curr: ∞'
+                : (metrics.profitFactor >= 99.9 ||
+                        !metrics.profitFactor.isFinite)
+                    ? 'vs curr: ${baseline.formattedProfitFactor}'
+                    : _formatDelta(
+                        metrics.profitFactor - baseline.profitFactor))
             : null,
         color: metrics.profitFactor >= 1.2
             ? Colors.green.shade700
