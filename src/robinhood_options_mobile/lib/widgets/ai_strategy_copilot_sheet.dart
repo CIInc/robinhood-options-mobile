@@ -67,7 +67,46 @@ class _AiStrategyCopilotSheetState extends State<AiStrategyCopilotSheet> {
     'Mean reversion RSI bounce',
   ];
 
+  static const List<String> _refineSuggestions = [
+    'Loosen stops to 5%',
+    'Tighter drawdown control',
+    'More frequent trades',
+    'Smaller position sizing',
+  ];
+
+  static const Map<String, String> _indicatorDisplayNames = {
+    'priceMovement': 'Price Movement',
+    'momentum': 'RSI',
+    'marketDirection': 'Market Direction',
+    'volume': 'Volume',
+    'macd': 'MACD',
+    'bollingerBands': 'Bollinger Bands',
+    'stochastic': 'Stochastic',
+    'atr': 'ATR',
+    'obv': 'OBV',
+    'vwap': 'VWAP',
+    'adx': 'ADX',
+    'williamsR': 'Williams %R',
+    'ichimoku': 'Ichimoku Cloud',
+    'roc': 'ROC',
+    'cci': 'CCI',
+    'parabolicSar': 'Parabolic SAR',
+    'chaikinMoneyFlow': 'Chaikin Money Flow',
+    'fibonacciRetracements': 'Fibonacci',
+    'pivotPoints': 'Pivot Points',
+  };
+
+  static const Set<String> _percentRatioFields = {
+    'Max Concentration',
+    'Total Capital Budget',
+    'Risk Per Trade',
+    'Risk-Off Size Reduction',
+  };
+
   final TextEditingController _promptController = TextEditingController();
+  final ScrollController _scrollController = ScrollController();
+  final GlobalKey _resultsKey = GlobalKey();
+  String? _selectedStarter;
   bool _isLoading = false;
   String? _errorMessage;
   StrategyCopilotResult? _result;
@@ -77,25 +116,46 @@ class _AiStrategyCopilotSheetState extends State<AiStrategyCopilotSheet> {
   @override
   void initState() {
     super.initState();
+    _promptController.addListener(_onPromptChanged);
     _baselineMetrics = MiniBacktestService.runMiniBacktest(
       widget.currentConfig,
       bars: widget.backtestBars,
     );
   }
 
+  void _onPromptChanged() {
+    if (!mounted) return;
+    if (_selectedStarter != null &&
+        _promptController.text != _selectedStarter) {
+      setState(() {
+        _selectedStarter = null;
+      });
+    }
+  }
+
   @override
   void dispose() {
+    _promptController.removeListener(_onPromptChanged);
     _promptController.dispose();
+    _scrollController.dispose();
     super.dispose();
   }
 
-  Future<void> _generate() async {
-    final prompt = _promptController.text.trim();
+  Future<void> _generate(
+      {String? overridePrompt, bool isRefine = false}) async {
+    final prompt = (overridePrompt ?? _promptController.text).trim();
     if (prompt.isEmpty) {
       setState(() {
         _errorMessage = 'Describe the strategy you want to build.';
       });
       return;
+    }
+
+    if (overridePrompt != null) {
+      _promptController.text = overridePrompt;
+      _promptController.selection = TextSelection.fromPosition(
+        TextPosition(offset: overridePrompt.length),
+      );
     }
 
     FocusScope.of(context).unfocus();
@@ -115,9 +175,13 @@ class _AiStrategyCopilotSheetState extends State<AiStrategyCopilotSheet> {
             );
           });
 
+      final sourceConfig = (isRefine && _result != null)
+          ? _result!.config
+          : widget.currentConfig;
+
       final rawResult = await generator(
         prompt: prompt,
-        currentConfig: widget.currentConfig,
+        currentConfig: sourceConfig,
       );
 
       // Re-enforce RiskGuard clamps client-side even for custom/injected generators.
@@ -148,6 +212,17 @@ class _AiStrategyCopilotSheetState extends State<AiStrategyCopilotSheet> {
         _suggestedMetrics = suggestedMetrics;
         _isLoading = false;
       });
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final ctx = _resultsKey.currentContext;
+        if (ctx != null && mounted) {
+          Scrollable.ensureVisible(
+            ctx,
+            duration: const Duration(milliseconds: 280),
+            curve: Curves.easeOutCubic,
+            alignment: 0.04,
+          );
+        }
+      });
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -172,9 +247,14 @@ class _AiStrategyCopilotSheetState extends State<AiStrategyCopilotSheet> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
-    final diffs = _result != null
-        ? _result!.config.getDifferences(widget.currentConfig)
-        : const <String, String>{};
+    final diffRows = _result != null
+        ? _result!.config
+            .getDifferences(widget.currentConfig)
+            .entries
+            .expand((entry) => _formatDiffRows(entry.key, entry.value))
+            .toList()
+        : const <({String label, String value})>[];
+    final showStickyApply = _result != null && !_isLoading;
 
     return Padding(
       padding: EdgeInsets.only(bottom: bottomInset),
@@ -182,70 +262,89 @@ class _AiStrategyCopilotSheetState extends State<AiStrategyCopilotSheet> {
         constraints: BoxConstraints(
           maxHeight: MediaQuery.of(context).size.height * 0.9,
         ),
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _buildHeader(theme),
-              const SizedBox(height: 12),
-              _buildPromptStarters(theme),
-              const SizedBox(height: 12),
-              _buildPromptInput(theme),
-              if (_errorMessage != null) ...[
-                const SizedBox(height: 10),
-                _buildErrorBanner(theme, _errorMessage!),
-              ],
-              if (_isLoading) ...[
-                const SizedBox(height: 16),
-                const Center(child: CircularProgressIndicator()),
-                const SizedBox(height: 8),
-                Text(
-                  'Designing strategy & running 60-day mini-backtest...',
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.bodySmall,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 8, 8),
+              child: _buildHeader(theme),
+            ),
+            Flexible(
+              child: SingleChildScrollView(
+                controller: _scrollController,
+                padding: EdgeInsets.fromLTRB(
+                  16,
+                  4,
+                  16,
+                  showStickyApply ? 12 : 20,
                 ),
-              ],
-              if (_result != null && !_isLoading) ...[
-                const SizedBox(height: 16),
-                if (_result!.rationale.isNotEmpty) ...[
-                  _buildRationaleCard(theme, _result!.rationale),
-                  const SizedBox(height: 12),
-                ],
-                if (_result!.hasClamps || _result!.warnings.isNotEmpty) ...[
-                  _buildSafetyWarningsCard(
-                    theme,
-                    clampWarnings: _result!.clampWarnings,
-                    aiWarnings: _result!.warnings,
-                  ),
-                  const SizedBox(height: 12),
-                ],
-                if (_suggestedMetrics != null) ...[
-                  _buildMiniBacktestCard(
-                    theme,
-                    metrics: _suggestedMetrics!,
-                    baseline: _baselineMetrics,
-                  ),
-                  const SizedBox(height: 12),
-                ],
-                _buildDiffCard(theme, diffs),
-                const SizedBox(height: 16),
-                _buildApplyBar(theme),
-              ],
-              if (_result == null &&
-                  !_isLoading &&
-                  _baselineMetrics != null) ...[
-                const SizedBox(height: 16),
-                _buildMiniBacktestCard(
-                  theme,
-                  metrics: _baselineMetrics!,
-                  baseline: null,
-                  heading: 'Current Strategy (60d S&P 500 Baseline)',
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _buildPromptStarters(theme),
+                    const SizedBox(height: 10),
+                    _buildPromptInput(theme),
+                    if (_errorMessage != null) ...[
+                      const SizedBox(height: 10),
+                      _buildErrorBanner(theme, _errorMessage!),
+                    ],
+                    if (_isLoading) ...[
+                      const SizedBox(height: 16),
+                      const Center(child: CircularProgressIndicator()),
+                      const SizedBox(height: 8),
+                      Text(
+                        'Designing strategy & running 60-day mini-backtest...',
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ],
+                    if (_result != null && !_isLoading) ...[
+                      const SizedBox(height: 16),
+                      Container(key: _resultsKey),
+                      if (_result!.rationale.isNotEmpty) ...[
+                        _buildRationaleCard(theme, _result!.rationale),
+                        const SizedBox(height: 12),
+                      ],
+                      if (_result!.hasClamps ||
+                          _result!.warnings.isNotEmpty) ...[
+                        _buildSafetyWarningsCard(
+                          theme,
+                          clampWarnings: _result!.clampWarnings,
+                          aiWarnings: _result!.warnings,
+                        ),
+                        const SizedBox(height: 10),
+                      ],
+                      _buildRefineStrip(theme),
+                      const SizedBox(height: 12),
+                      if (_suggestedMetrics != null) ...[
+                        _buildMiniBacktestCard(
+                          theme,
+                          metrics: _suggestedMetrics!,
+                          baseline: _baselineMetrics,
+                        ),
+                        const SizedBox(height: 12),
+                      ],
+                      _buildDiffCard(theme, diffRows),
+                    ],
+                    if (_result == null &&
+                        !_isLoading &&
+                        _baselineMetrics != null) ...[
+                      const SizedBox(height: 16),
+                      _buildMiniBacktestCard(
+                        theme,
+                        metrics: _baselineMetrics!,
+                        baseline: null,
+                        heading: 'Current Strategy (60d Baseline)',
+                      ),
+                    ],
+                  ],
                 ),
-              ],
-            ],
-          ),
+              ),
+            ),
+            if (showStickyApply) _buildStickyApplyBar(theme, diffRows.length),
+          ],
         ),
       ),
     );
@@ -290,25 +389,39 @@ class _AiStrategyCopilotSheetState extends State<AiStrategyCopilotSheet> {
   }
 
   Widget _buildPromptStarters(ThemeData theme) {
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: _promptStarters.map((starter) {
-        return ActionChip(
-          label: Text(
-            starter,
-            style: theme.textTheme.labelSmall,
-          ),
-          onPressed: _isLoading
-              ? null
-              : () {
-                  _promptController.text = starter;
-                  _promptController.selection = TextSelection.fromPosition(
-                    TextPosition(offset: starter.length),
-                  );
-                },
-        );
-      }).toList(),
+    return SizedBox(
+      height: 36,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: _promptStarters.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 8),
+        itemBuilder: (context, index) {
+          final starter = _promptStarters[index];
+          final selected = _selectedStarter == starter;
+          return ChoiceChip(
+            label: Text(
+              starter,
+              style: theme.textTheme.labelSmall?.copyWith(
+                fontWeight: selected ? FontWeight.w600 : FontWeight.normal,
+              ),
+            ),
+            selected: selected,
+            showCheckmark: false,
+            visualDensity: VisualDensity.compact,
+            onSelected: _isLoading
+                ? null
+                : (_) {
+                    setState(() {
+                      _selectedStarter = starter;
+                    });
+                    _promptController.text = starter;
+                    _promptController.selection = TextSelection.fromPosition(
+                      TextPosition(offset: starter.length),
+                    );
+                  },
+          );
+        },
+      ),
     );
   }
 
@@ -319,24 +432,83 @@ class _AiStrategyCopilotSheetState extends State<AiStrategyCopilotSheet> {
         TextField(
           key: const Key('ai_strategy_prompt_field'),
           controller: _promptController,
-          maxLines: 3,
-          minLines: 2,
+          maxLines: 2,
+          minLines: 1,
           maxLength: 2000,
           textInputAction: TextInputAction.send,
           onSubmitted: (_) => _isLoading ? null : _generate(),
-          decoration: const InputDecoration(
-            hintText:
-                'e.g. Build a low-drawdown swing strategy with 3% stop loss and trailing stops',
-            border: OutlineInputBorder(),
+          decoration: InputDecoration(
+            hintText: 'e.g. Low-drawdown swing strategy with 3% stop loss',
+            border: const OutlineInputBorder(),
             labelText: 'Describe your strategy',
+            isDense: true,
+            suffixIcon: _promptController.text.isNotEmpty
+                ? IconButton(
+                    icon: const Icon(Icons.clear, size: 18),
+                    tooltip: 'Clear prompt',
+                    onPressed: _isLoading
+                        ? null
+                        : () {
+                            _promptController.clear();
+                            setState(() {
+                              _selectedStarter = null;
+                            });
+                          },
+                  )
+                : null,
           ),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 6),
         FilledButton.icon(
           key: const Key('ai_strategy_generate_button'),
-          onPressed: _isLoading ? null : _generate,
+          onPressed: _isLoading ? null : () => _generate(),
           icon: const Icon(Icons.auto_awesome, size: 18),
           label: const Text('Generate & Mini-Backtest'),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildRefineStrip(ThemeData theme) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Quick Refine',
+          style: theme.textTheme.labelSmall?.copyWith(
+            fontWeight: FontWeight.w600,
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: 6),
+        SizedBox(
+          height: 34,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: _refineSuggestions.length,
+            separatorBuilder: (_, __) => const SizedBox(width: 8),
+            itemBuilder: (context, index) {
+              final suggestion = _refineSuggestions[index];
+              return ActionChip(
+                avatar: Icon(
+                  Icons.tune,
+                  size: 14,
+                  color: theme.colorScheme.primary,
+                ),
+                label: Text(
+                  suggestion,
+                  style: theme.textTheme.labelSmall,
+                ),
+                visualDensity: VisualDensity.compact,
+                onPressed: _isLoading
+                    ? null
+                    : () => _generate(
+                          overridePrompt: 'Refine the strategy: $suggestion',
+                          isRefine: true,
+                        ),
+              );
+            },
+          ),
         ),
       ],
     );
@@ -461,57 +633,94 @@ class _AiStrategyCopilotSheetState extends State<AiStrategyCopilotSheet> {
     MiniBacktestMetrics? baseline,
     String heading = '60-Day Mini-Backtest Score Card',
   }) {
+    final isDark = theme.brightness == Brightness.dark;
+    final positiveColor =
+        isDark ? Colors.green.shade300 : Colors.green.shade700;
+    final negativeColor = isDark ? Colors.red.shade300 : Colors.red.shade700;
+    final neutralColor = theme.colorScheme.onSurfaceVariant;
+
+    Color deltaColor(double delta) {
+      if (delta.abs() < 0.05) return neutralColor;
+      return delta > 0 ? positiveColor : negativeColor;
+    }
+
+    final winRateDelta = baseline != null
+        ? metrics.winRatePercent - baseline.winRatePercent
+        : null;
+    final drawdownImprovement = baseline != null
+        ? baseline.maxDrawdownPercent - metrics.maxDrawdownPercent
+        : null;
+
+    String? pfDeltaText;
+    Color pfDeltaColor = neutralColor;
+    if (baseline != null &&
+        metrics.numberOfTrades > 0 &&
+        baseline.numberOfTrades > 0) {
+      if (baseline.profitFactor >= 99.9 || !baseline.profitFactor.isFinite) {
+        pfDeltaText = 'vs curr: ∞';
+      } else if (metrics.profitFactor >= 99.9 ||
+          !metrics.profitFactor.isFinite) {
+        pfDeltaText = 'vs curr: ${baseline.formattedProfitFactor}';
+        pfDeltaColor = positiveColor;
+      } else {
+        final diff = metrics.profitFactor - baseline.profitFactor;
+        pfDeltaText = _formatDelta(diff);
+        pfDeltaColor = deltaColor(diff);
+      }
+    }
+
+    final returnColor = metrics.totalReturnPercent > 0
+        ? positiveColor
+        : metrics.totalReturnPercent < 0
+            ? negativeColor
+            : neutralColor;
+
     final tiles = [
       (
         label: 'Win Rate',
         value: metrics.formattedWinRate,
-        delta: baseline != null
-            ? _formatDelta(metrics.winRatePercent - baseline.winRatePercent,
-                suffix: 'pp')
+        delta: winRateDelta != null
+            ? _formatDelta(winRateDelta, suffix: 'pp')
             : null,
+        deltaColor:
+            winRateDelta != null ? deltaColor(winRateDelta) : neutralColor,
         color: metrics.winRatePercent >= 50
-            ? Colors.green.shade700
+            ? positiveColor
             : theme.colorScheme.onSurface,
       ),
       (
         label: 'Profit Factor',
         value: metrics.formattedProfitFactor,
-        delta: (baseline != null &&
-                metrics.numberOfTrades > 0 &&
-                baseline.numberOfTrades > 0)
-            ? ((baseline.profitFactor >= 99.9 ||
-                    !baseline.profitFactor.isFinite)
-                ? 'vs curr: ∞'
-                : (metrics.profitFactor >= 99.9 ||
-                        !metrics.profitFactor.isFinite)
-                    ? 'vs curr: ${baseline.formattedProfitFactor}'
-                    : _formatDelta(
-                        metrics.profitFactor - baseline.profitFactor))
-            : null,
+        delta: pfDeltaText,
+        deltaColor: pfDeltaColor,
         color: metrics.profitFactor >= 1.2
-            ? Colors.green.shade700
+            ? positiveColor
             : theme.colorScheme.onSurface,
       ),
       (
         label: 'Max Drawdown',
         value: metrics.formattedMaxDrawdown,
-        delta: baseline != null
-            ? _formatDelta(
-                baseline.maxDrawdownPercent - metrics.maxDrawdownPercent,
-                suffix: 'pp',
-              )
+        delta: drawdownImprovement != null
+            ? _formatDelta(drawdownImprovement, suffix: 'pp')
             : null,
+        deltaColor: drawdownImprovement != null
+            ? deltaColor(drawdownImprovement)
+            : neutralColor,
         color: metrics.maxDrawdownPercent <= 10.0
-            ? Colors.green.shade700
-            : Colors.orange.shade800,
+            ? positiveColor
+            : (isDark ? Colors.orange.shade300 : Colors.orange.shade800),
       ),
       (
         label: 'Trades',
         value: '${metrics.numberOfTrades}',
-        delta: metrics.formattedTotalReturn,
+        delta: 'Return: ${metrics.formattedTotalReturn}',
+        deltaColor: returnColor,
         color: theme.colorScheme.onSurface,
       ),
     ];
+
+    final showLowSampleNote =
+        metrics.numberOfTrades > 0 && metrics.numberOfTrades < 5;
 
     return Semantics(
       container: true,
@@ -580,7 +789,8 @@ class _AiStrategyCopilotSheetState extends State<AiStrategyCopilotSheet> {
                                 Text(
                                   tile.delta!,
                                   style: theme.textTheme.labelSmall?.copyWith(
-                                    color: theme.colorScheme.onSurfaceVariant,
+                                    color: tile.deltaColor,
+                                    fontWeight: FontWeight.w500,
                                   ),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
@@ -593,6 +803,27 @@ class _AiStrategyCopilotSheetState extends State<AiStrategyCopilotSheet> {
                   );
                 },
               ),
+              if (showLowSampleNote) ...[
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Icon(
+                      Icons.info_outline,
+                      size: 14,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        'Low sample size (${metrics.numberOfTrades} ${metrics.numberOfTrades == 1 ? 'trade' : 'trades'}) — results may not be representative.',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ],
           ),
         ),
@@ -600,11 +831,14 @@ class _AiStrategyCopilotSheetState extends State<AiStrategyCopilotSheet> {
     );
   }
 
-  Widget _buildDiffCard(ThemeData theme, Map<String, String> diffs) {
-    final semanticLabel = diffs.isEmpty
+  Widget _buildDiffCard(
+    ThemeData theme,
+    List<({String label, String value})> rows,
+  ) {
+    final semanticLabel = rows.isEmpty
         ? 'Parameter diff card: No parameter changes suggested.'
-        : 'Parameter diff card with ${diffs.length} changes: '
-            '${diffs.entries.map((e) => '${e.key} ${e.value.replaceAll('\n', ' ')}').join('. ')}';
+        : 'Parameter diff card with ${rows.length} changes: '
+            '${rows.map((r) => '${r.label} ${r.value}').join('. ')}';
 
     return Semantics(
       container: true,
@@ -618,14 +852,38 @@ class _AiStrategyCopilotSheetState extends State<AiStrategyCopilotSheet> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                'Parameter Diff vs. Current Config',
-                style: theme.textTheme.labelMedium?.copyWith(
-                  fontWeight: FontWeight.bold,
-                ),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Parameter Changes',
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                  if (rows.isNotEmpty)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.primaryContainer,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        '${rows.length} ${rows.length == 1 ? 'change' : 'changes'}',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: theme.colorScheme.onPrimaryContainer,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                ],
               ),
               const SizedBox(height: 8),
-              if (diffs.isEmpty)
+              if (rows.isEmpty)
                 Text(
                   'No parameter changes suggested.',
                   style: theme.textTheme.bodySmall?.copyWith(
@@ -633,23 +891,47 @@ class _AiStrategyCopilotSheetState extends State<AiStrategyCopilotSheet> {
                   ),
                 )
               else
-                ...diffs.entries.map((entry) {
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                ...rows.asMap().entries.map((item) {
+                  final index = item.key;
+                  final row = item.value;
+                  return Container(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    decoration: BoxDecoration(
+                      border: index < rows.length - 1
+                          ? Border(
+                              bottom: BorderSide(
+                                color: theme.colorScheme.outlineVariant
+                                    .withValues(alpha: 0.45),
+                              ),
+                            )
+                          : null,
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
-                        Text(
-                          entry.key,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            fontWeight: FontWeight.w600,
+                        Expanded(
+                          flex: 5,
+                          child: Text(
+                            row.label,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              fontWeight: FontWeight.w500,
+                            ),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
                           ),
                         ),
-                        const SizedBox(height: 2),
-                        Text(
-                          entry.value.replaceAll('\n', '  •  '),
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: theme.colorScheme.onSurfaceVariant,
+                        const SizedBox(width: 8),
+                        Expanded(
+                          flex: 5,
+                          child: Text(
+                            row.value,
+                            textAlign: TextAlign.end,
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: theme.colorScheme.primary,
+                              fontWeight: FontWeight.w600,
+                            ),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
                           ),
                         ),
                       ],
@@ -663,25 +945,112 @@ class _AiStrategyCopilotSheetState extends State<AiStrategyCopilotSheet> {
     );
   }
 
-  Widget _buildApplyBar(ThemeData theme) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        FilledButton.icon(
-          key: const Key('ai_strategy_apply_button'),
-          onPressed: _applySuggestion,
-          icon: const Icon(Icons.check_circle_outline, size: 18),
-          label: const Text('Apply Strategy Config'),
-        ),
-        const SizedBox(height: 6),
-        Text(
-          'AI suggestions are clamped by RiskGuard and only take effect when you tap Apply.',
-          textAlign: TextAlign.center,
-          style: theme.textTheme.labelSmall?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
+  List<({String label, String value})> _formatDiffRows(
+    String key,
+    String rawValue,
+  ) {
+    if (key == 'Enabled Indicators') {
+      final results = <({String label, String value})>[];
+      for (final line in rawValue.split('\n')) {
+        final trimmed = line.trim();
+        if (trimmed.isEmpty) continue;
+        final parts = trimmed.split(':');
+        if (parts.length == 2) {
+          final idKey = parts[0].trim();
+          final displayName = _indicatorDisplayNames[idKey] ?? idKey;
+          final transition = parts[1].trim().split('->');
+          if (transition.length == 2) {
+            final fromLabel = _formatScalarValue(key, transition[0].trim());
+            final toLabel = _formatScalarValue(key, transition[1].trim());
+            results.add((label: displayName, value: '$fromLabel → $toLabel'));
+            continue;
+          }
+        }
+        results.add((label: key, value: trimmed.replaceAll('->', '→')));
+      }
+      return results;
+    }
+
+    final fromMatch = RegExp(r'From:\s*(.+?)(?:\n|$)').firstMatch(rawValue);
+    final toMatch = RegExp(r'To:\s*(.+?)(?:\n|$)').firstMatch(rawValue);
+    if (fromMatch != null && toMatch != null) {
+      final fromFormatted = _formatScalarValue(key, fromMatch.group(1)!.trim());
+      final toFormatted = _formatScalarValue(key, toMatch.group(1)!.trim());
+      return [(label: key, value: '$fromFormatted → $toFormatted')];
+    }
+
+    return [
+      (
+        label: key,
+        value: rawValue.replaceAll('\n', ' • ').replaceAll('->', '→'),
+      )
+    ];
+  }
+
+  String _formatScalarValue(String fieldKey, String raw) {
+    final lower = raw.toLowerCase();
+    if (lower == 'true') return 'On';
+    if (lower == 'false') return 'Off';
+
+    final numeric = double.tryParse(raw);
+    if (numeric != null) {
+      if (_percentRatioFields.contains(fieldKey)) {
+        final pct = numeric * 100;
+        return '${_trimTrailingZero(pct)}%';
+      }
+      if (fieldKey.endsWith('%')) {
+        return '${_trimTrailingZero(numeric)}%';
+      }
+      return _trimTrailingZero(numeric);
+    }
+    return raw;
+  }
+
+  String _trimTrailingZero(double value) {
+    if ((value - value.roundToDouble()).abs() < 1e-6) {
+      return value.round().toString();
+    }
+    return value.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '');
+  }
+
+  Widget _buildStickyApplyBar(ThemeData theme, int changeCount) {
+    final label = changeCount > 0
+        ? 'Apply $changeCount ${changeCount == 1 ? 'Change' : 'Changes'}'
+        : 'Apply Strategy Config';
+
+    return Container(
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
+        border: Border(
+          top: BorderSide(
+            color: theme.colorScheme.outlineVariant.withValues(alpha: 0.6),
           ),
         ),
-      ],
+      ),
+      child: SafeArea(
+        top: false,
+        minimum: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            FilledButton.icon(
+              key: const Key('ai_strategy_apply_button'),
+              onPressed: _applySuggestion,
+              icon: const Icon(Icons.check_circle_outline, size: 18),
+              label: Text(label),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'RiskGuard clamps apply automatically before saving.',
+              textAlign: TextAlign.center,
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 

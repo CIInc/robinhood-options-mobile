@@ -74,13 +74,19 @@ class MiniBacktestMetrics {
 /// allocations during simulation.
 class MiniBacktestService {
   static List<MiniBacktestBar>? _cachedSpyBars;
+  static bool _hasLiveCache = false;
 
   /// Replaces the in-memory cached 60-day S&P 500 bars (e.g., from live cache
   /// or tests).
   static void setCachedBars(List<MiniBacktestBar>? bars) {
+    _hasLiveCache = bars != null && bars.isNotEmpty;
     _cachedSpyBars =
         bars == null ? null : List<MiniBacktestBar>.unmodifiable(bars);
   }
+
+  /// Whether cached bars were explicitly hydrated from live/test data rather
+  /// than the deterministic representative fallback series.
+  static bool get hasLiveCache => _hasLiveCache;
 
   /// Returns cached 60-day S&P 500 (`SPY`) daily bars, seeding a deterministic
   /// representative series when no live cache has been hydrated yet.
@@ -93,9 +99,13 @@ class MiniBacktestService {
   static MiniBacktestMetrics runMiniBacktest(
     TradeStrategyConfig config, {
     List<MiniBacktestBar>? bars,
-    String dataSourceLabel = 'Cached S&P 500 (SPY) 60d',
+    String? dataSourceLabel,
   }) {
     final series = bars ?? getCachedSpyBars();
+    final effectiveLabel = dataSourceLabel ??
+        ((bars != null || _hasLiveCache)
+            ? 'Cached S&P 500 (SPY) 60d'
+            : 'Simulated S&P 500 (SPY) 60d');
     final n = series.length;
     if (n < 5) {
       return MiniBacktestMetrics(
@@ -107,7 +117,7 @@ class MiniBacktestService {
         losingTrades: 0,
         totalReturnPercent: 0,
         barsEvaluated: n,
-        dataSourceLabel: dataSourceLabel,
+        dataSourceLabel: effectiveLabel,
       );
     }
 
@@ -328,7 +338,7 @@ class MiniBacktestService {
       losingTrades: losses,
       totalReturnPercent: totalReturnPct,
       barsEvaluated: n,
-      dataSourceLabel: dataSourceLabel,
+      dataSourceLabel: effectiveLabel,
     );
   }
 
