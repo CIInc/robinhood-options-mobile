@@ -41,6 +41,7 @@ import 'package:robinhood_options_mobile/model/portfolio_historicals_store.dart'
 import 'package:robinhood_options_mobile/model/portfolio_store.dart';
 import 'package:robinhood_options_mobile/model/quote.dart';
 import 'package:robinhood_options_mobile/model/quote_store.dart';
+import 'package:robinhood_options_mobile/utils/market_hours.dart';
 import 'package:robinhood_options_mobile/model/brokerage_user.dart';
 import 'package:robinhood_options_mobile/model/instrument_position.dart';
 import 'package:robinhood_options_mobile/model/instrument_position_store.dart';
@@ -3861,14 +3862,34 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
           final existing = quoteStore.items.firstWhereOrNull(
             (q) => q.symbol.toUpperCase() == sym,
           );
-          if (existing != null && existing.lastTradePrice != tradePrice) {
+          final isExtendedHoursSession =
+              !MarketHours.isMarketOpen(includeExtendedHours: false);
+          // During extended/overnight hours DXLink emits live TradeETH prints
+          // alongside stale regular-session Trade prints. Never overwrite
+          // live extended-hours prices or drive live portfolio deltas from
+          // stale RTH Trade prints when the regular market is closed.
+          if (isExtendedHoursSession && !tick.isExtendedHours) {
+            return;
+          }
+          if (!isExtendedHoursSession && tick.isExtendedHours) {
+            return;
+          }
+          final nextLastTradePrice =
+              tick.isExtendedHours ? existing?.lastTradePrice : tradePrice;
+          final nextExtPrice = tick.isExtendedHours
+              ? tradePrice
+              : existing?.lastExtendedHoursTradePrice;
+          final priceChanged = existing != null &&
+              (existing.lastTradePrice != nextLastTradePrice ||
+                  existing.lastExtendedHoursTradePrice != nextExtPrice);
+          if (priceChanged) {
             final updated = Quote(
               askPrice: tick.askPrice ?? existing.askPrice,
               askSize: tick.askSize ?? existing.askSize,
               bidPrice: tick.bidPrice ?? existing.bidPrice,
               bidSize: tick.bidSize ?? existing.bidSize,
-              lastTradePrice: tradePrice,
-              lastExtendedHoursTradePrice: existing.lastExtendedHoursTradePrice,
+              lastTradePrice: nextLastTradePrice,
+              lastExtendedHoursTradePrice: nextExtPrice,
               previousClose: existing.previousClose,
               adjustedPreviousClose: existing.adjustedPreviousClose,
               previousCloseDate: existing.previousCloseDate,

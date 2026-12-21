@@ -119,6 +119,7 @@ class RobinhoodEquityQuoteUpdate {
   final int? bidSize;
   final int? askSize;
   final double? volume;
+  final bool isExtendedHours;
   final DateTime timestamp;
 
   const RobinhoodEquityQuoteUpdate({
@@ -129,6 +130,7 @@ class RobinhoodEquityQuoteUpdate {
     this.bidSize,
     this.askSize,
     this.volume,
+    this.isExtendedHours = false,
     required this.timestamp,
   });
 }
@@ -326,6 +328,7 @@ class RobinhoodStreamerService {
   final Map<String, List<String>> _eventFields = {
     'Quote': ['eventSymbol', 'bidPrice', 'askPrice', 'bidSize', 'askSize'],
     'Trade': ['eventSymbol', 'price', 'size', 'dayVolume'],
+    'TradeETH': ['eventSymbol', 'price', 'size', 'dayVolume'],
     'Greeks': [
       'eventSymbol',
       'price',
@@ -395,7 +398,8 @@ class RobinhoodStreamerService {
       equityQuotes.transform(
         StreamThrottleTransformer<RobinhoodEquityQuoteUpdate>(
           throttleWindow,
-          keySelector: (u) => u.symbol,
+          keySelector: (u) =>
+              '${u.symbol}:${u.isExtendedHours ? 'ETH' : 'RTH'}',
         ),
       );
 
@@ -775,6 +779,19 @@ class RobinhoodStreamerService {
           ));
         }
         break;
+      case 'TradeETH':
+        if (!isCrypto && !isOption && !isFuture) {
+          final price = _toDouble(map['price']);
+          final vol = _toDouble(map['dayVolume'] ?? map['volume']);
+          _equityQuoteController.add(RobinhoodEquityQuoteUpdate(
+            symbol: symbol,
+            lastPrice: price,
+            volume: vol,
+            isExtendedHours: true,
+            timestamp: now,
+          ));
+        }
+        break;
       case 'Greeks':
         _optionQuoteController.add(RobinhoodOptionQuoteUpdate(
           symbol: symbol,
@@ -807,7 +824,7 @@ class RobinhoodStreamerService {
     }
   }
 
-  /// Subscribes to live equity `Quote` and `Trade` updates.
+  /// Subscribes to live equity `Quote`, `Trade`, and `TradeETH` updates.
   void subscribeEquities(Iterable<String> symbols) {
     final added = <String>[];
     for (final raw in symbols) {
@@ -822,6 +839,7 @@ class RobinhoodStreamerService {
       _sendSubscriptionAdd([
         for (final s in added) {'type': 'Quote', 'symbol': s},
         for (final s in added) {'type': 'Trade', 'symbol': s},
+        for (final s in added) {'type': 'TradeETH', 'symbol': s},
       ]);
     }
   }
@@ -906,6 +924,7 @@ class RobinhoodStreamerService {
       _sendSubscriptionAdd([
         {'type': 'Quote', 'symbol': sym},
         {'type': 'Trade', 'symbol': sym},
+        {'type': 'TradeETH', 'symbol': sym},
       ]);
     }
   }
@@ -923,6 +942,7 @@ class RobinhoodStreamerService {
           _sendSubscriptionRemove([
             {'type': 'Quote', 'symbol': sym},
             {'type': 'Trade', 'symbol': sym},
+            {'type': 'TradeETH', 'symbol': sym},
           ]);
         }
       }
@@ -945,6 +965,7 @@ class RobinhoodStreamerService {
       _sendSubscriptionRemove([
         for (final s in removed) {'type': 'Quote', 'symbol': s},
         for (final s in removed) {'type': 'Trade', 'symbol': s},
+        for (final s in removed) {'type': 'TradeETH', 'symbol': s},
       ]);
     }
   }
@@ -978,6 +999,7 @@ class RobinhoodStreamerService {
       _sendSubscriptionRemove([
         for (final s in removed) {'type': 'Quote', 'symbol': s},
         for (final s in removed) {'type': 'Trade', 'symbol': s},
+        for (final s in removed) {'type': 'TradeETH', 'symbol': s},
       ]);
     }
   }
@@ -1001,6 +1023,7 @@ class RobinhoodStreamerService {
     final adds = <Map<String, dynamic>>[
       for (final s in _equitySymbols) {'type': 'Quote', 'symbol': s},
       for (final s in _equitySymbols) {'type': 'Trade', 'symbol': s},
+      for (final s in _equitySymbols) {'type': 'TradeETH', 'symbol': s},
       for (final s in _optionSymbols) {'type': 'Quote', 'symbol': s},
       for (final s in _optionSymbols) {'type': 'Trade', 'symbol': s},
       for (final s in _optionSymbols) {'type': 'Greeks', 'symbol': s},
@@ -1040,6 +1063,7 @@ class RobinhoodStreamerService {
       final removes = <Map<String, dynamic>>[
         for (final s in _equitySymbols) {'type': 'Quote', 'symbol': s},
         for (final s in _equitySymbols) {'type': 'Trade', 'symbol': s},
+        for (final s in _equitySymbols) {'type': 'TradeETH', 'symbol': s},
         for (final s in _optionSymbols) {'type': 'Quote', 'symbol': s},
         for (final s in _optionSymbols) {'type': 'Trade', 'symbol': s},
         for (final s in _optionSymbols) {'type': 'Greeks', 'symbol': s},
