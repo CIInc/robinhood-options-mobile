@@ -227,7 +227,7 @@ class _EventStudyWidgetState extends State<EventStudyWidget> {
                         leading: const Icon(Icons.event),
                         title: const Text('Event date'),
                         subtitle: Text(DateFormat.yMMMMd().format(_eventDate)),
-                        trailing: const Icon(Icons.calendar_today),
+                        trailing: const Icon(Icons.chevron_right),
                         onTap: _pickDate),
                     Row(children: [
                       Expanded(
