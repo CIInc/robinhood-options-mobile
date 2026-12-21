@@ -970,9 +970,13 @@ class _OptionsFlowWidgetState extends State<OptionsFlowWidget> {
                                 .onSurfaceVariant)),
                     const SizedBox(height: 4),
                     Text(
-                      '${netPremium >= 0 ? '+' : ''}${_compactFormat.format(netPremium)}',
+                      netPremium.abs() < 0.005
+                          ? '\$0'
+                          : '${netPremium > 0 ? '+\$' : '-\$'}${_compactFormat.format(netPremium.abs())}',
                       style: TextStyle(
-                          color: netPremium >= 0 ? Colors.green : Colors.red,
+                          color: netPremium.abs() < 0.005
+                              ? Theme.of(context).colorScheme.onSurfaceVariant
+                              : (netPremium > 0 ? Colors.green : Colors.red),
                           fontWeight: FontWeight.bold,
                           fontSize: 16),
                     ),
@@ -1003,7 +1007,7 @@ class _OptionsFlowWidgetState extends State<OptionsFlowWidget> {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        _compactFormat.format(store.totalBullishPremium),
+                        '\$${_compactFormat.format(store.totalBullishPremium)}',
                         style: const TextStyle(
                             fontSize: 24,
                             fontWeight: FontWeight.bold,
@@ -1043,7 +1047,7 @@ class _OptionsFlowWidgetState extends State<OptionsFlowWidget> {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        _compactFormat.format(store.totalBearishPremium),
+                        '\$${_compactFormat.format(store.totalBearishPremium)}',
                         style: const TextStyle(
                             fontSize: 24,
                             fontWeight: FontWeight.bold,
@@ -1154,7 +1158,8 @@ class _OptionsFlowWidgetState extends State<OptionsFlowWidget> {
                                           style: const TextStyle(
                                               fontWeight: FontWeight.bold)),
                                       const Spacer(),
-                                      Text(_compactFormat.format(e.value),
+                                      Text(
+                                          '\$${_compactFormat.format(e.value)}',
                                           style: const TextStyle(fontSize: 12)),
                                     ],
                                   ),
