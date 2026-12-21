@@ -6,6 +6,7 @@ import 'package:robinhood_options_mobile/model/account_store.dart';
 import 'package:robinhood_options_mobile/model/instrument_position.dart';
 import 'package:robinhood_options_mobile/model/quote_store.dart';
 import 'package:robinhood_options_mobile/widgets/analytics_style_card.dart';
+import 'package:robinhood_options_mobile/widgets/animated_price_text.dart';
 
 /// A single ranked holding shown in the winners/losers columns.
 class PortfolioMover {
@@ -282,11 +283,22 @@ class _PortfolioMoversWidgetState extends State<PortfolioMoversWidget> {
             Column(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                Text(
-                  showBalances ? currency.format(mover.gainLoss) : '\$••••',
-                  style: theme.textTheme.bodyMedium
-                      ?.copyWith(color: color, fontWeight: FontWeight.bold),
-                ),
+                showBalances
+                    ? AnimatedPriceText(
+                        price: mover.gainLoss,
+                        format: currency,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: color,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      )
+                    : Text(
+                        '\$••••',
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: color,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
                 Text(
                   percent.format(mover.gainLossPercent),
                   style: theme.textTheme.bodySmall
