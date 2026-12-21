@@ -35,7 +35,7 @@ class _CarryTradeOptimizerWidgetState extends State<CarryTradeOptimizerWidget>
   late TabController _tabController;
   CarryStrategyType _selectedStrategy = CarryStrategyType.riskAdjusted;
   final TextEditingController _capitalController =
-      TextEditingController(text: '10000');
+      TextEditingController(text: '10,000');
   double _capital = 10000.0;
   String _categoryFilter = 'All'; // All, Major, Cross, Emerging
   static const List<String> _universeCategories = [
@@ -534,7 +534,10 @@ class _CarryTradeOptimizerWidgetState extends State<CarryTradeOptimizerWidget>
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Expanded(
-                        child: Row(
+                        child: Wrap(
+                          spacing: 8,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
                             Text(
                               pair.symbol,
@@ -542,7 +545,6 @@ class _CarryTradeOptimizerWidgetState extends State<CarryTradeOptimizerWidget>
                                 fontWeight: FontWeight.bold,
                               ),
                             ),
-                            const SizedBox(width: 8),
                             Container(
                               padding: const EdgeInsets.symmetric(
                                   horizontal: 8, vertical: 2),
@@ -761,7 +763,8 @@ class _CarryTradeOptimizerWidgetState extends State<CarryTradeOptimizerWidget>
                       onPressed: () {
                         setState(() {
                           _capital = amount.toDouble();
-                          _capitalController.text = amount.toString();
+                          _capitalController.text =
+                              NumberFormat.decimalPattern().format(amount);
                         });
                       },
                     );
@@ -774,30 +777,40 @@ class _CarryTradeOptimizerWidgetState extends State<CarryTradeOptimizerWidget>
                       ?.copyWith(fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 8),
-                SegmentedButton<CarryStrategyType>(
-                  segments: const [
-                    ButtonSegment(
-                      value: CarryStrategyType.riskAdjusted,
-                      label: Text('Risk-Adjusted'),
-                      icon: Icon(Icons.security, size: 16),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    (
+                      CarryStrategyType.riskAdjusted,
+                      'Risk-Adjusted',
+                      Icons.security,
                     ),
-                    ButtonSegment(
-                      value: CarryStrategyType.maxYield,
-                      label: Text('Max Yield'),
-                      icon: Icon(Icons.trending_up, size: 16),
+                    (
+                      CarryStrategyType.maxYield,
+                      'Max Yield',
+                      Icons.trending_up,
                     ),
-                    ButtonSegment(
-                      value: CarryStrategyType.diversified,
-                      label: Text('Diversified'),
-                      icon: Icon(Icons.hub, size: 16),
+                    (
+                      CarryStrategyType.diversified,
+                      'Diversified',
+                      Icons.hub,
                     ),
-                  ],
-                  selected: {_selectedStrategy},
-                  onSelectionChanged: (selection) {
-                    setState(() {
-                      _selectedStrategy = selection.first;
-                    });
-                  },
+                  ].map((item) {
+                    final (strategy, label, icon) = item;
+                    return ChoiceChip(
+                      avatar: Icon(icon, size: 16),
+                      label: Text(label),
+                      selected: _selectedStrategy == strategy,
+                      onSelected: (selected) {
+                        if (selected) {
+                          setState(() {
+                            _selectedStrategy = strategy;
+                          });
+                        }
+                      },
+                    );
+                  }).toList(),
                 ),
               ],
             ),
@@ -890,30 +903,36 @@ class _CarryTradeOptimizerWidgetState extends State<CarryTradeOptimizerWidget>
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceAround,
               children: [
-                Column(
-                  children: [
-                    Text(
-                      'Monthly Roll',
-                      style: theme.textTheme.bodySmall,
-                    ),
-                    Text(
-                      '+\$${(totalDailyCarry * 30).toStringAsFixed(2)}',
-                      style: const TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                  ],
+                Expanded(
+                  child: Column(
+                    children: [
+                      Text(
+                        'Monthly Roll',
+                        style: theme.textTheme.bodySmall,
+                        textAlign: TextAlign.center,
+                      ),
+                      Text(
+                        '+${formatCurrency.format(totalDailyCarry * 30)}',
+                        style: const TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                    ],
+                  ),
                 ),
                 Container(width: 1, height: 28, color: theme.dividerColor),
-                Column(
-                  children: [
-                    Text(
-                      'Annual Projection',
-                      style: theme.textTheme.bodySmall,
-                    ),
-                    Text(
-                      '+\$${totalAnnualCarry.toStringAsFixed(2)}',
-                      style: const TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                  ],
+                Expanded(
+                  child: Column(
+                    children: [
+                      Text(
+                        'Annual Projection',
+                        style: theme.textTheme.bodySmall,
+                        textAlign: TextAlign.center,
+                      ),
+                      Text(
+                        '+${formatCurrency.format(totalAnnualCarry)}',
+                        style: const TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),
@@ -955,7 +974,7 @@ class _CarryTradeOptimizerWidgetState extends State<CarryTradeOptimizerWidget>
                 style: const TextStyle(fontWeight: FontWeight.bold),
               ),
               subtitle: Text(
-                'Notional: \$${alloc.notionalAmount.toStringAsFixed(0)} | Units: ${alloc.units.toStringAsFixed(0)}',
+                'Notional: ${NumberFormat.simpleCurrency(decimalDigits: 0).format(alloc.notionalAmount)} | Units: ${NumberFormat.decimalPattern().format(alloc.units.round())}',
               ),
               trailing: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
