@@ -722,7 +722,7 @@ class _GammaExposureWidgetState extends State<GammaExposureWidget> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Volatility Regime  $regimeLabel',
+                      'Volatility Regime: $regimeLabel',
                       style: theme.textTheme.labelLarge?.copyWith(
                         color: regimeColor,
                         fontWeight: FontWeight.bold,
@@ -780,7 +780,7 @@ class _GammaExposureWidgetState extends State<GammaExposureWidget> {
                               ),
                             ),
                             Text(
-                              '${level.role}  ${distancePct.abs().toStringAsFixed(1)}% ${isAbove ? 'above' : 'below'} spot',
+                              '${level.role} · ${distancePct.abs().toStringAsFixed(1)}% ${isAbove ? 'above' : 'below'} spot',
                               style: theme.textTheme.labelSmall?.copyWith(
                                 color: theme.colorScheme.outline,
                               ),
@@ -799,7 +799,8 @@ class _GammaExposureWidgetState extends State<GammaExposureWidget> {
                         const SizedBox(width: 8),
                         Icon(Icons.chevron_right,
                             size: 16, color: theme.colorScheme.outline),
-                      ],
+                      ] else
+                        const SizedBox(width: 24),
                     ],
                   ),
                 ),
