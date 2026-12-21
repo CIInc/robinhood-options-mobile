@@ -206,7 +206,7 @@ class _CongressTradingDashboardWidgetState
                       TextField(
                         controller: _searchController,
                         decoration: InputDecoration(
-                          hintText: 'Search ticker, member of congress...',
+                          hintText: 'Search ticker, member of Congress...',
                           prefixIcon: const Icon(Icons.search),
                           suffixIcon: _searchQuery.isNotEmpty
                               ? IconButton(
@@ -422,7 +422,9 @@ class _CongressTradingDashboardWidgetState
                 title: 'Held Overlap',
                 value: '$overlapCount',
                 icon: Icons.pie_chart,
-                color: Colors.purple,
+                color: overlapCount == 0
+                    ? Theme.of(context).colorScheme.onSurfaceVariant
+                    : Colors.purple,
               ),
             ),
           ],
