@@ -892,3 +892,374 @@ export const generateUnifiedConviction = https.onCall(
       modelVersion: response.modelVersion,
     };
   });
+
+const ALLOWED_STRATEGY_INTERVALS = new Set(["1d", "1h", "15m"]);
+const ALLOWED_RISK_OFF_POLICIES = new Set([
+  "ignore",
+  "reduceSize",
+  "blockEntries",
+]);
+const ALLOWED_INDICATOR_KEYS = new Set([
+  "priceMovement",
+  "momentum",
+  "marketDirection",
+  "volume",
+  "macd",
+  "bollingerBands",
+  "stochastic",
+  "atr",
+  "obv",
+  "vwap",
+  "adx",
+  "williamsR",
+  "ichimoku",
+  "roc",
+  "cci",
+  "parabolicSar",
+  "chaikinMoneyFlow",
+  "fibonacciRetracements",
+  "pivotPoints",
+  "gammaExposure",
+]);
+
+/**
+ * Clamp a numeric value to [min, max], returning undefined for non-finite.
+ * @param {unknown} value Candidate input value.
+ * @param {number} min Minimum allowed value.
+ * @param {number} max Maximum allowed value.
+ * @param {boolean} asInt Whether to round to an integer.
+ * @return {number | undefined} Clamped value or undefined.
+ */
+function clampNumber(
+  value: unknown,
+  min: number,
+  max: number,
+  asInt = false,
+): number | undefined {
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    return undefined;
+  }
+  const bounded = Math.min(max, Math.max(min, value));
+  return asInt ? Math.round(bounded) : bounded;
+}
+
+/**
+ * Sanitize and RiskGuard-clamp a raw AI strategy patch.
+ * @param {Record<string, unknown>} raw Parsed JSON strategy object.
+ * @param {Record<string, unknown>} baseConfig Optional current config baseline.
+ * @return {{strategyConfig: Record<string, unknown>, clampedFields: string[]}}
+ */
+function sanitizeStrategyPatch(
+  raw: Record<string, unknown>,
+  baseConfig?: Record<string, unknown>,
+): {
+  strategyConfig: Record<string, unknown>;
+  clampedFields: string[];
+} {
+  const out: Record<string, unknown> = {};
+  const clampedFields: string[] = [];
+
+  const applyNum = (
+    key: string,
+    min: number,
+    max: number,
+    asInt = false,
+  ): void => {
+    if (!(key in raw)) return;
+    const orig = raw[key];
+    const clamped = clampNumber(orig, min, max, asInt);
+    if (clamped === undefined) {
+      clampedFields.push(key);
+      return;
+    }
+    if (typeof orig === "number" && Math.abs(orig - clamped) > 1e-9) {
+      clampedFields.push(key);
+    }
+    out[key] = clamped;
+  };
+
+  applyNum("stopLossPercent", 0.5, 25.0);
+  applyNum("takeProfitPercent", 1.0, 100.0);
+  applyNum("trailingStopPercent", 0.5, 25.0);
+  applyNum("maxPortfolioConcentration", 0.05, 0.50);
+  applyNum("totalCapitalBudgetPercent", 0.05, 1.0);
+  applyNum("maxPositionSize", 1, 1000, true);
+  applyNum("tradeQuantity", 1, 500, true);
+  applyNum("dailyTradeLimit", 1, 50, true);
+  applyNum("minSignalStrength", 20.0, 100.0);
+  applyNum("riskPerTrade", 0.0025, 0.05);
+  applyNum("rsiPeriod", 5, 50, true);
+  applyNum("rocPeriod", 2, 60, true);
+  applyNum("smaPeriodFast", 3, 100, true);
+  applyNum("smaPeriodSlow", 10, 250, true);
+  applyNum("riskOffSizeReduction", 0.1, 0.9);
+  applyNum("rsiExitThreshold", 50.0, 95.0);
+  applyNum("signalStrengthExitThreshold", 10.0, 80.0);
+  applyNum("catastrophicStopPercent", 5.0, 50.0);
+  applyNum("atrStopMultiplier", 0.5, 5.0);
+  applyNum("atrProfitMultiplier", 1.0, 10.0);
+
+  if (
+    typeof out.smaPeriodFast === "number" &&
+    typeof out.smaPeriodSlow === "number" &&
+    out.smaPeriodSlow <= out.smaPeriodFast
+  ) {
+    out.smaPeriodSlow = Math.min(250, out.smaPeriodFast + 1);
+    clampedFields.push("smaPeriodSlow");
+  }
+
+  if (
+    typeof raw.interval === "string" &&
+    ALLOWED_STRATEGY_INTERVALS.has(raw.interval)
+  ) {
+    out.interval = raw.interval;
+  }
+
+  if (
+    typeof raw.macroRiskOffPolicy === "string" &&
+    ALLOWED_RISK_OFF_POLICIES.has(raw.macroRiskOffPolicy)
+  ) {
+    out.macroRiskOffPolicy = raw.macroRiskOffPolicy;
+  }
+
+  const boolKeys = [
+    "trailingStopEnabled",
+    "requireAllIndicatorsGreen",
+    "enableDynamicPositionSizing",
+    "enableDrawdownProtection",
+    "rsiExitEnabled",
+    "signalStrengthExitEnabled",
+    "dynamicAtrStopsEnabled",
+    "atrRatchetEnabled",
+    "enableCatastrophicStop",
+  ];
+  for (const key of boolKeys) {
+    if (typeof raw[key] === "boolean") {
+      if (
+        (key === "enableCatastrophicStop" ||
+          key === "enableDrawdownProtection") &&
+        baseConfig?.[key] === true &&
+        raw[key] === false
+      ) {
+        out[key] = true;
+        clampedFields.push(key);
+        continue;
+      }
+      out[key] = raw[key];
+    }
+  }
+
+  if (
+    raw.enabledIndicators &&
+    typeof raw.enabledIndicators === "object" &&
+    !Array.isArray(raw.enabledIndicators)
+  ) {
+    const indicators: Record<string, boolean> = {};
+    for (const [k, v] of Object.entries(
+      raw.enabledIndicators as Record<string, unknown>,
+    )) {
+      if (ALLOWED_INDICATOR_KEYS.has(k) && typeof v === "boolean") {
+        indicators[k] = v;
+      }
+    }
+    if (Object.keys(indicators).length > 0) {
+      out.enabledIndicators = indicators;
+    }
+  }
+
+  return { strategyConfig: out, clampedFields };
+}
+
+export const generateStrategyConfig = https.onCall(
+  { secrets: ["GEMINI_API_KEY"] },
+  async (request) => {
+    if (!request.auth) {
+      throw new https.HttpsError(
+        "unauthenticated",
+        "Authentication is required to use the AI Strategy Copilot.",
+      );
+    }
+    if (process.env.GEMINI_API_KEY == null) {
+      throw new https.HttpsError(
+        "unavailable",
+        "GEMINI_API_KEY not found.",
+      );
+    }
+
+    const rawPrompt = request.data?.prompt;
+    if (typeof rawPrompt !== "string" || rawPrompt.trim().length === 0) {
+      throw new https.HttpsError(
+        "invalid-argument",
+        "The function must be called with a non-empty 'prompt' string.",
+      );
+    }
+    const cleanPrompt = rawPrompt.trim();
+    if (cleanPrompt.length > 2000) {
+      throw new https.HttpsError(
+        "invalid-argument",
+        "The 'prompt' must be 2000 characters or fewer.",
+      );
+    }
+
+    const currentConfig = request.data?.currentConfig;
+    if (
+      currentConfig !== undefined &&
+      currentConfig !== null &&
+      (typeof currentConfig !== "object" || Array.isArray(currentConfig))
+    ) {
+      throw new https.HttpsError(
+        "invalid-argument",
+        "The 'currentConfig' argument must be a JSON object if provided.",
+      );
+    }
+
+    const contextJson = currentConfig ?
+      JSON.stringify(currentConfig).slice(0, 4000) : "{}";
+
+    const prompt = `
+    You are a quantitative strategy designer for RealizeAlpha.
+    Translate the trader's natural-language request into a strict JSON patch
+    for TradeStrategyConfig.
+
+    Trader Request:
+    "${cleanPrompt}"
+
+    Current Strategy Config (reference):
+    ${contextJson}
+
+    Hard RiskGuard Bounds (never exceed):
+    - stopLossPercent: 0.5 to 25.0
+    - takeProfitPercent: 1.0 to 100.0
+    - trailingStopPercent: 0.5 to 25.0
+    - maxPortfolioConcentration: 0.05 to 0.50 (fraction, e.g. 0.20 = 20%)
+    - totalCapitalBudgetPercent: 0.05 to 1.0
+    - maxPositionSize: 1 to 1000 (integer shares)
+    - tradeQuantity: 1 to 500 (integer shares)
+    - dailyTradeLimit: 1 to 50 (integer)
+    - minSignalStrength: 20 to 100
+    - riskPerTrade: 0.0025 to 0.05 (fraction, e.g. 0.01 = 1%)
+    - rsiPeriod: 5 to 50, rocPeriod: 2 to 60
+    - smaPeriodFast: 3 to 100, smaPeriodSlow: 10 to 250 (slow > fast)
+    - interval: "1d" | "1h" | "15m"
+    - macroRiskOffPolicy: "ignore" | "reduceSize" | "blockEntries"
+
+    Only include fields inside "strategyConfig" that should change or are
+    relevant to the request. Provide a concise "rationale" and any "warnings".
+
+    Return raw JSON matching this exact schema:
+    {
+      "strategyConfig": {
+        "enabledIndicators": { "momentum": boolean, "marketDirection": boolean,
+          "roc": boolean, "macd": boolean, "volume": boolean,
+          "bollingerBands": boolean, "atr": boolean },
+        "stopLossPercent": number,
+        "takeProfitPercent": number,
+        "trailingStopEnabled": boolean,
+        "trailingStopPercent": number,
+        "minSignalStrength": number,
+        "requireAllIndicatorsGreen": boolean,
+        "rsiPeriod": number,
+        "rocPeriod": number,
+        "smaPeriodFast": number,
+        "smaPeriodSlow": number,
+        "maxPortfolioConcentration": number,
+        "maxPositionSize": number,
+        "dailyTradeLimit": number,
+        "interval": "1d" | "1h" | "15m",
+        "macroRiskOffPolicy": "ignore" | "reduceSize" | "blockEntries"
+      },
+      "rationale": string,
+      "warnings": [string]
+    }
+    Do not include markdown code fences. Return raw JSON only.
+    `;
+
+    const ai = new GoogleGenAI({
+      apiKey: process.env.GEMINI_API_KEY,
+    });
+    const primaryModel = process.env.AI_MODEL_NAME || "gemini-3.1-flash-lite";
+
+    let response;
+    try {
+      response = await ai.models.generateContent({
+        model: primaryModel,
+        contents: prompt,
+        config: {
+          responseMimeType: "application/json",
+          maxOutputTokens: 1200,
+          temperature: 0.2,
+        },
+      });
+    } catch (modelErr) {
+      if (primaryModel !== "gemini-2.5-flash-lite") {
+        logger.warn(
+          `Model ${primaryModel} failed in generateStrategyConfig, ` +
+          "falling back to gemini-2.5-flash-lite",
+          modelErr,
+        );
+        response = await ai.models.generateContent({
+          model: "gemini-2.5-flash-lite",
+          contents: prompt,
+          config: {
+            responseMimeType: "application/json",
+            maxOutputTokens: 1200,
+            temperature: 0.2,
+          },
+        });
+      } else {
+        throw modelErr;
+      }
+    }
+
+    const rawText = response.text ||
+      response.candidates?.[0]?.content?.parts?.[0]?.text || "";
+    const stripped = rawText
+      .trim()
+      .replace(/^```json\s*/i, "")
+      .replace(/^```\s*/, "")
+      .replace(/\s*```$/, "");
+
+    let parsed: Record<string, unknown>;
+    try {
+      const candidate = JSON.parse(stripped);
+      if (
+        !candidate ||
+        typeof candidate !== "object" ||
+        Array.isArray(candidate)
+      ) {
+        throw new Error("Expected JSON object");
+      }
+      parsed = candidate as Record<string, unknown>;
+    } catch (err) {
+      logger.error("Failed to parse generateStrategyConfig output", err);
+      throw new https.HttpsError(
+        "internal",
+        "Failed to parse AI strategy configuration response.",
+      );
+    }
+
+    const rawPatch =
+      parsed.strategyConfig &&
+      typeof parsed.strategyConfig === "object" &&
+      !Array.isArray(parsed.strategyConfig) ?
+        parsed.strategyConfig as Record<string, unknown> :
+        parsed;
+
+    const { strategyConfig, clampedFields } = sanitizeStrategyPatch(
+      rawPatch,
+      currentConfig,
+    );
+    const rationale = typeof parsed.rationale === "string" ?
+      parsed.rationale.trim() : "";
+    const warnings = Array.isArray(parsed.warnings) ?
+      parsed.warnings.filter((w): w is string => typeof w === "string") : [];
+
+    return {
+      strategyConfig,
+      rationale,
+      warnings,
+      clampedFields,
+      modelVersion: response.modelVersion,
+    };
+  },
+);

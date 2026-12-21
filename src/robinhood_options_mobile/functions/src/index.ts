@@ -94,6 +94,7 @@ export const analyzePriceTargets = gemini.analyzePriceTargets;
 export const stressTestTradeThesis = gemini.stressTestTradeThesis;
 export const analyzeTradePostMortem = gemini.analyzeTradePostMortem;
 export const generateUnifiedConviction = gemini.generateUnifiedConviction;
+export const generateStrategyConfig = gemini.generateStrategyConfig;
 export const initiateTradeProposal =
   agenticTradingfunc.initiateTradeProposal;
 export const logAgenticTradingCycle =

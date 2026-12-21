@@ -22,6 +22,7 @@ import {
   stressTestTradeThesis,
   analyzeTradePostMortem,
   generateUnifiedConviction,
+  generateStrategyConfig,
 } from "../src/gemini";
 
 describe("Gemini Cloud Functions Security Checks", () => {
@@ -202,6 +203,90 @@ describe("Gemini Cloud Functions Security Checks", () => {
       await expect(callFn()).rejects.toMatchObject({
         code: "invalid-argument",
       });
+    });
+  });
+
+  describe("generateStrategyConfig", () => {
+    test("rejects unauthenticated requests (null auth)", async () => {
+      const unauthReq = {
+        auth: null,
+        data: { prompt: "Conservative swing with 3% stop loss" },
+      };
+      const callFn = () => (generateStrategyConfig as any).run(unauthReq);
+      await expect(callFn()).rejects.toThrow(HttpsError);
+      await expect(callFn()).rejects.toMatchObject({
+        code: "unauthenticated",
+      });
+    });
+
+    test("rejects unauthenticated requests (undefined auth)", async () => {
+      const unauthReq = {
+        data: { prompt: "Conservative swing with 3% stop loss" },
+      };
+      const callFn = () => (generateStrategyConfig as any).run(unauthReq);
+      await expect(callFn()).rejects.toThrow(HttpsError);
+      await expect(callFn()).rejects.toMatchObject({
+        code: "unauthenticated",
+      });
+    });
+
+    test("rejects missing or empty prompt when authenticated", async () => {
+      const authReq = {
+        auth: { uid: "test-user-123" },
+        data: { prompt: "   " },
+      };
+      process.env.GEMINI_API_KEY = "dummy-key";
+      const callFn = () => (generateStrategyConfig as any).run(authReq);
+      await expect(callFn()).rejects.toThrow(HttpsError);
+      await expect(callFn()).rejects.toMatchObject({
+        code: "invalid-argument",
+      });
+    });
+
+    test("rejects overly long prompt when authenticated", async () => {
+      const authReq = {
+        auth: { uid: "test-user-123" },
+        data: { prompt: "a".repeat(2001) },
+      };
+      process.env.GEMINI_API_KEY = "dummy-key";
+      const callFn = () => (generateStrategyConfig as any).run(authReq);
+      await expect(callFn()).rejects.toThrow(HttpsError);
+      await expect(callFn()).rejects.toMatchObject({
+        code: "invalid-argument",
+      });
+    });
+
+    test("rejects non-object currentConfig when authenticated", async () => {
+      const authReq = {
+        auth: { uid: "test-user-123" },
+        data: { prompt: "Low risk swing", currentConfig: ["bad"] },
+      };
+      process.env.GEMINI_API_KEY = "dummy-key";
+      const callFn = () => (generateStrategyConfig as any).run(authReq);
+      await expect(callFn()).rejects.toThrow(HttpsError);
+      await expect(callFn()).rejects.toMatchObject({
+        code: "invalid-argument",
+      });
+    });
+
+    test("rejects when GEMINI_API_KEY is missing", async () => {
+      const prevKey = process.env.GEMINI_API_KEY;
+      delete process.env.GEMINI_API_KEY;
+      try {
+        const authReq = {
+          auth: { uid: "test-user-123" },
+          data: { prompt: "Low risk swing" },
+        };
+        const callFn = () => (generateStrategyConfig as any).run(authReq);
+        await expect(callFn()).rejects.toThrow(HttpsError);
+        await expect(callFn()).rejects.toMatchObject({
+          code: "unavailable",
+        });
+      } finally {
+        if (prevKey !== undefined) {
+          process.env.GEMINI_API_KEY = prevKey;
+        }
+      }
     });
   });
 });

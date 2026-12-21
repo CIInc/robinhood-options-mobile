@@ -28,6 +28,9 @@ import 'package:robinhood_options_mobile/widgets/portfolio/analytics/regime_attr
 import 'package:robinhood_options_mobile/model/brokerage_user.dart';
 import 'package:robinhood_options_mobile/services/ibrokerage_service.dart';
 import 'package:robinhood_options_mobile/services/generative_service.dart';
+import 'package:robinhood_options_mobile/services/feature_access_service.dart';
+import 'package:robinhood_options_mobile/enums.dart';
+import 'package:robinhood_options_mobile/widgets/ai_strategy_copilot_sheet.dart';
 import 'package:robinhood_options_mobile/main.dart';
 import 'package:robinhood_options_mobile/widgets/trade_signals_page.dart';
 
@@ -72,6 +75,35 @@ class _BacktestingWidgetState extends State<BacktestingWidget>
     });
   }
 
+  void _openAiStrategyCopilot() {
+    final aiEnabled = FeatureAccessService.instance.isFeatureEnabled(
+      FeatureBundle.aiResearch,
+      userRole: widget.user?.role,
+      user: widget.user,
+    );
+    if (!aiEnabled) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Enable AI Market Copilot & Assistant in Beta Labs to use Strategy Copilot.',
+          ),
+        ),
+      );
+      return;
+    }
+
+    final currentConfig = _runTabKey.currentState?.getStrategyConfig() ??
+        widget.prefilledStrategyConfig ??
+        TradeStrategyConfig();
+    AiStrategyCopilotSheet.show(
+      context,
+      currentConfig: currentConfig,
+      onApply: (clampedStrategy) {
+        _runTabKey.currentState?.loadConfig(clampedStrategy);
+      },
+    );
+  }
+
   @override
   void dispose() {
     _tabController.dispose();
@@ -83,6 +115,14 @@ class _BacktestingWidgetState extends State<BacktestingWidget>
     return Scaffold(
       appBar: AppBar(
         title: const Text('Backtesting'),
+        actions: [
+          IconButton(
+            key: const Key('backtesting_ai_copilot_button'),
+            icon: const Icon(Icons.auto_awesome),
+            tooltip: 'AI Strategy Copilot',
+            onPressed: _openAiStrategyCopilot,
+          ),
+        ],
         bottom: TabBar(
           controller: _tabController,
           tabs: const [

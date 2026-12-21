@@ -40,6 +40,7 @@ import 'package:robinhood_options_mobile/widgets/simplified_trading_controls_wid
 import 'package:robinhood_options_mobile/widgets/position_sizing_simulator_widget.dart';
 import 'package:robinhood_options_mobile/widgets/quant_pro_settings_view.dart';
 import 'package:robinhood_options_mobile/widgets/auto_trading_safe_start_wizard.dart';
+import 'package:robinhood_options_mobile/widgets/ai_strategy_copilot_sheet.dart';
 import 'package:robinhood_options_mobile/widgets/shared/trade_execution_detail_sheet.dart';
 
 class AgenticTradingSettingsWidget extends StatefulWidget {
@@ -1680,6 +1681,14 @@ class _AgenticTradingSettingsWidgetState
     return Scaffold(
       appBar: AppBar(
         title: const Text('Automated Trading'),
+        actions: [
+          IconButton(
+            key: const Key('open_ai_strategy_copilot_button'),
+            icon: const Icon(Icons.auto_awesome),
+            tooltip: 'AI Strategy Copilot',
+            onPressed: _openAiStrategyCopilot,
+          ),
+        ],
       ),
       body: GestureDetector(
         onTap: () {
@@ -2647,6 +2656,43 @@ class _AgenticTradingSettingsWidgetState
         ),
         const SizedBox(height: 20),
       ],
+    );
+  }
+
+  void _openAiStrategyCopilot() {
+    final aiEnabled = _featureAccessService.isFeatureEnabled(
+      FeatureBundle.aiResearch,
+      userRole: widget.user.role,
+      user: widget.user,
+    );
+    if (!aiEnabled) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Enable AI Market Copilot & Assistant in Beta Labs to use Strategy Copilot.',
+          ),
+        ),
+      );
+      return;
+    }
+
+    final provider =
+        Provider.of<AgenticTradingProvider>(context, listen: false);
+    AiStrategyCopilotSheet.show(
+      context,
+      currentConfig: provider.config.strategyConfig,
+      onApply: (clampedStrategy) {
+        final updatedConfig = provider.config.copyWith(
+          strategyConfig: clampedStrategy,
+        );
+        unawaited(provider.updateConfig(updatedConfig, widget.userDocRef));
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Applied RiskGuard-validated AI strategy config.'),
+          ),
+        );
+      },
     );
   }
 
