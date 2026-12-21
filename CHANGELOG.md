@@ -4,6 +4,18 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.71.7] - 2026-12-21
+
+### Fixed
+- fix(alerts): wrap Smart Trigger Logic helper text on compact screens ([#505](https://github.com/CIInc/robinhood-options-mobile/pull/505))
+- fix(settings): wrap helper text in investment profile settings ([#504](https://github.com/CIInc/robinhood-options-mobile/pull/504))
+- fix(auto-trading): singularize share and trade labels in archetype detail sheet ([#503](https://github.com/CIInc/robinhood-options-mobile/pull/503))
+- fix(investors): reference Traders tab instead of Discover in feed empty state ([#502](https://github.com/CIInc/robinhood-options-mobile/pull/502))
+- fix(history): show neutral un-signed $0.00 for flat execution spread ([#501](https://github.com/CIInc/robinhood-options-mobile/pull/501))
+- fix(copy-trading): wrap helper text to prevent truncation in settings ([#500](https://github.com/CIInc/robinhood-options-mobile/pull/500))
+- fix(investors): replace hardcoded grey text/icon colors with onSurfaceVariant in analytics ([#499](https://github.com/CIInc/robinhood-options-mobile/pull/499))
+- fix(investors): replace hardcoded grey text with onSurfaceVariant in group watchlist ([#498](https://github.com/CIInc/robinhood-options-mobile/pull/498))
+
 ## [0.71.6] - 2026-12-20
 
 ### Fixed
