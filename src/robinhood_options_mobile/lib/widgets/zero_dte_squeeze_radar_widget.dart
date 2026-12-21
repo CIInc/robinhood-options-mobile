@@ -128,53 +128,56 @@ class _ZeroDteSqueezeRadarWidgetState extends State<ZeroDteSqueezeRadarWidget> {
         padding: const EdgeInsets.all(20.0),
         child: Column(
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Expanded(
-                  child: Row(
+            SizedBox(
+              width: double.infinity,
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
                       Icon(Icons.radar_rounded, color: riskColor, size: 22),
                       const SizedBox(width: 8),
-                      Flexible(
-                        child: Text(
-                          '${widget.symbol} 0DTE SQUEEZE RADAR',
-                          style: theme.textTheme.labelLarge?.copyWith(
-                            fontWeight: FontWeight.bold,
-                            letterSpacing: 0.8,
-                          ),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: riskColor.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: riskColor.withValues(alpha: 0.4)),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(_result.riskLevel.icon, size: 14, color: riskColor),
-                      const SizedBox(width: 4),
                       Text(
-                        _result.riskLevel.shortLabel.toUpperCase(),
-                        style: TextStyle(
-                          color: riskColor,
-                          fontSize: 11,
+                        '${widget.symbol} 0DTE SQUEEZE RADAR',
+                        style: theme.textTheme.labelLarge?.copyWith(
                           fontWeight: FontWeight.bold,
+                          letterSpacing: 0.4,
                         ),
                       ),
                     ],
                   ),
-                ),
-              ],
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: riskColor.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(12),
+                      border:
+                          Border.all(color: riskColor.withValues(alpha: 0.4)),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(_result.riskLevel.icon,
+                            size: 14, color: riskColor),
+                        const SizedBox(width: 4),
+                        Text(
+                          _result.riskLevel.shortLabel.toUpperCase(),
+                          style: TextStyle(
+                            color: riskColor,
+                            fontSize: 11,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
             const SizedBox(height: 20),
             // Circular / Arc style gauge indicator
