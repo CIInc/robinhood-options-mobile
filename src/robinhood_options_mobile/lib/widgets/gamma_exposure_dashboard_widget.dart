@@ -779,7 +779,7 @@ class _GammaExposureDashboardWidgetState
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16.0),
             child: Text(
-              'Market makers net dealer positioning for major indices & equities. Tap any row to load detail chart.',
+              'Market makers\' net dealer positioning for major indices & equities. Tap any row to load detail chart.',
               style: theme.textTheme.bodySmall
                   ?.copyWith(color: theme.colorScheme.outline),
             ),
