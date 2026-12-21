@@ -162,69 +162,57 @@ class _SmartMoneyDivergenceHeatmapWidgetState
             const SizedBox(height: 10),
             _buildQuadrantSummaryGrid(context, counts),
             const SizedBox(height: 10),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  if (heldUpper.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 6),
-                      child: FilterChip(
-                        label: const Text('My Holdings'),
-                        selected: _heldOnly,
-                        onSelected: (v) {
-                          setState(() {
-                            _heldOnly = v;
-                            if (v &&
-                                _selectedQuadrant != null &&
-                                !_effectiveResults.any((r) =>
-                                    r.quadrant == _selectedQuadrant &&
-                                    heldUpper
-                                        .contains(r.symbol.toUpperCase()))) {
-                              _selectedQuadrant = null;
-                            }
-                          });
-                        },
-                      ),
-                    ),
-                  Padding(
-                    padding: const EdgeInsets.only(right: 6),
-                    child: ActionChip(
-                      avatar: const Icon(Icons.sort, size: 14),
-                      label: Text(
-                        _sortMode == _SmartMoneySortMode.convergence
-                            ? 'Sort: Conv'
-                            : 'Sort: Div',
-                      ),
-                      onPressed: () => setState(() {
-                        _sortMode = _sortMode == _SmartMoneySortMode.convergence
-                            ? _SmartMoneySortMode.divergence
-                            : _SmartMoneySortMode.convergence;
-                      }),
-                    ),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                if (heldUpper.isNotEmpty)
+                  FilterChip(
+                    visualDensity: VisualDensity.compact,
+                    label: const Text('My Holdings'),
+                    selected: _heldOnly,
+                    onSelected: (v) {
+                      setState(() {
+                        _heldOnly = v;
+                        if (v &&
+                            _selectedQuadrant != null &&
+                            !_effectiveResults.any((r) =>
+                                r.quadrant == _selectedQuadrant &&
+                                heldUpper.contains(r.symbol.toUpperCase()))) {
+                          _selectedQuadrant = null;
+                        }
+                      });
+                    },
                   ),
-                  Padding(
-                    padding: const EdgeInsets.only(right: 6),
-                    child: ChoiceChip(
-                      label: Text('All (${_effectiveResults.length})'),
-                      selected: _selectedQuadrant == null,
-                      onSelected: (_) =>
-                          setState(() => _selectedQuadrant = null),
-                    ),
+                ActionChip(
+                  visualDensity: VisualDensity.compact,
+                  avatar: const Icon(Icons.sort, size: 14),
+                  label: Text(
+                    _sortMode == _SmartMoneySortMode.convergence
+                        ? 'Sort: Conv'
+                        : 'Sort: Div',
                   ),
-                  ...PositioningQuadrant.values.map((q) {
-                    return Padding(
-                      padding: const EdgeInsets.only(right: 6),
-                      child: ChoiceChip(
-                        label: Text('${q.label} (${counts[q]})'),
-                        selected: _selectedQuadrant == q,
-                        onSelected: (_) =>
-                            setState(() => _selectedQuadrant = q),
-                      ),
-                    );
+                  onPressed: () => setState(() {
+                    _sortMode = _sortMode == _SmartMoneySortMode.convergence
+                        ? _SmartMoneySortMode.divergence
+                        : _SmartMoneySortMode.convergence;
                   }),
-                ],
-              ),
+                ),
+                ChoiceChip(
+                  visualDensity: VisualDensity.compact,
+                  label: Text('All (${_effectiveResults.length})'),
+                  selected: _selectedQuadrant == null,
+                  onSelected: (_) => setState(() => _selectedQuadrant = null),
+                ),
+                ...PositioningQuadrant.values.map((q) {
+                  return ChoiceChip(
+                    visualDensity: VisualDensity.compact,
+                    label: Text('${q.label} (${counts[q]})'),
+                    selected: _selectedQuadrant == q,
+                    onSelected: (_) => setState(() => _selectedQuadrant = q),
+                  );
+                }),
+              ],
             ),
             const SizedBox(height: 10),
             if (filtered.isEmpty)
