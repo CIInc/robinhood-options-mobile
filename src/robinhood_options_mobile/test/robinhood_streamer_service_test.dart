@@ -148,7 +148,7 @@ void main() {
       expect(socket.sent[4]['type'], 'FEED_SUBSCRIPTION');
       final adds = socket.sent[4]['add'] as List<dynamic>;
       expect(adds.length,
-          10); // 2 AAPL + 3 option + 2 futures + 2 crypto + 1 candle
+          11); // 3 AAPL (Quote/Trade/TradeETH) + 3 option + 2 futures + 2 crypto + 1 candle
     });
 
     test(
@@ -396,6 +396,64 @@ void main() {
         ),
         isNull,
       );
+    });
+
+    test('subscribes to and parses COMPACT TradeETH for overnight equities',
+        () async {
+      final socket = _FakeSocket();
+      final service = RobinhoodStreamerService(
+        tokenFetcher: (_) async => const RobinhoodStreamingToken(
+          token: 'dx-tok',
+          wssUrl: 'wss://example.com/ws',
+        ),
+        socketConnector: (_, __) async => socket,
+      );
+      addTearDown(service.dispose);
+
+      final equities = <RobinhoodEquityQuoteUpdate>[];
+      service.equityQuotes.listen(equities.add);
+
+      service.subscribeEquities(['META']);
+      await service.connect(_rhUser());
+      socket.pushJson({
+        'type': 'CHANNEL_OPENED',
+        'channel': RobinhoodStreamerService.feedChannelId,
+      });
+      await Future<void>.delayed(Duration.zero);
+
+      // Verify TradeETH is requested alongside Quote and Trade
+      final subFrame = socket.sent.firstWhere(
+        (m) => m['type'] == 'FEED_SUBSCRIPTION',
+        orElse: () => <String, dynamic>{},
+      );
+      final adds = (subFrame['add'] as List?) ?? const [];
+      expect(
+        adds.any((e) =>
+            e is Map && e['type'] == 'TradeETH' && e['symbol'] == 'META'),
+        isTrue,
+      );
+
+      // Push both stale RTH Trade and live TradeETH
+      socket.pushJson({
+        'type': 'FEED_DATA',
+        'channel': 1,
+        'data': [
+          'Trade',
+          ['META', 712.69, 10, 500000],
+          'TradeETH',
+          ['META', 728.41, 2, 1200],
+        ],
+      });
+      await Future<void>.delayed(Duration.zero);
+
+      expect(equities, hasLength(2));
+      expect(equities[0].symbol, 'META');
+      expect(equities[0].lastPrice, 712.69);
+      expect(equities[0].isExtendedHours, isFalse);
+
+      expect(equities[1].symbol, 'META');
+      expect(equities[1].lastPrice, 728.41);
+      expect(equities[1].isExtendedHours, isTrue);
     });
   });
 }

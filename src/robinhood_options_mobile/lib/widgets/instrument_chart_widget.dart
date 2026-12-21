@@ -17,6 +17,7 @@ import 'package:robinhood_options_mobile/model/instrument_historical.dart';
 import 'package:robinhood_options_mobile/model/instrument_historicals.dart';
 import 'package:robinhood_options_mobile/model/instrument_historicals_selection_store.dart';
 import 'package:robinhood_options_mobile/model/instrument_historicals_store.dart';
+import 'package:robinhood_options_mobile/model/quote_store.dart';
 import 'package:robinhood_options_mobile/widgets/chart_time_series_widget.dart';
 import 'package:robinhood_options_mobile/widgets/full_screen_instrument_chart_widget.dart';
 import 'package:robinhood_options_mobile/widgets/indicator_documentation_widget.dart';
@@ -240,608 +241,676 @@ class _InstrumentChartWidgetState extends State<InstrumentChartWidget> {
 
   @override
   Widget build(BuildContext context) {
-    return Consumer<InstrumentHistoricalsStore>(
-      builder: (context, instrumentHistoricalsStore, child) {
-        var currentHistoricals = instrumentHistoricalsStore.items
-            .firstWhereOrNull((element) =>
-                element.symbol == widget.instrument.symbol &&
-                element.span ==
-                    convertChartSpanFilter(widget.chartDateSpanFilter) &&
-                element.bounds ==
-                    convertChartBoundsFilter(widget.chartBoundsFilter));
+    final targetSymbol = widget.instrument.symbol.trim().toUpperCase();
+    return Selector<QuoteStore, double?>(
+      selector: (context, quoteStore) {
+        final quote = quoteStore.items.firstWhereOrNull(
+              (q) => q.symbol.trim().toUpperCase() == targetSymbol,
+            ) ??
+            widget.instrument.quoteObj;
+        return quote?.lastExtendedHoursTradePrice ?? quote?.lastTradePrice;
+      },
+      builder: (context, liveQuotePrice, child) {
+        return Consumer<InstrumentHistoricalsStore>(
+          builder: (context, instrumentHistoricalsStore, child) {
+            var currentHistoricals = instrumentHistoricalsStore.items
+                .firstWhereOrNull((element) =>
+                    element.symbol == widget.instrument.symbol &&
+                    element.span ==
+                        convertChartSpanFilter(widget.chartDateSpanFilter) &&
+                    element.bounds ==
+                        convertChartBoundsFilter(widget.chartBoundsFilter));
 
-        if (currentHistoricals != null) {
-          widget.instrument.instrumentHistoricalsObj = currentHistoricals;
-          _lastValidHistoricals = currentHistoricals;
-        } else if (_lastValidHistoricals != null &&
-            _lastValidHistoricals!.symbol != widget.instrument.symbol) {
-          _lastValidHistoricals = null;
-        } else if (_lastValidHistoricals == null &&
-            widget.instrument.instrumentHistoricalsObj != null &&
-            widget.instrument.instrumentHistoricalsObj!.symbol ==
-                widget.instrument.symbol) {
-          _lastValidHistoricals = widget.instrument.instrumentHistoricalsObj;
-        }
-
-        if (_lastValidHistoricals != null &&
-            _lastValidHistoricals!.historicals.isNotEmpty) {
-          InstrumentHistorical? firstHistorical;
-          InstrumentHistorical? lastHistorical;
-          double open = 0;
-          double close = 0;
-          double changeInPeriod = 0;
-          double changePercentInPeriod = 0;
-
-          firstHistorical = _lastValidHistoricals!.historicals[0];
-          lastHistorical = _lastValidHistoricals!
-              .historicals[_lastValidHistoricals!.historicals.length - 1];
-          open = firstHistorical.openPrice ?? firstHistorical.closePrice ?? 1.0;
-          close = lastHistorical.closePrice ?? lastHistorical.openPrice ?? open;
-          changeInPeriod = close - open;
-          changePercentInPeriod =
-              (open != 0 && open.isFinite) ? (close / open - 1) : 0.0;
-
-          var brightness = MediaQuery.of(context).platformBrightness;
-          var textColor = Theme.of(context).colorScheme.surface;
-          if (brightness == Brightness.dark) {
-            textColor = Colors.grey.shade200;
-          } else {
-            textColor = Colors.grey.shade800;
-          }
-
-          final historicals = _lastValidHistoricals!.historicals;
-          // Calculate indicators if needed
-          _calculateIndicators(historicals);
-
-          final double maxVolume = historicals.isNotEmpty
-              ? historicals.map((e) => e.volume).reduce(math.max).toDouble()
-              : 0.0;
-          final bool hasVolume = maxVolume > 0 && maxVolume.isFinite;
-
-          final List<charts.Series<dynamic, DateTime>> seriesList = [
-            charts.Series<InstrumentHistorical, DateTime>(
-              id: 'Price',
-              colorFn: (_, __) => charts.ColorUtil.fromDartColor(
-                  Theme.of(context).colorScheme.primary),
-              domainFn: (InstrumentHistorical history, _) => history.beginsAt!,
-              measureFn: (InstrumentHistorical history, _) =>
-                  history.closePrice ?? history.openPrice,
-              data: historicals,
-            )..setAttribute(charts.rendererIdKey, 'area'),
-          ];
-
-          if (_showVolume && hasVolume) {
-            seriesList.add(charts.Series<InstrumentHistorical, DateTime>(
-              id: 'Volume',
-              domainFn: (InstrumentHistorical history, _) => history.beginsAt!,
-              measureFn: (InstrumentHistorical history, _) => history.volume,
-              data: historicals,
-              colorFn: (_, __) => charts.ColorUtil.fromDartColor(
-                  Theme.of(context).colorScheme.primary.withValues(alpha: 0.2)),
-            )
-              ..setAttribute(charts.rendererIdKey, 'volume')
-              ..setAttribute(
-                  charts.measureAxisIdKey, charts.Axis.secondaryMeasureAxisId));
-          }
-
-          final List<double> extentValues = historicals
-              .map((e) => e.closePrice ?? e.openPrice)
-              .whereType<double>()
-              .where((v) => v.isFinite && !v.isNaN)
-              .toList();
-
-          void addIndicatorValues(List<_IndicatorPoint> points) {
-            extentValues.addAll(points
-                .map((p) => p.value)
-                .whereType<double>()
-                .where((v) => v.isFinite && !v.isNaN)
-                .toList());
-          }
-
-          List<charts.Series<dynamic, DateTime>> indicatorSeries = [];
-
-          for (final indicator in _activeIndicators) {
-            if (indicator == _OverlayIndicator.bollinger) continue;
-
-            final points = _indicatorPoints[indicator];
-            if (points != null && points.isNotEmpty) {
-              indicatorSeries.add(_createIndicatorSeries(
-                  label: _indicatorLabel(indicator),
-                  points: points,
-                  color: _indicatorColor(indicator, context)));
-              addIndicatorValues(points);
+            if (currentHistoricals != null) {
+              widget.instrument.instrumentHistoricalsObj = currentHistoricals;
+              _lastValidHistoricals = currentHistoricals;
+            } else if (_lastValidHistoricals != null &&
+                _lastValidHistoricals!.symbol != widget.instrument.symbol) {
+              _lastValidHistoricals = null;
+            } else if (_lastValidHistoricals == null &&
+                widget.instrument.instrumentHistoricalsObj != null &&
+                widget.instrument.instrumentHistoricalsObj!.symbol ==
+                    widget.instrument.symbol) {
+              _lastValidHistoricals =
+                  widget.instrument.instrumentHistoricalsObj;
             }
-          }
 
-          if (_activeIndicators.contains(_OverlayIndicator.bollinger)) {
-            indicatorSeries.add(_createIndicatorSeries(
-                label: 'BB Upper',
-                dashPattern: const [4, 2],
-                points: _bbUpperPoints,
-                color: _indicatorColor(_OverlayIndicator.bollinger, context)));
-            indicatorSeries.add(_createIndicatorSeries(
-                label: 'BB Lower',
-                dashPattern: const [4, 2],
-                points: _bbLowerPoints,
-                color: _indicatorColor(_OverlayIndicator.bollinger, context)));
-            addIndicatorValues(_bbUpperPoints);
-            addIndicatorValues(_bbLowerPoints);
+            if (_lastValidHistoricals != null &&
+                _lastValidHistoricals!.historicals.isNotEmpty) {
+              InstrumentHistorical? firstHistorical;
+              InstrumentHistorical? lastHistorical;
+              double open = 0;
+              double close = 0;
+              double changeInPeriod = 0;
+              double changePercentInPeriod = 0;
 
-            // Add Squeeze Points (Red dots on the midline/SMA20)
-            if (_squeezePoints.isNotEmpty) {
-              seriesList.add(charts.Series<_IndicatorPoint, DateTime>(
-                id: 'TTM Squeeze',
-                colorFn: (_, __) => charts.ColorUtil.fromDartColor(Colors.red),
-                domainFn: (point, _) => point.time,
-                measureFn: (point, _) => point.value,
-                data: _squeezePoints,
-              )..setAttribute(charts.rendererIdKey, 'squeezePoints'));
-            }
-          }
+              firstHistorical = _lastValidHistoricals!.historicals[0];
+              lastHistorical = _lastValidHistoricals!
+                  .historicals[_lastValidHistoricals!.historicals.length - 1];
+              open = firstHistorical.openPrice ??
+                  firstHistorical.closePrice ??
+                  1.0;
+              final historicalClose =
+                  lastHistorical.closePrice ?? lastHistorical.openPrice ?? open;
+              final hasLiveQuote = liveQuotePrice != null &&
+                  liveQuotePrice > 0 &&
+                  liveQuotePrice.isFinite;
+              close = hasLiveQuote ? liveQuotePrice : historicalClose;
+              changeInPeriod = close - open;
+              changePercentInPeriod =
+                  (open != 0 && open.isFinite) ? (close / open - 1) : 0.0;
 
-          seriesList.addAll(indicatorSeries);
+              var brightness = MediaQuery.of(context).platformBrightness;
+              var textColor = Theme.of(context).colorScheme.surface;
+              if (brightness == Brightness.dark) {
+                textColor = Colors.grey.shade200;
+              } else {
+                textColor = Colors.grey.shade800;
+              }
 
-          var extents = _calculateChartExtents(extentValues);
-          var provider = Provider.of<InstrumentHistoricalsSelectionStore>(
-              context,
-              listen: false);
+              final historicals = _lastValidHistoricals!.historicals;
+              // Calculate indicators if needed on immutable historical bars
+              _calculateIndicators(historicals);
 
-          chart = TimeSeriesChart(seriesList,
-              key: ValueKey('chart_${_showVolume}_${_activeIndicators.length}'),
-              open: open,
-              close: close,
-              animate: true,
-              behaviors: [
-                charts.SelectNearest(
-                    eventTrigger: charts.SelectionTrigger.tapAndDrag,
-                    selectionMode: common.SelectionMode.expandToDomain),
-                charts.LinePointHighlighter(
-                    showVerticalFollowLine:
-                        charts.LinePointHighlighterFollowLineType.nearest,
-                    drawFollowLinesAcrossChart: true,
-                    symbolRenderer: TextSymbolRenderer(
-                      () {
-                        return provider.selection != null
-                            ? formatCompactDateTimeWithHour.format(
-                                (provider.selection as InstrumentHistorical)
-                                    .beginsAt!
-                                    .toLocal())
-                            : '0';
-                      },
-                      marginBottom: 16,
-                      backgroundColor:
-                          Theme.of(context).colorScheme.inverseSurface,
-                      textColor: Theme.of(context).colorScheme.onInverseSurface,
-                    )),
-                if (_showIndicatorLegend && _activeIndicators.isNotEmpty)
-                  charts.SeriesLegend(
-                    position: charts.BehaviorPosition.top,
-                    outsideJustification: charts.OutsideJustification.start,
-                    horizontalFirst: true,
-                    desiredMaxColumns: 5,
-                    cellPadding:
-                        const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                    entryTextStyle: charts.TextStyleSpec(
-                        fontSize: 11,
-                        color: charts.ColorUtil.fromDartColor(
-                            Theme.of(context).colorScheme.onSurface)),
-                  ),
-                if (open != 0 && close != 0)
-                  charts.RangeAnnotation([
-                    charts.RangeAnnotationSegment(
-                        open <= close ? open : close,
-                        open <= close ? close : open,
-                        charts.RangeAnnotationAxisType.measure,
-                        startLabel: open <= close
-                            ? 'open ${formatCurrency.format(open)}'
-                            : 'close ${formatCurrency.format(close)}',
-                        endLabel: open <= close
-                            ? 'close ${formatCurrency.format(close)}'
-                            : 'open ${formatCurrency.format(open)}',
-                        labelStyleSpec: charts.TextStyleSpec(
-                            fontSize: 14,
+              // Copy only the trailing bar when overlaying a live streaming price
+              // so the chart tip moves in real time without mutating stored data.
+              final List<InstrumentHistorical> chartHistoricals =
+                  (hasLiveQuote &&
+                          historicals.isNotEmpty &&
+                          close != historicalClose)
+                      ? [
+                          ...historicals.sublist(0, historicals.length - 1),
+                          InstrumentHistorical(
+                            lastHistorical.beginsAt,
+                            lastHistorical.openPrice,
+                            close,
+                            lastHistorical.highPrice != null
+                                ? math.max(lastHistorical.highPrice!, close)
+                                : close,
+                            lastHistorical.lowPrice != null
+                                ? math.min(lastHistorical.lowPrice!, close)
+                                : close,
+                            lastHistorical.volume,
+                            lastHistorical.session,
+                            lastHistorical.interpolated,
+                          ),
+                        ]
+                      : historicals;
+
+              final double maxVolume = historicals.isNotEmpty
+                  ? historicals.map((e) => e.volume).reduce(math.max).toDouble()
+                  : 0.0;
+              final bool hasVolume = maxVolume > 0 && maxVolume.isFinite;
+
+              final List<charts.Series<dynamic, DateTime>> seriesList = [
+                charts.Series<InstrumentHistorical, DateTime>(
+                  id: 'Price',
+                  colorFn: (_, __) => charts.ColorUtil.fromDartColor(
+                      Theme.of(context).colorScheme.primary),
+                  domainFn: (InstrumentHistorical history, _) =>
+                      history.beginsAt!,
+                  measureFn: (InstrumentHistorical history, _) =>
+                      history.closePrice ?? history.openPrice,
+                  data: chartHistoricals,
+                )..setAttribute(charts.rendererIdKey, 'area'),
+              ];
+
+              if (_showVolume && hasVolume) {
+                seriesList.add(charts.Series<InstrumentHistorical, DateTime>(
+                  id: 'Volume',
+                  domainFn: (InstrumentHistorical history, _) =>
+                      history.beginsAt!,
+                  measureFn: (InstrumentHistorical history, _) =>
+                      history.volume,
+                  data: historicals,
+                  colorFn: (_, __) => charts.ColorUtil.fromDartColor(
+                      Theme.of(context)
+                          .colorScheme
+                          .primary
+                          .withValues(alpha: 0.2)),
+                )
+                  ..setAttribute(charts.rendererIdKey, 'volume')
+                  ..setAttribute(charts.measureAxisIdKey,
+                      charts.Axis.secondaryMeasureAxisId));
+              }
+
+              final List<double> extentValues = chartHistoricals
+                  .map((e) => e.closePrice ?? e.openPrice)
+                  .whereType<double>()
+                  .where((v) => v.isFinite && !v.isNaN)
+                  .toList();
+
+              void addIndicatorValues(List<_IndicatorPoint> points) {
+                extentValues.addAll(points
+                    .map((p) => p.value)
+                    .whereType<double>()
+                    .where((v) => v.isFinite && !v.isNaN)
+                    .toList());
+              }
+
+              List<charts.Series<dynamic, DateTime>> indicatorSeries = [];
+
+              for (final indicator in _activeIndicators) {
+                if (indicator == _OverlayIndicator.bollinger) continue;
+
+                final points = _indicatorPoints[indicator];
+                if (points != null && points.isNotEmpty) {
+                  indicatorSeries.add(_createIndicatorSeries(
+                      label: _indicatorLabel(indicator),
+                      points: points,
+                      color: _indicatorColor(indicator, context)));
+                  addIndicatorValues(points);
+                }
+              }
+
+              if (_activeIndicators.contains(_OverlayIndicator.bollinger)) {
+                indicatorSeries.add(_createIndicatorSeries(
+                    label: 'BB Upper',
+                    dashPattern: const [4, 2],
+                    points: _bbUpperPoints,
+                    color:
+                        _indicatorColor(_OverlayIndicator.bollinger, context)));
+                indicatorSeries.add(_createIndicatorSeries(
+                    label: 'BB Lower',
+                    dashPattern: const [4, 2],
+                    points: _bbLowerPoints,
+                    color:
+                        _indicatorColor(_OverlayIndicator.bollinger, context)));
+                addIndicatorValues(_bbUpperPoints);
+                addIndicatorValues(_bbLowerPoints);
+
+                // Add Squeeze Points (Red dots on the midline/SMA20)
+                if (_squeezePoints.isNotEmpty) {
+                  seriesList.add(charts.Series<_IndicatorPoint, DateTime>(
+                    id: 'TTM Squeeze',
+                    colorFn: (_, __) =>
+                        charts.ColorUtil.fromDartColor(Colors.red),
+                    domainFn: (point, _) => point.time,
+                    measureFn: (point, _) => point.value,
+                    data: _squeezePoints,
+                  )..setAttribute(charts.rendererIdKey, 'squeezePoints'));
+                }
+              }
+
+              seriesList.addAll(indicatorSeries);
+
+              var extents = _calculateChartExtents(extentValues);
+              var provider = Provider.of<InstrumentHistoricalsSelectionStore>(
+                  context,
+                  listen: false);
+
+              chart = TimeSeriesChart(seriesList,
+                  key: ValueKey(
+                      'chart_${_showVolume}_${_activeIndicators.length}'),
+                  open: open,
+                  close: close,
+                  animate: true,
+                  behaviors: [
+                    charts.SelectNearest(
+                        eventTrigger: charts.SelectionTrigger.tapAndDrag,
+                        selectionMode: common.SelectionMode.expandToDomain),
+                    charts.LinePointHighlighter(
+                        showVerticalFollowLine:
+                            charts.LinePointHighlighterFollowLineType.nearest,
+                        drawFollowLinesAcrossChart: true,
+                        symbolRenderer: TextSymbolRenderer(
+                          () {
+                            return provider.selection != null
+                                ? formatCompactDateTimeWithHour.format(
+                                    (provider.selection as InstrumentHistorical)
+                                        .beginsAt!
+                                        .toLocal())
+                                : '0';
+                          },
+                          marginBottom: 16,
+                          backgroundColor:
+                              Theme.of(context).colorScheme.inverseSurface,
+                          textColor:
+                              Theme.of(context).colorScheme.onInverseSurface,
+                        )),
+                    if (_showIndicatorLegend && _activeIndicators.isNotEmpty)
+                      charts.SeriesLegend(
+                        position: charts.BehaviorPosition.top,
+                        outsideJustification: charts.OutsideJustification.start,
+                        horizontalFirst: true,
+                        desiredMaxColumns: 5,
+                        cellPadding: const EdgeInsets.symmetric(
+                            horizontal: 4, vertical: 2),
+                        entryTextStyle: charts.TextStyleSpec(
+                            fontSize: 11,
+                            color: charts.ColorUtil.fromDartColor(
+                                Theme.of(context).colorScheme.onSurface)),
+                      ),
+                    if (open != 0 && close != 0)
+                      charts.RangeAnnotation([
+                        charts.RangeAnnotationSegment(
+                            open <= close ? open : close,
+                            open <= close ? close : open,
+                            charts.RangeAnnotationAxisType.measure,
+                            startLabel: open <= close
+                                ? 'open ${formatCurrency.format(open)}'
+                                : 'close ${formatCurrency.format(close)}',
+                            endLabel: open <= close
+                                ? 'close ${formatCurrency.format(close)}'
+                                : 'open ${formatCurrency.format(open)}',
+                            labelStyleSpec: charts.TextStyleSpec(
+                                fontSize: 14,
+                                color: charts.ColorUtil.fromDartColor(
+                                    Theme.of(context)
+                                        .colorScheme
+                                        .onSurfaceVariant)),
                             color: charts.ColorUtil.fromDartColor(
                                 Theme.of(context)
                                     .colorScheme
-                                    .onSurfaceVariant)),
-                        color: charts.ColorUtil.fromDartColor(Theme.of(context)
-                            .colorScheme
-                            .surfaceContainerHighest
-                            .withValues(alpha: 0.3)))
-                  ])
-              ],
-              selectionMode: common.SelectionMode.expandToDomain,
-              showVerticalFollowLine:
-                  charts.LinePointHighlighterFollowLineType.nearest,
-              drawFollowLinesAcrossChart: true,
-              customSeriesRenderers: [
-                charts.LineRendererConfig<DateTime>(
-                    customRendererId: 'area',
-                    includeArea: true,
-                    strokeWidthPx: 2.0),
-                charts.LineRendererConfig<DateTime>(
-                    customRendererId: _indicatorRendererId,
-                    includeArea: false,
-                    strokeWidthPx: 1.5,
-                    symbolRenderer: CustomLineSymbolRenderer()),
-                charts.PointRendererConfig<DateTime>(
-                    customRendererId: 'squeezePoints', radiusPx: 3.5),
-                if (_showVolume)
-                  charts.BarRendererConfig<DateTime>(
-                      customRendererId: 'volume',
-                      groupingType: charts.BarGroupingType.grouped)
-              ],
-              primaryMeasureAxis: charts.NumericAxisSpec(
-                viewport: extents,
-                tickFormatterSpec:
-                    charts.BasicNumericTickFormatterSpec.fromNumberFormat(
-                        formatCompactCurrency),
-                tickProviderSpec: const charts.BasicNumericTickProviderSpec(
+                                    .surfaceContainerHighest
+                                    .withValues(alpha: 0.3)))
+                      ])
+                  ],
+                  selectionMode: common.SelectionMode.expandToDomain,
+                  showVerticalFollowLine:
+                      charts.LinePointHighlighterFollowLineType.nearest,
+                  drawFollowLinesAcrossChart: true,
+                  customSeriesRenderers: [
+                    charts.LineRendererConfig<DateTime>(
+                        customRendererId: 'area',
+                        includeArea: true,
+                        strokeWidthPx: 2.0),
+                    charts.LineRendererConfig<DateTime>(
+                        customRendererId: _indicatorRendererId,
+                        includeArea: false,
+                        strokeWidthPx: 1.5,
+                        symbolRenderer: CustomLineSymbolRenderer()),
+                    charts.PointRendererConfig<DateTime>(
+                        customRendererId: 'squeezePoints', radiusPx: 3.5),
+                    if (_showVolume)
+                      charts.BarRendererConfig<DateTime>(
+                          customRendererId: 'volume',
+                          groupingType: charts.BarGroupingType.grouped)
+                  ],
+                  primaryMeasureAxis: charts.NumericAxisSpec(
+                    viewport: extents,
+                    tickFormatterSpec:
+                        charts.BasicNumericTickFormatterSpec.fromNumberFormat(
+                            formatCompactCurrency),
+                    tickProviderSpec: const charts.BasicNumericTickProviderSpec(
+                      zeroBound: false,
+                      dataIsInWholeNumbers: false,
+                    ),
+                    renderSpec: charts.GridlineRendererSpec(
+                        labelStyle: charts.TextStyleSpec(
+                            color: charts.ColorUtil.fromDartColor(
+                                Theme.of(context).colorScheme.onSurface))),
+                  ),
+                  secondaryMeasureAxis: (_showVolume && hasVolume)
+                      ? charts.NumericAxisSpec(
+                          tickProviderSpec:
+                              const charts.BasicNumericTickProviderSpec(
+                                  zeroBound: true),
+                          renderSpec: charts.NoneRenderSpec(),
+                          viewport: charts.NumericExtents(
+                              0, math.max(10.0, maxVolume * 5.0)))
+                      : null,
+                  seriesLegend: null,
+                  onSelected: (charts.SelectionModel<DateTime>? historical) {
+                final selectedHistorical = historical?.selectedDatum
+                    .firstWhereOrNull(
+                        (element) => element.datum is InstrumentHistorical)
+                    ?.datum as InstrumentHistorical?;
+                if (selectedHistorical != provider.selection) {
+                  HapticFeedback.selectionClick();
+                  provider.selectionChanged(selectedHistorical);
+                }
+              },
+                  symbolRenderer: null,
                   zeroBound: false,
                   dataIsInWholeNumbers: false,
-                ),
-                renderSpec: charts.GridlineRendererSpec(
-                    labelStyle: charts.TextStyleSpec(
-                        color: charts.ColorUtil.fromDartColor(
-                            Theme.of(context).colorScheme.onSurface))),
-              ),
-              secondaryMeasureAxis: (_showVolume && hasVolume)
-                  ? charts.NumericAxisSpec(
-                      tickProviderSpec:
-                          const charts.BasicNumericTickProviderSpec(
-                              zeroBound: true),
-                      renderSpec: charts.NoneRenderSpec(),
-                      viewport: charts.NumericExtents(
-                          0, math.max(10.0, maxVolume * 5.0)))
-                  : null,
-              seriesLegend: null,
-              onSelected: (charts.SelectionModel<DateTime>? historical) {
-            final selectedHistorical = historical?.selectedDatum
-                .firstWhereOrNull(
-                    (element) => element.datum is InstrumentHistorical)
-                ?.datum as InstrumentHistorical?;
-            if (selectedHistorical != provider.selection) {
-              HapticFeedback.selectionClick();
-              provider.selectionChanged(selectedHistorical);
-            }
-          },
-              symbolRenderer: null,
-              zeroBound: false,
-              dataIsInWholeNumbers: false,
-              viewport: extents);
+                  viewport: extents);
 
-          final mediaQuery = MediaQuery.of(context);
-          final isCompactLandscape = widget.isFullScreen &&
-              (mediaQuery.orientation == Orientation.landscape ||
-                  mediaQuery.size.height < 550);
+              final mediaQuery = MediaQuery.of(context);
+              final isCompactLandscape = widget.isFullScreen &&
+                  (mediaQuery.orientation == Orientation.landscape ||
+                      mediaQuery.size.height < 550);
 
-          return Column(
-            children: [
-              Consumer<InstrumentHistoricalsSelectionStore>(
-                  builder: (context, value, child) {
-                selection = value.selection;
-                int selectedIndex = -1;
-                if (selection != null) {
-                  selectedIndex = historicals
-                      .indexWhere((h) => h.beginsAt == selection!.beginsAt);
-                }
+              return Column(
+                children: [
+                  Consumer<InstrumentHistoricalsSelectionStore>(
+                      builder: (context, value, child) {
+                    selection = value.selection;
+                    int selectedIndex = -1;
+                    if (selection != null) {
+                      selectedIndex = historicals
+                          .indexWhere((h) => h.beginsAt == selection!.beginsAt);
+                    }
 
-                if (selectedIndex == -1) {
-                  selection = null;
-                }
+                    if (selectedIndex == -1) {
+                      selection = null;
+                    }
 
-                if (selection != null) {
-                  final selPrice =
-                      selection!.closePrice ?? selection!.openPrice ?? open;
-                  changeInPeriod = selPrice - open;
-                  changePercentInPeriod = (open != 0 && open.isFinite)
-                      ? (selPrice / open - 1)
-                      : 0.0;
-                } else {
-                  changeInPeriod = close - open;
-                  changePercentInPeriod =
-                      (open != 0 && open.isFinite) ? (close / open - 1) : 0.0;
-                }
+                    if (selection != null) {
+                      final selPrice =
+                          selection!.closePrice ?? selection!.openPrice ?? open;
+                      changeInPeriod = selPrice - open;
+                      changePercentInPeriod = (open != 0 && open.isFinite)
+                          ? (selPrice / open - 1)
+                          : 0.0;
+                    } else {
+                      changeInPeriod = close - open;
+                      changePercentInPeriod = (open != 0 && open.isFinite)
+                          ? (close / open - 1)
+                          : 0.0;
+                    }
 
-                // Get indicator values at selected point
-                selectedIndex =
-                    selection != null ? selectedIndex : historicals.length - 1;
+                    // Get indicator values at selected point
+                    selectedIndex = selection != null
+                        ? selectedIndex
+                        : historicals.length - 1;
 
-                return SizedBox(
-                    width: double.infinity,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 16.0, vertical: 4.0),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          AnimatedPriceText(
-                              price: selection != null
-                                  ? selection!.closePrice!
-                                  : close,
-                              format: formatCurrency,
-                              style: TextStyle(
-                                  fontSize: 32,
-                                  fontWeight: FontWeight.bold,
-                                  color: textColor,
-                                  height: 1.1,
-                                  fontFeatures: [
-                                    ui.FontFeature.tabularFigures()
-                                  ])),
-                          // Text(
-                          //   formatCurrency.format(selection != null
-                          //       ? selection!.closePrice
-                          //       : close),
-                          //   style: TextStyle(
-                          //       fontSize: 32,
-                          //       fontWeight: FontWeight.bold,
-                          //       color: textColor,
-                          //       height: 1.1,
-                          //       fontFeatures: [
-                          //         ui.FontFeature.tabularFigures()
-                          //       ]),
-                          // ),
-                          const SizedBox(height: 4),
-                          Row(
+                    return SizedBox(
+                        width: double.infinity,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 16.0, vertical: 4.0),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Flexible(
-                                child: Text(
-                                  "${changeInPeriod > 0 ? "+" : changeInPeriod < 0 ? "-" : ""}${formatCurrency.format(changeInPeriod.abs())} (${formatPercentage.format(changePercentInPeriod.abs())})",
+                              AnimatedPriceText(
+                                  price: selection != null
+                                      ? selection!.closePrice!
+                                      : close,
+                                  format: formatCurrency,
                                   style: TextStyle(
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w600,
-                                      color: changeInPeriod > 0
-                                          ? Colors.green
-                                          : (changeInPeriod < 0
-                                              ? Colors.red
-                                              : textColor),
+                                      fontSize: 32,
+                                      fontWeight: FontWeight.bold,
+                                      color: textColor,
+                                      height: 1.1,
                                       fontFeatures: [
                                         ui.FontFeature.tabularFigures()
-                                      ]),
-                                  overflow: TextOverflow.ellipsis,
-                                  maxLines: 1,
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: AnimatedSwitcher(
-                                  duration: const Duration(milliseconds: 200),
-                                  layoutBuilder:
-                                      (currentChild, previousChildren) {
-                                    return Stack(
-                                      alignment: Alignment.centerLeft,
-                                      fit: StackFit.passthrough,
-                                      children: <Widget>[
-                                        ...previousChildren,
-                                        if (currentChild != null) currentChild,
-                                      ],
-                                    );
-                                  },
-                                  child: Row(
-                                    key: ValueKey(selection?.beginsAt ??
-                                        widget.chartDateSpanFilter),
-                                    children: [
-                                      Icon(
-                                        selection != null
-                                            ? Icons.access_time
-                                            : Icons.calendar_today,
-                                        size: 14,
-                                        color: textColor.withValues(alpha: 0.5),
-                                      ),
-                                      const SizedBox(width: 6),
-                                      Expanded(
-                                        child: Text(
-                                          selection != null
-                                              ? formatMediumDateTime.format(
-                                                  selection!.beginsAt!
-                                                      .toLocal())
-                                              : _getPeriodLabel(
-                                                  widget.chartDateSpanFilter),
-                                          style: TextStyle(
-                                              fontSize: 14,
-                                              fontWeight: FontWeight.w500,
-                                              color: textColor.withValues(
-                                                  alpha: 0.7),
-                                              fontFeatures: [
-                                                ui.FontFeature.tabularFigures()
-                                              ]),
-                                          overflow: TextOverflow.ellipsis,
-                                          maxLines: 1,
-                                          softWrap: false,
-                                        ),
-                                      ),
-                                    ],
+                                      ])),
+                              // Text(
+                              //   formatCurrency.format(selection != null
+                              //       ? selection!.closePrice
+                              //       : close),
+                              //   style: TextStyle(
+                              //       fontSize: 32,
+                              //       fontWeight: FontWeight.bold,
+                              //       color: textColor,
+                              //       height: 1.1,
+                              //       fontFeatures: [
+                              //         ui.FontFeature.tabularFigures()
+                              //       ]),
+                              // ),
+                              const SizedBox(height: 4),
+                              Row(
+                                children: [
+                                  Flexible(
+                                    child: Text(
+                                      "${changeInPeriod > 0 ? "+" : changeInPeriod < 0 ? "-" : ""}${formatCurrency.format(changeInPeriod.abs())} (${formatPercentage.format(changePercentInPeriod.abs())})",
+                                      style: TextStyle(
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.w600,
+                                          color: changeInPeriod > 0
+                                              ? Colors.green
+                                              : (changeInPeriod < 0
+                                                  ? Colors.red
+                                                  : textColor),
+                                          fontFeatures: [
+                                            ui.FontFeature.tabularFigures()
+                                          ]),
+                                      overflow: TextOverflow.ellipsis,
+                                      maxLines: 1,
+                                    ),
                                   ),
-                                ),
-                              ),
-                              if (!widget.isFullScreen) ...[
-                                const SizedBox(width: 4),
-                                SizedBox(
-                                  width: 32,
-                                  height: 32,
-                                  child: IconButton(
-                                    icon:
-                                        const Icon(Icons.fullscreen, size: 20),
-                                    padding: EdgeInsets.zero,
-                                    visualDensity: VisualDensity.compact,
-                                    tooltip: 'Full Screen',
-                                    onPressed: () {
-                                      Navigator.push(
-                                        context,
-                                        MaterialPageRoute(
-                                          builder: (context) =>
-                                              FullScreenInstrumentChartWidget(
-                                            instrument: widget.instrument,
-                                            chartDateSpanFilter:
-                                                widget.chartDateSpanFilter,
-                                            chartBoundsFilter:
-                                                widget.chartBoundsFilter,
-                                            onFilterChanged:
-                                                widget.onFilterChanged,
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: AnimatedSwitcher(
+                                      duration:
+                                          const Duration(milliseconds: 200),
+                                      layoutBuilder:
+                                          (currentChild, previousChildren) {
+                                        return Stack(
+                                          alignment: Alignment.centerLeft,
+                                          fit: StackFit.passthrough,
+                                          children: <Widget>[
+                                            ...previousChildren,
+                                            if (currentChild != null)
+                                              currentChild,
+                                          ],
+                                        );
+                                      },
+                                      child: Row(
+                                        key: ValueKey(selection?.beginsAt ??
+                                            widget.chartDateSpanFilter),
+                                        children: [
+                                          Icon(
+                                            selection != null
+                                                ? Icons.access_time
+                                                : Icons.calendar_today,
+                                            size: 14,
+                                            color: textColor.withValues(
+                                                alpha: 0.5),
                                           ),
-                                        ),
-                                      );
-                                    },
+                                          const SizedBox(width: 6),
+                                          Expanded(
+                                            child: Text(
+                                              selection != null
+                                                  ? formatMediumDateTime.format(
+                                                      selection!.beginsAt!
+                                                          .toLocal())
+                                                  : _getPeriodLabel(widget
+                                                      .chartDateSpanFilter),
+                                              style: TextStyle(
+                                                  fontSize: 14,
+                                                  fontWeight: FontWeight.w500,
+                                                  color: textColor.withValues(
+                                                      alpha: 0.7),
+                                                  fontFeatures: [
+                                                    ui.FontFeature
+                                                        .tabularFigures()
+                                                  ]),
+                                              overflow: TextOverflow.ellipsis,
+                                              maxLines: 1,
+                                              softWrap: false,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                  if (!widget.isFullScreen) ...[
+                                    const SizedBox(width: 4),
+                                    SizedBox(
+                                      width: 32,
+                                      height: 32,
+                                      child: IconButton(
+                                        icon: const Icon(Icons.fullscreen,
+                                            size: 20),
+                                        padding: EdgeInsets.zero,
+                                        visualDensity: VisualDensity.compact,
+                                        tooltip: 'Full Screen',
+                                        onPressed: () {
+                                          Navigator.push(
+                                            context,
+                                            MaterialPageRoute(
+                                              builder: (context) =>
+                                                  FullScreenInstrumentChartWidget(
+                                                instrument: widget.instrument,
+                                                chartDateSpanFilter:
+                                                    widget.chartDateSpanFilter,
+                                                chartBoundsFilter:
+                                                    widget.chartBoundsFilter,
+                                                onFilterChanged:
+                                                    widget.onFilterChanged,
+                                              ),
+                                            ),
+                                          );
+                                        },
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                              if (!_showCandles &&
+                                  (_activeIndicators.isNotEmpty ||
+                                      _showVolume) &&
+                                  selectedIndex >= 0)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 6.0),
+                                  child: SingleChildScrollView(
+                                    scrollDirection: Axis.horizontal,
+                                    child: Row(
+                                      children: _buildIndicatorValueChips(
+                                              selectedIndex, context, textColor)
+                                          .map((w) => Padding(
+                                              padding: const EdgeInsets.only(
+                                                  right: 6),
+                                              child: w))
+                                          .toList(),
+                                    ),
                                   ),
                                 ),
-                              ],
                             ],
                           ),
-                          if (!_showCandles &&
-                              (_activeIndicators.isNotEmpty || _showVolume) &&
-                              selectedIndex >= 0)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 6.0),
-                              child: SingleChildScrollView(
-                                scrollDirection: Axis.horizontal,
-                                child: Row(
-                                  children: _buildIndicatorValueChips(
-                                          selectedIndex, context, textColor)
-                                      .map((w) => Padding(
-                                          padding:
-                                              const EdgeInsets.only(right: 6),
-                                          child: w))
-                                      .toList(),
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ));
-              }),
-              widget.isFullScreen
-                  ? Expanded(
-                      child: Padding(
-                      padding: EdgeInsets.symmetric(
-                          horizontal: 10.0,
-                          vertical: isCompactLandscape ? 4.0 : 10.0),
-                      child: Stack(
-                        children: [
-                          _showCandles
-                              ? Candlesticks(
-                                  candles: _generateCandles(
-                                      _lastValidHistoricals!.historicals),
-                                )
-                              : chart!,
-                        ],
-                      ),
-                    ))
-                  : Stack(
-                      children: [
-                        SizedBox(
-                            height: 340,
-                            child: Padding(
-                              padding: const EdgeInsets.all(10.0),
-                              child: _showCandles
+                        ));
+                  }),
+                  widget.isFullScreen
+                      ? Expanded(
+                          child: Padding(
+                          padding: EdgeInsets.symmetric(
+                              horizontal: 10.0,
+                              vertical: isCompactLandscape ? 4.0 : 10.0),
+                          child: Stack(
+                            children: [
+                              _showCandles
                                   ? Candlesticks(
                                       candles: _generateCandles(
                                           _lastValidHistoricals!.historicals),
                                     )
                                   : chart!,
-                            )),
+                            ],
+                          ),
+                        ))
+                      : Stack(
+                          children: [
+                            SizedBox(
+                                height: 340,
+                                child: Padding(
+                                  padding: const EdgeInsets.all(10.0),
+                                  child: _showCandles
+                                      ? Candlesticks(
+                                          candles: _generateCandles(
+                                              _lastValidHistoricals!
+                                                  .historicals),
+                                        )
+                                      : chart!,
+                                )),
+                          ],
+                        ),
+                  if (isCompactLandscape) ...[
+                    // Compact landscape mode: date filters and controls side by side
+                    Row(
+                      children: [
+                        Expanded(child: _buildDateFilters()),
+                        _buildChartControls(compact: true),
                       ],
                     ),
-              if (isCompactLandscape) ...[
-                // Compact landscape mode: date filters and controls side by side
-                Row(
-                  children: [
-                    Expanded(child: _buildDateFilters()),
-                    _buildChartControls(compact: true),
+                  ] else ...[
+                    _buildChartControls(),
+                    _buildDateFilters(),
+                    // Add inline technical analysis summary
+                    _buildInlineTechnicalAnalysis(context),
+                    if (widget.isFullScreen) const SizedBox(height: 25),
                   ],
-                ),
-              ] else ...[
-                _buildChartControls(),
-                _buildDateFilters(),
-                // Add inline technical analysis summary
-                _buildInlineTechnicalAnalysis(context),
-                if (widget.isFullScreen) const SizedBox(height: 25),
+                ],
+              );
+            }
+            if (currentHistoricals != null &&
+                currentHistoricals.historicals.isEmpty) {
+              final isCompact = widget.isFullScreen &&
+                  (MediaQuery.of(context).orientation ==
+                          Orientation.landscape ||
+                      MediaQuery.of(context).size.height < 550);
+              final noDataWidget = Center(
+                  child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    Icons.bar_chart,
+                    size: 40,
+                    color: Theme.of(context)
+                        .colorScheme
+                        .onSurface
+                        .withValues(alpha: 0.4),
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    "No chart data available",
+                    style: TextStyle(
+                      color: Theme.of(context)
+                          .colorScheme
+                          .onSurface
+                          .withValues(alpha: 0.6),
+                      fontSize: 14,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  )
+                ],
+              ));
+
+              return Column(
+                children: [
+                  widget.isFullScreen
+                      ? Expanded(child: noDataWidget)
+                      : SizedBox(height: 340, child: noDataWidget),
+                  _buildDateFilters(),
+                  if (widget.isFullScreen && !isCompact)
+                    const SizedBox(height: 25),
+                ],
+              );
+            }
+            final isCompactLoading = widget.isFullScreen &&
+                (MediaQuery.of(context).orientation == Orientation.landscape ||
+                    MediaQuery.of(context).size.height < 550);
+            final loadingWidget = Center(
+                child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                SizedBox(
+                    width: 40,
+                    height: 40,
+                    child: CircularProgressIndicator.adaptive(
+                      strokeWidth: 3,
+                      valueColor: AlwaysStoppedAnimation<Color>(
+                          Theme.of(context)
+                              .colorScheme
+                              .primary
+                              .withValues(alpha: 0.7)),
+                    )),
+                const SizedBox(height: 20),
+                Text(
+                  "Loading chart data...",
+                  style: TextStyle(
+                    color: Theme.of(context)
+                        .colorScheme
+                        .onSurface
+                        .withValues(alpha: 0.6),
+                    fontSize: 14,
+                    fontWeight: FontWeight.w500,
+                  ),
+                )
               ],
-            ],
-          );
-        }
-        if (currentHistoricals != null &&
-            currentHistoricals.historicals.isEmpty) {
-          final isCompact = widget.isFullScreen &&
-              (MediaQuery.of(context).orientation == Orientation.landscape ||
-                  MediaQuery.of(context).size.height < 550);
-          final noDataWidget = Center(
-              child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(
-                Icons.bar_chart,
-                size: 40,
-                color: Theme.of(context)
-                    .colorScheme
-                    .onSurface
-                    .withValues(alpha: 0.4),
-              ),
-              const SizedBox(height: 12),
-              Text(
-                "No chart data available",
-                style: TextStyle(
-                  color: Theme.of(context)
-                      .colorScheme
-                      .onSurface
-                      .withValues(alpha: 0.6),
-                  fontSize: 14,
-                  fontWeight: FontWeight.w500,
-                ),
-              )
-            ],
-          ));
+            ));
 
-          return Column(
-            children: [
-              widget.isFullScreen
-                  ? Expanded(child: noDataWidget)
-                  : SizedBox(height: 340, child: noDataWidget),
-              _buildDateFilters(),
-              if (widget.isFullScreen && !isCompact) const SizedBox(height: 25),
-            ],
-          );
-        }
-        final isCompactLoading = widget.isFullScreen &&
-            (MediaQuery.of(context).orientation == Orientation.landscape ||
-                MediaQuery.of(context).size.height < 550);
-        final loadingWidget = Center(
-            child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            SizedBox(
-                width: 40,
-                height: 40,
-                child: CircularProgressIndicator.adaptive(
-                  strokeWidth: 3,
-                  valueColor: AlwaysStoppedAnimation<Color>(Theme.of(context)
-                      .colorScheme
-                      .primary
-                      .withValues(alpha: 0.7)),
-                )),
-            const SizedBox(height: 20),
-            Text(
-              "Loading chart data...",
-              style: TextStyle(
-                color: Theme.of(context)
-                    .colorScheme
-                    .onSurface
-                    .withValues(alpha: 0.6),
-                fontSize: 14,
-                fontWeight: FontWeight.w500,
-              ),
-            )
-          ],
-        ));
-
-        return Column(
-          children: [
-            widget.isFullScreen
-                ? Expanded(child: loadingWidget)
-                : SizedBox(height: 340, child: loadingWidget),
-            _buildDateFilters(),
-            if (widget.isFullScreen && !isCompactLoading)
-              const SizedBox(height: 25),
-          ],
+            return Column(
+              children: [
+                widget.isFullScreen
+                    ? Expanded(child: loadingWidget)
+                    : SizedBox(height: 340, child: loadingWidget),
+                _buildDateFilters(),
+                if (widget.isFullScreen && !isCompactLoading)
+                  const SizedBox(height: 25),
+              ],
+            );
+          },
         );
       },
     );

@@ -1668,14 +1668,27 @@ class _InstrumentWidgetState extends State<InstrumentWidget> {
           quoteStore.items.firstWhereOrNull(
             (q) => q.symbol.trim().toUpperCase() == targetSym,
           );
-      if (existing == null || existing.lastTradePrice == tradePrice) return;
+      final isExtendedHoursSession =
+          !MarketHours.isMarketOpen(includeExtendedHours: false);
+      if (isExtendedHoursSession && !tick.isExtendedHours) return;
+      if (!isExtendedHoursSession && tick.isExtendedHours) return;
+      final nextLastTradePrice =
+          tick.isExtendedHours ? existing?.lastTradePrice : tradePrice;
+      final nextExtPrice = tick.isExtendedHours
+          ? tradePrice
+          : existing?.lastExtendedHoursTradePrice;
+      if (existing == null ||
+          (existing.lastTradePrice == nextLastTradePrice &&
+              existing.lastExtendedHoursTradePrice == nextExtPrice)) {
+        return;
+      }
       final updated = Quote(
         askPrice: tick.askPrice ?? existing.askPrice,
         askSize: tick.askSize ?? existing.askSize,
         bidPrice: tick.bidPrice ?? existing.bidPrice,
         bidSize: tick.bidSize ?? existing.bidSize,
-        lastTradePrice: tradePrice,
-        lastExtendedHoursTradePrice: existing.lastExtendedHoursTradePrice,
+        lastTradePrice: nextLastTradePrice,
+        lastExtendedHoursTradePrice: nextExtPrice,
         previousClose: existing.previousClose,
         adjustedPreviousClose: existing.adjustedPreviousClose,
         previousCloseDate: existing.previousCloseDate,
