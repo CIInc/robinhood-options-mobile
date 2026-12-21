@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
 
@@ -13,6 +15,7 @@ class AnimatedPriceText extends StatefulWidget {
   final Color? flashColorUp;
   final Color? flashColorDown;
   final String? semanticsLabel;
+  final bool adaptiveDuration;
 
   const AnimatedPriceText({
     super.key,
@@ -27,7 +30,20 @@ class AnimatedPriceText extends StatefulWidget {
     this.flashColorUp,
     this.flashColorDown,
     this.semanticsLabel,
+    this.adaptiveDuration = true,
   });
+
+  /// Computes a flash duration scaled by the relative price change:
+  /// tiny ticks flash briskly (`350ms`), while `>= 1%` moves linger (`1800ms`).
+  static Duration computeFlashDuration(double oldPrice, double newPrice) {
+    final diff = (newPrice - oldPrice).abs();
+    if (diff == 0 || !diff.isFinite) return const Duration(milliseconds: 350);
+    final base = oldPrice.abs();
+    final relChange = base > 0 ? diff / base : 0.01;
+    final normalized = (relChange / 0.01).clamp(0.0, 1.0);
+    final ms = (350 + (1450 * math.sqrt(normalized))).round();
+    return Duration(milliseconds: ms);
+  }
 
   @override
   State<AnimatedPriceText> createState() => _AnimatedPriceTextState();
@@ -75,6 +91,10 @@ class _AnimatedPriceTextState extends State<AnimatedPriceText>
           Theme.of(context).textTheme.bodyMedium?.color;
 
       // Animate from flash color back to original color
+      _controller.duration = widget.adaptiveDuration
+          ? AnimatedPriceText.computeFlashDuration(
+              oldWidget.price, widget.price)
+          : widget.duration;
       _colorAnimation = ColorTween(
         begin: targetColor,
         end: endColor,

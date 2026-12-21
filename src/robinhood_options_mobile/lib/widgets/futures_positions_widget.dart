@@ -444,8 +444,13 @@ class _FuturesPositionsWidgetState extends State<FuturesPositionsWidget> {
                                   child: AnimatedPriceText(
                                     price: localStore.totalOpenPnl,
                                     format: formatCurrency,
-                                    style: const TextStyle(
-                                        fontSize: assetValueFontSize),
+                                    style: TextStyle(
+                                      fontSize: assetValueFontSize,
+                                      fontWeight: FontWeight.w600,
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .onSurface,
+                                    ),
                                     textAlign: TextAlign.right,
                                   ),
                                 ),

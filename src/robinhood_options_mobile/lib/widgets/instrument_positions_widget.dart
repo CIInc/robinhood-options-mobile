@@ -482,7 +482,11 @@ class _InstrumentPositionsWidgetState extends State<InstrumentPositionsWidget> {
                     child: AnimatedPriceText(
                       price: marketValue ?? 0,
                       format: formatCurrency,
-                      style: const TextStyle(fontSize: assetValueFontSize),
+                      style: TextStyle(
+                        fontSize: assetValueFontSize,
+                        fontWeight: FontWeight.w600,
+                        color: Theme.of(context).colorScheme.onSurface,
+                      ),
                       textAlign: TextAlign.right,
                     ),
                   ),

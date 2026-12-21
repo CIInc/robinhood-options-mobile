@@ -454,6 +454,42 @@ void main() {
       expect(equities[1].symbol, 'META');
       expect(equities[1].lastPrice, 728.41);
       expect(equities[1].isExtendedHours, isTrue);
+
+      // Verify per-asset-class feedStats recorded both RTH and ETH trades
+      expect(service.feedStats['equity']?.trades, 1);
+      expect(service.feedStats['equity']?.lastSymbol, 'META');
+      expect(service.feedStats['equityEth']?.trades, 1);
+      expect(service.feedStats['equityEth']?.lastSymbol, 'META');
+    });
+
+    test('deduplicates repeated AUTH_STATE AUTHORIZED CHANNEL_REQUEST frames',
+        () async {
+      final socket = _FakeSocket();
+      final service = RobinhoodStreamerService(
+        tokenFetcher: (_) async => const RobinhoodStreamingToken(
+          token: 'dx-tok',
+          wssUrl: 'wss://example.com/ws',
+        ),
+        socketConnector: (_, __) async => socket,
+      );
+      addTearDown(service.dispose);
+
+      await service.connect(_rhUser());
+      socket.pushJson({
+        'type': 'AUTH_STATE',
+        'channel': 0,
+        'state': 'AUTHORIZED',
+      });
+      socket.pushJson({
+        'type': 'AUTH_STATE',
+        'channel': 0,
+        'state': 'AUTHORIZED',
+      });
+      await Future<void>.delayed(Duration.zero);
+
+      final channelRequests =
+          socket.sent.where((m) => m['type'] == 'CHANNEL_REQUEST').toList();
+      expect(channelRequests, hasLength(1));
     });
   });
 }

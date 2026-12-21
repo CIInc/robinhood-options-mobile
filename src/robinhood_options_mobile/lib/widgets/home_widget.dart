@@ -4436,15 +4436,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
               borderRadius: BorderRadius.circular(12),
               onTap: () {
                 HapticFeedback.selectionClick();
-                ScaffoldMessenger.of(context)
-                  ..removeCurrentSnackBar()
-                  ..showSnackBar(
-                    SnackBar(
-                      content: Text('Market data feed: $label'),
-                      behavior: SnackBarBehavior.floating,
-                      duration: const Duration(seconds: 2),
-                    ),
-                  );
+                _showStreamStatusSheet(context);
               },
               child: Padding(
                 padding: const EdgeInsets.all(4),
@@ -4476,6 +4468,37 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
     );
   }
 
+  String _formatRelativeAge(DateTime? timestamp) {
+    if (timestamp == null) return '—';
+    final seconds = DateTime.now().difference(timestamp).inSeconds;
+    if (seconds < 0) return 'now';
+    if (seconds < 60) return '${seconds}s ago';
+    final minutes = seconds ~/ 60;
+    if (minutes < 60) return '${minutes}m ago';
+    return '${minutes ~/ 60}h ago';
+  }
+
+  void _showStreamStatusSheet(BuildContext context) {
+    final streamer = _rhStreamer ?? RobinhoodStreamerService.activeInstance;
+    final showBalances =
+        Provider.of<AccountStore>(context, listen: false).showBalances;
+
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (_) => _StreamStatusSheet(
+        streamer: streamer,
+        getState: () => _rhStreamerState,
+        getLiveDelta: () => _rhLastLiveDelta,
+        refreshEnabled: widget.brokerageUser?.refreshEnabled ?? false,
+        connectedRefreshSeconds: _connectedRefreshInterval.inSeconds,
+        fallbackRefreshSeconds: _fallbackRefreshInterval.inSeconds,
+        showBalances: showBalances,
+        formatRelativeAge: _formatRelativeAge,
+      ),
+    );
+  }
+
   /*
   void _generateCsvFile() async {
     File file = await OptionAggregatePosition.generateCsv(optionPositions);
@@ -4493,4 +4516,199 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
           )));
   }
   */
+}
+
+class _StreamStatusSheet extends StatefulWidget {
+  final RobinhoodStreamerService? streamer;
+  final RobinhoodStreamerState Function() getState;
+  final double Function() getLiveDelta;
+  final bool refreshEnabled;
+  final int connectedRefreshSeconds;
+  final int fallbackRefreshSeconds;
+  final bool showBalances;
+  final String Function(DateTime?) formatRelativeAge;
+
+  const _StreamStatusSheet({
+    required this.streamer,
+    required this.getState,
+    required this.getLiveDelta,
+    required this.refreshEnabled,
+    required this.connectedRefreshSeconds,
+    required this.fallbackRefreshSeconds,
+    required this.showBalances,
+    required this.formatRelativeAge,
+  });
+
+  @override
+  State<_StreamStatusSheet> createState() => _StreamStatusSheetState();
+}
+
+class _StreamStatusSheetState extends State<_StreamStatusSheet> {
+  Timer? _tickTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    _tickTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _tickTimer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final streamer = widget.streamer ?? RobinhoodStreamerService.activeInstance;
+    final state = widget.getState();
+    final liveDelta = widget.getLiveDelta();
+    final isExtendedHours =
+        !MarketHours.isMarketOpen(includeExtendedHours: false);
+    final stats = streamer?.feedStats ?? const {};
+    final lastError = streamer?.lastServerError;
+    final stateColor = switch (state) {
+      RobinhoodStreamerState.connected => Colors.green,
+      RobinhoodStreamerState.connecting ||
+      RobinhoodStreamerState.authenticating ||
+      RobinhoodStreamerState.reconnecting =>
+        Colors.amber,
+      _ => Colors.grey,
+    };
+    final stateLabel = switch (state) {
+      RobinhoodStreamerState.connected =>
+        'Live · ${widget.connectedRefreshSeconds}s REST sync',
+      RobinhoodStreamerState.connecting ||
+      RobinhoodStreamerState.authenticating ||
+      RobinhoodStreamerState.reconnecting =>
+        'Connecting…',
+      RobinhoodStreamerState.paused => !widget.refreshEnabled
+          ? 'Off (Refresh Market Data disabled)'
+          : 'Paused',
+      _ => 'REST fallback (${widget.fallbackRefreshSeconds}s)',
+    };
+
+    Widget buildRow(String title, String bucketKey, {String? note}) {
+      final s = stats[bucketKey] ?? const RobinhoodStreamFeedStats();
+      final ageSec = s.lastTickAt == null
+          ? null
+          : DateTime.now().difference(s.lastTickAt!).inSeconds;
+      final dotColor = s.ticks == 0
+          ? Colors.grey.shade400
+          : (ageSec != null && ageSec <= 15 ? Colors.green : Colors.amber);
+      final subtitle = s.ticks == 0
+          ? 'No events received'
+          : '${s.trades} trades · ${s.ticks} ticks${s.lastSymbol != null ? ' · ${s.lastSymbol}' : ''}';
+      return ListTile(
+        dense: true,
+        contentPadding: EdgeInsets.zero,
+        leading: Container(
+          width: 10,
+          height: 10,
+          decoration: BoxDecoration(
+            color: dotColor,
+            shape: BoxShape.circle,
+          ),
+        ),
+        title: Row(
+          children: [
+            Text(title, style: theme.textTheme.bodyMedium),
+            if (note != null) ...[
+              const SizedBox(width: 6),
+              Text(
+                note,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ],
+        ),
+        subtitle: Text(
+          subtitle,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+          overflow: TextOverflow.ellipsis,
+        ),
+        trailing: Text(
+          widget.formatRelativeAge(s.lastTickAt),
+          style: theme.textTheme.labelSmall?.copyWith(
+            fontFeatures: const [FontFeature.tabularFigures()],
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+      );
+    }
+
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 10,
+                  height: 10,
+                  decoration: BoxDecoration(
+                    color: stateColor,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Market Data Feed',
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                if (widget.showBalances && liveDelta.abs() >= 0.005)
+                  Text(
+                    'Δ ${liveDelta >= 0 ? '+' : '-'}\$${liveDelta.abs().toStringAsFixed(2)}',
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                      color: liveDelta >= 0 ? Colors.green : Colors.red,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              '$stateLabel  •  ${isExtendedHours ? 'Extended / Overnight (TradeETH)' : 'Regular Hours (Trade)'}',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const Divider(height: 20),
+            buildRow(
+              'Stocks & ETFs',
+              isExtendedHours ? 'equityEth' : 'equity',
+              note: isExtendedHours ? 'TradeETH' : 'Trade',
+            ),
+            buildRow('Options', 'option'),
+            buildRow('Futures', 'futures'),
+            buildRow('Crypto', 'crypto', note: '24/7'),
+            if (lastError != null && lastError.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Text(
+                'Last server warning: $lastError',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.error,
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
 }

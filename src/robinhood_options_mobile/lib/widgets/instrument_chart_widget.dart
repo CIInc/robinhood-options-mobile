@@ -18,6 +18,8 @@ import 'package:robinhood_options_mobile/model/instrument_historicals.dart';
 import 'package:robinhood_options_mobile/model/instrument_historicals_selection_store.dart';
 import 'package:robinhood_options_mobile/model/instrument_historicals_store.dart';
 import 'package:robinhood_options_mobile/model/quote_store.dart';
+import 'package:robinhood_options_mobile/services/robinhood_streamer_service.dart';
+import 'package:robinhood_options_mobile/utils/market_hours.dart';
 import 'package:robinhood_options_mobile/widgets/chart_time_series_widget.dart';
 import 'package:robinhood_options_mobile/widgets/full_screen_instrument_chart_widget.dart';
 import 'package:robinhood_options_mobile/widgets/indicator_documentation_widget.dart';
@@ -613,19 +615,71 @@ class _InstrumentChartWidgetState extends State<InstrumentChartWidget> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              AnimatedPriceText(
-                                  price: selection != null
-                                      ? selection!.closePrice!
-                                      : close,
-                                  format: formatCurrency,
-                                  style: TextStyle(
-                                      fontSize: 32,
-                                      fontWeight: FontWeight.bold,
-                                      color: textColor,
-                                      height: 1.1,
-                                      fontFeatures: [
-                                        ui.FontFeature.tabularFigures()
-                                      ])),
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.center,
+                                children: [
+                                  Flexible(
+                                    child: AnimatedPriceText(
+                                        price: selection != null
+                                            ? selection!.closePrice!
+                                            : close,
+                                        format: formatCurrency,
+                                        style: TextStyle(
+                                            fontSize: 32,
+                                            fontWeight: FontWeight.bold,
+                                            color: textColor,
+                                            height: 1.1,
+                                            fontFeatures: [
+                                              ui.FontFeature.tabularFigures()
+                                            ])),
+                                  ),
+                                  if (selection == null &&
+                                      RobinhoodStreamerService
+                                              .activeInstance?.isConnected ==
+                                          true) ...[
+                                    const SizedBox(width: 8),
+                                    Semantics(
+                                      label: !MarketHours.isMarketOpen(
+                                              includeExtendedHours: false)
+                                          ? 'Live extended hours streaming'
+                                          : 'Live streaming',
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 6, vertical: 3),
+                                        decoration: BoxDecoration(
+                                          color: Colors.green
+                                              .withValues(alpha: 0.12),
+                                          borderRadius:
+                                              BorderRadius.circular(10),
+                                        ),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Container(
+                                              width: 6,
+                                              height: 6,
+                                              decoration: const BoxDecoration(
+                                                color: Colors.green,
+                                                shape: BoxShape.circle,
+                                              ),
+                                            ),
+                                            const SizedBox(width: 4),
+                                            const Text(
+                                              'LIVE',
+                                              style: TextStyle(
+                                                fontSize: 10,
+                                                fontWeight: FontWeight.w700,
+                                                color: Colors.green,
+                                                letterSpacing: 0.3,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
                               // Text(
                               //   formatCurrency.format(selection != null
                               //       ? selection!.closePrice
