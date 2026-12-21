@@ -238,8 +238,12 @@ class _ZeroDteSqueezeRadarWidgetState extends State<ZeroDteSqueezeRadarWidget> {
 
   Widget _build0DteFlowVelocityCard(BuildContext context, ThemeData theme) {
     final flow = _result.flowSummary;
-    final callPct = (flow.callPutVolumeRatio * 100).toStringAsFixed(0);
-    final putPct = ((1.0 - flow.callPutVolumeRatio) * 100).toStringAsFixed(0);
+    final hasVolume = (flow.totalCallVolume + flow.totalPutVolume) > 0;
+    final callPct =
+        hasVolume ? (flow.callPutVolumeRatio * 100).toStringAsFixed(0) : '0';
+    final putPct = hasVolume
+        ? ((1.0 - flow.callPutVolumeRatio) * 100).toStringAsFixed(0)
+        : '0';
 
     return Card(
       elevation: 0,
@@ -273,7 +277,7 @@ class _ZeroDteSqueezeRadarWidgetState extends State<ZeroDteSqueezeRadarWidget> {
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Text(
-                    '${flow.sweepCount} Sweeps',
+                    '${flow.sweepCount} ${flow.sweepCount == 1 ? 'Sweep' : 'Sweeps'}',
                     style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w600,
@@ -287,25 +291,32 @@ class _ZeroDteSqueezeRadarWidgetState extends State<ZeroDteSqueezeRadarWidget> {
             // Call vs Put volume bar
             ClipRRect(
               borderRadius: BorderRadius.circular(6),
-              child: Row(
-                children: [
-                  Expanded(
-                    flex: max((flow.callPutVolumeRatio * 100).toInt(), 1),
-                    child: Container(
+              child: hasVolume
+                  ? Row(
+                      children: [
+                        Expanded(
+                          flex: max((flow.callPutVolumeRatio * 100).toInt(), 1),
+                          child: Container(
+                            height: 12,
+                            color: Colors.green,
+                          ),
+                        ),
+                        Expanded(
+                          flex: max(
+                              ((1.0 - flow.callPutVolumeRatio) * 100).toInt(),
+                              1),
+                          child: Container(
+                            height: 12,
+                            color: Colors.red,
+                          ),
+                        ),
+                      ],
+                    )
+                  : Container(
                       height: 12,
-                      color: Colors.green,
+                      color: theme.colorScheme.outlineVariant
+                          .withValues(alpha: 0.4),
                     ),
-                  ),
-                  Expanded(
-                    flex:
-                        max(((1.0 - flow.callPutVolumeRatio) * 100).toInt(), 1),
-                    child: Container(
-                      height: 12,
-                      color: Colors.red,
-                    ),
-                  ),
-                ],
-              ),
             ),
             const SizedBox(height: 8),
             Row(
@@ -313,16 +324,20 @@ class _ZeroDteSqueezeRadarWidgetState extends State<ZeroDteSqueezeRadarWidget> {
               children: [
                 Text(
                   'Calls: $callPct% (${_intFormat.format(flow.totalCallVolume)})',
-                  style: const TextStyle(
-                    color: Colors.green,
+                  style: TextStyle(
+                    color: hasVolume
+                        ? Colors.green
+                        : theme.colorScheme.onSurfaceVariant,
                     fontWeight: FontWeight.bold,
                     fontSize: 12,
                   ),
                 ),
                 Text(
                   'Puts: $putPct% (${_intFormat.format(flow.totalPutVolume)})',
-                  style: const TextStyle(
-                    color: Colors.red,
+                  style: TextStyle(
+                    color: hasVolume
+                        ? Colors.red
+                        : theme.colorScheme.onSurfaceVariant,
                     fontWeight: FontWeight.bold,
                     fontSize: 12,
                   ),
