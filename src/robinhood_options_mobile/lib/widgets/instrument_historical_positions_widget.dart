@@ -321,7 +321,8 @@ class _InstrumentHistoricalPositionsWidgetState
     final avgSell = widget.summary.overallAverageSellPrice;
     final spread = avgSell - avgBuy;
     final spreadPct = avgBuy > 0 ? (spread / avgBuy) : 0.0;
-    final isSpreadProfitable = spread >= 0;
+    final isFlatSpread = spread.abs() < 0.005;
+    final isSpreadProfitable = spread > 0;
 
     return Container(
       padding: const EdgeInsets.all(12),
@@ -352,7 +353,7 @@ class _InstrumentHistoricalPositionsWidgetState
                 '${spread > 0 ? "+" : ""}${formatCurrency.format(spread)} (${formatPercentage.format(spreadPct)})',
                 style: theme.textTheme.labelMedium?.copyWith(
                   fontWeight: FontWeight.bold,
-                  color: spread == 0
+                  color: isFlatSpread
                       ? theme.colorScheme.onSurfaceVariant
                       : spread > 0
                           ? Colors.green
@@ -378,7 +379,9 @@ class _InstrumentHistoricalPositionsWidgetState
                   flex: 50,
                   child: Container(
                     height: 6,
-                    color: isSpreadProfitable ? Colors.green : Colors.red,
+                    color: isFlatSpread
+                        ? theme.colorScheme.outlineVariant
+                        : (isSpreadProfitable ? Colors.green : Colors.red),
                   ),
                 ),
               ],
