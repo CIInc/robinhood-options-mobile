@@ -65,8 +65,8 @@ void main() {
     // At t=0, it is Green.
     expect(textWidget.style?.color, Colors.green);
 
-    // Advance time to finish animation
-    await tester.pump(const Duration(seconds: 1));
+    // Advance time to finish 1% adaptive animation (1800ms)
+    await tester.pump(const Duration(milliseconds: 1800));
 
     final textWidgetAfter = tester.widget<Text>(find.byType(Text));
     expect(textWidgetAfter.style?.color, Colors.black);
@@ -102,8 +102,8 @@ void main() {
     final textWidget = tester.widget<Text>(find.byType(Text));
     expect(textWidget.style?.color, Colors.red);
 
-    // Advance time
-    await tester.pump(const Duration(seconds: 1));
+    // Advance time to finish 1% adaptive animation (1800ms)
+    await tester.pump(const Duration(milliseconds: 1800));
 
     final textWidgetAfter = tester.widget<Text>(find.byType(Text));
     expect(textWidgetAfter.style?.color, Colors.black);
@@ -141,5 +141,23 @@ void main() {
 
     final textWidget = tester.widget<Text>(find.byType(Text));
     expect(textWidget.semanticsLabel, 'Stock Price: \$150.25');
+  });
+
+  test('computeFlashDuration scales monotonically from 350ms to 1800ms', () {
+    expect(
+      AnimatedPriceText.computeFlashDuration(100.0, 100.0),
+      const Duration(milliseconds: 350),
+    );
+    final tiny = AnimatedPriceText.computeFlashDuration(100.0, 100.001);
+    final small = AnimatedPriceText.computeFlashDuration(100.0, 100.05);
+    final medium = AnimatedPriceText.computeFlashDuration(100.0, 100.25);
+    final large = AnimatedPriceText.computeFlashDuration(100.0, 101.0);
+    final huge = AnimatedPriceText.computeFlashDuration(100.0, 110.0);
+
+    expect(tiny.inMilliseconds, lessThan(small.inMilliseconds));
+    expect(small.inMilliseconds, lessThan(medium.inMilliseconds));
+    expect(medium.inMilliseconds, lessThan(large.inMilliseconds));
+    expect(large, const Duration(milliseconds: 1800));
+    expect(huge, const Duration(milliseconds: 1800));
   });
 }
