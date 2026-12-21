@@ -145,6 +145,7 @@ class _BacktestingWidgetState extends State<BacktestingWidget>
             prefilledSymbol: widget.prefilledSymbol,
             prefilledConfig: widget.prefilledConfig,
             prefilledStrategyConfig: widget.prefilledStrategyConfig,
+            onOpenAiCopilot: _openAiStrategyCopilot,
           ),
           _BacktestHistoryTab(
             user: widget.user,
@@ -178,6 +179,7 @@ class BacktestRunTab extends StatefulWidget {
   final String? prefilledSymbol;
   final AgenticTradingConfig? prefilledConfig;
   final TradeStrategyConfig? prefilledStrategyConfig;
+  final VoidCallback? onOpenAiCopilot;
 
   const BacktestRunTab({
     super.key,
@@ -189,6 +191,7 @@ class BacktestRunTab extends StatefulWidget {
     this.prefilledSymbol,
     this.prefilledConfig,
     this.prefilledStrategyConfig,
+    this.onOpenAiCopilot,
   });
 
   @override
@@ -768,7 +771,17 @@ class BacktestRunTabState extends State<BacktestRunTab> {
                 ),
               ),
             ],
-            if (_loadedTemplate == null) const SizedBox(height: 20),
+            if (widget.onOpenAiCopilot != null) ...[
+              const SizedBox(height: 12),
+              AiStrategyCopilotEntryCard(
+                key: const Key('backtest_ai_copilot_entry_card'),
+                title: 'Build or tune strategy with AI Copilot',
+                subtitle: 'Plain-English setup • RiskGuard & 60d preview',
+                compact: true,
+                onTap: widget.onOpenAiCopilot!,
+              ),
+            ],
+            if (_loadedTemplate == null) const SizedBox(height: 16),
             Row(
               children: [
                 Expanded(

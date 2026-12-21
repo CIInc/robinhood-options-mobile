@@ -2058,6 +2058,12 @@ class _AgenticTradingSettingsWidgetState
           children: [
             // 1. Curated Strategy Archetypes Section
             _buildArchetypesSection(context),
+            const SizedBox(height: 12),
+            AiStrategyCopilotEntryCard(
+              key: const Key('strategy_section_ai_copilot_card'),
+              onTap: _openAiStrategyCopilot,
+            ),
+            const SizedBox(height: 12),
 
             // 2. Strategy Execution Style (Moved from Auto-Trading primary card)
             _buildStrategyStyleSelector(context, agenticTradingProvider),
@@ -7089,6 +7095,13 @@ class _AgenticTradingSettingsWidgetState
       icon: Icons.show_chart,
       initiallyExpanded: initiallyExpanded,
       children: [
+        AiStrategyCopilotEntryCard(
+          key: const Key('entry_strategies_ai_copilot_card'),
+          title: 'Tune entry rules with AI Copilot',
+          compact: true,
+          onTap: _openAiStrategyCopilot,
+        ),
+        const SizedBox(height: 12),
         EntryStrategiesWidget(
           requireAllIndicatorsGreen: agenticTradingProvider
               .config.strategyConfig.requireAllIndicatorsGreen,
