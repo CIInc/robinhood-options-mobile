@@ -426,73 +426,6 @@ class _TopPortfoliosLeaderboardWidgetState
                                   ),
                                 );
                               }),
-                              Container(
-                                height: 20,
-                                width: 1,
-                                margin:
-                                    const EdgeInsets.symmetric(horizontal: 8),
-                                color: theme.colorScheme.outlineVariant
-                                    .withValues(alpha: 0.5),
-                              ),
-                              ...LeaderboardSortOption.values.map((opt) {
-                                final isSelected = _selectedSort == opt;
-                                return Padding(
-                                  padding: const EdgeInsets.only(right: 6.0),
-                                  child: ChoiceChip(
-                                    avatar: Icon(
-                                      opt.icon,
-                                      size: 15,
-                                      color: isSelected
-                                          ? theme
-                                              .colorScheme.onSecondaryContainer
-                                          : theme.colorScheme.outline,
-                                    ),
-                                    label: Text(
-                                      opt.label,
-                                      style: TextStyle(
-                                        fontSize: 13,
-                                        fontWeight: isSelected
-                                            ? FontWeight.w600
-                                            : FontWeight.normal,
-                                        color: isSelected
-                                            ? theme.colorScheme
-                                                .onSecondaryContainer
-                                            : theme
-                                                .colorScheme.onSurfaceVariant,
-                                      ),
-                                    ),
-                                    selected: isSelected,
-                                    showCheckmark: false,
-                                    selectedColor:
-                                        theme.colorScheme.secondaryContainer,
-                                    backgroundColor: theme
-                                        .colorScheme.surfaceContainerHighest
-                                        .withValues(alpha: 0.35),
-                                    padding: const EdgeInsets.symmetric(
-                                        horizontal: 8, vertical: 4),
-                                    materialTapTargetSize:
-                                        MaterialTapTargetSize.shrinkWrap,
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(16),
-                                      side: BorderSide(
-                                        color: isSelected
-                                            ? theme.colorScheme.secondary
-                                                .withValues(alpha: 0.3)
-                                            : Colors.transparent,
-                                      ),
-                                    ),
-                                    onSelected: (selected) {
-                                      if (selected) {
-                                        _updateFilters(sort: opt);
-                                        widget.analytics.logEvent(
-                                          name: 'leaderboard_sort_changed',
-                                          parameters: {'sort': opt.label},
-                                        );
-                                      }
-                                    },
-                                  ),
-                                );
-                              }),
                             ],
                           ),
                         ),
@@ -580,6 +513,67 @@ class _TopPortfoliosLeaderboardWidgetState
                         ),
                       ],
                     ],
+                  ),
+                  const SizedBox(height: 8),
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: LeaderboardSortOption.values.map((opt) {
+                        final isSelected = _selectedSort == opt;
+                        return Padding(
+                          padding: const EdgeInsets.only(right: 6.0),
+                          child: ChoiceChip(
+                            avatar: Icon(
+                              opt.icon,
+                              size: 15,
+                              color: isSelected
+                                  ? theme.colorScheme.onSecondaryContainer
+                                  : theme.colorScheme.outline,
+                            ),
+                            label: Text(
+                              opt.label,
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: isSelected
+                                    ? FontWeight.w600
+                                    : FontWeight.normal,
+                                color: isSelected
+                                    ? theme.colorScheme.onSecondaryContainer
+                                    : theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                            selected: isSelected,
+                            showCheckmark: false,
+                            selectedColor: theme.colorScheme.secondaryContainer,
+                            backgroundColor: theme
+                                .colorScheme.surfaceContainerHighest
+                                .withValues(alpha: 0.35),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 8, vertical: 4),
+                            materialTapTargetSize:
+                                MaterialTapTargetSize.shrinkWrap,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(16),
+                              side: BorderSide(
+                                color: isSelected
+                                    ? theme.colorScheme.secondary
+                                        .withValues(alpha: 0.3)
+                                    : Colors.transparent,
+                              ),
+                            ),
+                            onSelected: (selected) {
+                              if (selected) {
+                                _updateFilters(sort: opt);
+                                widget.analytics.logEvent(
+                                  name: 'leaderboard_sort_changed',
+                                  parameters: {'sort': opt.label},
+                                );
+                              }
+                            },
+                          ),
+                        );
+                      }).toList(),
+                    ),
                   ),
 
                   // Active Filter Badges
