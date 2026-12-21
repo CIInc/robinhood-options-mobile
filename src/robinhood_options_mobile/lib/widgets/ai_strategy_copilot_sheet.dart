@@ -65,6 +65,12 @@ class _AiStrategyCopilotSheetState extends State<AiStrategyCopilotSheet> {
     'Momentum breakout with trailing stop',
     'Defensive low-drawdown SPY trend',
     'Mean reversion RSI bounce',
+    'High-conviction trend follower (ADX + MACD)',
+    'Scalp pullbacks with 2% stop & 4% target',
+    'Volatility breakout with ATR stops',
+    'VWAP intraday reversal setup',
+    'Strict consensus — all indicators green',
+    'Macro risk-off protective swing',
   ];
 
   static const List<String> _refineSuggestions = [
@@ -72,6 +78,10 @@ class _AiStrategyCopilotSheetState extends State<AiStrategyCopilotSheet> {
     'Tighter drawdown control',
     'More frequent trades',
     'Smaller position sizing',
+    'Switch to dynamic ATR stops',
+    'Raise take profit target',
+    'Add trailing stop protection',
+    'Enable macro risk-off guard',
   ];
 
   static const Map<String, String> _indicatorDisplayNames = {
