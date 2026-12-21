@@ -1,8 +1,10 @@
+import 'package:collection/collection.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import 'package:robinhood_options_mobile/model/account_store.dart';
 import 'package:robinhood_options_mobile/model/instrument_position.dart';
+import 'package:robinhood_options_mobile/model/quote_store.dart';
 import 'package:robinhood_options_mobile/widgets/analytics_style_card.dart';
 
 /// A single ranked holding shown in the winners/losers columns.
@@ -59,7 +61,13 @@ class _PortfolioMoversWidgetState extends State<PortfolioMoversWidget> {
 
   @override
   Widget build(BuildContext context) {
-    final ranked = _rank(widget.positions);
+    QuoteStore? quoteStore;
+    try {
+      quoteStore = Provider.of<QuoteStore>(context);
+    } on ProviderNotFoundException {
+      quoteStore = null;
+    }
+    final ranked = _rank(widget.positions, quoteStore);
     if (ranked.isEmpty) return const SizedBox.shrink();
 
     final allWinners = ranked.where((mover) => mover.gainLoss > 0).toList();
@@ -172,20 +180,35 @@ class _PortfolioMoversWidgetState extends State<PortfolioMoversWidget> {
     );
   }
 
-  /// Ranks positions by today's dollar gain, descending.
-  List<PortfolioMover> _rank(List<InstrumentPosition> positions) {
+  /// Ranks positions by today's dollar gain, descending, using the latest
+  /// streaming [QuoteStore] quote when available.
+  List<PortfolioMover> _rank(
+      List<InstrumentPosition> positions, QuoteStore? quoteStore) {
     final movers = <PortfolioMover>[];
     for (final position in positions) {
       final symbol = position.instrumentObj?.symbol;
-      if (symbol == null ||
-          position.instrumentObj?.quoteObj?.adjustedPreviousClose == null ||
-          position.marketValue <= 0) {
+      if (symbol == null) continue;
+      final upper = symbol.trim().toUpperCase();
+      final quote = quoteStore?.items.firstWhereOrNull(
+            (q) => q.symbol.trim().toUpperCase() == upper,
+          ) ??
+          position.instrumentObj?.quoteObj;
+      final prevClose = quote?.adjustedPreviousClose ?? quote?.previousClose;
+      final price = quote?.lastExtendedHoursTradePrice ?? quote?.lastTradePrice;
+      final qty = position.quantity;
+      if (prevClose == null || price == null || qty == null || qty == 0) {
         continue;
       }
+      final marketValue = price * qty;
+      if (marketValue <= 0) continue;
+      final gainLoss = (price - prevClose) * qty;
+      final previousMarketValue = (prevClose * qty).abs();
+      final gainLossPercent =
+          previousMarketValue == 0 ? 0.0 : gainLoss / previousMarketValue;
       movers.add(PortfolioMover(
         symbol: symbol,
-        gainLoss: position.gainLossToday,
-        gainLossPercent: position.gainLossPercentToday,
+        gainLoss: gainLoss,
+        gainLossPercent: gainLossPercent,
         position: position,
       ));
     }
