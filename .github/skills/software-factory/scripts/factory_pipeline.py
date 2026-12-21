@@ -1409,13 +1409,17 @@ def verify_maker_outputs(
         ):
             fn_dir = os.path.join(repo_root, "src/robinhood_options_mobile/functions")
             for cmd in (["npm", "run", "lint"], ["npm", "run", "build"], ["npm", "test"]):
-                res = subprocess.run(
-                    cmd,
-                    cwd=fn_dir,
-                    capture_output=True,
-                    text=True,
-                    timeout=180,
-                )
+                try:
+                    res = subprocess.run(
+                        cmd,
+                        cwd=fn_dir,
+                        capture_output=True,
+                        text=True,
+                        timeout=300,
+                    )
+                except subprocess.TimeoutExpired:
+                    issues.append(f"{' '.join(cmd)} timed out after 300s")
+                    break
                 if res.returncode != 0:
                     issues.append(
                         f"{' '.join(cmd)} failed: {(res.stdout + res.stderr).strip()[:400]}"
@@ -1799,7 +1803,7 @@ Instructions:
                 "workspace": workspace_mode,
                 "model": role_model_for(
                     "maker",
-                    task_size=task.get("size") or task.get("complexity"),
+                    task_size=task_item.get("size") or task_item.get("complexity"),
                 ),
             }
             if specialist:
