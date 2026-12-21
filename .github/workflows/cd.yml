@@ -58,6 +58,7 @@ jobs:
     outputs:
       flutter: ${{ github.event_name == 'workflow_dispatch' && 'true' || steps.filter.outputs.flutter }}
       functions: ${{ github.event_name == 'workflow_dispatch' && 'true' || steps.filter.outputs.functions }}
+      firebase: ${{ github.event_name == 'workflow_dispatch' && 'true' || steps.filter.outputs.firebase }}
     steps:
       - name: Checkout source
         if: github.event_name != 'workflow_dispatch'
@@ -84,6 +85,11 @@ jobs:
               - '.github/workflows/cd.yml'
             functions:
               - 'src/robinhood_options_mobile/functions/**'
+              - '.github/workflows/cd.yml'
+            firebase:
+              - 'src/robinhood_options_mobile/firebase.json'
+              - 'src/robinhood_options_mobile/.firebaserc'
+              - 'src/robinhood_options_mobile/firebase/**'
               - '.github/workflows/cd.yml'
 
   flutter_analyze:
@@ -483,6 +489,7 @@ jobs:
         run: flutter pub get
 
       - name: Cache CocoaPods
+        id: pods_cache
         uses: actions/cache@v5
         with:
           path: src/robinhood_options_mobile/ios/Pods
@@ -490,10 +497,19 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-pods-
 
+      - name: Cache Xcode DerivedData
+        uses: actions/cache@v5
+        with:
+          path: ~/Library/Developer/Xcode/DerivedData
+          key: ${{ runner.os }}-deriveddata-${{ hashFiles('src/robinhood_options_mobile/ios/Podfile.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-deriveddata-
+
       - name: Install CocoaPods
+        if: steps.pods_cache.outputs.cache-hit != 'true'
         run: |
           cd ios
-          pod install
+          pod install --no-repo-update || pod install
 
       - name: Setup iOS Signing
         run: |
@@ -670,8 +686,8 @@ jobs:
 
   deploy_firebase:
     name: Deploy Firebase
-    needs: [analyze_and_test]
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: [changes, analyze_and_test]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && (needs.changes.outputs.flutter == 'true' || needs.changes.outputs.functions == 'true' || needs.changes.outputs.firebase == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     defaults:
@@ -682,15 +698,18 @@ jobs:
         uses: actions/checkout@v5
 
       - name: Install Flutter
+        if: needs.changes.outputs.flutter == 'true' || needs.changes.outputs.firebase == 'true'
         uses: subosito/flutter-action@v2
         with:
           channel: stable
           cache: true
 
       - name: Install Flutter dependencies
+        if: needs.changes.outputs.flutter == 'true' || needs.changes.outputs.firebase == 'true'
         run: flutter pub get
 
       - name: Build web app for Firebase Hosting
+        if: needs.changes.outputs.flutter == 'true' || needs.changes.outputs.firebase == 'true'
         run: flutter build web --release
 
       - name: Authenticate to Google Cloud
@@ -699,6 +718,7 @@ jobs:
           credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_REALIZEALPHA }}
 
       - name: Setup Node.js
+        if: needs.changes.outputs.functions == 'true' || needs.changes.outputs.firebase == 'true'
         uses: actions/setup-node@v5
         with:
           node-version: "22"
@@ -706,11 +726,33 @@ jobs:
           cache-dependency-path: src/robinhood_options_mobile/functions/package-lock.json
 
       - name: Install Firebase Functions dependencies
+        if: needs.changes.outputs.functions == 'true' || needs.changes.outputs.firebase == 'true'
         run: npm ci
         working-directory: src/robinhood_options_mobile/functions
 
       - name: Deploy Firebase resources
-        run: npx --yes firebase-tools deploy --project realizealpha
+        env:
+          FLUTTER_CHANGED: ${{ needs.changes.outputs.flutter }}
+          FUNCTIONS_CHANGED: ${{ needs.changes.outputs.functions }}
+          FIREBASE_CHANGED: ${{ needs.changes.outputs.firebase }}
+        run: |
+          if [ "$FIREBASE_CHANGED" = "true" ]; then
+            npx --yes firebase-tools deploy --project realizealpha
+          else
+            TARGETS=""
+            if [ "$FLUTTER_CHANGED" = "true" ]; then
+              TARGETS="hosting"
+            fi
+            if [ "$FUNCTIONS_CHANGED" = "true" ]; then
+              if [ -n "$TARGETS" ]; then
+                TARGETS="${TARGETS},functions"
+              else
+                TARGETS="functions"
+              fi
+            fi
+            echo "Deploying targeted Firebase resources: --only ${TARGETS}"
+            npx --yes firebase-tools deploy --project realizealpha --only "${TARGETS}"
+          fi
 
   create_release:
     name: Create GitHub Release
