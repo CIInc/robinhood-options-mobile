@@ -89,6 +89,14 @@ def parse_cli_args(argv):
             _args["auto_ideate"] = arg.split("=", 1)[1]
         elif arg.startswith("--model-tiering="):
             _args["model_tiering"] = arg.split("=", 1)[1]
+        elif arg.startswith("--budget-profile="):
+            _args["budget_profile"] = arg.split("=", 1)[1]
+        elif arg.startswith("--weekly-run-limit="):
+            _args["weekly_run_limit"] = int(arg.split("=", 1)[1])
+        elif arg.startswith("--weekly-weight-limit="):
+            _args["weekly_weight_limit"] = float(arg.split("=", 1)[1])
+        elif arg.startswith("--config="):
+            _args["config_file"] = arg.split("=", 1)[1]
         elif arg.startswith("--release-cadence="):
             _args["release_cadence"] = arg.split("=", 1)[1]
         elif arg.startswith("--release-threshold="):
@@ -109,15 +117,56 @@ def parse_cli_args(argv):
     return _args
 
 
+CONFIG_FILE = ".agents/.factory_config.json"
+
+
+def load_factory_config(config_path=None):
+    """Load optional persistent defaults from .agents/.factory_config.json."""
+    path = config_path or CONFIG_FILE
+    if not os.path.exists(path):
+        return {}
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except (OSError, json.JSONDecodeError):
+        return {}
+
+
+def _merge_defaults(params):
+    """Precedence: explicit params > FACTORY_* env vars > .factory_config.json."""
+    merged = {}
+    config_path = params.get("config_file") if isinstance(params, dict) else None
+    merged.update(load_factory_config(config_path))
+    env_map = {
+        "FACTORY_BUDGET_PROFILE": "budget_profile",
+        "FACTORY_WEEKLY_RUN_LIMIT": "weekly_run_limit",
+        "FACTORY_WEEKLY_WEIGHT_LIMIT": "weekly_weight_limit",
+        "FACTORY_MODEL_TIERING": "model_tiering",
+        "FACTORY_AUTO_IDEATE": "auto_ideate",
+        "FACTORY_MAX_PARALLEL": "max_parallel",
+        "FACTORY_MAX_ITERATIONS": "max_iterations",
+    }
+    for env_key, param_key in env_map.items():
+        if env_key in os.environ and os.environ[env_key] != "":
+            merged[param_key] = os.environ[env_key]
+    merged.update(params)
+    return merged
+
+
 def configure(params):
     """Set module-level run parameters. Has no side effects beyond globals."""
     global mode, stages, max_parallel, max_iterations, consecutive_failure_limit
     global focus, auto_ideate, dry_run, release_cadence, release_threshold
     global resume_run, summary_out, model_tiering
+    global budget_profile, weekly_run_limit, weekly_weight_limit
+    global effective_budget_profile, downshifted_for_budget
+    params = _merge_defaults(params or {})
     mode = params.get("mode", "autonomous")
     stages = params.get("stages", "full")
     release_cadence = params.get("release_cadence", "milestone")
     model_tiering = params.get("model_tiering", "auto")
+    budget_profile = params.get("budget_profile", "eco")
     if mode not in ("autonomous", "interactive"):
         raise ValueError("mode must be 'autonomous' or 'interactive'")
     if stages not in ("full", "ideate", "implement-batch", "single"):
@@ -130,11 +179,16 @@ def configure(params):
         )
     if model_tiering not in ("auto", "inherit"):
         raise ValueError("model_tiering must be 'auto' or 'inherit'")
+    if budget_profile not in ("eco", "balanced", "max"):
+        raise ValueError("budget_profile must be 'eco', 'balanced', or 'max'")
 
     max_parallel = _positive_int(params, "max_parallel", 1, maximum=4)
-    max_iterations = _positive_int(
-        params, "max_iterations", 3 if mode == "autonomous" else 1
-    )
+    default_iters = 1 if (mode == "interactive" or budget_profile == "eco") else 3
+    max_iterations = _positive_int(params, "max_iterations", default_iters)
+    weekly_run_limit = _non_negative_int(params, "weekly_run_limit", 0)
+    weekly_weight_limit = _non_negative_float(params, "weekly_weight_limit", 0.0)
+    effective_budget_profile = budget_profile
+    downshifted_for_budget = False
     consecutive_failure_limit = _positive_int(params, "failure_limit", 2)
     focus = params.get("focus", "")
     if not isinstance(focus, str):
@@ -156,9 +210,213 @@ def configure(params):
 
 def role_model(preferred):
     """Return the configured model name for a factory role."""
-    if model_tiering == "inherit":
+    active = globals().get("effective_budget_profile", budget_profile)
+    if model_tiering == "inherit" or active == "max":
         return "inherit"
     return preferred
+
+
+def role_model_for(role, task_size=None):
+    """Return the token-budget-aware model tier for a named factory role.
+
+    Supports both budget profiles and complexity-based auto-tiering:
+    - eco: Ideation/Triage/Reconciler/Lifecycle use 'flash'; Maker uses 'flash'
+      for 'small' tasks and 'inherit' for 'medium'/'large'; Critic uses 'inherit'.
+    - balanced: Ideation, Maker, and Critic use 'inherit'; orchestration uses 'flash'.
+    - max: all roles use 'inherit'.
+    """
+    active = globals().get("effective_budget_profile", budget_profile)
+    if model_tiering == "inherit" or active == "max":
+        return "inherit"
+    normalized = (role or "").strip().lower()
+    size = (task_size or "").strip().lower()
+    if normalized == "critic":
+        return "inherit"
+    if normalized == "maker":
+        if active == "eco" and size == "small":
+            return "flash"
+        return "inherit"
+    if normalized == "ideation":
+        return "flash" if active == "eco" else "inherit"
+    return "flash"
+
+
+def _non_negative_float(params, key, default):
+    value = params.get(key, default)
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+        raise ValueError(f"{key} must be a number >= 0")
+    try:
+        parsed = float(value)
+    except ValueError as exc:
+        raise ValueError(f"{key} must be a number >= 0") from exc
+    if parsed < 0:
+        raise ValueError(f"{key} must be >= 0")
+    return parsed
+
+
+def estimate_run_weight(
+    run_stages=None,
+    parallel_count=None,
+    iterations=None,
+    profile=None,
+    repair_turns=0,
+):
+    """Estimate relative token/credit cost units for a factory run."""
+    stage_name = run_stages or stages
+    base_map = {
+        "ideate": 1.0,
+        "single": 2.0,
+        "full": 2.5,
+        "implement-batch": 3.0,
+    }
+    base = base_map.get(stage_name, 2.0)
+    prof = profile or globals().get("effective_budget_profile", budget_profile)
+    prof_mult = {"eco": 0.6, "balanced": 1.0, "max": 1.5}.get(prof, 1.0)
+    p = max(1, parallel_count if parallel_count is not None else max_parallel)
+    iters = max(1, iterations if iterations is not None else max_iterations)
+    return round((base * p * iters * prof_mult) + (0.5 * max(0, repair_turns)), 2)
+
+
+def _recent_non_dry_runs(metrics_file=None, days=7, now=None):
+    path = metrics_file or METRICS_FILE
+    if not os.path.exists(path):
+        return []
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, json.JSONDecodeError):
+        return []
+    runs = data.get("runs", []) if isinstance(data, dict) else []
+    ref = now or datetime.now(timezone.utc)
+    cutoff = ref.timestamp() - (days * 86400)
+    recent = []
+    for run in runs:
+        if not isinstance(run, dict) or run.get("dry_run"):
+            continue
+        ts = run.get("timestamp")
+        if not isinstance(ts, str):
+            continue
+        try:
+            dt = datetime.fromisoformat(ts.replace("Z", "+00:00"))
+        except ValueError:
+            continue
+        if dt.timestamp() >= cutoff:
+            recent.append(run)
+    return recent
+
+
+def count_recent_runs(metrics_file=None, days=7, now=None):
+    """Count non-dry-run factory executions in the rolling [days]-day window."""
+    return len(_recent_non_dry_runs(metrics_file=metrics_file, days=days, now=now))
+
+
+def sum_recent_weights(metrics_file=None, days=7, now=None):
+    """Sum estimated cost units across non-dry-run runs in the last [days] days."""
+    total = 0.0
+    for run in _recent_non_dry_runs(metrics_file=metrics_file, days=days, now=now):
+        weight = run.get("estimated_cost_units")
+        if isinstance(weight, (int, float)):
+            total += float(weight)
+        else:
+            total += estimate_run_weight(
+                run_stages=run.get("stages", "full"),
+                parallel_count=run.get("max_parallel", 1),
+                iterations=run.get("iterations_completed", 1),
+                profile=run.get("budget_profile", "balanced"),
+            )
+    return round(total, 2)
+
+
+def resolve_effective_budget_profile(
+    metrics_file=None,
+    profile=None,
+    run_limit=None,
+    weight_limit=None,
+    days=7,
+    now=None,
+):
+    """Compute adaptive downshift status from rolling 7-day usage.
+
+    Returns dict with: allowed, effective_profile, downshifted, used_runs,
+    run_limit, used_weight, weight_limit, utilization_pct.
+    """
+    base_profile = profile or budget_profile
+    active_run_limit = weekly_run_limit if run_limit is None else run_limit
+    active_weight_limit = (
+        weekly_weight_limit if weight_limit is None else weight_limit
+    )
+    used_runs = count_recent_runs(metrics_file=metrics_file, days=days, now=now)
+    used_weight = sum_recent_weights(metrics_file=metrics_file, days=days, now=now)
+
+    ratios = []
+    if active_run_limit > 0:
+        ratios.append(used_runs / active_run_limit)
+    if active_weight_limit > 0:
+        ratios.append(used_weight / active_weight_limit)
+    max_ratio = max(ratios) if ratios else 0.0
+
+    allowed = max_ratio < 1.0
+    downshifted = allowed and max_ratio >= 0.6 and base_profile != "eco"
+    effective = "eco" if downshifted else base_profile
+    return {
+        "allowed": allowed,
+        "effective_profile": effective,
+        "downshifted": downshifted,
+        "used_runs": used_runs,
+        "run_limit": active_run_limit,
+        "used_weight": used_weight,
+        "weight_limit": active_weight_limit,
+        "utilization_pct": round(max_ratio * 100.0, 1) if ratios else 0.0,
+    }
+
+
+def format_budget_preflight(status):
+    """Build a compact 3-line pre-flight budget & model-tier estimate."""
+    eff = status["effective_profile"]
+    ds = " (auto-downshifted)" if status.get("downshifted") else ""
+    est = estimate_run_weight(profile=eff)
+    role_map = (
+        f"ideation={role_model_for('ideation')}, triage={role_model_for('triage')}, "
+        f"maker={role_model_for('maker')}, critic={role_model_for('critic')}, "
+        f"reconciler={role_model_for('reconciler')}"
+    )
+    run_part = (
+        f"{status['used_runs']}/{status['run_limit']} runs"
+        if status["run_limit"] > 0
+        else f"{status['used_runs']} runs (no cap)"
+    )
+    wt_part = (
+        f"{status['used_weight']}/{status['weight_limit']} units"
+        if status["weight_limit"] > 0
+        else f"{status['used_weight']} units (no cap)"
+    )
+    return (
+        f"Budget pre-flight: profile={eff}{ds}, est_cost={est} units\n"
+        f"  Roles: {role_map}\n"
+        f"  Rolling 7d: {run_part} | {wt_part} ({status['utilization_pct']}% used)"
+    )
+
+
+def _non_negative_int(params, key, default):
+    value = params.get(key, default)
+    if isinstance(value, bool) or not isinstance(value, (int, str)):
+        raise ValueError(f"{key} must be an integer >= 0")
+    try:
+        parsed = int(value)
+    except ValueError as exc:
+        raise ValueError(f"{key} must be an integer >= 0") from exc
+    if parsed < 0:
+        raise ValueError(f"{key} must be >= 0")
+    return parsed
+
+
+def check_weekly_run_budget(metrics_file=None, limit=None, days=7, now=None):
+    """Return (allowed, used_count, active_limit) for the rolling weekly cap."""
+    active_limit = weekly_run_limit if limit is None else limit
+    used = count_recent_runs(metrics_file=metrics_file, days=days, now=now)
+    if active_limit <= 0:
+        return True, used, active_limit
+    return used < active_limit, used, active_limit
 
 
 def _parse_auto_ideate(value):
@@ -450,6 +708,197 @@ def categorize_release_items(task_titles: list) -> dict:
     return {k: v for k, v in categories.items() if v}
 
 
+# -----------------------------------------------------------------------------
+# Efficiency & Safety Helpers (Upgrades 1-5)
+# -----------------------------------------------------------------------------
+def check_branch_freshness(base_ref="origin/main"):
+    """Return (is_fresh, commits_behind) by checking git rev-list HEAD..base_ref."""
+    try:
+        res = subprocess.run(
+            ["git", "rev-list", "--count", f"HEAD..{base_ref}"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+        if res.returncode != 0:
+            return True, 0
+        behind = int((res.stdout or "0").strip() or "0")
+        return behind == 0, behind
+    except Exception:
+        return True, 0
+
+
+def check_open_pr_file_overlap(target_files, open_prs=None):
+    """Return list of {'pr': number, 'title': title, 'overlapping_files': [...]}.
+
+    When open_prs is None, queries `gh pr list --state open --json number,title,files`.
+    Fails open (returns []) when gh is unavailable/offline.
+    """
+    normalized_targets = {os.path.normpath(f) for f in (target_files or []) if f}
+    if not normalized_targets:
+        return []
+    prs = open_prs
+    if prs is None:
+        try:
+            res = subprocess.run(
+                [
+                    "gh", "pr", "list", "--state", "open",
+                    "--json", "number,title,files",
+                ],
+                capture_output=True,
+                text=True,
+                timeout=15,
+                check=False,
+            )
+            if res.returncode != 0:
+                return []
+            prs = json.loads(res.stdout or "[]")
+        except Exception:
+            return []
+
+    overlaps = []
+    for pr in prs or []:
+        pr_files = {
+            os.path.normpath(f.get("path", "") if isinstance(f, dict) else str(f))
+            for f in (pr.get("files") or [])
+        }
+        shared = sorted(normalized_targets.intersection(pr_files))
+        if shared:
+            overlaps.append({
+                "pr": pr.get("number"),
+                "title": pr.get("title", ""),
+                "overlapping_files": shared,
+            })
+    return overlaps
+
+
+def build_applicable_invariants(target_files, require_visual_validation=False):
+    """Return a scoped list of AGENTS.md invariants relevant to target_files."""
+    invariants = [
+        "1. Zero Plaintext Credentials (SecureTokenStorage exclusively; never SharedPreferences/Firestore)",
+    ]
+    paths = [p.replace("\\", "/") for p in (target_files or [])]
+    touches_functions = any("functions/" in p for p in paths)
+    touches_widgets = any("/widgets/" in p or p.endswith("_widget.dart") for p in paths)
+    touches_trading = any(
+        any(k in p for k in ("agentic", "trade_", "order", "paper_trading", "risk_", "brokerage"))
+        for p in paths
+    )
+    touches_feature_flags = any("feature_access" in p or "beta_labs" in p or "remote_config" in p for p in paths)
+    touches_rules = any(p.endswith("firestore.rules") for p in paths)
+
+    if touches_feature_flags:
+        invariants.append("2. FeatureAccessService precedence respected (kill switch -> per-user -> adminOnly/beta/public)")
+    if touches_trading:
+        invariants.append("3. Trading safeguards: live-quote BUY guard (>3%), Paper TP/SL isolation, RiskCircuitBreakerService, authoritative sizing")
+    if touches_widgets or touches_trading:
+        invariants.append("4. Balance masking (AccountStore.showBalances) and signed long/short P&L privacy")
+    if touches_functions:
+        invariants.append("5. Cloud Functions auth/input validation and O(1) auxiliary space in indicator/backtest loops")
+    if touches_rules:
+        invariants.append("5b. Firestore rules must be authored/reviewed via firestore-rules-author")
+    if touches_widgets or require_visual_validation:
+        invariants.append("6. UI accessibility (Semantics labels) and 320px responsive layout without RenderFlex overflow")
+        invariants.append("7. Running-app visual validation with sanitized Demo Mode screenshots")
+    invariants.append("8. Zero compile errors, strict model types, and passing focused tests")
+    return invariants
+
+
+def build_critic_diff_prompt(
+    title,
+    criteria,
+    target_files,
+    diff_text="",
+    require_visual_validation=False,
+    max_diff_chars=12000,
+):
+    """Build a token-efficient, diff-only Adversarial Critic prompt."""
+    scoped = build_applicable_invariants(target_files, require_visual_validation)
+    inv_block = "\n".join(f"- {item}" for item in scoped)
+    bounded_diff = (diff_text or "").strip()
+    truncated_note = ""
+    if len(bounded_diff) > max_diff_chars:
+        bounded_diff = bounded_diff[:max_diff_chars]
+        truncated_note = f"\n[diff truncated at {max_diff_chars} chars — inspect specific files only if needed]"
+    diff_section = (
+        f"\n```diff\n{bounded_diff}\n```{truncated_note}\n"
+        if bounded_diff
+        else "\n(Run `git diff -- " + " ".join(target_files or []) + "` to inspect changes; do not re-read unrelated full files.)\n"
+    )
+    return (
+        f"You are an adversarial QA and Security Auditor for RealizeAlpha.\n"
+        f"Audit ONLY the diff below for task '{title}' (avoid re-reading full multi-thousand-line files).\n\n"
+        f"Acceptance Criteria:\n{json.dumps(criteria, indent=2)}\n\n"
+        f"Scoped Safety Invariants:\n{inv_block}\n"
+        f"{diff_section}\n"
+        "Return a structured CriticAuditVerdict JSON with approved, invariants, blocking_issues, and audit_notes."
+    )
+
+
+def filter_stale_context(
+    digest,
+    closed_issue_titles=None,
+    max_age_days=14,
+    now=None,
+):
+    """Drop stale developer_brief items and topics matching closed GitHub issues."""
+    if not isinstance(digest, dict):
+        return {}
+    ref = now or datetime.now(timezone.utc)
+    cutoff = ref.timestamp() - (max_age_days * 86400)
+    closed = [str(t) for t in (closed_issue_titles or []) if t]
+
+    cleaned = dict(digest)
+    brief = digest.get("developer_brief")
+    if isinstance(brief, dict):
+        brief_date_str = brief.get("brief_date")
+        is_stale_brief = False
+        if isinstance(brief_date_str, str) and brief_date_str:
+            try:
+                bdt = datetime.fromisoformat(brief_date_str.replace("Z", "+00:00"))
+                if bdt.tzinfo is None:
+                    bdt = bdt.replace(tzinfo=timezone.utc)
+                is_stale_brief = bdt.timestamp() < cutoff
+            except ValueError:
+                is_stale_brief = False
+
+        if is_stale_brief:
+            cleaned.pop("developer_brief", None)
+        else:
+            topics = brief.get("topics", [])
+            kept = []
+            for topic in topics if isinstance(topics, list) else []:
+                t_title = str(topic.get("topic", ""))
+                dup = any(compute_token_similarity(t_title, ct) >= 0.6 for ct in closed)
+                if not dup:
+                    kept.append(topic)
+            updated_brief = dict(brief)
+            updated_brief["topics"] = kept
+            cleaned["developer_brief"] = updated_brief
+    return cleaned
+
+
+def classify_failure_reason(issues):
+    """Classify failure issue text into a deterministic taxonomy bucket."""
+    joined = " ".join(str(i) for i in (issues or [])).lower()
+    if any(k in joined for k in ("renderflex", "overflow")):
+        return "widget_overflow"
+    if any(k in joined for k in ("dart format", "formatting")):
+        return "format"
+    if any(k in joined for k in ("dart analyze", "eslint", "tsc", "undefined_getter", "compile")):
+        return "analyze"
+    if any(k in joined for k in ("flutter test", "npm test", "test failed", "assertion")):
+        return "unit_test"
+    if any(k in joined for k in ("screenshot", "visual_validation", "simulator", "no runtime")):
+        return "ui_missing_runtime"
+    if any(k in joined for k in ("closed without merging", "rejected")):
+        return "pr_rejected"
+    if any(k in joined for k in ("invariant", "credential", "plaintext", "masking", "security", "critic")):
+        return "critic_invariant"
+    return "other"
+
+
 def load_external_context():
     """Load and sanitize staged external context (telemetry, user feedback, chat briefs, market calendar)."""
     context_dir = ".agents/context"
@@ -486,7 +935,7 @@ def load_external_context():
             except Exception as e:
                 log(f"Warning: Failed reading context file {target}: {e}")
 
-    return digest
+    return filter_stale_context(digest)
 
 
 def infer_test_files(target_files):
@@ -980,13 +1429,37 @@ def verify_maker_outputs(
 # Main Async Pipeline
 # -----------------------------------------------------------------------------
 async def run_pipeline():
+    global effective_budget_profile, downshifted_for_budget, max_iterations
     start_time = time.time()
     log(
         f"Starting Software Factory pipeline: mode={mode}, stages={stages}, "
         f"max_parallel={max_parallel}, max_iterations={max_iterations}, "
         f"auto_ideate={auto_ideate}, model_tiering={model_tiering}, "
+        f"budget_profile={budget_profile}, weekly_run_limit={weekly_run_limit}, "
         f"dry_run={dry_run}, resume={resume_run}, focus='{focus}'"
     )
+
+    budget_status = resolve_effective_budget_profile()
+    effective_budget_profile = budget_status["effective_profile"]
+    downshifted_for_budget = budget_status["downshifted"]
+    if downshifted_for_budget:
+        max_iterations = 1
+    log(format_budget_preflight(budget_status))
+    if not _AGENTS_STUBBED:
+        is_fresh, behind = check_branch_freshness()
+        if not is_fresh:
+            log(
+                f"Branch hygiene warning: HEAD is {behind} commit(s) behind "
+                "origin/main. Consider rebasing/pulling before Maker runs."
+            )
+
+    if not dry_run and not budget_status["allowed"]:
+        log(
+            "Weekly budget guard reached "
+            f"({budget_status['utilization_pct']}% of rolling 7-day cap). "
+            "Skipping agent execution to preserve remaining weekly budget/credits."
+        )
+        return
 
     persisted = load_run_state() if os.path.exists(STATE_FILE) else None
     if persisted:
@@ -1007,6 +1480,7 @@ async def run_pipeline():
     total_items_attempted = 0
     total_items_completed = 0
     total_items_failed = 0
+    failure_reason_counts = {}
     circuit_breaker_tripped = False
     if not dry_run:
         save_run_state(state)
@@ -1062,7 +1536,7 @@ External Context & Horizon Rules:
 If dry_run is enabled, output candidates without modifying files or creating issues.
 """,
             role="Ideation Specialist",
-            model=role_model("inherit"),
+            model=role_model_for("ideation"),
         )
 
         context_snippet = json.dumps(ext_context, indent=2)[:2000] if ext_context else "None"
@@ -1159,7 +1633,7 @@ Return your plan as JSON matching the schema with:
         triage_agent = agent(
             prompt="You are a senior software architect specializing in repository triage and task decomposition.",
             role="Triage Architect",
-            model=role_model("flash"),
+            model=role_model_for("triage"),
         )
         plan = await triage_agent(triage_prompt, triage_schema)
         del triage_agent
@@ -1323,7 +1797,10 @@ Instructions:
 """,
                 "role": f"Maker: {title[:24]}",
                 "workspace": workspace_mode,
-                "model": role_model("inherit"),
+                "model": role_model_for(
+                    "maker",
+                    task_size=task.get("size") or task.get("complexity"),
+                ),
             }
             if specialist:
                 maker_kwargs["type_name"] = specialist
@@ -1442,29 +1919,32 @@ Instructions:
                     run_commands=run_host_cmds,
                 )
 
+                # Capture bounded diff for token-efficient diff-only Critic audit.
+                diff_text = ""
+                if not _AGENTS_STUBBED and targets:
+                    try:
+                        dres = subprocess.run(
+                            ["git", "diff", "--", *targets],
+                            capture_output=True,
+                            text=True,
+                            timeout=15,
+                            check=False,
+                        )
+                        if dres.returncode == 0:
+                            diff_text = dres.stdout or ""
+                    except Exception:
+                        diff_text = ""
+
                 critic = agent(
-                    prompt=f"""
-You are an adversarial QA and Security Auditor for RealizeAlpha.
-Inspect the changes via `{diff_scope}` created for task '{title}'.
-Verify against the acceptance criteria:
-{json.dumps(criteria, indent=2)}
-
-Audit strictly against RealizeAlpha's 7 Core Safety Invariants and the
-additional visual-evidence check:
-1. Zero Plaintext Credentials (SecureTokenStorage exclusively)
-2. FeatureAccessService hierarchy respected
-3. Live-quote BUY guard (>3% deviation) and Paper TP/SL exit isolation
-4. Balance masking across charts/widgets
-5. Cloud Functions auth checks and O(1) indicator space
-6. UI accessibility (Semantics labels) and 320px responsive layout
-7. For UI changes, verify the launched app, changed-flow screenshots, and UX
-   review supplied by the Maker; for non-UI changes, confirm this is not applicable.
-8. Clean compile and strict type safety
-
-Output an approval decision, per-invariant boolean verification, and any blocking issues found.
-""",
+                    prompt=build_critic_diff_prompt(
+                        title=title,
+                        criteria=criteria,
+                        target_files=targets,
+                        diff_text=diff_text,
+                        require_visual_validation=require_visual_validation,
+                    ),
                     role=f"Critic: {title[:24]}",
-                    model=role_model("inherit"),
+                    model=role_model_for("critic"),
                 )
                 critic_result = await critic(
                     "Review the changes and return your structured audit verdict.",
@@ -1563,6 +2043,15 @@ Output an approval decision, per-invariant boolean verification, and any blockin
                     state["completed_tasks"].append(issue_id)
             else:
                 total_items_failed += 1
+                critic_blockers = (
+                    (res.get("critic_result") or {}).get("blocking_issues")
+                    if isinstance(res.get("critic_result"), dict)
+                    else []
+                )
+                reason_key = classify_failure_reason(critic_blockers)
+                failure_reason_counts[reason_key] = (
+                    failure_reason_counts.get(reason_key, 0) + 1
+                )
                 if issue_id and issue_id not in state["failed_tasks"]:
                     state["failed_tasks"].append(issue_id)
 
@@ -1624,7 +2113,7 @@ Given the verified implementations, update:
 4. Run `dart format .` and verify formatting.
 """,
                 role="Docs & Roadmap Reconciler",
-                model=role_model("flash"),
+                model=role_model_for("reconciler"),
             )
 
             reconcile_result = await reconciler(
@@ -1657,7 +2146,7 @@ factory pauses here and verifies that all pending PRs are merged (or handles
 closed-unmerged rejections) before continuing on its next autonomous invocation.
 """,
                     role="Lifecycle Manager",
-                    model=role_model("flash"),
+                    model=role_model_for("lifecycle"),
                 )
                 lifecycle_result = await lifecycle(
                     f"Create feature PRs for verified items: {json.dumps(approved_results, indent=2)}",
@@ -1724,6 +2213,15 @@ closed-unmerged rejections) before continuing on its next autonomous invocation.
         "stages": stages,
         "dry_run": dry_run,
         "focus": focus,
+        "budget_profile": effective_budget_profile,
+        "requested_budget_profile": budget_profile,
+        "downshifted_for_budget": downshifted_for_budget,
+        "weekly_run_limit": weekly_run_limit,
+        "weekly_weight_limit": weekly_weight_limit,
+        "estimated_cost_units": estimate_run_weight(
+            iterations=max(1, iteration),
+            profile=effective_budget_profile,
+        ),
         "release_cadence": release_cadence,
         "release_threshold": release_threshold,
         "duration_seconds": duration_sec,
@@ -1731,6 +2229,7 @@ closed-unmerged rejections) before continuing on its next autonomous invocation.
         "items_attempted": total_items_attempted,
         "items_completed": total_items_completed,
         "items_failed": total_items_failed,
+        "failure_reasons": failure_reason_counts,
         "circuit_breaker_tripped": circuit_breaker_tripped
     }
     if dry_run:

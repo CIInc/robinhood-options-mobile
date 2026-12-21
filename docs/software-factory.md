@@ -57,6 +57,7 @@ Use these copy-pasteable slash command invocations or the `./scripts/factory.sh`
 | Developer Scenario | Slash Command Invocation | Developer CLI (`scripts/factory.sh`) | Description |
 |---|---|---|---|
 | **Agent-Runtime Autonomous Loop** | `/software-factory mode="autonomous" stages="full" max_iterations=3` | — | Runs the agent-backed loop only in a host that injects the `agent` runtime. |
+| **Budget-Capped Run (Weekly Limit)** | `/software-factory mode="autonomous" budget_profile="eco" weekly_run_limit=5` | `./scripts/factory.sh run "<focus>" 1 --budget-profile=eco --weekly-run-limit=5` | Enforces `eco` model routing and stops cleanly with zero agent calls once 5 non-dry-run runs occurred in the last 7 days. |
 | **Local CLI Smoke Run** | — | `./scripts/factory.sh run "<focus>" 3` | Standalone CLI uses stub agents; it does not ideate, implement, critique, commit, create PRs, or close issues. |
 | **Release Readiness Threshold** | `/software-factory release_cadence="milestone" release_threshold=3` | — | Recommends release preparation after verified feature PRs merge and the threshold is met; GitHub milestone completion is not evaluated. |
 | **Simulation / Dry-Run** | `/software-factory dry_run=true stages="full"` | `./scripts/factory.sh dry-run "<focus>"` | Simulates a cycle without writing files, state, metrics, or commits (full output requires `run_workflow`). |
@@ -99,11 +100,91 @@ call_tool("run_workflow",
 
 | Capability | Enforcement |
 |---|---|
-| Companion-test path heuristic, task-plan shape/count/path-overlap validation, config validation (`auto_ideate="when_empty"`, `model_tiering`), unfinished-run auto-resume (`--fresh` override), PR merge/rejection gate + `main` fast-forward sync, pre-flight Flutter runtime detection, host-side `verify_maker_outputs` (screenshot existence, format/analyze/tests), unexpected-file rollback, run-state atomic persistence, metrics summary, sticky PR comment / webhook formatting, changelog prefix categorization | **Deterministic code** (`factory_pipeline.py`, `metrics_summary.py`), helper-tested |
+| Companion-test path heuristic, task-plan shape/count/path-overlap validation, config validation (`auto_ideate="when_empty"`, `model_tiering`, `budget_profile`, `weekly_run_limit`), rolling 7-day credit guard, unfinished-run auto-resume (`--fresh` override), PR merge/rejection gate + `main` fast-forward sync, pre-flight Flutter runtime detection, host-side `verify_maker_outputs` (screenshot existence, format/analyze/tests), unexpected-file rollback, run-state atomic persistence, metrics summary (including `Runs (Last 7 Days)`), sticky PR comment / webhook formatting, changelog prefix categorization | **Deterministic code** (`factory_pipeline.py`, `metrics_summary.py`), helper-tested |
 | Context schema/PII validation at ingestion and in CI, Python syntax, roadmap bounds, plaintext-token scan, no committed live context | **Deterministic code + CI** (`factory_pipeline.py`, `validate_context.py`, `software-factory-verify.yml`) |
 | Dart formatting/analyzer and impacted Flutter tests (or full suite on manual opt-in); Cloud Functions lint/build/tests | **CI** (`software-factory-verify.yml`) |
 | Ideation, rubric scoring, deduplication judgment, file selection, running-app Demo/Paper screenshots, release grouping & version bump | **Agent-guided** under an injected `run_workflow` host |
 | Model fallback on quota exhaustion, release blackout around macro events | **Manual / planned** — not automated today |
+
+---
+
+## 1.3 Token Budget & AI Vendor Tiering
+
+The factory supports vendor-neutral **budget profiles** and an optional **rolling 7-day run cap** (`--budget-profile=` / `--weekly-run-limit=`) so teams can manage weekly credit or quota allowances across AI providers without weakening safety invariants:
+
+| Profile | `Ideation` | `Triage` / `Reconciler` / `Lifecycle` | `Maker` / `Critic` | Default `max_iterations` |
+|---|---|---|---|---|
+| **`eco` (default)** | `flash` | `flash` | `inherit` | `1` |
+| **`balanced`** | `inherit` | `flash` | `inherit` | `3` (`autonomous`) / `1` (`interactive`) |
+| **`max`** | `inherit` | `inherit` | `inherit` | `3` (`autonomous`) / `1` (`interactive`) |
+
+- Setting `model_tiering="inherit"` overrides any profile and forces all roles onto the active session model.
+- Setting `weekly_run_limit=<N>` (`N > 0`) stops new runs cleanly with **zero agent calls** once `.agents/.factory_metrics.json` records `N` non-dry-run executions in the last 7 days. View rolling usage with `./scripts/factory.sh metrics` (or `factory_pipeline.py --metrics`).
+
+### How to Configure It
+
+**1. Slash command (interactive or autonomous):**
+```text
+/software-factory mode="autonomous" budget_profile="eco" weekly_run_limit=5 max_iterations=1 focus="options"
+```
+
+**2. `run_workflow` script arguments:**
+```python
+call_tool("run_workflow",
+  ScriptPath=".github/skills/software-factory/scripts/factory_pipeline.py",
+  Description="Budget-capped software factory run",
+  Args={
+    "mode": "autonomous",
+    "budget_profile": "eco",      # "eco" | "balanced" | "max"
+    "weekly_run_limit": 5,        # 0 = unlimited; rolling 7-day cap
+    "max_iterations": 1,
+    "focus": "options"
+  }
+)
+```
+
+**3. Developer CLI (`scripts/factory.sh`) & direct Python invocation:**
+```bash
+# Run with eco profile and a rolling 7-day cap of 5 runs
+./scripts/factory.sh run "options" 1 --budget-profile=eco --weekly-run-limit=5
+
+# Preview / dry-run without counting against the weekly limit
+python3 .github/skills/software-factory/scripts/factory_pipeline.py \
+  --dry-run --budget-profile=eco --weekly-run-limit=5
+
+# Check how many runs have been used in the last 7 days
+./scripts/factory.sh metrics
+```
+
+> **Persistent local config (`.agents/.factory_config.json`):** Create this gitignored file to set defaults once (precedence: explicit args > `FACTORY_*` env vars > `.agents/.factory_config.json` > built-in defaults):
+> ```json
+> {
+>   "budget_profile": "eco",
+>   "weekly_run_limit": 5,
+>   "weekly_weight_limit": 12.0,
+>   "max_parallel": 1
+> }
+> ```
+>
+> **Automatic safeguards built in:**
+> - **Complexity-based Maker tiering:** In `eco` mode, `Maker` automatically uses `flash` for `small` tasks and `inherit` for `medium`/`large` tasks (`Critic` always stays on `inherit`).
+> - **Adaptive downshift:** At `>= 60%` of either `weekly_run_limit` or `weekly_weight_limit`, the factory automatically steps down to `eco` (`max_iterations=1`). At `100%`, it pauses cleanly with **zero agent calls**.
+> - **Weighted cost units:** Each run records `estimated_cost_units` (based on stage, `max_parallel`, iterations, and profile multiplier) and surfaces `Cost Units (Last 7 Days)` in `./scripts/factory.sh metrics`.
+> - **Pre-flight estimate:** Before invoking agents, `factory_pipeline.py` prints a 3-line budget estimate showing effective profile, per-role model tiers, estimated cost units, and rolling 7-day usage.
+- **Branch freshness & open-PR overlap check:** `check_branch_freshness()` warns when `HEAD` is behind `origin/main`, and `check_open_pr_file_overlap()` detects target files already touched by open PRs.
+- **Scoped invariants & diff-only Critic:** `build_applicable_invariants()` selects only the `AGENTS.md` invariants relevant to a task's files, and `build_critic_diff_prompt()` feeds a bounded `git diff` (12,000-char cap) so the Critic avoids re-reading full multi-thousand-line files.
+- **Stale context & closed-issue dedup:** `filter_stale_context()` drops `developer_brief.json` entries older than 14 days and topics matching closed GitHub issues.
+- **Failure-mode taxonomy:** `classify_failure_reason()` buckets failures (`widget_overflow`, `format`, `analyze`, `unit_test`, `ui_missing_runtime`, `pr_rejected`, `critic_invariant`, `other`) and renders a breakdown table in `metrics_summary.py`.
+- **Weekly digest workflow:** `.github/workflows/software-factory-weekly-digest.yml` runs every Monday (`0 13 * * 1`, zero LLM calls) to publish rolling 7-day metrics, cost units, open PRs awaiting review, and optional Slack/Teams/Discord notifications.
+
+### AI Vendor-Specific Options
+
+| AI Vendor / Plan Style | Fast Tier (`flash`) Mapping | High-Reasoning Tier (`inherit`) Mapping | Recommended Configuration |
+|---|---|---|---|
+| **Google AI / Gemini** | Fast tier (`flash` / `flash-lite`) | Pro / active session model | `budget_profile="eco"`, `weekly_run_limit=5` |
+| **Anthropic / Claude** | Haiku / fast tier (host-mapped) | Sonnet / Opus | `budget_profile="eco"`, `max_iterations=1` |
+| **OpenAI / Codex** | Mini / fast tier (host-mapped) | Reasoning / flagship | `budget_profile="balanced"` or `"eco"`, `weekly_run_limit` |
+| **Local / Unlimited / BYOK** | Active model | Active model | `budget_profile="max"` or `model_tiering="inherit"` |
 
 ---
 
@@ -162,8 +243,8 @@ sequenceDiagram
         Note over SF,Git: Phase 4 & 5: Reconciliation & Pull Request Lifecycle
         SF->>Sync: Reconcile docs/, CHANGELOG.md & ROADMAP.md [x] on feature branch
         Sync-->>SF: Branch ready (main stays unchecked until PR merge)
-        SF->>Git: Commit and push feature branch; open PR with "Closes #num"
-        Git-->>Dev: Pause with PR URL; human review & merge is the sole approval gate
+        SF->>Git: Commit and push feature branch, open PR with Closes #num
+        Git-->>Dev: Pause with PR URL (human review & merge is the sole approval gate)
 
         Note over SF,Dev: Phase 6: Resume Sync & Separate Release Workflow
         Dev-->>SF: Next autonomous invocation (after PR merged or closed)

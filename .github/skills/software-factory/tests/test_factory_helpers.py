@@ -581,17 +581,233 @@ class WorkflowHardeningImprovementsTest(unittest.TestCase):
     def test_auto_ideate_and_model_tiering_defaults_and_validation(self):
         self.assertEqual(fp.auto_ideate, "when_empty")
         self.assertEqual(fp.model_tiering, "auto")
+        self.assertEqual(fp.budget_profile, "eco")
+        self.assertEqual(fp.max_iterations, 1)
+        self.assertEqual(fp.weekly_run_limit, 0)
         self.assertEqual(fp.role_model("flash"), "flash")
         self.assertEqual(fp.role_model("inherit"), "inherit")
 
-        fp.configure({"auto_ideate": "when_empty", "model_tiering": "inherit"})
-        self.assertEqual(fp.auto_ideate, "when_empty")
+        # eco profile keeps only maker and critic on inherit
+        self.assertEqual(fp.role_model_for("ideation"), "flash")
+        self.assertEqual(fp.role_model_for("triage"), "flash")
+        self.assertEqual(fp.role_model_for("reconciler"), "flash")
+        self.assertEqual(fp.role_model_for("lifecycle"), "flash")
+        self.assertEqual(fp.role_model_for("maker"), "inherit")
+        self.assertEqual(fp.role_model_for("critic"), "inherit")
+
+        # balanced restores ideation to inherit and default 3 autonomous iterations
+        fp.configure({"budget_profile": "balanced"})
+        self.assertEqual(fp.max_iterations, 3)
+        self.assertEqual(fp.role_model_for("ideation"), "inherit")
+        self.assertEqual(fp.role_model_for("triage"), "flash")
+        self.assertEqual(fp.role_model_for("maker"), "inherit")
+
+        # max uses inherit across all roles
+        fp.configure({"budget_profile": "max"})
+        self.assertEqual(fp.role_model_for("triage"), "inherit")
+        self.assertEqual(fp.role_model_for("reconciler"), "inherit")
+
+        # model_tiering=inherit overrides eco
+        fp.configure({"budget_profile": "eco", "model_tiering": "inherit"})
         self.assertEqual(fp.role_model("flash"), "inherit")
+        self.assertEqual(fp.role_model_for("triage"), "inherit")
 
         with self.assertRaisesRegex(ValueError, "auto_ideate"):
             fp.configure({"auto_ideate": "sometimes"})
         with self.assertRaisesRegex(ValueError, "model_tiering"):
             fp.configure({"model_tiering": "turbo"})
+        with self.assertRaisesRegex(ValueError, "budget_profile"):
+            fp.configure({"budget_profile": "ultra"})
+        with self.assertRaisesRegex(ValueError, "weekly_run_limit"):
+            fp.configure({"weekly_run_limit": -1})
+
+    def test_weekly_run_budget_counts_only_recent_non_dry_runs(self):
+        from datetime import datetime, timedelta, timezone
+        now = datetime(2026, 12, 19, 12, 0, tzinfo=timezone.utc)
+        metrics = {
+            "runs": [
+                {"timestamp": (now - timedelta(days=1)).isoformat(), "dry_run": False},
+                {"timestamp": (now - timedelta(days=3)).isoformat(), "dry_run": False},
+                {"timestamp": (now - timedelta(days=2)).isoformat(), "dry_run": True},
+                {"timestamp": (now - timedelta(days=10)).isoformat(), "dry_run": False},
+            ]
+        }
+        with tempfile.TemporaryDirectory() as tmpdir:
+            metrics_path = os.path.join(tmpdir, "metrics.json")
+            with open(metrics_path, "w", encoding="utf-8") as f:
+                json.dump(metrics, f)
+
+            allowed, used, limit = fp.check_weekly_run_budget(
+                metrics_file=metrics_path, limit=2, now=now
+            )
+            self.assertFalse(allowed)
+            self.assertEqual(used, 2)
+            self.assertEqual(limit, 2)
+
+            allowed3, used3, _ = fp.check_weekly_run_budget(
+                metrics_file=metrics_path, limit=3, now=now
+            )
+            self.assertTrue(allowed3)
+            self.assertEqual(used3, 2)
+
+    def test_persistent_config_and_env_precedence(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            cfg_path = os.path.join(tmpdir, "factory_config.json")
+            with open(cfg_path, "w", encoding="utf-8") as f:
+                json.dump({
+                    "budget_profile": "balanced",
+                    "weekly_run_limit": 7,
+                    "weekly_weight_limit": 12.5,
+                }, f)
+
+            with patch.dict(os.environ, {"FACTORY_WEEKLY_RUN_LIMIT": "4"}, clear=False):
+                fp.configure({"config_file": cfg_path, "budget_profile": "eco"})
+                self.assertEqual(fp.budget_profile, "eco")          # explicit wins
+                self.assertEqual(fp.weekly_run_limit, 4)            # env beats config
+                self.assertEqual(fp.weekly_weight_limit, 12.5)      # config fallback
+
+    def test_complexity_auto_tiering_and_adaptive_downshift_and_weights(self):
+        from datetime import datetime, timedelta, timezone
+        fp.configure({"budget_profile": "eco"})
+        self.assertEqual(fp.role_model_for("maker", task_size="small"), "flash")
+        self.assertEqual(fp.role_model_for("maker", task_size="medium"), "inherit")
+        self.assertEqual(fp.role_model_for("maker", task_size="large"), "inherit")
+        self.assertEqual(fp.role_model_for("critic", task_size="small"), "inherit")
+
+        # Weighted run cost units
+        w_eco = fp.estimate_run_weight("single", 1, 1, "eco", repair_turns=0)
+        w_par = fp.estimate_run_weight("implement-batch", 2, 1, "max", repair_turns=2)
+        self.assertLess(w_eco, w_par)
+
+        now = datetime(2026, 12, 19, 12, 0, tzinfo=timezone.utc)
+        metrics = {
+            "runs": [
+                {
+                    "timestamp": (now - timedelta(days=1)).isoformat(),
+                    "dry_run": False,
+                    "estimated_cost_units": 3.5,
+                },
+                {
+                    "timestamp": (now - timedelta(days=2)).isoformat(),
+                    "dry_run": False,
+                    "estimated_cost_units": 3.5,
+                },
+            ]
+        }
+        with tempfile.TemporaryDirectory() as tmpdir:
+            metrics_path = os.path.join(tmpdir, "metrics.json")
+            with open(metrics_path, "w", encoding="utf-8") as f:
+                json.dump(metrics, f)
+
+            # 7.0 / 10.0 = 70% -> allowed, auto-downshift balanced -> eco
+            status = fp.resolve_effective_budget_profile(
+                metrics_file=metrics_path,
+                profile="balanced",
+                run_limit=0,
+                weight_limit=10.0,
+                now=now,
+            )
+            self.assertTrue(status["allowed"])
+            self.assertTrue(status["downshifted"])
+            self.assertEqual(status["effective_profile"], "eco")
+            self.assertEqual(status["used_weight"], 7.0)
+
+            preflight = fp.format_budget_preflight(status)
+            self.assertIn("auto-downshifted", preflight)
+            self.assertIn("7.0/10.0 units", preflight)
+
+            # 7.0 / 7.0 = 100% -> blocked
+            blocked = fp.resolve_effective_budget_profile(
+                metrics_file=metrics_path,
+                profile="balanced",
+                run_limit=0,
+                weight_limit=7.0,
+                now=now,
+            )
+            self.assertFalse(blocked["allowed"])
+
+    def test_efficiency_upgrades_overlap_invariants_diff_stale_and_taxonomy(self):
+        from datetime import datetime, timedelta, timezone
+
+        # 1. Open PR file overlap detection
+        open_prs = [
+            {
+                "number": 390,
+                "title": "Spread Payoff Chart",
+                "files": [{"path": "src/robinhood_options_mobile/lib/widgets/spread_payoff_chart_widget.dart"}],
+            }
+        ]
+        overlaps = fp.check_open_pr_file_overlap(
+            ["src/robinhood_options_mobile/lib/widgets/spread_payoff_chart_widget.dart"],
+            open_prs=open_prs,
+        )
+        self.assertEqual(len(overlaps), 1)
+        self.assertEqual(overlaps[0]["pr"], 390)
+
+        # 2. Scoped invariants omit unrelated Cloud Functions rules for pure widget tasks
+        ui_invs = fp.build_applicable_invariants(
+            ["src/robinhood_options_mobile/lib/widgets/spread_payoff_chart_widget.dart"]
+        )
+        self.assertTrue(any("UI accessibility" in i for i in ui_invs))
+        self.assertFalse(any("Cloud Functions" in i for i in ui_invs))
+
+        fn_invs = fp.build_applicable_invariants(
+            ["src/robinhood_options_mobile/functions/src/gamma-exposure.ts"]
+        )
+        self.assertTrue(any("Cloud Functions" in i for i in fn_invs))
+        self.assertFalse(any("UI accessibility" in i for i in fn_invs))
+
+        # 3. Diff-only Critic prompt truncates oversized diffs safely
+        big_diff = "+line\n" * 5000
+        critic_prompt = fp.build_critic_diff_prompt(
+            title="Test",
+            criteria=["Works"],
+            target_files=["src/robinhood_options_mobile/lib/widgets/foo_widget.dart"],
+            diff_text=big_diff,
+            max_diff_chars=200,
+        )
+        self.assertIn("diff truncated at 200 chars", critic_prompt)
+        self.assertIn("avoid re-reading full multi-thousand-line files", critic_prompt)
+
+        # 4. External context staleness & closed-issue dedup
+        now = datetime(2026, 12, 19, 12, 0, tzinfo=timezone.utc)
+        fresh_digest = {
+            "developer_brief": {
+                "brief_date": (now - timedelta(days=2)).date().isoformat(),
+                "topics": [
+                    {"topic": "Interactive Multi-Leg Payoff Chart"},
+                    {"topic": "Intraday Agentic Trading Cron Cost Spike"},
+                ],
+            }
+        }
+        filtered = fp.filter_stale_context(
+            fresh_digest,
+            closed_issue_titles=["Interactive Multi-Leg Payoff Chart"],
+            max_age_days=14,
+            now=now,
+        )
+        remaining = [t["topic"] for t in filtered["developer_brief"]["topics"]]
+        self.assertEqual(remaining, ["Intraday Agentic Trading Cron Cost Spike"])
+
+        stale_digest = {
+            "developer_brief": {
+                "brief_date": (now - timedelta(days=30)).date().isoformat(),
+                "topics": [{"topic": "Old thread"}],
+            }
+        }
+        self.assertNotIn(
+            "developer_brief",
+            fp.filter_stale_context(stale_digest, max_age_days=14, now=now),
+        )
+
+        # 5. Failure-mode taxonomy
+        self.assertEqual(fp.classify_failure_reason(["RenderFlex overflowed"]), "widget_overflow")
+        self.assertEqual(fp.classify_failure_reason(["dart format failed"]), "format")
+        self.assertEqual(fp.classify_failure_reason(["dart analyze undefined_getter"]), "analyze")
+        self.assertEqual(fp.classify_failure_reason(["flutter test failed"]), "unit_test")
+        self.assertEqual(fp.classify_failure_reason(["missing screenshot"]), "ui_missing_runtime")
+        self.assertEqual(fp.classify_failure_reason(["PR closed without merging"]), "pr_rejected")
+        self.assertEqual(fp.classify_failure_reason(["balance masking violation"]), "critic_invariant")
 
     def test_pr_json_states_merged_open_and_closed_rejection(self):
         merged_proc = subprocess.CompletedProcess(

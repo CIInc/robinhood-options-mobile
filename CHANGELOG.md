@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- **Software Factory Efficiency, Diff-Only Critic & Weekly Digest Upgrades ([docs](docs/software-factory.md)):** Added `check_branch_freshness()` and `check_open_pr_file_overlap()` pre-flight guards, `build_applicable_invariants()` task-scoped invariant selection, `build_critic_diff_prompt()` bounded diff-only Critic auditing (12k char cap), `filter_stale_context()` (14-day staleness + closed-issue dedup), `classify_failure_reason()` failure-mode taxonomy surfaced in `metrics_summary.py` (`Failure-Mode Breakdown`), and the zero-LLM-call `.github/workflows/software-factory-weekly-digest.yml` Monday cron workflow; added unit tests in `test_factory_helpers.py`.
+- **Software Factory Token Budget Profiles & Rolling Weekly Run Cap ([docs](docs/software-factory.md)):** Added vendor-neutral `budget_profile` (`eco` default, `balanced`, `max`), complexity-based `role_model_for(role, task_size=...)` (`small` `Maker` tasks use `flash` in `eco`), persistent `.agents/.factory_config.json` + `FACTORY_*` env var defaults, adaptive downshift (`>= 60%` → `eco` / `max_iterations=1`, `>= 100%` → zero-call pause), weighted `estimated_cost_units` / `weekly_weight_limit`, pre-flight 3-line budget estimate, and rolling 7-day `weekly_run_limit` guard in `.github/skills/software-factory/scripts/factory_pipeline.py`; surfaced `Runs (Last 7 Days)`, `Cost Units (Last 7 Days)`, and `Budget Profile` in `metrics_summary.py`; forwarded `--budget-profile`, `--weekly-run-limit`, `--weekly-weight-limit`, and `--config` in `scripts/factory.sh`; documented vendor-specific options, config examples, and token-hygiene rules in `.github/skills/software-factory/SKILL.md` and `docs/software-factory.md`; and added unit tests in `test_factory_helpers.py`.
+
 ## [0.71.7] - 2026-12-21
 
 ### Fixed
