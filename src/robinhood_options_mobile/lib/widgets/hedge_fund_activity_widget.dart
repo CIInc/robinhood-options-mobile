@@ -523,7 +523,9 @@ class _HedgeFundActivityWidgetState extends State<HedgeFundActivityWidget> {
                                       ),
                                       const SizedBox(width: 6),
                                       Text(
-                                        '${netVal >= 0 ? '+' : ''}${_compactNumberFormat.format(netVal)}',
+                                        netVal.abs() < 0.005
+                                            ? '\$0'
+                                            : '${netVal > 0 ? '+\$' : '-\$'}${_compactNumberFormat.format(netVal.abs())}',
                                         style: TextStyle(
                                           fontSize: 11,
                                           fontWeight: FontWeight.w600,
