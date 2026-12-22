@@ -572,8 +572,12 @@ class _TraderProfileWidgetState extends State<TraderProfileWidget> {
                 children: [
                   _statItem(
                     'Total Return',
-                    '${record.verifiedReturnPercent >= 0 ? "+" : ""}${record.verifiedReturnPercent.toStringAsFixed(1)}%',
-                    isPositive: record.verifiedReturnPercent >= 0,
+                    record.verifiedReturnPercent.abs() < 0.05
+                        ? '0.0%'
+                        : '${record.verifiedReturnPercent > 0 ? "+" : ""}${record.verifiedReturnPercent.toStringAsFixed(1)}%',
+                    isPositive: record.verifiedReturnPercent.abs() < 0.05
+                        ? null
+                        : record.verifiedReturnPercent > 0,
                   ),
                   _statItem(
                     'Win Rate',
