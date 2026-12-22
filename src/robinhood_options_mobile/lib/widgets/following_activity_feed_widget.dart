@@ -1204,13 +1204,17 @@ class _FollowingActivityFeedWidgetState
                         ),
                       if (idea.potentialReturnPercent != null)
                         Text(
-                          '${idea.potentialReturnPercent! >= 0 ? '+' : ''}${idea.potentialReturnPercent!.toStringAsFixed(1)}%',
+                          idea.potentialReturnPercent!.abs() < 0.05
+                              ? '0.0%'
+                              : '${idea.potentialReturnPercent! > 0 ? '+' : ''}${idea.potentialReturnPercent!.toStringAsFixed(1)}%',
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.bold,
-                            color: idea.potentialReturnPercent! >= 0
-                                ? Colors.green
-                                : Colors.red,
+                            color: idea.potentialReturnPercent!.abs() < 0.05
+                                ? theme.colorScheme.onSurfaceVariant
+                                : (idea.potentialReturnPercent! > 0
+                                    ? Colors.green
+                                    : Colors.red),
                           ),
                         ),
                       if (idea.riskRewardRatio != null)
