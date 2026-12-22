@@ -139,9 +139,7 @@ class _InvestorGroupActivityFeedWidgetState
                   },
                   child: ListView.separated(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 12,
-                    ),
+                        horizontal: 16, vertical: 12),
                     itemCount: activities.length,
                     separatorBuilder: (context, index) =>
                         const SizedBox(height: 10),
@@ -185,10 +183,8 @@ class _InvestorGroupActivityFeedWidgetState
               selected: _selectedType == GroupActivityType.trade,
               onSelected: (selected) {
                 HapticFeedback.selectionClick();
-                setState(
-                  () =>
-                      _selectedType = selected ? GroupActivityType.trade : null,
-                );
+                setState(() =>
+                    _selectedType = selected ? GroupActivityType.trade : null);
               },
             ),
             const SizedBox(width: 8),
@@ -199,11 +195,8 @@ class _InvestorGroupActivityFeedWidgetState
               selected: _selectedType == GroupActivityType.watchlistUpdated,
               onSelected: (selected) {
                 HapticFeedback.selectionClick();
-                setState(
-                  () => _selectedType = selected
-                      ? GroupActivityType.watchlistUpdated
-                      : null,
-                );
+                setState(() => _selectedType =
+                    selected ? GroupActivityType.watchlistUpdated : null);
               },
             ),
             const SizedBox(width: 8),
@@ -211,16 +204,12 @@ class _InvestorGroupActivityFeedWidgetState
             FilterChip(
               avatar: const Icon(Icons.people_outline, size: 16),
               label: const Text('Members'),
-              selected:
-                  _selectedType == GroupActivityType.memberJoined ||
+              selected: _selectedType == GroupActivityType.memberJoined ||
                   _selectedType == GroupActivityType.memberLeft,
               onSelected: (selected) {
                 HapticFeedback.selectionClick();
-                setState(
-                  () => _selectedType = selected
-                      ? GroupActivityType.memberJoined
-                      : null,
-                );
+                setState(() => _selectedType =
+                    selected ? GroupActivityType.memberJoined : null);
               },
             ),
             const SizedBox(width: 12),
@@ -326,20 +315,20 @@ class _InvestorGroupActivityFeedWidgetState
                     backgroundColor: theme.primaryColor.withValues(alpha: 0.15),
                     backgroundImage:
                         activity.userPhotoUrl != null && !activity.isAnonymous
-                        ? NetworkImage(activity.userPhotoUrl!)
-                        : null,
+                            ? NetworkImage(activity.userPhotoUrl!)
+                            : null,
                     child: activity.userPhotoUrl == null || activity.isAnonymous
                         ? (activity.isAnonymous
-                              ? const Icon(Icons.person_outline, size: 20)
-                              : Text(
-                                  activity.userName.isNotEmpty
-                                      ? activity.userName[0].toUpperCase()
-                                      : 'M',
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    color: theme.primaryColor,
-                                  ),
-                                ))
+                            ? const Icon(Icons.person_outline, size: 20)
+                            : Text(
+                                activity.userName.isNotEmpty
+                                    ? activity.userName[0].toUpperCase()
+                                    : 'M',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  color: theme.primaryColor,
+                                ),
+                              ))
                         : null,
                   ),
                   Positioned(
@@ -407,13 +396,10 @@ class _InvestorGroupActivityFeedWidgetState
                           if (activity.symbol != null)
                             Container(
                               padding: const EdgeInsets.symmetric(
-                                horizontal: 6,
-                                vertical: 2,
-                              ),
+                                  horizontal: 6, vertical: 2),
                               decoration: BoxDecoration(
                                 color: theme.colorScheme.primary.withValues(
-                                  alpha: _isDarkTheme ? 0.2 : 0.1,
-                                ),
+                                    alpha: _isDarkTheme ? 0.2 : 0.1),
                                 borderRadius: BorderRadius.circular(4),
                               ),
                               child: Text(
@@ -428,13 +414,10 @@ class _InvestorGroupActivityFeedWidgetState
                           if (activity.assetType != null)
                             Container(
                               padding: const EdgeInsets.symmetric(
-                                horizontal: 6,
-                                vertical: 2,
-                              ),
+                                  horizontal: 6, vertical: 2),
                               decoration: BoxDecoration(
                                 color: Colors.grey.withValues(
-                                  alpha: _isDarkTheme ? 0.2 : 0.1,
-                                ),
+                                    alpha: _isDarkTheme ? 0.2 : 0.1),
                                 borderRadius: BorderRadius.circular(4),
                               ),
                               child: Text(
@@ -449,13 +432,10 @@ class _InvestorGroupActivityFeedWidgetState
                           if (activity.isPending)
                             Container(
                               padding: const EdgeInsets.symmetric(
-                                horizontal: 6,
-                                vertical: 2,
-                              ),
+                                  horizontal: 6, vertical: 2),
                               decoration: BoxDecoration(
                                 color: Colors.orange.withValues(
-                                  alpha: _isDarkTheme ? 0.25 : 0.15,
-                                ),
+                                    alpha: _isDarkTheme ? 0.25 : 0.15),
                                 borderRadius: BorderRadius.circular(4),
                               ),
                               child: Text(
@@ -494,8 +474,8 @@ class _InvestorGroupActivityFeedWidgetState
                                 color: isBuy
                                     ? Colors.green
                                     : isSell
-                                    ? Colors.red
-                                    : _getSecondaryTextColor(),
+                                        ? Colors.red
+                                        : _getSecondaryTextColor(),
                               ),
                             ),
                         ],
@@ -582,16 +562,12 @@ class _InvestorGroupActivityFeedWidgetState
               _buildDetailRow('Member', activity.displayUserName),
               if (activity.details?['companyName'] != null)
                 _buildDetailRow(
-                  'Security',
-                  activity.details!['companyName'].toString(),
-                ),
+                    'Security', activity.details!['companyName'].toString()),
               if (activity.isAnonymous)
                 _buildDetailRow('Privacy', 'Posted Anonymously'),
               if (activity.assetType != null)
                 _buildDetailRow(
-                  'Asset Type',
-                  activity.assetType!.toUpperCase(),
-                ),
+                    'Asset Type', activity.assetType!.toUpperCase()),
               if (activity.side != null)
                 _buildDetailRow(
                   'Action',
@@ -599,8 +575,8 @@ class _InvestorGroupActivityFeedWidgetState
                   valueColor: activity.isBuy
                       ? Colors.green
                       : activity.isSell
-                      ? Colors.red
-                      : null,
+                          ? Colors.red
+                          : null,
                 ),
               if (activity.quantity != null)
                 _buildDetailRow('Quantity', activity.formattedQuantity),
@@ -618,22 +594,19 @@ class _InvestorGroupActivityFeedWidgetState
                   valueColor: activity.isBuy
                       ? Colors.green
                       : activity.isSell
-                      ? Colors.red
-                      : null,
+                          ? Colors.red
+                          : null,
                 ),
               if (activity.orderType != null)
                 _buildDetailRow(
-                  'Order Type',
-                  activity.orderType!.toUpperCase(),
-                ),
+                    'Order Type', activity.orderType!.toUpperCase()),
               if (activity.details?['state'] != null || activity.isPending)
                 _buildDetailRow(
                   'Order Status',
                   (activity.details?['state']?.toString() ??
                           (activity.isPending ? 'pending' : 'filled'))
                       .toUpperCase(),
-                  valueColor:
-                      (activity.details?['state'] == 'filled' ||
+                  valueColor: (activity.details?['state'] == 'filled' ||
                           (!activity.isPending &&
                               activity.details?['state'] == null))
                       ? Colors.green
@@ -766,10 +739,8 @@ class _InvestorGroupActivityFeedWidgetState
                   const SizedBox(height: 16),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
-                    title: const Text(
-                      'Share Trades with Group',
-                      style: TextStyle(fontSize: 14),
-                    ),
+                    title: const Text('Share Trades with Group',
+                        style: TextStyle(fontSize: 14)),
                     subtitle: const Text(
                       'Broadcast your executed trades to the group feed',
                       style: TextStyle(fontSize: 11),
@@ -782,10 +753,8 @@ class _InvestorGroupActivityFeedWidgetState
                   ),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
-                    title: const Text(
-                      'Show Dollar Amounts',
-                      style: TextStyle(fontSize: 14),
-                    ),
+                    title: const Text('Show Dollar Amounts',
+                        style: TextStyle(fontSize: 14)),
                     subtitle: const Text(
                       'When off, prices and totals are masked as \$***',
                       style: TextStyle(fontSize: 11),
@@ -800,10 +769,8 @@ class _InvestorGroupActivityFeedWidgetState
                   ),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
-                    title: const Text(
-                      'Post Anonymously',
-                      style: TextStyle(fontSize: 14),
-                    ),
+                    title: const Text('Post Anonymously',
+                        style: TextStyle(fontSize: 14)),
                     subtitle: const Text(
                       'Hide your name and avatar on group activity items',
                       style: TextStyle(fontSize: 11),
@@ -834,10 +801,10 @@ class _InvestorGroupActivityFeedWidgetState
                       );
                       await widget.firestoreService
                           .updateUserGroupPrivacySettings(
-                            widget.groupId,
-                            currentUid,
-                            updated,
-                          );
+                        widget.groupId,
+                        currentUid,
+                        updated,
+                      );
                       setState(() => _privacySettings = updated);
                     }
                     if (context.mounted) {
@@ -944,8 +911,7 @@ class _InvestorGroupActivityFeedWidgetState
   }
 
   void _showShareRecentTradesSheet(BuildContext context) {
-    final currentUid =
-        auth.currentUser?.uid ??
+    final currentUid = auth.currentUser?.uid ??
         widget.brokerageUser?.userName ??
         (widget.group.members.isNotEmpty ? widget.group.members.first : null);
     if (currentUid == null) {
@@ -955,8 +921,7 @@ class _InvestorGroupActivityFeedWidgetState
       return;
     }
 
-    final currentDisplayName =
-        auth.currentUser?.displayName ??
+    final currentDisplayName = auth.currentUser?.displayName ??
         auth.currentUser?.email?.split('@').first ??
         widget.brokerageUser?.userName ??
         'Member';
@@ -989,8 +954,7 @@ class _InvestorGroupActivityFeedWidgetState
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
                   content: Text(
-                    'Successfully shared $count trade${count == 1 ? '' : 's'} to the feed!',
-                  ),
+                      'Successfully shared $count trade${count == 1 ? '' : 's'} to the feed!'),
                   behavior: SnackBarBehavior.floating,
                 ),
               );
@@ -998,8 +962,7 @@ class _InvestorGroupActivityFeedWidgetState
               ScaffoldMessenger.of(context).showSnackBar(
                 const SnackBar(
                   content: Text(
-                    'No trades shared (disabled in privacy or already shared).',
-                  ),
+                      'No trades shared (disabled in privacy or already shared).'),
                   behavior: SnackBarBehavior.floating,
                 ),
               );
@@ -1017,32 +980,31 @@ class _InvestorGroupActivityFeedWidgetState
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(
-              Icons.dynamic_feed_outlined,
-              size: 64,
-              color: _getSecondaryTextColor(),
-            ),
+            Icon(Icons.dynamic_feed_outlined,
+                size: 64, color: _getSecondaryTextColor()),
             const SizedBox(height: 16),
             Text(
               'No Activity Yet',
-              style: Theme.of(context).textTheme.titleMedium
-                  ?.copyWith(fontWeight: FontWeight.bold),
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
             ),
             const SizedBox(height: 8),
             Text(
               'Member trades, watchlist updates, and group milestones will appear here in real time.',
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 13, color: _getSecondaryTextColor()),
+              style: TextStyle(
+                fontSize: 13,
+                color: _getSecondaryTextColor(),
+              ),
             ),
             const SizedBox(height: 24),
             ElevatedButton.icon(
               icon: const Icon(Icons.share),
               label: const Text('Share Recent Trades'),
               style: ElevatedButton.styleFrom(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 20,
-                  vertical: 12,
-                ),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(24),
                 ),
@@ -1150,28 +1112,23 @@ class _ShareRecentTradesModalState extends State<_ShareRecentTradesModal> {
 
       List<InstrumentOrder> instOrders = [];
       try {
-        final iStore = Provider.of<InstrumentOrderStore>(
-          context,
-          listen: false,
-        );
-        instOrders = iStore.items
-            .where((o) => isOrderIncluded(o.state))
-            .toList();
+        final iStore =
+            Provider.of<InstrumentOrderStore>(context, listen: false);
+        instOrders =
+            iStore.items.where((o) => isOrderIncluded(o.state)).toList();
       } catch (_) {}
 
       List<OptionOrder> optOrders = [];
       try {
         final oStore = Provider.of<OptionOrderStore>(context, listen: false);
-        optOrders = oStore.items
-            .where((o) => isOrderIncluded(o.state))
-            .toList();
+        optOrders =
+            oStore.items.where((o) => isOrderIncluded(o.state)).toList();
       } catch (_) {}
 
       if (instOrders.isEmpty && optOrders.isEmpty) {
         try {
-          final userDoc = widget.firestoreService.userCollection.doc(
-            widget.currentUid,
-          );
+          final userDoc =
+              widget.firestoreService.userCollection.doc(widget.currentUid);
           final iSnap = await userDoc
               .collection(widget.firestoreService.instrumentOrderCollectionName)
               .orderBy('created_at', descending: true)
@@ -1199,12 +1156,10 @@ class _ShareRecentTradesModalState extends State<_ShareRecentTradesModal> {
       for (final o in instOrders) {
         Instrument? inst = o.instrumentObj;
         if (inst == null && instrumentStore != null) {
-          final matches = instrumentStore.items.where(
-            (i) =>
-                i.url == o.instrument ||
-                i.id == o.instrument ||
-                (i.id.isNotEmpty && o.instrument.contains(i.id)),
-          );
+          final matches = instrumentStore.items.where((i) =>
+              i.url == o.instrument ||
+              i.id == o.instrument ||
+              (i.id.isNotEmpty && o.instrument.contains(i.id)));
           if (matches.isNotEmpty) {
             inst = matches.first;
             o.instrumentObj = inst;
@@ -1251,31 +1206,29 @@ class _ShareRecentTradesModalState extends State<_ShareRecentTradesModal> {
         final title = isPending
             ? '${side == 'buy' ? 'Buy Order' : 'Sell Order'}: $sym'
             : '${side == 'buy' ? 'Bought' : 'Sold'} $sym';
-        candidates.add(
-          GroupActivity(
-            id: '',
-            groupId: widget.groupId,
-            userId: widget.currentUid,
-            userName: widget.currentDisplayName,
-            type: isPending ? GroupActivityType.order : GroupActivityType.trade,
-            title: title,
-            timestamp: o.updatedAt ?? o.createdAt ?? DateTime.now(),
-            symbol: sym,
-            side: side,
-            quantity: qty,
-            price: prc,
-            orderType: o.type,
-            assetType: 'equity',
-            details: {
-              'orderId': o.id,
-              'state': o.state,
-              'trigger': o.trigger,
-              if (companyName != null && companyName.isNotEmpty)
-                'companyName': companyName,
-              if (inst?.id != null) 'instrumentId': inst!.id,
-            },
-          ),
-        );
+        candidates.add(GroupActivity(
+          id: '',
+          groupId: widget.groupId,
+          userId: widget.currentUid,
+          userName: widget.currentDisplayName,
+          type: isPending ? GroupActivityType.order : GroupActivityType.trade,
+          title: title,
+          timestamp: o.updatedAt ?? o.createdAt ?? DateTime.now(),
+          symbol: sym,
+          side: side,
+          quantity: qty,
+          price: prc,
+          orderType: o.type,
+          assetType: 'equity',
+          details: {
+            'orderId': o.id,
+            'state': o.state,
+            'trigger': o.trigger,
+            if (companyName != null && companyName.isNotEmpty)
+              'companyName': companyName,
+            if (inst?.id != null) 'instrumentId': inst!.id,
+          },
+        ));
       }
 
       for (final o in optOrders) {
@@ -1290,33 +1243,31 @@ class _ShareRecentTradesModalState extends State<_ShareRecentTradesModal> {
         final title = isPending
             ? '${side == 'buy' ? 'Buy Order' : 'Sell Order'}: $sym Option'
             : '${side == 'buy' ? 'Bought' : 'Sold'} $sym Option';
-        candidates.add(
-          GroupActivity(
-            id: '',
-            groupId: widget.groupId,
-            userId: widget.currentUid,
-            userName: widget.currentDisplayName,
-            type: isPending ? GroupActivityType.order : GroupActivityType.trade,
-            title: title,
-            timestamp: o.updatedAt ?? o.createdAt ?? DateTime.now(),
-            symbol: sym,
-            side: side,
-            quantity: qty,
-            price: prc,
-            orderType: o.type,
-            assetType: 'option',
-            details: {
-              'orderId': o.id,
-              'state': o.state,
-              'direction': o.direction,
-              if (firstLeg != null) ...{
-                'strikePrice': firstLeg.strikePrice,
-                'expirationDate': firstLeg.expirationDate?.toIso8601String(),
-                'optionType': firstLeg.optionType,
-              },
+        candidates.add(GroupActivity(
+          id: '',
+          groupId: widget.groupId,
+          userId: widget.currentUid,
+          userName: widget.currentDisplayName,
+          type: isPending ? GroupActivityType.order : GroupActivityType.trade,
+          title: title,
+          timestamp: o.updatedAt ?? o.createdAt ?? DateTime.now(),
+          symbol: sym,
+          side: side,
+          quantity: qty,
+          price: prc,
+          orderType: o.type,
+          assetType: 'option',
+          details: {
+            'orderId': o.id,
+            'state': o.state,
+            'direction': o.direction,
+            if (firstLeg != null) ...{
+              'strikePrice': firstLeg.strikePrice,
+              'expirationDate': firstLeg.expirationDate?.toIso8601String(),
+              'optionType': firstLeg.optionType,
             },
-          ),
-        );
+          },
+        ));
       }
     } catch (e) {
       debugPrint('Error processing candidate trades: $e');
@@ -1365,9 +1316,8 @@ class _ShareRecentTradesModalState extends State<_ShareRecentTradesModal> {
             'companyName': 'NVIDIA Corporation',
             'strikePrice': 125.0,
             'optionType': 'call',
-            'expirationDate': now
-                .add(const Duration(days: 30))
-                .toIso8601String(),
+            'expirationDate':
+                now.add(const Duration(days: 30)).toIso8601String(),
           },
         ),
         GroupActivity(
@@ -1408,9 +1358,8 @@ class _ShareRecentTradesModalState extends State<_ShareRecentTradesModal> {
             'companyName': 'SPDR S&P 500 ETF Trust',
             'strikePrice': 540.0,
             'optionType': 'put',
-            'expirationDate': now
-                .add(const Duration(days: 14))
-                .toIso8601String(),
+            'expirationDate':
+                now.add(const Duration(days: 14)).toIso8601String(),
           },
         ),
       ]);
@@ -1431,9 +1380,8 @@ class _ShareRecentTradesModalState extends State<_ShareRecentTradesModal> {
     setState(() => _isSharing = true);
     HapticFeedback.mediumImpact();
 
-    final selectedActivities = _selectedIndices
-        .map((i) => _candidateTrades[i])
-        .toList();
+    final selectedActivities =
+        _selectedIndices.map((i) => _candidateTrades[i]).toList();
     final count = await widget.firestoreService.shareRecentTradesToGroup(
       groupId: widget.groupId,
       userId: widget.currentUid,
@@ -1484,9 +1432,7 @@ class _ShareRecentTradesModalState extends State<_ShareRecentTradesModal> {
                         const Text(
                           'Share Recent Trades',
                           style: TextStyle(
-                            fontSize: 20,
-                            fontWeight: FontWeight.bold,
-                          ),
+                              fontSize: 20, fontWeight: FontWeight.bold),
                         ),
                         const SizedBox(height: 2),
                         Text(
@@ -1515,9 +1461,8 @@ class _ShareRecentTradesModalState extends State<_ShareRecentTradesModal> {
               margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: theme.colorScheme.surfaceContainerHighest.withValues(
-                  alpha: 0.4,
-                ),
+                color: theme.colorScheme.surfaceContainerHighest
+                    .withValues(alpha: 0.4),
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(
                   color: theme.colorScheme.outline.withValues(alpha: 0.2),
@@ -1525,11 +1470,8 @@ class _ShareRecentTradesModalState extends State<_ShareRecentTradesModal> {
               ),
               child: Row(
                 children: [
-                  Icon(
-                    Icons.shield_outlined,
-                    color: theme.colorScheme.primary,
-                    size: 24,
-                  ),
+                  Icon(Icons.shield_outlined,
+                      color: theme.colorScheme.primary, size: 24),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
@@ -1538,17 +1480,13 @@ class _ShareRecentTradesModalState extends State<_ShareRecentTradesModal> {
                         Text(
                           'Posting as: ${widget.privacySettings.anonymous ? 'Anonymous Member' : widget.currentDisplayName}',
                           style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                          ),
+                              fontSize: 12, fontWeight: FontWeight.w600),
                         ),
                         const SizedBox(height: 2),
                         Text(
                           'Amounts: ${widget.privacySettings.showTradeAmounts ? 'Visible' : 'Hidden (\$***)'}',
                           style: TextStyle(
-                            fontSize: 11,
-                            color: _getSecondaryTextColor(),
-                          ),
+                              fontSize: 11, color: _getSecondaryTextColor()),
                         ),
                       ],
                     ),
@@ -1564,10 +1502,8 @@ class _ShareRecentTradesModalState extends State<_ShareRecentTradesModal> {
             if (_isSampleData)
               Container(
                 margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 8,
-                ),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                 decoration: BoxDecoration(
                   color: Colors.blue.withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(8),
@@ -1614,12 +1550,8 @@ class _ShareRecentTradesModalState extends State<_ShareRecentTradesModal> {
                                   _candidateTrades.length) {
                                 _selectedIndices.clear();
                               } else {
-                                _selectedIndices.addAll(
-                                  List.generate(
-                                    _candidateTrades.length,
-                                    (i) => i,
-                                  ),
-                                );
+                                _selectedIndices.addAll(List.generate(
+                                    _candidateTrades.length, (i) => i));
                               }
                             });
                           },
@@ -1639,211 +1571,198 @@ class _ShareRecentTradesModalState extends State<_ShareRecentTradesModal> {
               child: _isLoading
                   ? const Center(child: CircularProgressIndicator())
                   : _candidateTrades.isEmpty
-                  ? Center(
-                      child: Text(
-                        'No recent trades available to share.',
-                        style: TextStyle(color: _getSecondaryTextColor()),
-                      ),
-                    )
-                  : ListView.separated(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 4,
-                      ),
-                      itemCount: _candidateTrades.length,
-                      separatorBuilder: (context, index) =>
-                          const Divider(height: 1),
-                      itemBuilder: (context, index) {
-                        final trade = _candidateTrades[index];
-                        final isSelected = _selectedIndices.contains(index);
-                        final isBuy = trade.isBuy;
-                        final isOption = trade.assetType == 'option';
-                        final companyName =
-                            trade.details?['companyName'] ??
-                            trade.details?['name'];
-
-                        // Option metadata formatting
-                        final strikePrice = trade.details?['strikePrice'];
-                        final optionType = trade.details?['optionType'];
-                        final expDateStr = trade.details?['expirationDate'];
-                        DateTime? expDate;
-                        if (expDateStr != null) {
-                          try {
-                            expDate = DateTime.parse(expDateStr.toString());
-                          } catch (_) {}
-                        }
-                        String? optionDetailText;
-                        if (strikePrice != null && optionType != null) {
-                          final expFormatted = expDate != null
-                              ? DateFormat('MMM d').format(expDate)
-                              : '';
-                          optionDetailText =
-                              '\$${strikePrice % 1 == 0 ? strikePrice.toInt() : strikePrice} ${optionType.toString().toUpperCase()}${expFormatted.isNotEmpty ? ' • Exp $expFormatted' : ''}';
-                        }
-
-                        return CheckboxListTile(
-                          value: isSelected,
-                          onChanged: (val) {
-                            setState(() {
-                              if (val == true) {
-                                _selectedIndices.add(index);
-                              } else {
-                                _selectedIndices.remove(index);
-                              }
-                            });
-                          },
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 2,
+                      ? Center(
+                          child: Text(
+                            'No recent trades available to share.',
+                            style: TextStyle(color: _getSecondaryTextColor()),
                           ),
-                          secondary: Container(
-                            padding: const EdgeInsets.all(8),
-                            decoration: BoxDecoration(
-                              color: (isBuy ? Colors.green : Colors.red)
-                                  .withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: Icon(
-                              isOption
-                                  ? Icons.candlestick_chart
-                                  : (isBuy
-                                        ? Icons.arrow_upward
-                                        : Icons.arrow_downward),
-                              color: isBuy ? Colors.green : Colors.red,
-                              size: 20,
-                            ),
-                          ),
-                          title: Row(
-                            children: [
-                              Flexible(
-                                child: Text(
-                                  trade.symbol ??
-                                      (isOption ? 'OPTION' : 'STOCK'),
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 15,
-                                  ),
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 6,
-                                  vertical: 2,
-                                ),
+                        )
+                      : ListView.separated(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 12, vertical: 4),
+                          itemCount: _candidateTrades.length,
+                          separatorBuilder: (context, index) =>
+                              const Divider(height: 1),
+                          itemBuilder: (context, index) {
+                            final trade = _candidateTrades[index];
+                            final isSelected = _selectedIndices.contains(index);
+                            final isBuy = trade.isBuy;
+                            final isOption = trade.assetType == 'option';
+                            final companyName = trade.details?['companyName'] ??
+                                trade.details?['name'];
+
+                            // Option metadata formatting
+                            final strikePrice = trade.details?['strikePrice'];
+                            final optionType = trade.details?['optionType'];
+                            final expDateStr = trade.details?['expirationDate'];
+                            DateTime? expDate;
+                            if (expDateStr != null) {
+                              try {
+                                expDate = DateTime.parse(expDateStr.toString());
+                              } catch (_) {}
+                            }
+                            String? optionDetailText;
+                            if (strikePrice != null && optionType != null) {
+                              final expFormatted = expDate != null
+                                  ? DateFormat('MMM d').format(expDate)
+                                  : '';
+                              optionDetailText =
+                                  '\$${strikePrice % 1 == 0 ? strikePrice.toInt() : strikePrice} ${optionType.toString().toUpperCase()}${expFormatted.isNotEmpty ? ' • Exp $expFormatted' : ''}';
+                            }
+
+                            return CheckboxListTile(
+                              value: isSelected,
+                              onChanged: (val) {
+                                setState(() {
+                                  if (val == true) {
+                                    _selectedIndices.add(index);
+                                  } else {
+                                    _selectedIndices.remove(index);
+                                  }
+                                });
+                              },
+                              contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 8, vertical: 2),
+                              secondary: Container(
+                                padding: const EdgeInsets.all(8),
                                 decoration: BoxDecoration(
                                   color: (isBuy ? Colors.green : Colors.red)
-                                      .withValues(alpha: 0.15),
-                                  borderRadius: BorderRadius.circular(4),
+                                      .withValues(alpha: 0.12),
+                                  borderRadius: BorderRadius.circular(10),
                                 ),
-                                child: Text(
-                                  (trade.side ?? 'trade').toUpperCase(),
-                                  style: TextStyle(
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.bold,
-                                    color: isBuy ? Colors.green : Colors.red,
-                                  ),
+                                child: Icon(
+                                  isOption
+                                      ? Icons.candlestick_chart
+                                      : (isBuy
+                                          ? Icons.arrow_upward
+                                          : Icons.arrow_downward),
+                                  color: isBuy ? Colors.green : Colors.red,
+                                  size: 20,
                                 ),
                               ),
-                              if (isOption) ...[
-                                const SizedBox(width: 4),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 6,
-                                    vertical: 2,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: Colors.purple.withValues(
-                                      alpha: 0.15,
+                              title: Row(
+                                children: [
+                                  Flexible(
+                                    child: Text(
+                                      trade.symbol ??
+                                          (isOption ? 'OPTION' : 'STOCK'),
+                                      style: const TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 15),
+                                      overflow: TextOverflow.ellipsis,
                                     ),
-                                    borderRadius: BorderRadius.circular(4),
                                   ),
-                                  child: const Text(
-                                    'OPTION',
+                                  const SizedBox(width: 8),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 6, vertical: 2),
+                                    decoration: BoxDecoration(
+                                      color: (isBuy ? Colors.green : Colors.red)
+                                          .withValues(alpha: 0.15),
+                                      borderRadius: BorderRadius.circular(4),
+                                    ),
+                                    child: Text(
+                                      (trade.side ?? 'trade').toUpperCase(),
+                                      style: TextStyle(
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.bold,
+                                        color:
+                                            isBuy ? Colors.green : Colors.red,
+                                      ),
+                                    ),
+                                  ),
+                                  if (isOption) ...[
+                                    const SizedBox(width: 4),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 6, vertical: 2),
+                                      decoration: BoxDecoration(
+                                        color: Colors.purple
+                                            .withValues(alpha: 0.15),
+                                        borderRadius: BorderRadius.circular(4),
+                                      ),
+                                      child: const Text(
+                                        'OPTION',
+                                        style: TextStyle(
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.bold,
+                                          color: Colors.purple,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                  if (trade.details?['state'] != null &&
+                                      trade.details!['state'] != 'filled') ...[
+                                    const SizedBox(width: 4),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 6, vertical: 2),
+                                      decoration: BoxDecoration(
+                                        color: Colors.orange
+                                            .withValues(alpha: 0.15),
+                                        borderRadius: BorderRadius.circular(4),
+                                      ),
+                                      child: Text(
+                                        trade.details!['state']
+                                            .toString()
+                                            .toUpperCase(),
+                                        style: const TextStyle(
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.bold,
+                                          color: Colors.orange,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                              subtitle: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  if (companyName != null &&
+                                      companyName.toString().isNotEmpty) ...[
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      companyName.toString(),
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w500,
+                                        color: _getSecondaryTextColor(),
+                                      ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ],
+                                  if (optionDetailText != null) ...[
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      optionDetailText,
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w500,
+                                        color: _getSecondaryTextColor(),
+                                      ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ],
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    '${trade.quantity != null ? (trade.quantity! % 1 == 0 ? trade.quantity!.toInt().toString() : trade.quantity!.toStringAsFixed(2)) : ''} ${isOption ? (trade.quantity == 1 ? 'contract' : 'contracts') : (trade.quantity == 1 ? 'share' : 'shares')} @ ${trade.price != null ? currencyFormatter.format(trade.price) : ''}',
+                                    style: const TextStyle(fontSize: 12),
+                                  ),
+                                  Text(
+                                    dateFormatter.format(trade.timestamp),
                                     style: TextStyle(
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.bold,
-                                      color: Colors.purple,
+                                      fontSize: 11,
+                                      color: _getSecondaryTextColor(),
                                     ),
                                   ),
-                                ),
-                              ],
-                              if (trade.details?['state'] != null &&
-                                  trade.details!['state'] != 'filled') ...[
-                                const SizedBox(width: 4),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 6,
-                                    vertical: 2,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: Colors.orange.withValues(
-                                      alpha: 0.15,
-                                    ),
-                                    borderRadius: BorderRadius.circular(4),
-                                  ),
-                                  child: Text(
-                                    trade.details!['state']
-                                        .toString()
-                                        .toUpperCase(),
-                                    style: const TextStyle(
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.bold,
-                                      color: Colors.orange,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ],
-                          ),
-                          subtitle: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              if (companyName != null &&
-                                  companyName.toString().isNotEmpty) ...[
-                                const SizedBox(height: 2),
-                                Text(
-                                  companyName.toString(),
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w500,
-                                    color: _getSecondaryTextColor(),
-                                  ),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ],
-                              if (optionDetailText != null) ...[
-                                const SizedBox(height: 2),
-                                Text(
-                                  optionDetailText,
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w500,
-                                    color: _getSecondaryTextColor(),
-                                  ),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ],
-                              const SizedBox(height: 2),
-                              Text(
-                                '${trade.quantity != null ? (trade.quantity! % 1 == 0 ? trade.quantity!.toInt().toString() : trade.quantity!.toStringAsFixed(2)) : ''} ${isOption ? (trade.quantity == 1 ? 'contract' : 'contracts') : (trade.quantity == 1 ? 'share' : 'shares')} @ ${trade.price != null ? currencyFormatter.format(trade.price) : ''}',
-                                style: const TextStyle(fontSize: 12),
+                                ],
                               ),
-                              Text(
-                                dateFormatter.format(trade.timestamp),
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  color: _getSecondaryTextColor(),
-                                ),
-                              ),
-                            ],
-                          ),
-                        );
-                      },
-                    ),
+                            );
+                          },
+                        ),
             ),
 
             // Bottom Action Button
@@ -1859,9 +1778,7 @@ class _ShareRecentTradesModalState extends State<_ShareRecentTradesModal> {
                             width: 20,
                             height: 20,
                             child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.white,
-                            ),
+                                strokeWidth: 2, color: Colors.white),
                           )
                         : const Icon(Icons.share),
                     label: Text(
@@ -1869,9 +1786,7 @@ class _ShareRecentTradesModalState extends State<_ShareRecentTradesModal> {
                           ? 'Sharing...'
                           : 'Share ${_selectedIndices.length} Trade${_selectedIndices.length == 1 ? '' : 's'} to Feed',
                       style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.bold,
-                      ),
+                          fontSize: 15, fontWeight: FontWeight.bold),
                     ),
                     style: ElevatedButton.styleFrom(
                       shape: RoundedRectangleBorder(
