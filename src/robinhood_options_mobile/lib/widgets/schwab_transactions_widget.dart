@@ -609,11 +609,15 @@ class _SchwabTransactionsWidgetState extends State<SchwabTransactionsWidget> {
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
           Text(
-            '${tx.netAmount >= 0 ? "+" : ""}${currencyFormat.format(tx.netAmount)}',
+            tx.netAmount.abs() < 0.005
+                ? currencyFormat.format(0)
+                : '${tx.netAmount > 0 ? "+" : ""}${currencyFormat.format(tx.netAmount)}',
             style: TextStyle(
               fontWeight: FontWeight.bold,
               fontSize: 15,
-              color: tx.netAmount >= 0 ? Colors.green : Colors.redAccent,
+              color: tx.netAmount.abs() < 0.005
+                  ? Theme.of(context).colorScheme.onSurfaceVariant
+                  : (tx.netAmount > 0 ? Colors.green : Colors.redAccent),
             ),
           ),
           if (tx.positionEffect != null)
