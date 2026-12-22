@@ -655,12 +655,16 @@ class _InvestorGroupMembersWidgetState
                       Icon(trackRecord.tier.icon,
                           size: 14, color: trackRecord.tier.color),
                       const SizedBox(width: 6),
-                      Text(
-                        '${trackRecord.tier.label} • ${trackRecord.verifiedReturnPercent >= 0 ? '+' : ''}${trackRecord.verifiedReturnPercent.toStringAsFixed(1)}% Return • ${trackRecord.verifiedWinRate.toStringAsFixed(0)}% Win Rate',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          color: trackRecord.tier.color,
+                      Flexible(
+                        child: Text(
+                          '${trackRecord.tier.label} • ${trackRecord.verifiedReturnPercent.abs() < 0.05 ? '' : (trackRecord.verifiedReturnPercent > 0 ? '+' : '')}${trackRecord.verifiedReturnPercent.toStringAsFixed(1)}% Return • ${trackRecord.verifiedWinRate.toStringAsFixed(0)}% Win Rate',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: trackRecord.tier.color,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
                     ],
