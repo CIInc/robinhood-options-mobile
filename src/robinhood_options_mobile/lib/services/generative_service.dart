@@ -23,6 +23,7 @@ import 'package:robinhood_options_mobile/model/price_target_analysis.dart';
 import 'package:robinhood_options_mobile/model/devils_advocate_model.dart';
 import 'package:robinhood_options_mobile/model/unified_conviction_rating.dart';
 import 'package:robinhood_options_mobile/model/trade_post_mortem_model.dart';
+import 'package:robinhood_options_mobile/model/trade_strategy_config.dart';
 import 'package:robinhood_options_mobile/model/user.dart';
 import 'package:robinhood_options_mobile/model/instrument.dart';
 import 'package:robinhood_options_mobile/model/gamma_exposure_model.dart';
@@ -643,6 +644,120 @@ Follow the table with a strategic breakdown:
       debugPrint("Error analyzing trade post-mortem: $e");
     }
     return null;
+  }
+
+  /// Parses a Cloud Function response payload (map or raw JSON string) into a
+  /// strictly validated and RiskGuard-clamped [StrategyCopilotResult].
+  static StrategyCopilotResult parseStrategyCopilotResponse(
+    dynamic rawResponse, {
+    required TradeStrategyConfig currentConfig,
+  }) {
+    Map<String, dynamic> envelope;
+    if (rawResponse is Map) {
+      envelope = Map<String, dynamic>.from(rawResponse);
+    } else if (rawResponse is String) {
+      final cleaned = rawResponse
+          .trim()
+          .replaceAll(RegExp(r'^```json\s*', caseSensitive: false), '')
+          .replaceAll(RegExp(r'^```\s*'), '')
+          .replaceAll(RegExp(r'\s*```$'), '');
+      final decoded = jsonDecode(cleaned);
+      if (decoded is! Map) {
+        throw const FormatException('Expected JSON object for strategy config');
+      }
+      envelope = Map<String, dynamic>.from(decoded);
+    } else {
+      throw const FormatException('Unsupported strategy copilot response');
+    }
+
+    // Handle legacy Gemini candidates wrapper if returned.
+    if (!envelope.containsKey('strategyConfig') &&
+        envelope['candidates'] is List &&
+        (envelope['candidates'] as List).isNotEmpty) {
+      final parts = envelope['candidates'][0]['content']?['parts'];
+      if (parts is List && parts.isNotEmpty) {
+        final text = parts.map((e) => e['text']?.toString() ?? '').join('');
+        return parseStrategyCopilotResponse(
+          text,
+          currentConfig: currentConfig,
+        );
+      }
+    }
+
+    final rawPatch = envelope['strategyConfig'];
+    final patch = rawPatch is Map
+        ? Map<String, dynamic>.from(rawPatch)
+        : Map<String, dynamic>.from(envelope);
+
+    final clamped = TradeStrategyConfig.fromCopilotJson(
+      patch,
+      base: currentConfig,
+    );
+
+    final rationale = envelope['rationale'] is String
+        ? (envelope['rationale'] as String).trim()
+        : '';
+    final warnings = <String>[];
+    if (envelope['warnings'] is List) {
+      for (final item in envelope['warnings'] as List) {
+        if (item is String && item.trim().isNotEmpty) {
+          warnings.add(item.trim());
+        }
+      }
+    }
+
+    final clampWarnings = <String>[...clamped.clampWarnings];
+    if (envelope['clampedFields'] is List) {
+      for (final item in envelope['clampedFields'] as List) {
+        if (item is String && item.trim().isNotEmpty) {
+          final field = item.trim();
+          final message =
+              '$field was adjusted server-side by RiskGuard limits.';
+          final alreadyMentioned = clampWarnings.any(
+            (w) => w.toLowerCase().contains(field.toLowerCase()),
+          );
+          if (!alreadyMentioned) {
+            clampWarnings.add(message);
+          }
+        }
+      }
+    }
+
+    return StrategyCopilotResult(
+      config: clamped.config,
+      rationale: rationale,
+      warnings: warnings,
+      clampWarnings: clampWarnings,
+      modelVersion: envelope['modelVersion'] is String
+          ? envelope['modelVersion'] as String
+          : null,
+    );
+  }
+
+  /// Translates a plain-English strategy request into a RiskGuard-clamped
+  /// [StrategyCopilotResult] via the `generateStrategyConfig` Cloud Function.
+  Future<StrategyCopilotResult> generateStrategyConfig({
+    required String prompt,
+    required TradeStrategyConfig currentConfig,
+  }) async {
+    final cleanPrompt = prompt.trim();
+    if (cleanPrompt.isEmpty) {
+      throw ArgumentError('Strategy prompt must not be empty.');
+    }
+    if (cleanPrompt.length > 2000) {
+      throw ArgumentError('Strategy prompt must be 2000 characters or fewer.');
+    }
+    final callable = FirebaseFunctions.instance.httpsCallable(
+      'generateStrategyConfig',
+    );
+    final resp = await callable.call(<String, dynamic>{
+      'prompt': cleanPrompt,
+      'currentConfig': currentConfig.toJson(),
+    });
+    return parseStrategyCopilotResponse(
+      resp.data,
+      currentConfig: currentConfig,
+    );
   }
 
   Future<String> sendChatMessage(

@@ -40,6 +40,7 @@ import 'package:robinhood_options_mobile/widgets/simplified_trading_controls_wid
 import 'package:robinhood_options_mobile/widgets/position_sizing_simulator_widget.dart';
 import 'package:robinhood_options_mobile/widgets/quant_pro_settings_view.dart';
 import 'package:robinhood_options_mobile/widgets/auto_trading_safe_start_wizard.dart';
+import 'package:robinhood_options_mobile/widgets/ai_strategy_copilot_sheet.dart';
 import 'package:robinhood_options_mobile/widgets/shared/trade_execution_detail_sheet.dart';
 
 class AgenticTradingSettingsWidget extends StatefulWidget {
@@ -2054,7 +2055,14 @@ class _AgenticTradingSettingsWidgetState
             _buildStrategyStyleSelector(context, agenticTradingProvider),
             const SizedBox(height: 12),
 
-            // 3. Progressive Disclosure: Collapsible Custom & Advanced Strategy Templates
+            // 3. AI Strategy Copilot (paired next to Strategy Templates)
+            AiStrategyCopilotEntryCard(
+              key: const Key('strategy_section_ai_copilot_card'),
+              onTap: _openAiStrategyCopilot,
+            ),
+            const SizedBox(height: 12),
+
+            // 4. Progressive Disclosure: Collapsible Custom & Advanced Strategy Templates
             Card(
               elevation: 0,
               margin: const EdgeInsets.symmetric(horizontal: 4.0),
@@ -2647,6 +2655,43 @@ class _AgenticTradingSettingsWidgetState
         ),
         const SizedBox(height: 20),
       ],
+    );
+  }
+
+  void _openAiStrategyCopilot() {
+    final aiEnabled = _featureAccessService.isFeatureEnabled(
+      FeatureBundle.aiResearch,
+      userRole: widget.user.role,
+      user: widget.user,
+    );
+    if (!aiEnabled) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Enable AI Market Copilot & Assistant in Beta Labs to use Strategy Copilot.',
+          ),
+        ),
+      );
+      return;
+    }
+
+    final provider =
+        Provider.of<AgenticTradingProvider>(context, listen: false);
+    AiStrategyCopilotSheet.show(
+      context,
+      currentConfig: provider.config.strategyConfig,
+      onApply: (clampedStrategy) {
+        final updatedConfig = provider.config.copyWith(
+          strategyConfig: clampedStrategy,
+        );
+        unawaited(provider.updateConfig(updatedConfig, widget.userDocRef));
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Applied RiskGuard-validated AI strategy config.'),
+          ),
+        );
+      },
     );
   }
 

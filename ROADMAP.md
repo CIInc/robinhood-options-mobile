@@ -216,7 +216,7 @@ RealizeAlpha follows **Semantic Versioning (`MAJOR.MINOR.PATCH`)** for planned w
 
 ### v0.71.0: AI Strategy Copilot, Execution Guards & UX Polish (Target: Q3 2027)
 
-- [ ] **Natural Language AI Strategy Copilot & Instant Mini-Backtest Tuning** ([#346](https://github.com/CIInc/robinhood-options-mobile/issues/346), [Tracking: #84](https://github.com/CIInc/robinhood-options-mobile/issues/84), [#109](https://github.com/CIInc/robinhood-options-mobile/issues/109)):
+- [x] **Natural Language AI Strategy Copilot & Instant Mini-Backtest Tuning** ([#346](https://github.com/CIInc/robinhood-options-mobile/issues/346), [Tracking: #84](https://github.com/CIInc/robinhood-options-mobile/issues/84), [#109](https://github.com/CIInc/robinhood-options-mobile/issues/109)):
   - Conversational Gemini-powered strategy designer translating plain-English trader requests into strictly validated `TradeStrategyConfig` schemas with parameter diff cards.
   - Run instant on-device 60-day mini-backtests over cached S&P 500 bars to provide immediate win rate, profit factor, and drawdown feedback before applying.
 - [ ] **Trade Notification Context & Quick Controls** ([#355](https://github.com/CIInc/robinhood-options-mobile/issues/355)): Add fast access to notification preferences and privacy-safe, selected-account exposure context in the in-app notification experience; keep sensitive holdings and balances out of lock-screen payloads.

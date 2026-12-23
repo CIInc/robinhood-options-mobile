@@ -849,4 +849,377 @@ class TradeStrategyConfig {
     }
     return PositionLimitMode.maxShares;
   }
+
+  /// Applies mandatory RiskGuard safety clamps to this strategy configuration.
+  ///
+  /// Ensures stop-loss bounds cannot be zero/negative/disabled or excessive,
+  /// enforces portfolio concentration and single-stock caps, and preserves
+  /// authoritative fixed-share sizing when [enableDynamicPositionSizing] is
+  /// false. Returns both the clamped config and human-readable warning notes.
+  ({TradeStrategyConfig config, List<String> clampWarnings})
+      applyRiskGuardClamps({TradeStrategyConfig? baseline}) {
+    final warnings = <String>[];
+
+    double clampDouble(String label, double value, double min, double max,
+        {String suffix = ''}) {
+      if (!value.isFinite) {
+        warnings.add('$label was invalid and reset to $min$suffix.');
+        return min;
+      }
+      final clamped = value.clamp(min, max).toDouble();
+      if ((clamped - value).abs() > 1e-9) {
+        warnings.add(
+          '$label clamped from ${_fmtNum(value)}$suffix to ${_fmtNum(clamped)}$suffix.',
+        );
+      }
+      return clamped;
+    }
+
+    int clampInt(String label, int value, int min, int max) {
+      final clamped = value.clamp(min, max);
+      if (clamped != value) {
+        warnings.add('$label clamped from $value to $clamped.');
+      }
+      return clamped;
+    }
+
+    final clampedStopLoss = clampDouble(
+      'Stop Loss %',
+      stopLossPercent,
+      StrategyRiskGuardLimits.minStopLossPercent,
+      StrategyRiskGuardLimits.maxStopLossPercent,
+      suffix: '%',
+    );
+    final clampedTakeProfit = clampDouble(
+      'Take Profit %',
+      takeProfitPercent,
+      StrategyRiskGuardLimits.minTakeProfitPercent,
+      StrategyRiskGuardLimits.maxTakeProfitPercent,
+      suffix: '%',
+    );
+    final clampedTrailingStop = clampDouble(
+      'Trailing Stop %',
+      trailingStopPercent,
+      StrategyRiskGuardLimits.minTrailingStopPercent,
+      StrategyRiskGuardLimits.maxTrailingStopPercent,
+      suffix: '%',
+    );
+    final clampedConcentration = clampDouble(
+      'Max Portfolio Concentration',
+      maxPortfolioConcentration,
+      StrategyRiskGuardLimits.minPortfolioConcentration,
+      StrategyRiskGuardLimits.maxPortfolioConcentrationCap,
+    );
+    final clampedBudget = clampDouble(
+      'Total Capital Budget %',
+      totalCapitalBudgetPercent,
+      StrategyRiskGuardLimits.minTotalCapitalBudgetPercent,
+      StrategyRiskGuardLimits.maxTotalCapitalBudgetPercent,
+    );
+    final effectiveConcentration = clampedConcentration > clampedBudget
+        ? clampedBudget
+        : clampedConcentration;
+    if (effectiveConcentration < clampedConcentration) {
+      warnings.add(
+        'Max Portfolio Concentration capped to Total Capital Budget (${_fmtNum(clampedBudget)}).',
+      );
+    }
+
+    final clampedMaxPositionSize = clampInt(
+      'Max Position Size',
+      maxPositionSize,
+      StrategyRiskGuardLimits.minPositionSize,
+      StrategyRiskGuardLimits.maxPositionSizeCap,
+    );
+    final clampedDailyTradeLimit = clampInt(
+      'Daily Trade Limit',
+      dailyTradeLimit,
+      StrategyRiskGuardLimits.minDailyTradeLimit,
+      StrategyRiskGuardLimits.maxDailyTradeLimit,
+    );
+    final clampedMinSignalStrength = clampDouble(
+      'Min Signal Strength',
+      minSignalStrength,
+      StrategyRiskGuardLimits.minSignalStrengthFloor,
+      StrategyRiskGuardLimits.maxSignalStrengthCap,
+    );
+    final clampedRiskPerTrade = clampDouble(
+      'Risk Per Trade',
+      riskPerTrade,
+      StrategyRiskGuardLimits.minRiskPerTrade,
+      StrategyRiskGuardLimits.maxRiskPerTrade,
+    );
+    final clampedRsiPeriod = clampInt('RSI Period', rsiPeriod, 5, 50);
+    final clampedRocPeriod = clampInt('ROC Period', rocPeriod, 2, 60);
+    final clampedSmaFast = clampInt('SMA Fast', smaPeriodFast, 3, 100);
+    var clampedSmaSlow = clampInt('SMA Slow', smaPeriodSlow, 10, 250);
+    if (clampedSmaSlow <= clampedSmaFast) {
+      clampedSmaSlow = (clampedSmaFast + 1).clamp(10, 250);
+      warnings.add(
+        'SMA Slow adjusted to $clampedSmaSlow to stay above SMA Fast ($clampedSmaFast).',
+      );
+    }
+    final clampedRiskOffReduction = clampDouble(
+      'Risk-Off Size Reduction',
+      riskOffSizeReduction,
+      0.1,
+      0.9,
+    );
+    final clampedRsiExitThreshold = clampDouble(
+      'RSI Exit Threshold',
+      rsiExitThreshold,
+      50.0,
+      95.0,
+    );
+    final clampedSignalStrengthExitThreshold = clampDouble(
+      'Signal Strength Exit Threshold',
+      signalStrengthExitThreshold,
+      10.0,
+      80.0,
+    );
+    final clampedAtrStopMultiplier = clampDouble(
+      'ATR Stop Multiplier',
+      atrStopMultiplier,
+      0.5,
+      5.0,
+    );
+    final clampedAtrProfitMultiplier = clampDouble(
+      'ATR Profit Multiplier',
+      atrProfitMultiplier,
+      1.0,
+      10.0,
+    );
+    final clampedCatastrophicStop = clampDouble(
+      'Catastrophic Stop %',
+      catastrophicStopPercent,
+      StrategyRiskGuardLimits.minCatastrophicStopPercent,
+      StrategyRiskGuardLimits.maxCatastrophicStopPercent,
+      suffix: '%',
+    );
+    var effectiveCatastrophicEnabled =
+        enableCatastrophicStop || clampedStopLoss > 15.0;
+    if (baseline != null &&
+        baseline.enableCatastrophicStop &&
+        !enableCatastrophicStop) {
+      effectiveCatastrophicEnabled = true;
+      warnings.add(
+        'Catastrophic stop preserved because AI cannot disable an active stop.',
+      );
+    } else if (!enableCatastrophicStop && clampedStopLoss > 15.0) {
+      warnings.add(
+        'Catastrophic stop automatically enabled because Stop Loss exceeds 15%.',
+      );
+    }
+    var effectiveDrawdownProtection = enableDrawdownProtection;
+    if (baseline != null &&
+        baseline.enableDrawdownProtection &&
+        !enableDrawdownProtection) {
+      effectiveDrawdownProtection = true;
+      warnings.add(
+        'Drawdown protection preserved because AI cannot disable an active guard.',
+      );
+    }
+
+    // Authoritative trade sizing invariant:
+    // When dynamic position sizing is disabled on baseline & suggestion, keep
+    // user's configured tradeQuantity authoritative.
+    var effectiveTradeQuantity = clampInt(
+      'Trade Quantity',
+      tradeQuantity,
+      StrategyRiskGuardLimits.minTradeQuantity,
+      StrategyRiskGuardLimits.maxTradeQuantityCap,
+    );
+    final isDynamic = enableDynamicPositionSizing ||
+        positionSizingMode == PositionSizingMode.dynamicRisk;
+    if (baseline != null &&
+        !baseline.isDynamicSizing &&
+        !isDynamic &&
+        tradeQuantity != baseline.tradeQuantity) {
+      effectiveTradeQuantity = baseline.tradeQuantity.clamp(
+        StrategyRiskGuardLimits.minTradeQuantity,
+        StrategyRiskGuardLimits.maxTradeQuantityCap,
+      );
+      warnings.add(
+        'Trade Quantity preserved at $effectiveTradeQuantity (authoritative sizing while Dynamic Sizing is off).',
+      );
+    }
+
+    final clampedConfig = copyWith(
+      stopLossPercent: clampedStopLoss,
+      takeProfitPercent: clampedTakeProfit,
+      trailingStopPercent: clampedTrailingStop,
+      maxPortfolioConcentration: effectiveConcentration,
+      totalCapitalBudgetPercent: clampedBudget,
+      maxPositionSize: clampedMaxPositionSize,
+      tradeQuantity: effectiveTradeQuantity,
+      dailyTradeLimit: clampedDailyTradeLimit,
+      minSignalStrength: clampedMinSignalStrength,
+      riskPerTrade: clampedRiskPerTrade,
+      rsiPeriod: clampedRsiPeriod,
+      rocPeriod: clampedRocPeriod,
+      smaPeriodFast: clampedSmaFast,
+      smaPeriodSlow: clampedSmaSlow,
+      riskOffSizeReduction: clampedRiskOffReduction,
+      rsiExitThreshold: clampedRsiExitThreshold,
+      signalStrengthExitThreshold: clampedSignalStrengthExitThreshold,
+      atrStopMultiplier: clampedAtrStopMultiplier,
+      atrProfitMultiplier: clampedAtrProfitMultiplier,
+      catastrophicStopPercent: clampedCatastrophicStop,
+      enableCatastrophicStop: effectiveCatastrophicEnabled,
+      enableDrawdownProtection: effectiveDrawdownProtection,
+    );
+
+    return (config: clampedConfig, clampWarnings: warnings);
+  }
+
+  /// Strictly parses an AI-suggested JSON patch onto [base] and enforces
+  /// mandatory RiskGuard validation clamps.
+  static ({TradeStrategyConfig config, List<String> clampWarnings})
+      fromCopilotJson(
+    Map<String, dynamic> patch, {
+    required TradeStrategyConfig base,
+  }) {
+    double? asDouble(String key) {
+      final v = patch[key];
+      if (v is num && v.isFinite) return v.toDouble();
+      return null;
+    }
+
+    int? asInt(String key) {
+      final v = patch[key];
+      if (v is int) return v;
+      if (v is num && v.isFinite) return v.round();
+      return null;
+    }
+
+    bool? asBool(String key) {
+      final v = patch[key];
+      return v is bool ? v : null;
+    }
+
+    String? asAllowedInterval(String key) {
+      final v = patch[key];
+      if (v is String && StrategyRiskGuardLimits.allowedIntervals.contains(v)) {
+        return v;
+      }
+      return null;
+    }
+
+    MacroRiskOffPolicy? asRiskOffPolicy(String key) {
+      final v = patch[key];
+      if (v is String) {
+        for (final policy in MacroRiskOffPolicy.values) {
+          if (policy.name == v) return policy;
+        }
+      }
+      return null;
+    }
+
+    final mergedIndicators = Map<String, bool>.from(base.enabledIndicators);
+    final rawIndicators = patch['enabledIndicators'];
+    if (rawIndicators is Map) {
+      for (final entry in rawIndicators.entries) {
+        final k = entry.key.toString();
+        if (mergedIndicators.containsKey(k) && entry.value is bool) {
+          mergedIndicators[k] = entry.value as bool;
+        }
+      }
+    }
+
+    final candidateDynamic = asBool('enableDynamicPositionSizing');
+    final mergedSizingMode = candidateDynamic == true
+        ? PositionSizingMode.dynamicRisk
+        : (candidateDynamic == false &&
+                base.positionSizingMode == PositionSizingMode.dynamicRisk
+            ? PositionSizingMode.fixedShares
+            : base.positionSizingMode);
+
+    final candidate = base.copyWith(
+      interval: asAllowedInterval('interval'),
+      enabledIndicators: mergedIndicators,
+      tradeQuantity: asInt('tradeQuantity'),
+      takeProfitPercent: asDouble('takeProfitPercent'),
+      stopLossPercent: asDouble('stopLossPercent'),
+      trailingStopEnabled: asBool('trailingStopEnabled'),
+      trailingStopPercent: asDouble('trailingStopPercent'),
+      rsiPeriod: asInt('rsiPeriod'),
+      rocPeriod: asInt('rocPeriod'),
+      smaPeriodFast: asInt('smaPeriodFast'),
+      smaPeriodSlow: asInt('smaPeriodSlow'),
+      maxPositionSize: asInt('maxPositionSize'),
+      maxPortfolioConcentration: asDouble('maxPortfolioConcentration'),
+      totalCapitalBudgetPercent: asDouble('totalCapitalBudgetPercent'),
+      dailyTradeLimit: asInt('dailyTradeLimit'),
+      minSignalStrength: asDouble('minSignalStrength'),
+      requireAllIndicatorsGreen: asBool('requireAllIndicatorsGreen'),
+      positionSizingMode: mergedSizingMode,
+      enableDynamicPositionSizing:
+          candidateDynamic ?? base.enableDynamicPositionSizing,
+      riskPerTrade: asDouble('riskPerTrade'),
+      enableDrawdownProtection: asBool('enableDrawdownProtection'),
+      macroRiskOffPolicy: asRiskOffPolicy('macroRiskOffPolicy'),
+      riskOffSizeReduction: asDouble('riskOffSizeReduction'),
+      rsiExitEnabled: asBool('rsiExitEnabled'),
+      rsiExitThreshold: asDouble('rsiExitThreshold'),
+      signalStrengthExitEnabled: asBool('signalStrengthExitEnabled'),
+      signalStrengthExitThreshold: asDouble('signalStrengthExitThreshold'),
+      enableCatastrophicStop: asBool('enableCatastrophicStop'),
+      catastrophicStopPercent: asDouble('catastrophicStopPercent'),
+      dynamicAtrStopsEnabled: asBool('dynamicAtrStopsEnabled'),
+      atrStopMultiplier: asDouble('atrStopMultiplier'),
+      atrProfitMultiplier: asDouble('atrProfitMultiplier'),
+      atrRatchetEnabled: asBool('atrRatchetEnabled'),
+    );
+
+    return candidate.applyRiskGuardClamps(baseline: base);
+  }
+
+  static String _fmtNum(double v) =>
+      v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toStringAsFixed(2);
+}
+
+/// Hard RiskGuard bounds enforced on AI-generated strategy configurations.
+class StrategyRiskGuardLimits {
+  static const double minStopLossPercent = 0.5;
+  static const double maxStopLossPercent = 25.0;
+  static const double minTakeProfitPercent = 1.0;
+  static const double maxTakeProfitPercent = 100.0;
+  static const double minTrailingStopPercent = 0.5;
+  static const double maxTrailingStopPercent = 25.0;
+  static const double minPortfolioConcentration = 0.05;
+  static const double maxPortfolioConcentrationCap = 0.50;
+  static const double minTotalCapitalBudgetPercent = 0.05;
+  static const double maxTotalCapitalBudgetPercent = 1.0;
+  static const int minPositionSize = 1;
+  static const int maxPositionSizeCap = 1000;
+  static const int minTradeQuantity = 1;
+  static const int maxTradeQuantityCap = 500;
+  static const int minDailyTradeLimit = 1;
+  static const int maxDailyTradeLimit = 50;
+  static const double minSignalStrengthFloor = 20.0;
+  static const double maxSignalStrengthCap = 100.0;
+  static const double minRiskPerTrade = 0.0025;
+  static const double maxRiskPerTrade = 0.05;
+  static const double minCatastrophicStopPercent = 5.0;
+  static const double maxCatastrophicStopPercent = 50.0;
+  static const Set<String> allowedIntervals = {'1d', '1h', '15m'};
+}
+
+/// Parsed and RiskGuard-clamped result from the AI Strategy Copilot.
+class StrategyCopilotResult {
+  final TradeStrategyConfig config;
+  final String rationale;
+  final List<String> warnings;
+  final List<String> clampWarnings;
+  final String? modelVersion;
+
+  const StrategyCopilotResult({
+    required this.config,
+    this.rationale = '',
+    this.warnings = const [],
+    this.clampWarnings = const [],
+    this.modelVersion,
+  });
+
+  bool get hasClamps => clampWarnings.isNotEmpty;
 }

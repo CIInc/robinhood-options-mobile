@@ -11,6 +11,7 @@ Comprehensive backtesting interface for testing trading strategies on historical
 - Market index data for correlation analysis (SPY/QQQ)
 
 ### Strategy Builder
+- **Natural Language AI Strategy Copilot (`AiStrategyCopilotSheet`, [#346](https://github.com/CIInc/robinhood-options-mobile/issues/346)):** Accessible from `AgenticTradingSettingsWidget` (paired directly above **Strategy Templates**, gated by `FeatureBundle.aiResearch`), translates plain-English strategy goals via the `generateStrategyConfig` Cloud Function into strictly validated `TradeStrategyConfig` patches with an interactive parameter diff card, instant on-device 60-day mini-backtest feedback (`MiniBacktestService` with `O(1)` auxiliary space), and mandatory backend + client RiskGuard clamps (`stopLossPercent`, `takeProfitPercent`, `trailingStopPercent`, concentration/budget caps, `maxPositionSize`, `dailyTradeLimit`, `riskPerTrade`, `smaPeriodSlow > smaPeriodFast`, RSI/signal exit thresholds, and ATR multipliers).
 - Configure all 19 technical indicators independently, grouped into 5 orthogonal clusters (**Trend**: Price Movement, Market Direction, MACD, ADX, Ichimoku Cloud, Parabolic SAR; **Momentum**: RSI, Stochastic, Williams %R, CCI, ROC; **Volatility**: Bollinger Bands, ATR; **Volume**: Volume, OBV, VWAP, Chaikin Money Flow; **Structure**: Fibonacci Retracements, Pivot Points) with live `|r| > 0.80` collinearity warnings and `FactorCollinearityHeatmapWidget`
 - Match live trading configuration exactly
 - **Default Templates**: Access a library of pre-configured strategies (e.g., "Momentum Master", "Trend Follower") to get started quickly.
@@ -377,6 +378,26 @@ users/{userId}/backtest_templates/{templateId}
 4. Cache results for repeated tests
 
 ## Integration Points
+
+### AI Strategy Copilot & Instant Mini-Backtest Tuning ([#346](https://github.com/CIInc/robinhood-options-mobile/issues/346))
+- **Entry Point:** Accessible from `AgenticTradingSettingsWidget` via the inline **Tune Strategy with AI Copilot** card paired directly above **Strategy Templates** (gated by `FeatureAccessService` `FeatureBundle.aiResearch`).
+- **Conversational Configuration (`AiStrategyCopilotSheet`):** Traders enter plain-English strategy goals (or tap guided prompt starters) to generate a validated `TradeStrategyConfig` patch via the authenticated `generateStrategyConfig` Cloud Function (`functions/src/gemini.ts`) and `GenerativeService.generateStrategyConfig()`.
+- **Mandatory RiskGuard Clamps:** Both server (`sanitizeStrategyPatch`) and client (`TradeStrategyConfig.fromCopilotJson` / `applyRiskGuardClamps`) strictly clamp stop-loss, take-profit, concentration, single-stock, and SMA bounds, preserve authoritative `tradeQuantity` when dynamic sizing is off, and block disabling active catastrophic/drawdown stops. Server-side `clampedFields` are surfaced in the sheet's **RiskGuard Safeguards Applied** banner.
+- **Instant On-Device 60-Day Mini-Backtest (`MiniBacktestService`):** Runs an $O(1)$-auxiliary-space simulation over cached S&P 500 bars to display Win Rate %, Profit Factor, Max Drawdown %, and Trade Count before 1-tap apply.
+- **Accessibility & Narrow Viewports:** Parameter diff cards, safety banners, and score cards use consolidated `Semantics` labels and wrap cleanly down to `320px` viewports.
+
+#### Screenshots (iPhone 18 Pro, Paper Mode)
+| Entry Point | Initial Sheet | Prompt Selected |
+|---|---|---|
+| ![Automated Trading entry point](images/ai-strategy-copilot/00-auto-trading-entry.png) | ![AI Strategy Copilot initial sheet](images/ai-strategy-copilot/01-copilot-sheet-initial.png) | ![Prompt starter selected](images/ai-strategy-copilot/02-copilot-prompt-selected.png) |
+
+| Rationale, Notes & 60d Score Card | Parameter Diff & 1-Tap Apply |
+|---|---|
+| ![Rationale, Strategy Notes, and 60d Mini-Backtest Score Card](images/ai-strategy-copilot/04-copilot-backtest-and-diff.png) | ![Parameter Diff and Apply Strategy Config button](images/ai-strategy-copilot/05-copilot-diff-apply.png) |
+
+- **Automated Trading Entry:** Sparkles icon button in the `Automated Trading` app bar opens `AiStrategyCopilotSheet`.
+- **Instant Baseline:** Shows the 60-day S&P 500 (`SPY`) mini-backtest baseline before generating a proposal.
+- **Safety & Comparison:** Live `generateStrategyConfig` output displays Strategy Rationale, amber Strategy Notes / RiskGuard Safeguards Applied banner, delta-aware 60d score card (handling `∞` profit factor cleanly as `vs curr: ∞`), parameter diff card, and 1-tap `Apply Strategy Config` action.
 
 ### With Live Trading
 - Uses same `AgenticTradingConfig` model
