@@ -627,7 +627,7 @@ void main() {
       expect(find.text('Alphabet'), findsOneWidget);
       expect(find.text('CONFIRMED'), findsOneWidget);
       // Ensure quantity uses total quantity (5) and not cumulative quantity (0)
-      expect(find.textContaining('5 share(s)'), findsOneWidget);
+      expect(find.textContaining('5 shares'), findsOneWidget);
     });
   });
 }
