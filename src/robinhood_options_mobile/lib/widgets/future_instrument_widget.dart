@@ -150,11 +150,18 @@ class _FutureInstrumentWidgetState extends State<FutureInstrumentWidget> {
                         children: [
                           if (dayPnl != null) ...[
                             Text(
-                              '${dayPnl >= 0 ? '+' : ''}${formatCurrency.format(dayPnl)}',
+                              dayPnl.abs() < 0.005
+                                  ? formatCurrency.format(0)
+                                  : '${dayPnl > 0 ? '+' : ''}${formatCurrency.format(dayPnl)}',
                               style: TextStyle(
                                   fontSize: 16,
-                                  color:
-                                      dayPnl >= 0 ? Colors.green : Colors.red),
+                                  color: dayPnl.abs() < 0.005
+                                      ? Theme.of(context)
+                                          .colorScheme
+                                          .onSurfaceVariant
+                                      : (dayPnl > 0
+                                          ? Colors.green
+                                          : Colors.red)),
                             ),
                             const Text(' Today',
                                 style: TextStyle(fontSize: 16)),
