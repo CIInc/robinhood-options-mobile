@@ -1748,7 +1748,7 @@ class _ShareRecentTradesModalState extends State<_ShareRecentTradesModal> {
                                   ],
                                   const SizedBox(height: 2),
                                   Text(
-                                    '${trade.quantity != null ? (trade.quantity! % 1 == 0 ? trade.quantity!.toInt().toString() : trade.quantity!.toStringAsFixed(2)) : ''} ${isOption ? 'contract(s)' : 'share(s)'} @ ${trade.price != null ? currencyFormatter.format(trade.price) : ''}',
+                                    '${trade.quantity != null ? (trade.quantity! % 1 == 0 ? trade.quantity!.toInt().toString() : trade.quantity!.toStringAsFixed(2)) : ''} ${isOption ? (trade.quantity == 1 ? 'contract' : 'contracts') : (trade.quantity == 1 ? 'share' : 'shares')} @ ${trade.price != null ? currencyFormatter.format(trade.price) : ''}',
                                     style: const TextStyle(fontSize: 12),
                                   ),
                                   Text(
