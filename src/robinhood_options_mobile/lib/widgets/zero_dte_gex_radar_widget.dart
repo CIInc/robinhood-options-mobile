@@ -633,7 +633,9 @@ class _ZeroDteGexRadarWidgetState extends State<ZeroDteGexRadarWidget> {
                   SizedBox(
                     width: 56,
                     child: Text(
-                      compact.format(level.netGEX),
+                      level.netGEX.abs() < 0.005
+                          ? '\$0'
+                          : '${level.netGEX > 0 ? '+\$' : '-\$'}${compact.format(level.netGEX.abs())}',
                       textAlign: TextAlign.right,
                       style: const TextStyle(fontSize: 11),
                     ),
@@ -654,9 +656,9 @@ class _ZeroDteGexRadarWidgetState extends State<ZeroDteGexRadarWidget> {
           const SizedBox(height: 8),
           Text(
             'Selected ${currency.format(_selectedStrike!.strike)}: '
-            'Net GEX ${compact.format(_selectedStrike!.netGEX)} · '
-            'Call OI ${_selectedStrike!.callOI.toInt()} · '
-            'Put OI ${_selectedStrike!.putOI.toInt()}',
+            'Net GEX ${_selectedStrike!.netGEX.abs() < 0.005 ? '\$0' : '${_selectedStrike!.netGEX > 0 ? '+\$' : '-\$'}${compact.format(_selectedStrike!.netGEX.abs())}'} · '
+            'Call OI ${NumberFormat.decimalPattern().format(_selectedStrike!.callOI.toInt())} · '
+            'Put OI ${NumberFormat.decimalPattern().format(_selectedStrike!.putOI.toInt())}',
             style: theme.textTheme.bodySmall?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
             ),
