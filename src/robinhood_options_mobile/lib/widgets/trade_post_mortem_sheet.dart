@@ -285,13 +285,17 @@ class _TradePostMortemSheetState extends State<TradePostMortemSheet> {
                         ),
                         if (widget.realizedPnl != null)
                           Text(
-                            "${widget.realizedPnl! >= 0 ? '+' : ''}${currencyFormat.format(widget.realizedPnl)}${widget.realizedPnlPercent != null ? ' (${widget.realizedPnlPercent!.toStringAsFixed(1)}%)' : ''}",
+                            "${widget.realizedPnl!.abs() < 0.005 ? currencyFormat.format(0) : '${widget.realizedPnl! > 0 ? '+' : ''}${currencyFormat.format(widget.realizedPnl)}'}${widget.realizedPnlPercent != null ? ' (${widget.realizedPnlPercent!.toStringAsFixed(1)}%)' : ''}",
                             style: TextStyle(
                               fontWeight: FontWeight.bold,
                               fontSize: 16,
-                              color: widget.realizedPnl! >= 0
-                                  ? Colors.green
-                                  : Colors.red,
+                              color: widget.realizedPnl!.abs() < 0.005
+                                  ? Theme.of(context)
+                                      .colorScheme
+                                      .onSurfaceVariant
+                                  : (widget.realizedPnl! > 0
+                                      ? Colors.green
+                                      : Colors.red),
                             ),
                           ),
                       ],
