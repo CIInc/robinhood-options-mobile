@@ -113,3 +113,70 @@ struct PortfolioWidgetConfigurationIntent: WidgetConfigurationIntent {
     @Parameter(title: "Watchlist ID")
     var watchlistId: String?
 }
+
+// MARK: - Read-Only Siri, Shortcuts & Spotlight App Intents (#3)
+
+@available(iOS 17.0, *)
+struct PortfolioDailyChangeIntent: AppIntent {
+    static var title: LocalizedStringResource = "Check Portfolio Daily Change"
+    static var description = IntentDescription("Read-only check of your daily portfolio change. Respects balance masking.")
+    static var openAppWhenRun: Bool = false
+
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        let defaults = UserDefaults(suiteName: kAppGroupId)
+        let balancesHidden = defaults?.bool(forKey: "portfolio_balances_hidden") ?? false
+        let changePercent = (defaults?.double(forKey: "portfolio_change_percent") ?? 0.0) * 100.0
+        let marketStatus = defaults?.string(forKey: "market_status_label") ?? "Closed"
+        let direction = changePercent >= 0 ? "up" : "down"
+        let absPct = String(format: "%.2f", abs(changePercent))
+
+        if balancesHidden {
+            return .result(dialog: "Your portfolio is \(direction) \(absPct) percent today. Market is \(marketStatus).")
+        }
+        let change = defaults?.double(forKey: "portfolio_change") ?? 0.0
+        let absDollars = String(format: "%.2f", abs(change))
+        return .result(dialog: "Your portfolio is \(direction) $\(absDollars) (\(absPct) percent) today. Market is \(marketStatus).")
+    }
+}
+
+@available(iOS 17.0, *)
+struct CheckPendingApprovalsIntent: AppIntent {
+    static var title: LocalizedStringResource = "Check Pending Auto-Trade Approvals"
+    static var description = IntentDescription("Read-only check of pending Auto-Trade approval proposals.")
+    static var openAppWhenRun: Bool = false
+
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        let defaults = UserDefaults(suiteName: kAppGroupId)
+        let count = max(0, defaults?.integer(forKey: "pending_approvals_count") ?? 0)
+        if count == 0 {
+            return .result(dialog: "You have no pending auto-trade approvals.")
+        } else if count == 1 {
+            return .result(dialog: "You have 1 pending auto-trade approval waiting for review.")
+        }
+        return .result(dialog: "You have \(count) pending auto-trade approvals waiting for review.")
+    }
+}
+
+@available(iOS 17.0, *)
+struct RealizeAlphaShortcuts: AppShortcutsProvider {
+    static var appShortcuts: [AppShortcut] {
+        AppShortcut(
+            intent: PortfolioDailyChangeIntent(),
+            phrases: [
+                "Check my portfolio change in \(.applicationName)",
+                "How is my portfolio doing in \(.applicationName)"
+            ],
+            shortTitle: "Portfolio Change",
+            systemImageName: "chart.line.uptrend.xyaxis"
+        )
+        AppShortcut(
+            intent: CheckPendingApprovalsIntent(),
+            phrases: [
+                "Check pending approvals in \(.applicationName)",
+                "Do I have trade approvals in \(.applicationName)"
+            ],
+            shortTitle: "Pending Approvals",
+            systemImageName: "checkmark.shield"
+        )
+    }
+}

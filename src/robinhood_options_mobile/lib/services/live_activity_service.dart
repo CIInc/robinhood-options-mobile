@@ -404,6 +404,27 @@ class LiveActivityService {
     return until != null;
   }
 
+  /// Automatically dismisses expired `pendingApproval` and `zeroDteCountdown`
+  /// Live Activity sessions. Returns the number of sessions ended.
+  Future<int> cleanupExpiredActivities({DateTime? now}) async {
+    final ref = now ?? DateTime.now();
+    final expiredIds = <String>[];
+    for (final entry in _activeSessions.entries) {
+      final session = entry.value;
+      final isExpirable =
+          session.sessionKind == LiveActivitySessionKind.pendingApproval ||
+              session.sessionKind == LiveActivitySessionKind.zeroDteCountdown;
+      final expiry = session.expirationTimestamp;
+      if (isExpirable && expiry != null && !expiry.isAfter(ref)) {
+        expiredIds.add(entry.key);
+      }
+    }
+    for (final id in expiredIds) {
+      await endOptionPositionActivity(id);
+    }
+    return expiredIds.length;
+  }
+
   /// Ends all active Live Activities.
   Future<void> endAllActivities() async {
     final positionIds = _activeSessions.keys.toList();
