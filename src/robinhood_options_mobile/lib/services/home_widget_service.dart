@@ -135,6 +135,29 @@ class HomeWidgetService {
         'trailing_stop_snooze_until_ms', 0.0);
   }
 
+  /// Snoozes trailing-stop alerts (used by interactive notification actions
+  /// such as `snooze15m`). Clamped to 1–120 minutes.
+  static Future<DateTime> snoozeTrailingStop({
+    Duration duration = const Duration(minutes: 15),
+    DateTime? now,
+  }) async {
+    final clampedMinutes = duration.inMinutes.clamp(1, 120);
+    final until =
+        (now ?? DateTime.now()).add(Duration(minutes: clampedMinutes));
+    await HomeWidget.saveWidgetData<double>(
+      'trailing_stop_snooze_until_ms',
+      until.millisecondsSinceEpoch.toDouble(),
+    );
+    return until;
+  }
+
+  /// Syncs the current pending Auto-Trade approval proposal count into shared
+  /// widget storage so Siri (`CheckPendingApprovalsIntent`) stays accurate.
+  static Future<void> syncPendingApprovalsCount(int count) async {
+    final safeCount = count < 0 ? 0 : count;
+    await HomeWidget.saveWidgetData<int>('pending_approvals_count', safeCount);
+  }
+
   /// Reads the persisted balance-visibility preference when callers do not
   /// explicitly supply [showBalances].
   static Future<bool> _resolveShowBalances(bool? showBalances) async {
