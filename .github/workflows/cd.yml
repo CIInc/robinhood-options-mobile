@@ -147,7 +147,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3]
+        shard: [0, 1]
     defaults:
       run:
         working-directory: src/robinhood_options_mobile
@@ -164,8 +164,8 @@ jobs:
       - name: Install Flutter dependencies
         run: flutter pub get
 
-      - name: Run Flutter tests (shard ${{ matrix.shard }}/4)
-        run: flutter test --no-pub --reporter=compact --total-shards=4 --shard-index=${{ matrix.shard }}
+      - name: Run Flutter tests (shard ${{ matrix.shard }}/2)
+        run: flutter test --no-pub --reporter=compact --total-shards=2 --shard-index=${{ matrix.shard }}
 
   functions_check:
     name: Firebase Functions Lint, Build & Test
@@ -340,7 +340,6 @@ jobs:
           if [ -n "${ANDROID_HOME:-}" ]; then
             sudo rm -rf "$ANDROID_HOME/system-images"
           fi
-          sudo docker image prune --all --force || true
           echo "Disk after cleanup:"
           df -h /
 
