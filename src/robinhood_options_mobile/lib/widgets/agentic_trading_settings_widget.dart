@@ -4724,7 +4724,7 @@ class _AgenticTradingSettingsWidgetState
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      '+ ${agenticTradingProvider.pendingOrders.length - 1} more pending approval(s) in Full View',
+                      '+ ${agenticTradingProvider.pendingOrders.length - 1} more pending ${agenticTradingProvider.pendingOrders.length - 1 == 1 ? 'approval' : 'approvals'} in Full View',
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w500,
