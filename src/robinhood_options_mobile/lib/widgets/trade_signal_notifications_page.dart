@@ -3,8 +3,14 @@ import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
 import 'package:robinhood_options_mobile/model/trade_signal_notification.dart';
 import 'package:robinhood_options_mobile/model/trade_signal_notifications_store.dart';
+import 'package:robinhood_options_mobile/model/account_store.dart';
 import 'package:robinhood_options_mobile/model/brokerage_user_store.dart';
+import 'package:robinhood_options_mobile/model/instrument_position_store.dart';
 import 'package:robinhood_options_mobile/model/instrument_store.dart';
+import 'package:robinhood_options_mobile/model/option_position_store.dart';
+import 'package:robinhood_options_mobile/model/trade_signal_notification_settings.dart';
+import 'package:robinhood_options_mobile/services/notification_exposure_context_service.dart';
+import 'package:robinhood_options_mobile/widgets/notification_quick_controls_sheet.dart';
 import 'package:robinhood_options_mobile/services/ibrokerage_service.dart';
 import 'package:robinhood_options_mobile/services/robinhood_service.dart';
 import 'package:robinhood_options_mobile/services/schwab_service.dart';
@@ -50,27 +56,65 @@ class _TradeSignalNotificationsPageState
     super.dispose();
   }
 
+  void _openFullSettings() {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (context) => TradeSignalNotificationSettingsWidget(
+          user: widget.user,
+          userDocRef: widget.userDocRef,
+          hideNotificationIcon: true,
+        ),
+      ),
+    );
+  }
+
+  void _openQuickControls() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: false,
+      builder: (sheetContext) => NotificationQuickControlsSheet(
+        user: widget.user,
+        userDocRef: widget.userDocRef,
+        onOpenFullSettings: widget.fromSettings ? null : _openFullSettings,
+        onSettingsChanged: (_) {
+          if (mounted) setState(() {});
+        },
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final userStore = Provider.of<BrokerageUserStore?>(context);
+    final accountStore = Provider.of<AccountStore?>(context);
+    final instrumentPositionStore =
+        Provider.of<InstrumentPositionStore?>(context);
+    final optionPositionStore = Provider.of<OptionPositionStore?>(context);
+    final scopeLabel = resolveNotificationScopeLabel(
+      userStore: userStore,
+      accountStore: accountStore,
+    );
+    final settingsSummary = summarizeNotificationSettings(
+      widget.user.tradeSignalNotificationSettings,
+    );
+    final alertsEnabled =
+        widget.user.tradeSignalNotificationSettings?.enabled ?? true;
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Notifications'),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.tune_rounded),
+            tooltip: 'Quick Alert Controls',
+            onPressed: _openQuickControls,
+          ),
           if (!widget.fromSettings)
             IconButton(
               icon: const Icon(Icons.settings),
               tooltip: 'Notification Settings',
-              onPressed: () {
-                Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (context) => TradeSignalNotificationSettingsWidget(
-                      user: widget.user,
-                      userDocRef: widget.userDocRef,
-                      hideNotificationIcon: true,
-                    ),
-                  ),
-                );
-              },
+              onPressed: _openFullSettings,
             ),
           Consumer<TradeSignalNotificationsStore>(
             builder: (context, store, child) {
@@ -132,18 +176,7 @@ class _TradeSignalNotificationsPageState
                     const SizedBox(height: 32),
                     if (!widget.fromSettings)
                       FilledButton.tonalIcon(
-                        onPressed: () {
-                          Navigator.of(context).push(
-                            MaterialPageRoute(
-                              builder: (context) =>
-                                  TradeSignalNotificationSettingsWidget(
-                                user: widget.user,
-                                userDocRef: widget.userDocRef,
-                                hideNotificationIcon: true,
-                              ),
-                            ),
-                          );
-                        },
+                        onPressed: _openQuickControls,
                         icon: const Icon(Icons.tune),
                         label: const Text('Adjust Alerts'),
                       ),
@@ -245,6 +278,29 @@ class _TradeSignalNotificationsPageState
                             _buildFilterChip('Sell'),
                             const SizedBox(width: 8),
                             _buildFilterChip('Unread'),
+                            const SizedBox(width: 8),
+                            ActionChip(
+                              avatar: Icon(
+                                alertsEnabled
+                                    ? Icons.notifications_active_outlined
+                                    : Icons.notifications_paused_outlined,
+                                size: 16,
+                                color: alertsEnabled
+                                    ? Theme.of(context).colorScheme.primary
+                                    : Theme.of(context).colorScheme.error,
+                              ),
+                              label: Text(settingsSummary),
+                              onPressed: _openQuickControls,
+                            ),
+                            const SizedBox(width: 8),
+                            Chip(
+                              avatar: const Icon(
+                                Icons.account_balance_wallet_outlined,
+                                size: 15,
+                              ),
+                              label: Text(scopeLabel),
+                              visualDensity: VisualDensity.compact,
+                            ),
                           ],
                         ),
                       ),
@@ -298,13 +354,28 @@ class _TradeSignalNotificationsPageState
                                   ],
                                 ),
                               ),
-                              ...group.notifications
-                                  .map((notification) => _NotificationItem(
-                                        notification: notification,
-                                        store: store,
-                                        user: widget.user,
-                                        userDocRef: widget.userDocRef,
-                                      )),
+                              ...group.notifications.map((notification) {
+                                final exposure =
+                                    resolveNotificationExposureContext(
+                                  symbol: notification.symbol,
+                                  userStore: userStore,
+                                  accountStore: accountStore,
+                                  instrumentPositionStore:
+                                      instrumentPositionStore,
+                                  optionPositionStore: optionPositionStore,
+                                );
+                                return _NotificationItem(
+                                  notification: notification,
+                                  store: store,
+                                  user: widget.user,
+                                  userDocRef: widget.userDocRef,
+                                  exposure: exposure,
+                                  onOpenQuickControls: _openQuickControls,
+                                  onSettingsChanged: () {
+                                    if (mounted) setState(() {});
+                                  },
+                                );
+                              }),
                             ],
                           );
                         },
@@ -400,17 +471,134 @@ class _NotificationItem extends StatelessWidget {
   final TradeSignalNotificationsStore store;
   final User user;
   final DocumentReference<User> userDocRef;
+  final NotificationExposureContext exposure;
+  final VoidCallback onOpenQuickControls;
+  final VoidCallback onSettingsChanged;
 
   const _NotificationItem({
     required this.notification,
     required this.store,
     required this.user,
     required this.userDocRef,
+    required this.exposure,
+    required this.onOpenQuickControls,
+    required this.onSettingsChanged,
   });
+
+  Future<void> _toggleSymbolFilter(BuildContext context) async {
+    final symbol = notification.symbol.trim().toUpperCase();
+    if (symbol.isEmpty) return;
+    final current = user.tradeSignalNotificationSettings ??
+        TradeSignalNotificationSettings();
+    final updatedSymbols = List<String>.from(
+      current.symbols.map((s) => s.toUpperCase()),
+    );
+    final added = !updatedSymbols.contains(symbol);
+    if (added) {
+      updatedSymbols.add(symbol);
+    } else {
+      updatedSymbols.remove(symbol);
+    }
+    final next = current.copyWith(symbols: updatedSymbols);
+    try {
+      await saveTradeSignalNotificationSettings(
+        user: user,
+        userDocRef: userDocRef,
+        settings: next,
+      );
+      onSettingsChanged();
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            added
+                ? 'Added $symbol to notification symbol filter'
+                : 'Removed $symbol from notification symbol filter',
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not update symbol filter: $e')),
+      );
+    }
+  }
+
+  void _openContextSheet(BuildContext context) {
+    final symbol = notification.symbol.trim().toUpperCase();
+    final existingSymbols =
+        user.tradeSignalNotificationSettings?.symbols ?? const [];
+    final isFiltered = existingSymbols.any((s) => s.toUpperCase() == symbol);
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: false,
+      builder: (_) => NotificationSignalContextSheet(
+        notification: notification,
+        exposure: exposure,
+        isSymbolFiltered: isFiltered,
+        onOpenInstrument: () {
+          if (!notification.read) {
+            store.markAsRead(notification.id);
+          }
+          _navigateToInstrument(context);
+        },
+        onOpenQuickControls: onOpenQuickControls,
+        onToggleSymbolFilter:
+            symbol.isEmpty ? null : () => _toggleSymbolFilter(context),
+      ),
+    );
+  }
+
+  static ({String body, String? qty, String? total}) _splitBodyAndMetadata(
+      String rawBody) {
+    final remainingLines = <String>[];
+    String? qty;
+    String? total;
+
+    for (final line in rawBody.split('\n')) {
+      final trimmed = line.trim();
+      if (trimmed.isEmpty) continue;
+      if (trimmed.toLowerCase().startsWith('total:')) {
+        final val = trimmed.substring(6).trim();
+        if (val.isNotEmpty) {
+          total = val;
+          continue;
+        }
+      }
+      final parts =
+          trimmed.split(RegExp(r'[•·]')).map((p) => p.trim()).toList();
+      final keptParts = <String>[];
+      for (final part in parts) {
+        final lower = part.toLowerCase();
+        if (lower.startsWith('entry:')) {
+          continue;
+        } else if (lower.startsWith('qty:')) {
+          final val = part.substring(4).trim();
+          if (val.isNotEmpty) {
+            qty = val;
+            continue;
+          }
+        }
+        if (part.isNotEmpty) keptParts.add(part);
+      }
+      if (keptParts.isNotEmpty) {
+        remainingLines.add(keptParts.join(' · '));
+      }
+    }
+
+    return (
+      body: remainingLines.join('\n'),
+      qty: qty,
+      total: total,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final parsed = _splitBodyAndMetadata(notification.body);
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     final yesterday = today.subtract(const Duration(days: 1));
@@ -469,7 +657,7 @@ class _NotificationItem extends StatelessWidget {
           if (!notification.read) {
             store.markAsRead(notification.id);
           }
-          _navigateToInstrument(context);
+          _openContextSheet(context);
         },
         onLongPress: () {
           if (notification.read) {
@@ -507,7 +695,7 @@ class _NotificationItem extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Expanded(
                             child: Text(
@@ -520,29 +708,61 @@ class _NotificationItem extends StatelessWidget {
                                     ? theme.textTheme.bodyLarge?.color
                                     : theme.colorScheme.primary,
                               ),
+                              maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                             ),
                           ),
-                          Text(
-                            dateFormat.format(notification.timestamp),
-                            style: theme.textTheme.bodySmall,
-                          ),
+                          if (!notification.read)
+                            Container(
+                              margin: const EdgeInsets.only(left: 8, top: 6),
+                              width: 8,
+                              height: 8,
+                              decoration: BoxDecoration(
+                                color: theme.colorScheme.primary,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
                         ],
                       ),
-                      const SizedBox(height: 4),
-                      Text(
-                        notification.body,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: theme.textTheme.bodyMedium?.color
-                              ?.withValues(alpha: 0.8),
-                        ),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
+                      const SizedBox(height: 2),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              dateFormat.format(notification.timestamp),
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                          if (parsed.total != null) ...[
+                            const SizedBox(width: 8),
+                            Text(
+                              exposure.showBalances ? parsed.total! : '••••',
+                              style: theme.textTheme.titleSmall?.copyWith(
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
+                      if (parsed.body.isNotEmpty) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          parsed.body,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: theme.textTheme.bodyMedium?.color
+                                ?.withValues(alpha: 0.8),
+                          ),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
                       Padding(
-                        padding: const EdgeInsets.only(top: 8),
+                        padding: const EdgeInsets.only(top: 6),
                         child: Wrap(
                           spacing: 8,
+                          runSpacing: 6,
                           children: [
                             Container(
                               padding: const EdgeInsets.symmetric(
@@ -598,6 +818,21 @@ class _NotificationItem extends StatelessWidget {
                                       ?.copyWith(fontSize: 11),
                                 ),
                               ),
+                            if (parsed.qty != null && exposure.showBalances)
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 8, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color:
+                                      theme.colorScheme.surfaceContainerHighest,
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                                child: Text(
+                                  '${parsed.qty} sh',
+                                  style: theme.textTheme.bodySmall
+                                      ?.copyWith(fontSize: 11),
+                                ),
+                              ),
                             if (notification.confidence != null)
                               Container(
                                 padding: const EdgeInsets.symmetric(
@@ -627,22 +862,58 @@ class _NotificationItem extends StatelessWidget {
                                   ),
                                 ),
                               ),
+                            if (exposure.hasExposure)
+                              Semantics(
+                                label: exposure.semanticsLabel,
+                                excludeSemantics: true,
+                                button: true,
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(4),
+                                  onTap: () => _openContextSheet(context),
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 8, vertical: 2),
+                                    decoration: BoxDecoration(
+                                      color: theme.colorScheme.primaryContainer
+                                          .withValues(alpha: 0.45),
+                                      borderRadius: BorderRadius.circular(4),
+                                      border: Border.all(
+                                        color: theme.colorScheme.primary
+                                            .withValues(alpha: 0.25),
+                                      ),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(
+                                          exposure.showBalances
+                                              ? Icons
+                                                  .account_balance_wallet_outlined
+                                              : Icons.visibility_off_outlined,
+                                          size: 12,
+                                          color: theme.colorScheme.primary,
+                                        ),
+                                        const SizedBox(width: 4),
+                                        Text(
+                                          exposure.compactBadgeLabel,
+                                          style: theme.textTheme.bodySmall
+                                              ?.copyWith(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w600,
+                                            color: theme.colorScheme.primary,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
                           ],
                         ),
                       ),
                     ],
                   ),
                 ),
-                if (!notification.read)
-                  Container(
-                    margin: const EdgeInsets.only(left: 8, top: 8),
-                    width: 8,
-                    height: 8,
-                    decoration: BoxDecoration(
-                      color: theme.colorScheme.primary,
-                      shape: BoxShape.circle,
-                    ),
-                  ),
               ],
             ),
           ),

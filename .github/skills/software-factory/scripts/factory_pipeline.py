@@ -1429,6 +1429,110 @@ def verify_maker_outputs(
     return (len(issues) == 0), issues
 
 
+def _get_roadmap_diff(repo_root="."):
+    """Return git diff text for ROADMAP.md against HEAD (or base branch)."""
+    try:
+        res = subprocess.run(
+            ["git", "diff", "HEAD", "--", "ROADMAP.md"],
+            cwd=repo_root,
+            capture_output=True,
+            text=True,
+            timeout=15,
+            check=False,
+        )
+        diff = res.stdout if res.returncode == 0 else ""
+        if diff.strip():
+            return diff
+        for base in ("origin/main", "main"):
+            res_base = subprocess.run(
+                ["git", "diff", f"{base}...HEAD", "--", "ROADMAP.md"],
+                cwd=repo_root,
+                capture_output=True,
+                text=True,
+                timeout=15,
+                check=False,
+            )
+            if res_base.returncode == 0 and res_base.stdout.strip():
+                return res_base.stdout
+    except (FileNotFoundError, subprocess.TimeoutExpired, OSError):
+        return ""
+    return ""
+
+
+def verify_roadmap_reconciliation(
+    approved_results,
+    reconcile_result,
+    repo_root=".",
+    require_roadmap_update=True,
+    diff_text=None,
+):
+    """Deterministically verify ROADMAP.md was updated for approved tasks."""
+    issues = []
+    if not isinstance(reconcile_result, dict) or \
+            reconcile_result.get("reconciled") is not True:
+        return False, ["Reconciler did not report reconciled=True."]
+
+    if not require_roadmap_update:
+        return True, []
+
+    active_diff = _get_roadmap_diff(repo_root) if diff_text is None else diff_text
+    if not isinstance(active_diff, str) or not active_diff.strip():
+        return False, [
+            "ROADMAP.md was not modified. Mark each completed item '- [x]' "
+            "with its issue link in ROADMAP.md before opening the PR."
+        ]
+
+    roadmap_path = os.path.join(repo_root, "ROADMAP.md")
+    roadmap_text = ""
+    if os.path.isfile(roadmap_path):
+        with open(roadmap_path, "r", encoding="utf-8") as f:
+            roadmap_text = f.read()
+
+    issue_numbers = [
+        item.get("issue_number")
+        for item in (approved_results or [])
+        if isinstance(item, dict) and isinstance(item.get("issue_number"), int)
+        and not isinstance(item.get("issue_number"), bool)
+    ]
+
+    if issue_numbers:
+        for num in dict.fromkeys(issue_numbers):
+            unchecked_pat = re.compile(
+                rf"^\s*[-*]\s+\[\s\]\s+.*(?:#{num}\b|issues/{num}\b)",
+                re.IGNORECASE | re.MULTILINE,
+            )
+            checked_pat = re.compile(
+                rf"^\s*[-*]\s+\[[xX]\]\s+.*(?:#{num}\b|issues/{num}\b)",
+                re.IGNORECASE | re.MULTILINE,
+            )
+            if roadmap_text and unchecked_pat.search(roadmap_text):
+                issues.append(
+                    f"ROADMAP.md still has an unchecked '- [ ]' item for "
+                    f"issue #{num}."
+                )
+            if roadmap_text and not checked_pat.search(roadmap_text):
+                issues.append(
+                    f"ROADMAP.md does not contain a checked '- [x]' entry "
+                    f"referencing issue #{num}."
+                )
+            elif not roadmap_text and not re.search(
+                rf"^\+.*\[[xX]\].*(?:#{num}\b|issues/{num}\b)",
+                active_diff,
+                re.IGNORECASE | re.MULTILINE,
+            ):
+                issues.append(
+                    f"ROADMAP.md diff does not contain a newly checked '- [x]' "
+                    f"entry referencing issue #{num}."
+                )
+    else:
+        if not re.search(r"^\+.*\[[xX]\]", active_diff, re.MULTILINE):
+            issues.append(
+                "ROADMAP.md diff does not contain a newly checked '- [x]' item."
+            )
+
+    return (len(issues) == 0), issues
+
+
 # -----------------------------------------------------------------------------
 # Main Async Pipeline
 # -----------------------------------------------------------------------------
@@ -2092,17 +2196,21 @@ Instructions:
 
             multi_branch = any(r.get("branch") for r in approved_results)
             roadmap_rule = (
-                "1. `ROADMAP.md` & `CHANGELOG.md`: Because multiple parallel task "
-                "branches are present, either merge/bundle them into a single "
-                "integration PR before updating shared `ROADMAP.md` ('- [x]') "
-                "and `CHANGELOG.md`, or keep per-branch PRs scoped to feature docs "
-                "so they do not conflict."
+                "1. `ROADMAP.md` & `CHANGELOG.md`: Multiple parallel task "
+                "branches are present. Bundle the approved task branches into "
+                "a single integration branch/PR and mark every completed item "
+                "'- [x]' with its issue link in `ROADMAP.md` (adding a concise "
+                "entry under the active milestone if not yet listed) and add "
+                "`CHANGELOG.md` entries under `## [Unreleased]` so `ROADMAP.md` "
+                "is updated when the PR lands."
                 if multi_branch else
                 "1. `ROADMAP.md`: Mark the verified item complete ('- [x]') with "
-                "its issue link, keep 'Key Highlights' <= 5 and 'Completed Features' "
-                "bounded, and reconcile Quick Stats. Because this ships inside the "
-                "feature PR, `main` stays unchecked until the human merges the PR "
-                "and updates atomically on merge.\n"
+                "its issue link (if not yet listed under the active milestone, "
+                "add a concise '- [x]' entry with its issue link), keep "
+                "'Key Highlights' <= 5 and 'Completed Features' bounded, and "
+                "reconcile Quick Stats. Because this ships inside the feature "
+                "PR, `main` stays unchecked until the human merges the PR and "
+                "updates atomically on merge.\n"
                 "2. `CHANGELOG.md`: Add categorized entries ('Added', 'Changed', 'Fixed') "
                 "under `## [Unreleased]`. Never edit `pubspec.yaml` (automated "
                 "TestFlight version cutting is owned by `release_planner.py` in `cd.yml` "
@@ -2115,17 +2223,56 @@ Given the verified implementations, update:
 {roadmap_rule}
 3. `PRODUCT.md` and `docs/`: Document new capabilities or architecture as needed.
 4. Run `dart format .` and verify formatting.
+5. Do not return `reconciled: true` until `ROADMAP.md` has been edited on disk
+   with checked `- [x]` entry/entries for every completed item.
 """,
                 role="Docs & Roadmap Reconciler",
                 model=role_model_for("reconciler"),
             )
 
+            reconcile_schema = {
+                "type": "object",
+                "properties": {
+                    "reconciled": {"type": "boolean"},
+                    "summary": {"type": "string"},
+                },
+                "required": ["reconciled"],
+            }
             reconcile_result = await reconciler(
                 f"Reconcile documentation and roadmap for completed items: {json.dumps(approved_results, indent=2)}",
-                {"type": "object", "properties": {"reconciled": {"type": "boolean"}, "summary": {"type": "string"}}, "required": ["reconciled"]}
+                reconcile_schema,
             )
+
+            run_host_roadmap_check = (not _AGENTS_STUBBED and not dry_run)
+            reconcile_ok, reconcile_issues = verify_roadmap_reconciliation(
+                approved_results,
+                reconcile_result,
+                require_roadmap_update=run_host_roadmap_check,
+            )
+            if not reconcile_ok:
+                log(
+                    "Roadmap reconciliation gate failed; attempting 1 bounded "
+                    f"remediation turn for issues: {reconcile_issues}"
+                )
+                reconcile_result = await reconciler(
+                    "Fix these roadmap/documentation reconciliation issues "
+                    "and ensure ROADMAP.md is updated on disk with checked "
+                    "'- [x]' entries before returning reconciled=true:\n"
+                    + json.dumps(reconcile_issues, indent=2),
+                    reconcile_schema,
+                )
+                reconcile_ok, reconcile_issues = verify_roadmap_reconciliation(
+                    approved_results,
+                    reconcile_result,
+                    require_roadmap_update=run_host_roadmap_check,
+                )
             del reconciler
             log(f"Reconciliation summary: {reconcile_result.get('summary')}")
+            if not reconcile_ok:
+                raise RuntimeError(
+                    "ROADMAP.md reconciliation failed; refusing to open a PR "
+                    f"with a stale roadmap: {reconcile_issues}"
+                )
 
             # ==============================================================================
             # Phase 5: Feature Pull Request & Human Approval Gate
@@ -2137,14 +2284,18 @@ Given the verified implementations, update:
                     prompt="""
 You handle feature branch and pull request lifecycle in autonomous factory mode.
 For each verified item (or bundled integration branch):
-1. Commit changes on a dedicated feature branch (or push the pre-created task
-   branch) and push only that branch. Never commit or stage generated screenshots.
-2. Open a PR against the default branch with acceptance, verification, and
+1. Verify `ROADMAP.md` (with the checked `- [x]` entry for each verified item)
+   and any updated docs (`CHANGELOG.md`, `PRODUCT.md`, `docs/*.md`) are staged
+   and committed alongside the feature code on the dedicated feature branch.
+   Push only that branch. Never commit or stage generated screenshots.
+2. Before opening the PR, confirm `ROADMAP.md` appears in
+   `git diff --name-only <base>...HEAD`.
+3. Open a PR against the default branch with acceptance, verification, and
    visual evidence. Include `Closes #<issue-num>` when applicable, but leave
    the issue open.
-3. Add a verification comment and PR link to the issue. Never merge the PR or
+4. Add a verification comment and PR link to the issue. Never merge the PR or
    close the issue.
-4. Return every created pull request number in `pull_request_numbers`.
+5. Return every created pull request number in `pull_request_numbers`.
 The human reviews and merges the PR. That merge is the sole approval gate. The
 factory pauses here and verifies that all pending PRs are merged (or handles
 closed-unmerged rejections) before continuing on its next autonomous invocation.

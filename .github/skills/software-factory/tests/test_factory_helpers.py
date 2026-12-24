@@ -1258,5 +1258,83 @@ class ReleasePlannerCohortTest(unittest.TestCase):
         self.assertEqual(inferred, ("0.68.0", (0, 68, 0)))
 
 
+class RoadmapReconciliationGateTest(unittest.TestCase):
+    def test_requires_reconciled_true(self):
+        ok, issues = fp.verify_roadmap_reconciliation(
+            [{"issue_number": 346, "title": "AI Strategy Copilot"}],
+            {"reconciled": False, "summary": "skipped"},
+            diff_text="+ - [x] AI Strategy Copilot (#346)\n",
+        )
+        self.assertFalse(ok)
+        self.assertTrue(any("reconciled=True" in i for i in issues))
+
+    def test_rejects_empty_roadmap_diff(self):
+        ok, issues = fp.verify_roadmap_reconciliation(
+            [{"issue_number": 346, "title": "AI Strategy Copilot"}],
+            {"reconciled": True},
+            diff_text="",
+        )
+        self.assertFalse(ok)
+        self.assertTrue(any("not modified" in i for i in issues))
+
+    def test_rejects_remaining_unchecked_issue_and_missing_checked(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            roadmap = Path(tmp) / "ROADMAP.md"
+            roadmap.write_text(
+                "- [ ] Natural Language AI Strategy Copilot "
+                "([#346](https://github.com/CIInc/robinhood-options-mobile/issues/346))\n",
+                encoding="utf-8",
+            )
+            ok, issues = fp.verify_roadmap_reconciliation(
+                [{"issue_number": 346, "title": "AI Strategy Copilot"}],
+                {"reconciled": True},
+                repo_root=tmp,
+                diff_text="+ some unrelated edit\n",
+            )
+            self.assertFalse(ok)
+            self.assertTrue(any("unchecked" in i and "#346" in i for i in issues))
+            self.assertTrue(any("does not contain a checked" in i and "#346" in i for i in issues))
+
+    def test_passes_when_issue_checked_off_in_roadmap(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            roadmap = Path(tmp) / "ROADMAP.md"
+            roadmap.write_text(
+                "- [x] Natural Language AI Strategy Copilot "
+                "([#346](https://github.com/CIInc/robinhood-options-mobile/issues/346))\n",
+                encoding="utf-8",
+            )
+            ok, issues = fp.verify_roadmap_reconciliation(
+                [{"issue_number": 346, "title": "AI Strategy Copilot"}],
+                {"reconciled": True},
+                repo_root=tmp,
+                diff_text=(
+                    "- - [ ] Natural Language AI Strategy Copilot ([#346](...))\n"
+                    "+ - [x] Natural Language AI Strategy Copilot ([#346](...))\n"
+                ),
+            )
+            self.assertTrue(ok)
+            self.assertEqual(issues, [])
+
+    def test_title_only_task_requires_new_checked_line_in_diff(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ok_fail, issues_fail = fp.verify_roadmap_reconciliation(
+                [{"title": "Polish portfolio header"}],
+                {"reconciled": True},
+                repo_root=tmp,
+                diff_text="+ updated intro paragraph\n",
+            )
+            self.assertFalse(ok_fail)
+            self.assertTrue(any("newly checked" in i for i in issues_fail))
+
+            ok_pass, issues_pass = fp.verify_roadmap_reconciliation(
+                [{"title": "Polish portfolio header"}],
+                {"reconciled": True},
+                repo_root=tmp,
+                diff_text="+ - [x] Polish portfolio header\n",
+            )
+            self.assertTrue(ok_pass)
+            self.assertEqual(issues_pass, [])
+
+
 if __name__ == "__main__":
     unittest.main()
