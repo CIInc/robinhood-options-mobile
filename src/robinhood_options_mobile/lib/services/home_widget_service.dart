@@ -6,6 +6,23 @@ import 'package:robinhood_options_mobile/model/watchlist_item.dart';
 import 'package:robinhood_options_mobile/model/group_watchlist_models.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+class MarketSessionStatus {
+  final String code; // OPEN, PRE_MKT, AFTER_HRS, CLOSED
+  final String label; // Open, Pre-mkt, After-hrs, Closed
+
+  const MarketSessionStatus({
+    required this.code,
+    required this.label,
+  });
+
+  static const open = MarketSessionStatus(code: 'OPEN', label: 'Open');
+  static const preMarket =
+      MarketSessionStatus(code: 'PRE_MKT', label: 'Pre-mkt');
+  static const afterHours =
+      MarketSessionStatus(code: 'AFTER_HRS', label: 'After-hrs');
+  static const closed = MarketSessionStatus(code: 'CLOSED', label: 'Closed');
+}
+
 class HomeWidgetService {
   static const String appGroupId =
       'group.com.robinhood_options_mobile'; // Will need to be configured in iOS/Android
@@ -14,6 +31,109 @@ class HomeWidgetService {
   static const String iOSWidgetName = 'PortfolioWidget'; // Name of iOS Widget
   static const String maskedPlaceholder = r'$••••••';
   static const String _showBalancesPrefKey = 'show_balances';
+
+  /// Returns true if [utcDate] falls on a standard US equity market holiday.
+  static bool _isUsMarketHoliday(DateTime etDate) {
+    final m = etDate.month;
+    final d = etDate.day;
+    // Fixed-date holidays (New Year's Day, Juneteenth, Independence Day, Christmas)
+    if ((m == 1 && d == 1) ||
+        (m == 6 && d == 19) ||
+        (m == 7 && d == 4) ||
+        (m == 12 && d == 25)) {
+      return true;
+    }
+    return false;
+  }
+
+  /// Determines approximate US Eastern DST offset (-4 EDT, -5 EST) for [utc].
+  static int _usEasternOffsetHours(DateTime utc) {
+    final y = utc.year;
+    // 2nd Sunday in March at 07:00 UTC -> DST starts
+    final march1 = DateTime.utc(y, 3, 1);
+    final marchFirstSun = 1 + ((7 - march1.weekday) % 7);
+    final dstStart = DateTime.utc(y, 3, marchFirstSun + 7, 7);
+    // 1st Sunday in November at 06:00 UTC -> DST ends
+    final nov1 = DateTime.utc(y, 11, 1);
+    final novFirstSun = 1 + ((7 - nov1.weekday) % 7);
+    final dstEnd = DateTime.utc(y, 11, novFirstSun, 6);
+    final isDst = !utc.isBefore(dstStart) && utc.isBefore(dstEnd);
+    return isDst ? -4 : -5;
+  }
+
+  /// Computes US equity market session status for [now].
+  static MarketSessionStatus computeMarketStatus([DateTime? now]) {
+    final utc = (now ?? DateTime.now()).toUtc();
+    final et = utc.add(Duration(hours: _usEasternOffsetHours(utc)));
+    if (et.weekday == DateTime.saturday ||
+        et.weekday == DateTime.sunday ||
+        _isUsMarketHoliday(et)) {
+      return MarketSessionStatus.closed;
+    }
+    final minutes = et.hour * 60 + et.minute;
+    if (minutes >= 9 * 60 + 30 && minutes < 16 * 60) {
+      return MarketSessionStatus.open;
+    }
+    if (minutes >= 4 * 60 && minutes < 9 * 60 + 30) {
+      return MarketSessionStatus.preMarket;
+    }
+    if (minutes >= 16 * 60 && minutes < 20 * 60) {
+      return MarketSessionStatus.afterHours;
+    }
+    return MarketSessionStatus.closed;
+  }
+
+  /// Persists market-hours metadata and last-updated timestamp for widgets.
+  static Future<void> syncMarketStatus({DateTime? now}) async {
+    final ts = now ?? DateTime.now();
+    final status = computeMarketStatus(ts);
+    await HomeWidget.saveWidgetData<String>('market_status', status.code);
+    await HomeWidget.saveWidgetData<String>(
+        'market_status_label', status.label);
+    await HomeWidget.saveWidgetData<int>(
+        'portfolio_last_updated_ms', ts.millisecondsSinceEpoch);
+  }
+
+  /// Persists per-widget configuration preferences (`#577`) without storing
+  /// any credentials or account numbers.
+  static Future<void> syncWidgetConfiguration({
+    required String privacyMode,
+    required String accountScope,
+    String? watchlistId,
+  }) async {
+    await HomeWidget.saveWidgetData<String>(
+        'widget_privacy_mode_override', privacyMode);
+    await HomeWidget.saveWidgetData<String>(
+        'widget_account_scope', accountScope);
+    await HomeWidget.saveWidgetData<String>(
+        'widget_configured_watchlist_id', watchlistId ?? '');
+    if (privacyMode == 'percentOnly') {
+      await scrubPortfolioBalances(triggerWidgetReload: true);
+      return;
+    }
+    await HomeWidget.updateWidget(
+      name: androidWidgetName,
+      iOSName: iOSWidgetName,
+    );
+  }
+
+  /// Reads the trailing-stop alert snooze timestamp set by
+  /// `SnoozeTrailingStopIntent`, if still active.
+  static Future<DateTime?> readTrailingStopSnoozeUntil({DateTime? now}) async {
+    final ms = await HomeWidget.getWidgetData<num>(
+      'trailing_stop_snooze_until_ms',
+    );
+    if (ms == null || ms <= 0) return null;
+    final until = DateTime.fromMillisecondsSinceEpoch(ms.toInt());
+    if (until.isBefore(now ?? DateTime.now())) return null;
+    return until;
+  }
+
+  /// Clears any active trailing-stop alert snooze timestamp.
+  static Future<void> clearTrailingStopSnooze() async {
+    await HomeWidget.saveWidgetData<double>(
+        'trailing_stop_snooze_until_ms', 0.0);
+  }
 
   /// Reads the persisted balance-visibility preference when callers do not
   /// explicitly supply [showBalances].
@@ -73,12 +193,15 @@ class HomeWidgetService {
   static Future<void> updatePortfolio(
     Portfolio portfolio, {
     bool? showBalances,
+    DateTime? now,
   }) async {
     final visible = await _resolveShowBalances(showBalances);
     final equity = portfolio.equity ?? 0;
     final previousClose = portfolio.equityPreviousClose ?? equity;
     final change = equity - previousClose;
     final changePercent = previousClose != 0 ? change / previousClose : 0.0;
+
+    await syncMarketStatus(now: now);
 
     if (!visible) {
       await scrubPortfolioBalances(

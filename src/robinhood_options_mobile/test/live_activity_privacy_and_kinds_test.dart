@@ -184,6 +184,57 @@ void main() {
       expect(payload['marketValue'], 0.0);
     });
 
+    test('forPendingApproval and forComboSpread build masked-safe payloads',
+        () {
+      final now = DateTime.utc(2026, 12, 24, 15, 0);
+      final approval = OptionLiveActivitySession.forPendingApproval(
+        proposalId: 'prop_1',
+        symbol: 'msft',
+        actionLabel: 'BUY 2',
+        currentPrice: 420.0,
+        estimatedValue: 840.0,
+        expiresAt: now.add(const Duration(minutes: 25)),
+        now: now,
+      );
+      expect(approval.sessionKind, LiveActivitySessionKind.pendingApproval);
+      expect(approval.symbol, 'MSFT');
+      expect(approval.statusText, contains('25m left'));
+
+      final maskedApproval = approval.toChannelPayload(maskBalances: true);
+      expect(maskedApproval['marketValue'], 0.0);
+      expect(maskedApproval['marketValueDisplay'], r'$••••••');
+      expect(maskedApproval['sessionKind'], 'pendingApproval');
+
+      final combo = OptionLiveActivitySession.forComboSpread(
+        comboId: 'combo_1',
+        symbol: 'spy',
+        strategy: 'Iron Condor',
+        expirationDate: '2026-12-24',
+        dte: 0,
+        quantity: 2,
+        isCredit: true,
+        netEntryPrice: 1.50,
+        netMarkPrice: 1.00,
+        breakevenDistancePercent: 1.2,
+        now: now,
+      );
+      expect(combo.sessionKind, LiveActivitySessionKind.comboSpread);
+      expect(combo.is0DTE, true);
+      expect(combo.gainLoss, closeTo(100.0, 0.001));
+      expect(combo.gainLossPercent, closeTo(33.333, 0.01));
+      expect(combo.marketValue, closeTo(-200.0, 0.001));
+      expect(combo.statusText, contains('Credit'));
+
+      final maskedCombo = combo.toChannelPayload(maskBalances: true);
+      expect(maskedCombo['balancesMasked'], true);
+      expect(maskedCombo['marketValue'], 0.0);
+      expect(maskedCombo['gainLoss'], 0.0);
+      expect(maskedCombo['gainLossPercent'], closeTo(33.333, 0.01));
+
+      final roundTripped = OptionLiveActivitySession.fromJson(combo.toJson());
+      expect(roundTripped.sessionKind, LiveActivitySessionKind.comboSpread);
+    });
+
     test('LiveActivityService tracks ATR stop, 0DTE, and privacy mask state',
         () async {
       final service = LiveActivityService.instance;

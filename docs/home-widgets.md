@@ -70,10 +70,10 @@ Data synchronization between the main application and iOS widget extension is ma
 - No sensitive information (API keys, credentials, account numbers) shared with widgets
 - Widgets only display aggregated portfolio values and public market data
 - **Global Balance Masking (`#365`):** `HomeWidgetService` enforces `AccountStore.showBalances` across both `toggleShowBalances()` and `loadSelectedAccountNumber()`. When masked, `scrubPortfolioBalances()` overwrites `portfolio_equity` and `portfolio_change` with `0.0` (avoiding the iOS `home_widget` `NSNull()` `CFPreferences` `SIGABRT` crash), sets `portfolio_balances_hidden: true`, `portfolio_display_mode: 'percent_only'`, and `$••••••` placeholders while preserving `portfolio_change_percent`. `ios/PortfolioWidget/PortfolioWidget.swift` renders `$••••••` with VoiceOver labels and colors trends by `changePercent`.
+- **Market-Hours & Stale Data Awareness (`#576`):** `HomeWidgetService.computeMarketStatus()` classifies US Eastern Time session status (`OPEN`, `PRE_MKT`, `AFTER_HRS`, `CLOSED`, accounting for DST, weekends, and major fixed-date US holidays) and persists `market_status`, `market_status_label`, and `portfolio_last_updated_ms`. `PortfolioWidget.swift` renders a color-coded status pill (`Open`, `Pre-mkt`, `After-hrs`, `Closed`) and a relative `Updated ...` label outside regular market hours.
+- **Lock Screen Accessory Widgets (`#576`):** `PortfolioWidget` supports `.accessoryCircular`, `.accessoryRectangular`, and `.accessoryInline` families on iOS 16+ with VoiceOver labels and full `balancesHidden` / `percent_only` privacy masking.
+- **Interactive `AppIntents` & Per-Widget Configuration (`#577`):** `ios/PortfolioWidget/PortfolioWidgetIntents.swift` defines iOS 17+ `ToggleBalanceMaskIntent` (wired directly to the eye icon in `PortfolioWidget`), `SnoozeTrailingStopIntent`, `CycleWatchlistSymbolIntent`, and `PortfolioWidgetConfigurationIntent` (`privacyMode`, `accountScope`, optional `watchlistId`). Zero credentials or account numbers are stored in intent parameters or App Group defaults. `HomeWidgetService` provides `syncWidgetConfiguration()`, `readTrailingStopSnoozeUntil()`, and `clearTrailingStopSnooze()`.
 
 ## Future Enhancements
-- Android widgets support
-- More widget sizes and layouts
-- Customizable refresh intervals
-- Interactive widgets with quick actions</content>
+- Android widgets support (`#578`)</content>
 <parameter name="filePath">/Users/aymericgrassart/Documents/Repos/github.com/CIInc/robinhood-options-mobile/docs/home-widgets.md
