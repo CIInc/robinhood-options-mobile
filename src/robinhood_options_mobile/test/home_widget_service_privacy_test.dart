@@ -224,5 +224,34 @@ void main() {
       await HomeWidgetService.syncPendingApprovalsCount(4);
       expect(storedWidgetData['pending_approvals_count'], 4);
     });
+
+    test('handleNotificationQuickAction handles snooze, mute & review safely',
+        () async {
+      final now = DateTime.utc(2026, 12, 24, 15, 0);
+      expect(
+        await HomeWidgetService.handleNotificationQuickAction('snooze_15m',
+            now: now),
+        isNull,
+      );
+      expect(
+        storedWidgetData['trailing_stop_snooze_until_ms'],
+        now.add(const Duration(minutes: 15)).millisecondsSinceEpoch.toDouble(),
+      );
+
+      expect(
+        await HomeWidgetService.handleNotificationQuickAction('mute_today',
+            now: now),
+        isNull,
+      );
+      expect(storedWidgetData['alerts_muted_date'], '2026-12-24');
+
+      expect(
+        await HomeWidgetService.handleNotificationQuickAction(
+          'review_proposal',
+          now: now,
+        ),
+        'realizealpha://approvals',
+      );
+    });
   });
 }
