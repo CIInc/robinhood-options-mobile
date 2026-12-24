@@ -401,6 +401,18 @@ service cloud.firestore {
       );
     }
 
+    match /notification_delivery_metrics/{bucketId} {
+      // Server-managed observability metrics: authenticated admin read-only
+      allow read: if request.auth != null && request.auth.token.role == 'admin';
+      allow write: if false; // server-side only
+    }
+
+    match /notification_experiment_metrics/{bucketId} {
+      // Server-managed observability metrics: authenticated admin read-only
+      allow read: if request.auth != null && request.auth.token.role == 'admin';
+      allow write: if false; // server-side only
+    }
+
     //match /{document=**} {
     //  allow read, write: if false;
     //  //allow read, write: if
