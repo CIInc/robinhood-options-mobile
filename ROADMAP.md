@@ -43,12 +43,12 @@ This document outlines the planned features, enhancements, and delivery mileston
 
 **RealizeAlpha** is a professional-grade mobile trading and analytics platform designed for multi-account investing, quantitative derivatives risk modeling, and safety-first automated execution. This roadmap outlines current development priorities, upcoming release milestones, and completed platform capabilities.
 
-**Last reviewed:** December 23, 2026 · **Current app version:** 0.71.7+247
+**Last reviewed:** December 24, 2026 · **Current app version:** 0.71.7+247
 
 ### Quick Stats
 - **Completed checklist items:** 110 checked boxes (500+ sub-features)
-- **Planned checklist items:** 40 actionable tasks across focused semantic minor releases (`v0.63.0`–`v0.66.0`: 1, `v0.67.0`–`v0.70.0`: 0, `v0.71.0`–`v0.76.0`: 33, `v1.0.0+` Exploratory: 6)
-- **GitHub issues:** 242 total — 43 open and 199 closed (as of December 23, 2026)
+- **Planned checklist items:** 41 actionable tasks across focused semantic minor releases (`v0.63.0`–`v0.66.0`: 1, `v0.67.0`–`v0.70.0`: 0, `v0.71.0`–`v0.76.0`: 34, `v1.0.0+` Exploratory: 6)
+- **GitHub issues:** 243 total — 44 open and 199 closed (as of December 24, 2026)
 - **Planning focus:** Uphold reliability, client-side credential security, and test coverage over speculative breadth; prioritize execution safety, risk circuit breakers, and institutional derivatives analytics.
 
 ### Key Highlights
@@ -222,6 +222,9 @@ RealizeAlpha follows **Semantic Versioning (`MAJOR.MINOR.PATCH`)** for planned w
 - [x] **Trade Notification Context & Quick Controls** ([#355](https://github.com/CIInc/robinhood-options-mobile/issues/355), [docs](docs/trade-signal-notifications.md)): Add fast access to notification preferences and privacy-safe, selected-account exposure context in the in-app notification experience; keep sensitive holdings and balances out of lock-screen payloads.
 - [x] **Notification Delivery Observability & Content Experiments** ([#354](https://github.com/CIInc/robinhood-options-mobile/issues/354), [docs](docs/trade-signal-notifications.md)): Add bounded aggregate delivery outcomes (`notification_delivery_metrics`, 30-day rolling TTL + daily pruning) distinguishing provider acceptance/queue writes from device display, admin diagnostic callable `getNotificationDeliveryHealth` + non-UI Dart model/service, strict server-write-only Firestore rules, and deterministic copy-only content experiments with opt-out and global kill switch.
 - [ ] **Mobile UX & Platform-Specific Improvements** ([#117](https://github.com/CIInc/robinhood-options-mobile/issues/117)): Add tablet-optimized layouts, haptic feedback, and voice-assistant integration while retaining the existing landscape and dark-mode support.
+- [ ] **iOS 26 Liquid Glass Interface Updates (App Icon, Navigation, Tab Bars & Translucent Surfaces)** ([#580](https://github.com/CIInc/robinhood-options-mobile/issues/580), [Tracking: #117](https://github.com/CIInc/robinhood-options-mobile/issues/117)):
+  - Adopt layered iOS Liquid Glass app icon (Light, Dark, Tinted, Clear), adaptive translucent navigation/tab bars, floating headers, and concentric glass modal sheets/dialogs on iOS 26+ with opaque/Material 3 fallbacks on older iOS and Android.
+  - Respect iOS **Reduce Transparency** / **Increase Contrast**, preserve `AccountStore.showBalances` masking on translucent overlays, keep financial figures/charts high-contrast, maintain consolidated `Semantics` and `320px` overflow safety, and verify with Demo Mode screenshots.
 - [ ] **Comprehensive Widget Test Coverage** ([#90](https://github.com/CIInc/robinhood-options-mobile/issues/90)): Expand screen-level interaction, golden, accessibility, and CI-integrated widget testing.
 - [x] **Privacy-Safe Lock-Screen, Dynamic Island & Home Widget Suite (Balance Masking + Auto-Trade Live Activities)** ([#365](https://github.com/CIInc/robinhood-options-mobile/issues/365), [Tracking: #117](https://github.com/CIInc/robinhood-options-mobile/issues/117), [#355](https://github.com/CIInc/robinhood-options-mobile/issues/355), [docs](docs/home-widgets.md), [docs](docs/ios-live-activities-and-dynamic-island.md)):
   - Enforce `AccountStore.showBalances` masking (`%`-only mode and instant App Group dollar scrubbing) across `HomeWidgetService` and `LiveActivityService` (plus `PortfolioWidget.swift`, `LiveActivityManager.swift`, and `PortfolioWidgetLiveActivity.swift`), and add `autoTradeAtrStop` / `zeroDteCountdown` Live Activity session foundations.
