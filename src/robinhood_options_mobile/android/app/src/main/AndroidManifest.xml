@@ -99,6 +99,7 @@
         <receiver android:name=".PortfolioWidget" android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.cidevelop.robinhood_options_mobile.ACTION_TOGGLE_BALANCE_MASK" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider"
                 android:resource="@xml/widget_info" />
