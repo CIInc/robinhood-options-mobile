@@ -23,6 +23,8 @@ import 'package:robinhood_options_mobile/model/trade_signal_notifications_store.
 import 'package:robinhood_options_mobile/model/option_flow_notifications_store.dart';
 import 'package:robinhood_options_mobile/model/brokerage_user.dart';
 import 'package:robinhood_options_mobile/model/user.dart';
+import 'package:robinhood_options_mobile/services/home_widget_service.dart';
+import 'package:robinhood_options_mobile/services/live_activity_service.dart';
 import 'package:robinhood_options_mobile/model/user_info.dart';
 import 'package:robinhood_options_mobile/model/brokerage_user_store.dart';
 import 'package:robinhood_options_mobile/services/biometric_service.dart';
@@ -921,6 +923,9 @@ class _NavigationStatefulWidgetState extends State<NavigationStatefulWidget>
         ),
         force: true,
       ));
+      unawaited(LiveActivityService.instance.cleanupExpiredActivities());
+      unawaited(HomeWidgetService.syncPendingApprovalsCount(
+          agenticProvider.pendingApprovalsCount));
     } else if (state == AppLifecycleState.paused) {
       SchwabStreamerService.pauseAll();
       RobinhoodStreamerService.pauseAll();

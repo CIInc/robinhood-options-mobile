@@ -54,7 +54,14 @@ struct Provider: TimelineProvider {
             balancesHidden: balancesHidden,
             marketStatus: marketStatus,
             marketStatusLabel: marketStatusLabel,
-            lastUpdatedMillis: lastUpdatedMillis
+            lastUpdatedMillis: lastUpdatedMillis,
+            relevance: TimelineEntryRelevance(score: {
+                switch marketStatus {
+                case "OPEN": return 80
+                case "PRE_MKT", "AFTER_HRS": return 50
+                default: return 15
+                }
+            }())
         )
 
         // Update every 15 minutes, though the app will trigger updates manually
@@ -73,6 +80,7 @@ struct SimpleEntry: TimelineEntry {
     var marketStatus: String = "CLOSED"
     var marketStatusLabel: String = "Closed"
     var lastUpdatedMillis: Double? = nil
+    var relevance: TimelineEntryRelevance? = nil
 
     var statusColor: Color {
         switch marketStatus {
