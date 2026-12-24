@@ -46,8 +46,8 @@ This document outlines the planned features, enhancements, and delivery mileston
 **Last reviewed:** December 24, 2026 · **Current app version:** 0.71.7+247
 
 ### Quick Stats
-- **Completed checklist items:** 112 checked boxes (500+ sub-features)
-- **Planned checklist items:** 39 actionable tasks across focused semantic minor releases (`v0.63.0`–`v0.66.0`: 1, `v0.67.0`–`v0.70.0`: 0, `v0.71.0`–`v0.76.0`: 32, `v1.0.0+` Exploratory: 6)
+- **Completed checklist items:** 113 checked boxes (500+ sub-features)
+- **Planned checklist items:** 38 actionable tasks across focused semantic minor releases (`v0.63.0`–`v0.66.0`: 1, `v0.67.0`–`v0.70.0`: 0, `v0.71.0`–`v0.76.0`: 31, `v1.0.0+` Exploratory: 6)
 - **GitHub issues:** 243 total — 44 open and 199 closed (as of December 24, 2026)
 - **Planning focus:** Uphold reliability, client-side credential security, and test coverage over speculative breadth; prioritize execution safety, risk circuit breakers, and institutional derivatives analytics.
 
@@ -232,8 +232,8 @@ RealizeAlpha follows **Semantic Versioning (`MAJOR.MINOR.PATCH`)** for planned w
   - Added `market_status` / `last_updated` stale-data pills (`computeMarketStatus()` + `syncMarketStatus()`), `.accessoryCircular` / `.accessoryRectangular` / `.accessoryInline` Lock Screen widgets in `PortfolioWidget.swift`, and `pendingApproval` / `comboSpread` Live Activity session kinds.
 - [x] **iOS Widgets Phase B: Interactive `AppIntents` & Per-Widget Configuration** ([#577](https://github.com/CIInc/robinhood-options-mobile/issues/577), [Tracking: #117](https://github.com/CIInc/robinhood-options-mobile/issues/117), [Depends on: #365](https://github.com/CIInc/robinhood-options-mobile/issues/365), [docs](docs/home-widgets.md)):
   - Added iOS 17+ `PortfolioWidgetIntents.swift` (`ToggleBalanceMaskIntent`, `SnoozeTrailingStopIntent`, `CycleWatchlistSymbolIntent`, `PortfolioWidgetConfigurationIntent`), wired the 1-tap eye toggle into `PortfolioWidget`, and added `HomeWidgetService.syncWidgetConfiguration()` / snooze helpers.
-- [ ] **Android Home Screen Widgets Parity (Portfolio, Watchlist, Trade Signals)** ([#578](https://github.com/CIInc/robinhood-options-mobile/issues/578), [Tracking: #117](https://github.com/CIInc/robinhood-options-mobile/issues/117), [Depends on: #365](https://github.com/CIInc/robinhood-options-mobile/issues/365)):
-  - Implement Android `Glance` / `AppWidgetProvider` widgets backed by `home_widget` with consistent `showBalances` scrubbing, market-hours badge, and deep linking.
+- [x] **Android Home Screen Widgets Parity (Portfolio, Watchlist, Trade Signals)** ([#578](https://github.com/CIInc/robinhood-options-mobile/issues/578), [Tracking: #117](https://github.com/CIInc/robinhood-options-mobile/issues/117), [Depends on: #365](https://github.com/CIInc/robinhood-options-mobile/issues/365), [docs](docs/home-widgets.md)):
+  - Upgraded `PortfolioWidget.kt` (balance masking, market-hours pill, stale timestamp, `realizealpha://portfolio`), added dedicated `WatchlistWidget.kt` and `TradeSignalsWidget.kt` with `widget_list.xml` and dark-mode `widget_background.xml`, registered all 3 receivers in `AndroidManifest.xml`, and routed `HomeWidgetService.updateTradeSignals` to `TradeSignalsWidget`.
 - [ ] **Investor Groups 2.0 Verifiable `%`-Only Thesis Outcome Tracker & 1-Tap Paper/Backtest Replay** ([#366](https://github.com/CIInc/robinhood-options-mobile/issues/366), [Tracking: #31](https://github.com/CIInc/robinhood-options-mobile/issues/31), [#76](https://github.com/CIInc/robinhood-options-mobile/issues/76)):
   - Track live `%` outcome progression (*Active*, *Target Reached*, *Invalidated*, *Expired*) and benchmark-relative `%` alpha vs. `SPY` on `InvestorGroupAnalysisBoardWidget` theses without exposing dollar balances, with 1-tap `Test in Backtest / Paper` strategy template replay.
 - [x] **Interactive Multi-Leg Payoff, Theta Curve & Pin-Cliff Visual Chart** ([#376](https://github.com/CIInc/robinhood-options-mobile/issues/376), [docs](docs/pin-cliff-simulator.md)):

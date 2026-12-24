@@ -74,6 +74,8 @@ Data synchronization between the main application and iOS widget extension is ma
 - **Lock Screen Accessory Widgets (`#576`):** `PortfolioWidget` supports `.accessoryCircular`, `.accessoryRectangular`, and `.accessoryInline` families on iOS 16+ with VoiceOver labels and full `balancesHidden` / `percent_only` privacy masking.
 - **Interactive `AppIntents` & Per-Widget Configuration (`#577`):** `ios/PortfolioWidget/PortfolioWidgetIntents.swift` defines iOS 17+ `ToggleBalanceMaskIntent` (wired directly to the eye icon in `PortfolioWidget`), `SnoozeTrailingStopIntent`, `CycleWatchlistSymbolIntent`, and `PortfolioWidgetConfigurationIntent` (`privacyMode`, `accountScope`, optional `watchlistId`). Zero credentials or account numbers are stored in intent parameters or App Group defaults. `HomeWidgetService` provides `syncWidgetConfiguration()`, `readTrailingStopSnoozeUntil()`, and `clearTrailingStopSnooze()`.
 
+- **Android Home Screen Widgets Parity (`#578`):** Dedicated `PortfolioWidget.kt` (privacy masking via `portfolio_balances_hidden`, safe `Double`/`Float`/`Long` preference reads, `market_status_label` pill, relative `Updated ...` stale-data text, `contentDescription`, and `realizealpha://portfolio` deep link), `WatchlistWidget.kt` (up to 4 symbols with `%` change and group watchlist deep links), and `TradeSignalsWidget.kt` (up to 4 `BUY`/`SELL`/`HOLD` signals with strength `%` and `realizealpha://signals` deep link), registered in `AndroidManifest.xml` with light/dark `widget_background.xml`.
+
 ## Future Enhancements
-- Android widgets support (`#578`)</content>
+- APNs push-to-update for iOS Live Activities when app is suspended/killed</content>
 <parameter name="filePath">/Users/aymericgrassart/Documents/Repos/github.com/CIInc/robinhood-options-mobile/docs/home-widgets.md
