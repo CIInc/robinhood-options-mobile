@@ -62,7 +62,11 @@ Optional parameters passed as text or key-value pairs:
 1. Check for an already-booted simulator or attached device:
    - `xcrun simctl list devices booted`
    - `flutter devices --machine`
-   - If **no** simulator/device is running, exit cleanly (do **not** mark issues `blocked`, do **not** burn credits) and log `"No booted simulator/device available for bug-finder."`
+   - If **no** simulator/device is running (or no debug/driver app is connected to DTD), boot an available iOS Simulator and launch your own build:
+     - Find an available iPhone simulator via `xcrun simctl list devices available`.
+     - Boot it with `xcrun simctl boot <udid>` (and `open -a Simulator` if desired).
+     - Launch RealizeAlpha in debug mode with DTD enabled from `src/robinhood_options_mobile` (e.g., `flutter run -d <udid> --debug` or the project's driver entrypoint if present) and wait for it to register with DTD before continuing.
+     - Only exit cleanly if no iOS Simulator runtime is installed or the build/launch fails (log the exact error and do **not** mark issues `blocked`).
 2. Connect via `flutter_dart-mcp-server`:
    - `dtd(command: "listDtdUris")` → `dtd(command: "connect", uri: ...)` → `dtd(command: "listConnectedApps")`
    - Call `flutter_driver_command(command: "set_frame_sync", enabled: "false")` so continuous home-screen animations do not stall driver commands.
@@ -230,5 +234,5 @@ To run `bug-finder` periodically while staying budget-conscious, create an Antig
   /bug-finder mode=autonomous auto_pr=true max_fixes=1 budget_profile=eco
   ```
   *(To require multiple fixes per run, add `min_fixes=3 max_fixes=3`.)*
-- **Prerequisites:** Keep the iOS Simulator booted with RealizeAlpha running in debug/driver mode (Demo Mode preferred). If no simulator is running when the schedule fires, the skill exits cleanly without spending credits.
+- **Prerequisites:** Keep an iOS Simulator runtime available (a booted simulator with RealizeAlpha running in debug/driver mode is preferred for faster runs). If no simulator or connected app is running when the schedule fires, the skill will boot an available iOS Simulator and start its own debug build.
 - **Human gate:** Never auto-merge bug-finder PRs; review the highlighted before/after screenshots and merge manually.

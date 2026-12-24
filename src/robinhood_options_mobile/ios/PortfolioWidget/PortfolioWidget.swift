@@ -9,22 +9,29 @@ import Intents
 
 struct Provider: TimelineProvider {
     func placeholder(in context: Context) -> SimpleEntry {
-        SimpleEntry(date: Date(), equity: 0.0, change: 0.0, changePercent: 0.0)
+        SimpleEntry(date: Date(), equity: 0.0, change: 0.0, changePercent: 0.0, balancesHidden: false)
     }
 
     func getSnapshot(in context: Context, completion: @escaping (SimpleEntry) -> ()) {
-        let entry = SimpleEntry(date: Date(), equity: 12345.67, change: 123.45, changePercent: 0.01)
+        let entry = SimpleEntry(date: Date(), equity: 12345.67, change: 123.45, changePercent: 0.01, balancesHidden: false)
         completion(entry)
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<Entry>) -> ()) {
         let userDefaults = UserDefaults(suiteName: "group.com.robinhood_options_mobile")
-        let equity = userDefaults?.double(forKey: "portfolio_equity") ?? 0.0
-        let change = userDefaults?.double(forKey: "portfolio_change") ?? 0.0
+        let balancesHidden = userDefaults?.bool(forKey: "portfolio_balances_hidden") ?? false
+        let equity = balancesHidden ? 0.0 : (userDefaults?.double(forKey: "portfolio_equity") ?? 0.0)
+        let change = balancesHidden ? 0.0 : (userDefaults?.double(forKey: "portfolio_change") ?? 0.0)
         let changePercent = userDefaults?.double(forKey: "portfolio_change_percent") ?? 0.0
-        
-        let entry = SimpleEntry(date: Date(), equity: equity, change: change, changePercent: changePercent)
-        
+
+        let entry = SimpleEntry(
+            date: Date(),
+            equity: equity,
+            change: change,
+            changePercent: changePercent,
+            balancesHidden: balancesHidden
+        )
+
         // Update every 15 minutes, though the app will trigger updates manually
         let nextUpdateDate = Calendar.current.date(byAdding: .minute, value: 15, to: Date())!
         let timeline = Timeline(entries: [entry], policy: .after(nextUpdateDate))
@@ -37,6 +44,7 @@ struct SimpleEntry: TimelineEntry {
     let equity: Double
     let change: Double
     let changePercent: Double
+    var balancesHidden: Bool = false
 }
 
 struct PortfolioWidgetEntryView : View {
@@ -64,12 +72,13 @@ struct PortfolioWidgetEntryView : View {
                     .textCase(.uppercase)
                     .tracking(0.5)
                 
-                Text(String(format: "$%.2f", entry.equity))
+                Text(entry.balancesHidden ? "$••••••" : String(format: "$%.2f", entry.equity))
                     .font(.system(size: 28, weight: .bold))
                     .foregroundColor(.primary)
                     .minimumScaleFactor(0.5)
                     .lineLimit(1)
                     .truncationMode(.middle)
+                    .accessibilityLabel(entry.balancesHidden ? "Portfolio balance hidden" : String(format: "Portfolio value $%.2f", entry.equity))
             }
             
             // Change indicators with better layout
@@ -80,13 +89,13 @@ struct PortfolioWidgetEntryView : View {
                         .foregroundColor(.secondary.opacity(0.7))
                     
                     HStack(spacing: 2) {
-                        Image(systemName: entry.change >= 0 ? "arrow.up" : "arrow.down")
+                        Image(systemName: entry.changePercent >= 0 ? "arrow.up" : "arrow.down")
                             .font(.system(size: 8))
-                            .foregroundColor(entry.change >= 0 ? .green : .red)
+                            .foregroundColor(entry.changePercent >= 0 ? .green : .red)
                         
-                        Text(String(format: "$%.2f", entry.change))
+                        Text(entry.balancesHidden ? "$••••••" : String(format: "$%.2f", entry.change))
                             .font(.system(size: 13, weight: .semibold))
-                            .foregroundColor(entry.change >= 0 ? .green : .red)
+                            .foregroundColor(entry.changePercent >= 0 ? .green : .red)
                             .minimumScaleFactor(0.7)
                             .lineLimit(1)
                     }
@@ -99,7 +108,7 @@ struct PortfolioWidgetEntryView : View {
                     
                     Text(String(format: "%.2f%%", entry.changePercent * 100))
                         .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(entry.change >= 0 ? .green : .red)
+                        .foregroundColor(entry.changePercent >= 0 ? .green : .red)
                         .minimumScaleFactor(0.7)
                         .lineLimit(1)
                 }
@@ -339,7 +348,7 @@ struct WatchlistWidget: Widget {
 #Preview(as: .systemSmall) {
     PortfolioWidget()
 } timeline: {
-    SimpleEntry(date: .now, equity: 12543.67, change: 234.56, changePercent: 0.019)
+    SimpleEntry(date: .now, equity: 12543.67, change: 234.56, changePercent: 0.019, balancesHidden: false)
 }
 
 #Preview(as: .systemSmall) {

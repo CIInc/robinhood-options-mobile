@@ -12,17 +12,90 @@ class HomeWidgetService {
   static const String androidWidgetName =
       'PortfolioWidget'; // Class name of Android WidgetProvider
   static const String iOSWidgetName = 'PortfolioWidget'; // Name of iOS Widget
+  static const String maskedPlaceholder = r'$••••••';
+  static const String _showBalancesPrefKey = 'show_balances';
 
-  static Future<void> updatePortfolio(Portfolio portfolio) async {
+  /// Reads the persisted balance-visibility preference when callers do not
+  /// explicitly supply [showBalances].
+  static Future<bool> _resolveShowBalances(bool? showBalances) async {
+    if (showBalances != null) return showBalances;
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(_showBalancesPrefKey) ?? true;
+  }
+
+  /// Scrubs raw numeric portfolio dollar values from shared widget storage
+  /// and forces `%`-only display mode.
+  ///
+  /// Uses `0.0` instead of `null` because `home_widget` on iOS treats Dart
+  /// `null` as `NSNull()` and calls `UserDefaults.setValue(NSNull(), ...)`,
+  /// which crashes with `SIGABRT` inside `CFPreferences`.
+  static Future<void> scrubPortfolioBalances({
+    double? changePercent,
+    bool triggerWidgetReload = true,
+  }) async {
+    await HomeWidget.saveWidgetData<double>('portfolio_equity', 0.0);
+    await HomeWidget.saveWidgetData<double>('portfolio_change', 0.0);
+    await HomeWidget.saveWidgetData<bool>('portfolio_balances_hidden', true);
+    await HomeWidget.saveWidgetData<String>(
+        'portfolio_display_mode', 'percent_only');
+    await HomeWidget.saveWidgetData<String>(
+        'portfolio_equity_display', maskedPlaceholder);
+    await HomeWidget.saveWidgetData<String>(
+        'portfolio_change_display', maskedPlaceholder);
+    if (changePercent != null) {
+      await HomeWidget.saveWidgetData<double>(
+          'portfolio_change_percent', changePercent);
+    }
+
+    if (triggerWidgetReload) {
+      await HomeWidget.updateWidget(
+        name: androidWidgetName,
+        iOSName: iOSWidgetName,
+      );
+    }
+  }
+
+  /// Synchronizes widget storage privacy flags with [AccountStore.showBalances].
+  /// Immediately scrubs cached raw dollar values when [showBalances] is `false`.
+  static Future<void> syncPrivacyMode({required bool showBalances}) async {
+    if (!showBalances) {
+      await scrubPortfolioBalances();
+      return;
+    }
+    await HomeWidget.saveWidgetData<bool>('portfolio_balances_hidden', false);
+    await HomeWidget.saveWidgetData<String>('portfolio_display_mode', 'full');
+    await HomeWidget.updateWidget(
+      name: androidWidgetName,
+      iOSName: iOSWidgetName,
+    );
+  }
+
+  static Future<void> updatePortfolio(
+    Portfolio portfolio, {
+    bool? showBalances,
+  }) async {
+    final visible = await _resolveShowBalances(showBalances);
     final equity = portfolio.equity ?? 0;
     final previousClose = portfolio.equityPreviousClose ?? equity;
     final change = equity - previousClose;
     final changePercent = previousClose != 0 ? change / previousClose : 0.0;
 
+    if (!visible) {
+      await scrubPortfolioBalances(
+        changePercent: changePercent,
+        triggerWidgetReload: true,
+      );
+      return;
+    }
+
+    await HomeWidget.saveWidgetData<bool>('portfolio_balances_hidden', false);
+    await HomeWidget.saveWidgetData<String>('portfolio_display_mode', 'full');
     await HomeWidget.saveWidgetData<double>('portfolio_equity', equity);
     await HomeWidget.saveWidgetData<double>('portfolio_change', change);
     await HomeWidget.saveWidgetData<double>(
         'portfolio_change_percent', changePercent);
+    await HomeWidget.saveWidgetData<String>('portfolio_equity_display', '');
+    await HomeWidget.saveWidgetData<String>('portfolio_change_display', '');
 
     await HomeWidget.updateWidget(
       name: androidWidgetName,

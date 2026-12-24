@@ -1,9 +1,20 @@
 import 'dart:math' as math;
 import 'package:robinhood_options_mobile/model/option_aggregate_position.dart';
 
+/// Distinguishes the type of Live Activity session shown on the iOS Lock Screen
+/// and Dynamic Island.
+enum LiveActivitySessionKind {
+  manualOption,
+  autoTradeAtrStop,
+  zeroDteCountdown,
+}
+
 /// Represents an active iOS Live Activity / Dynamic Island tracking session
-/// for an options position with real-time P&L and 0DTE trailing stop alert tracking.
+/// for an options position, Auto-Trade ATR trailing stop / profit ratchet, or
+/// 0DTE expiration countdown.
 class OptionLiveActivitySession {
+  static const String maskedPlaceholder = r'$••••••';
+
   // Static attributes
   final String positionId;
   final String symbol;
@@ -17,6 +28,11 @@ class OptionLiveActivitySession {
   final double trailingStopPercent;
   final bool is0DTE;
   final int dte;
+  final LiveActivitySessionKind sessionKind;
+  final double? atrValue;
+  final double? atrStopMultiplier;
+  final String? ratchetPhase;
+  final DateTime? expirationTimestamp;
 
   // Dynamic attributes
   final double currentPrice;
@@ -60,8 +76,31 @@ class OptionLiveActivitySession {
     required this.isTrailingStopTriggered,
     required this.statusText,
     required this.lastUpdated,
+    this.sessionKind = LiveActivitySessionKind.manualOption,
+    this.atrValue,
+    this.atrStopMultiplier,
+    this.ratchetPhase,
+    this.expirationTimestamp,
     this.activityId,
   });
+
+  /// Minutes remaining until [expirationTimestamp], clamped at 0.
+  int? get minutesToExpiration {
+    if (expirationTimestamp == null) return null;
+    final diff = expirationTimestamp!.difference(DateTime.now()).inMinutes;
+    return diff < 0 ? 0 : diff;
+  }
+
+  /// Human-readable countdown label for 0DTE expiration sessions.
+  String? get formattedExpirationCountdown {
+    final mins = minutesToExpiration;
+    if (mins == null) return null;
+    if (mins <= 0) return 'Expired';
+    final hours = mins ~/ 60;
+    final rem = mins % 60;
+    if (hours > 0) return '${hours}h ${rem}m left';
+    return '${rem}m left';
+  }
 
   /// Evaluates whether an expiration date represents a 0DTE contract (expires today)
   static bool calculateIs0DTE(DateTime? expiration) {
@@ -216,6 +255,11 @@ class OptionLiveActivitySession {
       isTrailingStopTriggered: isTriggered,
       statusText: status,
       lastUpdated: DateTime.now(),
+      sessionKind: sessionKind,
+      atrValue: atrValue,
+      atrStopMultiplier: atrStopMultiplier,
+      ratchetPhase: ratchetPhase,
+      expirationTimestamp: expirationTimestamp,
       activityId: activityId,
     );
   }
@@ -260,6 +304,128 @@ class OptionLiveActivitySession {
       statusText:
           isTriggered ? 'STOP TRIGGERED' : (is0DTE ? '0DTE Active' : 'Active'),
       lastUpdated: DateTime.now(),
+      sessionKind: sessionKind,
+      atrValue: atrValue,
+      atrStopMultiplier: atrStopMultiplier,
+      ratchetPhase: ratchetPhase,
+      expirationTimestamp: expirationTimestamp,
+      activityId: activityId,
+    );
+  }
+
+  /// Factory for an active Auto-Trade ATR trailing-stop / profit-ratchet session.
+  factory OptionLiveActivitySession.forAutoTradeAtrStop({
+    required String positionId,
+    required String symbol,
+    required double currentPrice,
+    required double averageEntryPrice,
+    required double quantity,
+    required double atrValue,
+    double atrStopMultiplier = 1.5,
+    double? peakPrice,
+    String ratchetPhase = 'Normal',
+    bool isShort = false,
+    String? activityId,
+  }) {
+    final peak = peakPrice ?? currentPrice;
+    final stopDistance = math.max(0.01, atrValue * atrStopMultiplier);
+    final stopPrice =
+        isShort ? peak + stopDistance : math.max(0.01, peak - stopDistance);
+    final isTriggered =
+        isShort ? currentPrice >= stopPrice : currentPrice <= stopPrice;
+    final distancePercent = currentPrice > 0
+        ? ((currentPrice - stopPrice).abs() / currentPrice) * 100.0
+        : 0.0;
+    final stopPercent = peak > 0 ? (stopDistance / peak) * 100.0 : 0.0;
+    final signedQty = isShort ? -quantity.abs() : quantity.abs();
+    final marketValue = signedQty * currentPrice;
+    final costBasis = signedQty * averageEntryPrice;
+    final gainLoss = marketValue - costBasis;
+    final gainLossPercent =
+        costBasis.abs() > 0 ? gainLoss / costBasis.abs() : 0.0;
+
+    return OptionLiveActivitySession(
+      positionId: positionId,
+      symbol: symbol.toUpperCase(),
+      strategy: 'Auto-Trade ATR Stop',
+      strikePrice: 0.0,
+      expirationDate: 'N/A',
+      optionType: 'equity',
+      quantity: signedQty,
+      direction: isShort ? 'credit' : 'debit',
+      averageOpenPrice: averageEntryPrice,
+      trailingStopPercent: stopPercent,
+      is0DTE: false,
+      dte: 0,
+      currentPrice: currentPrice,
+      marketValue: marketValue,
+      gainLoss: gainLoss,
+      gainLossPercent: gainLossPercent,
+      changeToday: 0.0,
+      changePercentToday: 0.0,
+      peakPrice: peak,
+      trailingStopPrice: stopPrice,
+      trailingStopDistancePercent: distancePercent,
+      isTrailingStopTriggered: isTriggered,
+      statusText: isTriggered ? 'ATR STOP TRIGGERED' : 'ATR $ratchetPhase',
+      lastUpdated: DateTime.now(),
+      sessionKind: LiveActivitySessionKind.autoTradeAtrStop,
+      atrValue: atrValue,
+      atrStopMultiplier: atrStopMultiplier,
+      ratchetPhase: ratchetPhase,
+      activityId: activityId,
+    );
+  }
+
+  /// Factory for a 0DTE option expiration countdown Live Activity session.
+  factory OptionLiveActivitySession.forZeroDteCountdown(
+    OptionAggregatePosition position, {
+    required DateTime expirationTimestamp,
+    double trailingStopPercent = 10.0,
+    double? customInitialPeakPrice,
+    String? activityId,
+  }) {
+    final base = OptionLiveActivitySession.fromPosition(
+      position,
+      trailingStopPercent: trailingStopPercent,
+      customInitialPeakPrice: customInitialPeakPrice,
+      activityId: activityId,
+    );
+    final mins = expirationTimestamp.difference(DateTime.now()).inMinutes;
+    final clamped = mins < 0 ? 0 : mins;
+    final countdown = clamped <= 0
+        ? 'Expired'
+        : clamped >= 60
+            ? '${clamped ~/ 60}h ${clamped % 60}m left'
+            : '${clamped}m left';
+    return OptionLiveActivitySession(
+      positionId: base.positionId,
+      symbol: base.symbol,
+      strategy: base.strategy,
+      strikePrice: base.strikePrice,
+      expirationDate: base.expirationDate,
+      optionType: base.optionType,
+      quantity: base.quantity,
+      direction: base.direction,
+      averageOpenPrice: base.averageOpenPrice,
+      trailingStopPercent: base.trailingStopPercent,
+      is0DTE: true,
+      dte: 0,
+      currentPrice: base.currentPrice,
+      marketValue: base.marketValue,
+      gainLoss: base.gainLoss,
+      gainLossPercent: base.gainLossPercent,
+      changeToday: base.changeToday,
+      changePercentToday: base.changePercentToday,
+      peakPrice: base.peakPrice,
+      trailingStopPrice: base.trailingStopPrice,
+      trailingStopDistancePercent: base.trailingStopDistancePercent,
+      isTrailingStopTriggered: base.isTrailingStopTriggered,
+      statusText:
+          base.isTrailingStopTriggered ? 'STOP TRIGGERED' : '0DTE · $countdown',
+      lastUpdated: DateTime.now(),
+      sessionKind: LiveActivitySessionKind.zeroDteCountdown,
+      expirationTimestamp: expirationTimestamp,
       activityId: activityId,
     );
   }
@@ -291,12 +457,23 @@ class OptionLiveActivitySession {
       isTrailingStopTriggered: isTrailingStopTriggered,
       statusText: statusText,
       lastUpdated: lastUpdated,
+      sessionKind: sessionKind,
+      atrValue: atrValue,
+      atrStopMultiplier: atrStopMultiplier,
+      ratchetPhase: ratchetPhase,
+      expirationTimestamp: expirationTimestamp,
       activityId: newActivityId,
     );
   }
 
   /// Converts session data to Map payload passed over MethodChannel to iOS ActivityKit.
-  Map<String, dynamic> toChannelPayload() {
+  /// When [maskBalances] is `true`, dollar values and quantities are scrubbed
+  /// for lock-screen / Dynamic Island `%`-only privacy mode.
+  Map<String, dynamic> toChannelPayload({bool maskBalances = false}) {
+    final safeMarketValue = maskBalances ? 0.0 : marketValue;
+    final safeGainLoss = maskBalances ? 0.0 : gainLoss;
+    final safeChangeToday = maskBalances ? 0.0 : changeToday;
+    final safeQuantity = maskBalances ? 0.0 : quantity;
     return {
       'positionId': positionId,
       'symbol': symbol,
@@ -304,17 +481,30 @@ class OptionLiveActivitySession {
       'strikePrice': strikePrice,
       'expirationDate': expirationDate,
       'optionType': optionType,
-      'quantity': quantity,
+      'quantity': safeQuantity,
       'direction': direction,
       'averageOpenPrice': averageOpenPrice,
       'trailingStopPercent': trailingStopPercent,
       'is0DTE': is0DTE,
       'dte': dte,
+      'sessionKind': sessionKind.name,
+      if (atrValue != null) 'atrValue': atrValue,
+      if (atrStopMultiplier != null) 'atrStopMultiplier': atrStopMultiplier,
+      if (ratchetPhase != null) 'ratchetPhase': ratchetPhase,
+      if (expirationTimestamp != null)
+        'expirationTimestampMillis':
+            expirationTimestamp!.millisecondsSinceEpoch.toDouble(),
+      if (formattedExpirationCountdown != null)
+        'expirationCountdown': formattedExpirationCountdown,
+      'balancesMasked': maskBalances,
+      'displayMode': maskBalances ? 'percent_only' : 'full',
+      if (maskBalances) 'marketValueDisplay': maskedPlaceholder,
+      if (maskBalances) 'gainLossDisplay': maskedPlaceholder,
       'currentPrice': currentPrice,
-      'marketValue': marketValue,
-      'gainLoss': gainLoss,
+      'marketValue': safeMarketValue,
+      'gainLoss': safeGainLoss,
       'gainLossPercent': gainLossPercent,
-      'changeToday': changeToday,
+      'changeToday': safeChangeToday,
       'changePercentToday': changePercentToday,
       'peakPrice': peakPrice,
       'trailingStopPrice': trailingStopPrice,
@@ -331,6 +521,11 @@ class OptionLiveActivitySession {
 
   /// Deserializes from Map.
   factory OptionLiveActivitySession.fromJson(Map<String, dynamic> json) {
+    final kindRaw = json['sessionKind'] as String?;
+    final kind = LiveActivitySessionKind.values.firstWhere(
+      (k) => k.name == kindRaw,
+      orElse: () => LiveActivitySessionKind.manualOption,
+    );
     return OptionLiveActivitySession(
       positionId: json['positionId'] as String? ?? '',
       symbol: json['symbol'] as String? ?? '',
@@ -345,6 +540,14 @@ class OptionLiveActivitySession {
           (json['trailingStopPercent'] as num?)?.toDouble() ?? 10.0,
       is0DTE: json['is0DTE'] as bool? ?? false,
       dte: json['dte'] as int? ?? 0,
+      sessionKind: kind,
+      atrValue: (json['atrValue'] as num?)?.toDouble(),
+      atrStopMultiplier: (json['atrStopMultiplier'] as num?)?.toDouble(),
+      ratchetPhase: json['ratchetPhase'] as String?,
+      expirationTimestamp: json['expirationTimestampMillis'] != null
+          ? DateTime.fromMillisecondsSinceEpoch(
+              (json['expirationTimestampMillis'] as num).toInt())
+          : null,
       currentPrice: (json['currentPrice'] as num?)?.toDouble() ?? 0.0,
       marketValue: (json['marketValue'] as num?)?.toDouble() ?? 0.0,
       gainLoss: (json['gainLoss'] as num?)?.toDouble() ?? 0.0,

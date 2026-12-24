@@ -67,8 +67,9 @@ Data synchronization between the main application and iOS widget extension is ma
 
 ## Data Privacy
 - All widget data is stored locally on device
-- No sensitive information (API keys, credentials) shared with widgets
+- No sensitive information (API keys, credentials, account numbers) shared with widgets
 - Widgets only display aggregated portfolio values and public market data
+- **Global Balance Masking (`#365`):** `HomeWidgetService` enforces `AccountStore.showBalances` across both `toggleShowBalances()` and `loadSelectedAccountNumber()`. When masked, `scrubPortfolioBalances()` overwrites `portfolio_equity` and `portfolio_change` with `0.0` (avoiding the iOS `home_widget` `NSNull()` `CFPreferences` `SIGABRT` crash), sets `portfolio_balances_hidden: true`, `portfolio_display_mode: 'percent_only'`, and `$••••••` placeholders while preserving `portfolio_change_percent`. `ios/PortfolioWidget/PortfolioWidget.swift` renders `$••••••` with VoiceOver labels and colors trends by `changePercent`.
 
 ## Future Enhancements
 - Android widgets support

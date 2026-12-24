@@ -25,6 +25,7 @@ public struct OptionPositionAttributes: ActivityAttributes {
         public var isTrailingStopTriggered: Bool
         public var statusText: String
         public var lastUpdatedMillis: Double
+        public var balancesMasked: Bool
 
         public init(
             currentPrice: Double,
@@ -38,7 +39,8 @@ public struct OptionPositionAttributes: ActivityAttributes {
             trailingStopDistancePercent: Double,
             isTrailingStopTriggered: Bool,
             statusText: String,
-            lastUpdatedMillis: Double
+            lastUpdatedMillis: Double,
+            balancesMasked: Bool = false
         ) {
             self.currentPrice = currentPrice
             self.marketValue = marketValue
@@ -52,6 +54,7 @@ public struct OptionPositionAttributes: ActivityAttributes {
             self.isTrailingStopTriggered = isTrailingStopTriggered
             self.statusText = statusText
             self.lastUpdatedMillis = lastUpdatedMillis
+            self.balancesMasked = balancesMasked
         }
     }
 
@@ -141,6 +144,7 @@ class LiveActivityManager {
         let isTrailingStopTriggered = data["isTrailingStopTriggered"] as? Bool ?? false
         let statusText = data["statusText"] as? String ?? "Active"
         let lastUpdatedMillis = (data["lastUpdatedMillis"] as? NSNumber)?.doubleValue ?? (Date().timeIntervalSince1970 * 1000)
+        let balancesMasked = data["balancesMasked"] as? Bool ?? false
 
         let attributes = OptionPositionAttributes(
             positionId: positionId,
@@ -169,7 +173,8 @@ class LiveActivityManager {
             trailingStopDistancePercent: trailingStopDistancePercent,
             isTrailingStopTriggered: isTrailingStopTriggered,
             statusText: statusText,
-            lastUpdatedMillis: lastUpdatedMillis
+            lastUpdatedMillis: lastUpdatedMillis,
+            balancesMasked: balancesMasked
         )
 
         // Dismiss any existing activities for the same position to avoid duplicates
@@ -211,6 +216,7 @@ class LiveActivityManager {
         let isTrailingStopTriggered = data["isTrailingStopTriggered"] as? Bool ?? false
         let statusText = data["statusText"] as? String ?? "Active"
         let lastUpdatedMillis = (data["lastUpdatedMillis"] as? NSNumber)?.doubleValue ?? (Date().timeIntervalSince1970 * 1000)
+        let balancesMasked = data["balancesMasked"] as? Bool ?? false
 
         let state = OptionPositionAttributes.ContentState(
             currentPrice: currentPrice,
@@ -224,7 +230,8 @@ class LiveActivityManager {
             trailingStopDistancePercent: trailingStopDistancePercent,
             isTrailingStopTriggered: isTrailingStopTriggered,
             statusText: statusText,
-            lastUpdatedMillis: lastUpdatedMillis
+            lastUpdatedMillis: lastUpdatedMillis,
+            balancesMasked: balancesMasked
         )
 
         for activity in Activity<OptionPositionAttributes>.activities {
