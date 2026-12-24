@@ -158,6 +158,37 @@ class HomeWidgetService {
     await HomeWidget.saveWidgetData<int>('pending_approvals_count', safeCount);
   }
 
+  /// Handles strictly non-executing interactive push notification actions:
+  /// - `snooze_15m`: snoozes trailing-stop alerts for 15 minutes
+  /// - `mute_today`: mutes alerts for the current UTC calendar date
+  /// - `review_proposal`: returns `'realizealpha://approvals'` to open in-app review
+  ///
+  /// Order execution always remains behind in-app confirmation + RiskGuard.
+  static Future<String?> handleNotificationQuickAction(
+    String actionId, {
+    DateTime? now,
+  }) async {
+    final ref = now ?? DateTime.now();
+    switch (actionId) {
+      case 'snooze_15m':
+        await snoozeTrailingStop(
+          duration: const Duration(minutes: 15),
+          now: ref,
+        );
+        return null;
+      case 'mute_today':
+        final utc = ref.toUtc();
+        final dateKey =
+            '${utc.year}-${utc.month.toString().padLeft(2, '0')}-${utc.day.toString().padLeft(2, '0')}';
+        await HomeWidget.saveWidgetData<String>('alerts_muted_date', dateKey);
+        return null;
+      case 'review_proposal':
+        return 'realizealpha://approvals';
+      default:
+        return null;
+    }
+  }
+
   /// Reads the persisted balance-visibility preference when callers do not
   /// explicitly supply [showBalances].
   static Future<bool> _resolveShowBalances(bool? showBalances) async {
