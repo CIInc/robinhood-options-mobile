@@ -151,7 +151,7 @@ Log each finding with: severity, exact route/flow, reproduction steps, runtime e
    - If a sibling file is already being modified by an open PR, leave it out of the current PR to avoid merge conflicts and note it in a `bug-finder:backlog` issue (or PR note) to follow up after merge.
 4. Create a fresh branch `fix/bug-finder-<bug-slug>` from `origin/main` (avoid working directly on `main` or another PR's branch).
 5. Apply the smallest root-cause fix across all selected occurrences while preserving existing architecture and safety invariants.
-6. Add or update focused regression unit/widget test(s) under `src/robinhood_options_mobile/test/` when the bug has testable logic or layout behavior (include `320px` pump coverage when `viewport=compact`).
+6. **Audit & update impacted existing tests, plus add regression coverage:** Before running tests, search `src/robinhood_options_mobile/test/` (and `functions/tests/` when touching Cloud Functions) with `rg -n` for every modified widget/class name, file path, old copy/label/enum/formatting string, `Key`, or icon/type changed by the fix (for example, `'5 share(s)'` → `'5 shares'`, `'+$0.00'` → `'$0.00'`, `'approval(s)'` → `'approval'`/`'approvals'`, changed `SegmentedButton` → `ChoiceChip`, or changed icon types). Update any existing test assertions invalidated by the intentional fix in the **same PR**, and add or update focused regression unit/widget test(s) when the bug has testable logic or layout behavior (include `320px` pump coverage when `viewport=compact`). Never delete or weaken unrelated assertions just to make a test pass.
 
 ### Stage 5: Live Verification, Highlighted "After" Evidence & Quality Gate
 1. Run `hot_reload` (or `hot_restart` for startup/fixture changes) on the connected simulator.
@@ -199,13 +199,16 @@ Log each finding with: severity, exact route/flow, reproduction steps, runtime e
      ```
    - **Mandatory for all UI-relevant changes (no exceptions):** Every PR that changes user-visible UI, copy, color, spacing, layout, or widget rendering **must** include annotated Before / After screenshots — even when the bug was discovered via static code audit (`rg -n`) or lives on a Pro-gated screen not reachable in the active simulator session. When a screen cannot be opened live on the simulator, render the exact before/after widget states with a temporary Flutter widget-screenshot test (`RepaintBoundary.toImage` + a real system font via `FontLoader`, deleted before commit), and note in the PR body that it was rendered via widget harness.
    - For **non-visual / runtime-only bugs** (where pixels are identical), include the before/after `get_runtime_errors` output in the PR body and explicitly label the screenshots as visually unchanged (do not present identical images as if they showed a visual diff).
-3. Run deterministic host checks on changed files:
-   ```bash
-   cd src/robinhood_options_mobile && dart format --output=none --set-exit-if-changed <changed files>
-   cd src/robinhood_options_mobile && dart analyze <changed files>
-   cd src/robinhood_options_mobile && flutter test test/<regression_and_impacted_tests>.dart
-   ```
-   *(Allow up to 1 bounded remediation pass if any check fails; otherwise revert cleanly and report.)*
+3. **Run deterministic host checks & all impacted existing tests (mandatory before PR):**
+   - Resolve the full set of impacted test files by searching `test/` for references to every modified file/class/symbol and old UI string/icon/key (`rg -l "<WidgetOrClass>|<old copy>" src/robinhood_options_mobile/test/`).
+   - Run all matching test files alongside any new regression test(s):
+     ```bash
+     cd src/robinhood_options_mobile && dart format --output=none --set-exit-if-changed <changed files>
+     cd src/robinhood_options_mobile && dart analyze <changed files>
+     cd src/robinhood_options_mobile && flutter test test/<regression_and_all_impacted_existing_tests>.dart
+     ```
+   - *(Note: When working in an isolated `git worktree` without `package_config.json`, run `dart format`/`dart analyze`/`flutter test` only where packages resolve, or explicitly flag in the PR that host tests still need to pass in CI before merge — never run `dart format` in a worktree lacking `package_config.json`, which can reformat unrelated lines.)*
+   - *(If an existing test fails because it asserted the old buggy text, sign, color, icon, widget type, or layout, update that test to assert the fixed behavior and re-run. Allow up to 1 bounded remediation pass if any check fails; otherwise revert cleanly and report.)*
 
 ### Stage 6: Adversarial Critic, Conflict-Free Docs & PR Gate
 1. Run a **diff-only** check against applicable `AGENTS.md` invariants (zero plaintext credentials, balance masking, `320px` responsiveness, `Semantics`, zero analyzer errors).
