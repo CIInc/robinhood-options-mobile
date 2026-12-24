@@ -449,12 +449,16 @@ class _ShareTradeIdeaSheetState extends State<ShareTradeIdeaSheet> {
                             Text('Est. Return: ',
                                 style: theme.textTheme.bodySmall),
                             Text(
-                              '${_potentialReturn! >= 0 ? '+' : ''}${_potentialReturn!.toStringAsFixed(1)}%',
+                              _potentialReturn!.abs() < 0.05
+                                  ? '0.0%'
+                                  : '${_potentialReturn! > 0 ? '+' : ''}${_potentialReturn!.toStringAsFixed(1)}%',
                               style: TextStyle(
                                 fontWeight: FontWeight.bold,
-                                color: _potentialReturn! >= 0
-                                    ? Colors.green
-                                    : Colors.red,
+                                color: _potentialReturn!.abs() < 0.05
+                                    ? theme.colorScheme.onSurfaceVariant
+                                    : (_potentialReturn! > 0
+                                        ? Colors.green
+                                        : Colors.red),
                               ),
                             ),
                           ],
