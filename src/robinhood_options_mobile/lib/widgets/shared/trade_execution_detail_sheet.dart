@@ -356,20 +356,28 @@ class TradeExecutionDetailSheet extends StatelessWidget {
                                     padding: const EdgeInsets.symmetric(
                                         horizontal: 8, vertical: 2),
                                     decoration: BoxDecoration(
-                                      color: (profitLoss >= 0
-                                              ? Colors.green
-                                              : Colors.red)
+                                      color: (profitLoss.abs() < 0.005
+                                              ? Theme.of(context)
+                                                  .colorScheme
+                                                  .onSurfaceVariant
+                                              : (profitLoss > 0
+                                                  ? Colors.green
+                                                  : Colors.red))
                                           .withValues(alpha: 0.1),
                                       borderRadius: BorderRadius.circular(12),
                                     ),
                                     child: Text(
-                                      '${profitLoss >= 0 ? '+' : ''}${_percentFormat.format(profitLoss / (totalValue - profitLoss))}',
+                                      '${profitLoss > 0 ? '+' : ''}${_percentFormat.format(profitLoss / (totalValue - profitLoss))}',
                                       style: TextStyle(
                                         fontSize: 14,
                                         fontWeight: FontWeight.bold,
-                                        color: profitLoss >= 0
-                                            ? Colors.green
-                                            : Colors.red,
+                                        color: profitLoss.abs() < 0.005
+                                            ? Theme.of(context)
+                                                .colorScheme
+                                                .onSurfaceVariant
+                                            : (profitLoss > 0
+                                                ? Colors.green
+                                                : Colors.red),
                                       ),
                                     ),
                                   ),
