@@ -241,6 +241,99 @@ class LiveActivityService {
     }
   }
 
+  /// Starts a Live Activity for a pending Auto-Trade approval proposal.
+  Future<OptionLiveActivitySession?> startPendingApprovalActivity({
+    required String proposalId,
+    required String symbol,
+    required String actionLabel,
+    required double currentPrice,
+    required double estimatedValue,
+    required DateTime expiresAt,
+    String strategy = 'Approval Required',
+  }) async {
+    try {
+      var session = OptionLiveActivitySession.forPendingApproval(
+        proposalId: proposalId,
+        symbol: symbol,
+        actionLabel: actionLabel,
+        currentPrice: currentPrice,
+        estimatedValue: estimatedValue,
+        expiresAt: expiresAt,
+        strategy: strategy,
+      );
+
+      String? activityId;
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
+        activityId = await _channel.invokeMethod<String>(
+          'startLiveActivity',
+          session.toChannelPayload(maskBalances: _balancesMasked),
+        );
+      } else {
+        activityId = 'mock_approval_activity_$proposalId';
+      }
+      if (activityId != null) {
+        session = session.copyWithActivityId(activityId);
+      }
+      _activeSessions[proposalId] = session;
+      _notifyListeners();
+      return session;
+    } catch (e) {
+      debugPrint('LiveActivityService: Failed to start approval activity: $e');
+      return null;
+    }
+  }
+
+  /// Starts a Live Activity for a multi-leg combo / spread position.
+  Future<OptionLiveActivitySession?> startComboSpreadActivity({
+    required String comboId,
+    required String symbol,
+    required String strategy,
+    required String expirationDate,
+    required int dte,
+    required double quantity,
+    required bool isCredit,
+    required double netEntryPrice,
+    required double netMarkPrice,
+    required double breakevenDistancePercent,
+    double trailingStopPercent = 15.0,
+  }) async {
+    try {
+      var session = OptionLiveActivitySession.forComboSpread(
+        comboId: comboId,
+        symbol: symbol,
+        strategy: strategy,
+        expirationDate: expirationDate,
+        dte: dte,
+        quantity: quantity,
+        isCredit: isCredit,
+        netEntryPrice: netEntryPrice,
+        netMarkPrice: netMarkPrice,
+        breakevenDistancePercent: breakevenDistancePercent,
+        trailingStopPercent: trailingStopPercent,
+      );
+
+      String? activityId;
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
+        activityId = await _channel.invokeMethod<String>(
+          'startLiveActivity',
+          session.toChannelPayload(maskBalances: _balancesMasked),
+        );
+      } else {
+        activityId = 'mock_combo_activity_$comboId';
+      }
+      if (activityId != null) {
+        session = session.copyWithActivityId(activityId);
+      }
+      _activeSessions[comboId] = session;
+      _notifyListeners();
+      return session;
+    } catch (e) {
+      debugPrint(
+          'LiveActivityService: Failed to start combo spread activity: $e');
+      return null;
+    }
+  }
+
   /// Updates trailing stop percentage for an existing active session.
   Future<OptionLiveActivitySession?> updateTrailingStopPercent(
     String positionId,

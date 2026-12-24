@@ -9,11 +9,29 @@ import Intents
 
 struct Provider: TimelineProvider {
     func placeholder(in context: Context) -> SimpleEntry {
-        SimpleEntry(date: Date(), equity: 0.0, change: 0.0, changePercent: 0.0, balancesHidden: false)
+        SimpleEntry(
+            date: Date(),
+            equity: 0.0,
+            change: 0.0,
+            changePercent: 0.0,
+            balancesHidden: false,
+            marketStatus: "OPEN",
+            marketStatusLabel: "Open",
+            lastUpdatedMillis: nil
+        )
     }
 
     func getSnapshot(in context: Context, completion: @escaping (SimpleEntry) -> ()) {
-        let entry = SimpleEntry(date: Date(), equity: 12345.67, change: 123.45, changePercent: 0.01, balancesHidden: false)
+        let entry = SimpleEntry(
+            date: Date(),
+            equity: 12345.67,
+            change: 123.45,
+            changePercent: 0.01,
+            balancesHidden: false,
+            marketStatus: "OPEN",
+            marketStatusLabel: "Open",
+            lastUpdatedMillis: Date().timeIntervalSince1970 * 1000
+        )
         completion(entry)
     }
 
@@ -23,13 +41,20 @@ struct Provider: TimelineProvider {
         let equity = balancesHidden ? 0.0 : (userDefaults?.double(forKey: "portfolio_equity") ?? 0.0)
         let change = balancesHidden ? 0.0 : (userDefaults?.double(forKey: "portfolio_change") ?? 0.0)
         let changePercent = userDefaults?.double(forKey: "portfolio_change_percent") ?? 0.0
+        let marketStatus = userDefaults?.string(forKey: "market_status") ?? "CLOSED"
+        let marketStatusLabel = userDefaults?.string(forKey: "market_status_label") ?? "Closed"
+        let lastUpdatedRaw = userDefaults?.double(forKey: "portfolio_last_updated_ms") ?? 0
+        let lastUpdatedMillis = lastUpdatedRaw > 0 ? lastUpdatedRaw : nil
 
         let entry = SimpleEntry(
             date: Date(),
             equity: equity,
             change: change,
             changePercent: changePercent,
-            balancesHidden: balancesHidden
+            balancesHidden: balancesHidden,
+            marketStatus: marketStatus,
+            marketStatusLabel: marketStatusLabel,
+            lastUpdatedMillis: lastUpdatedMillis
         )
 
         // Update every 15 minutes, though the app will trigger updates manually
@@ -45,14 +70,120 @@ struct SimpleEntry: TimelineEntry {
     let change: Double
     let changePercent: Double
     var balancesHidden: Bool = false
+    var marketStatus: String = "CLOSED"
+    var marketStatusLabel: String = "Closed"
+    var lastUpdatedMillis: Double? = nil
+
+    var statusColor: Color {
+        switch marketStatus {
+        case "OPEN": return .green
+        case "PRE_MKT", "AFTER_HRS": return .orange
+        default: return .secondary
+        }
+    }
+
+    var formattedLastUpdated: String? {
+        guard let ms = lastUpdatedMillis, ms > 0 else { return nil }
+        let updated = Date(timeIntervalSince1970: ms / 1000.0)
+        let formatter = RelativeDateTimeFormatter()
+        formatter.unitsStyle = .abbreviated
+        return formatter.localizedString(for: updated, relativeTo: date)
+    }
 }
 
 struct PortfolioWidgetEntryView : View {
     var entry: Provider.Entry
+    @Environment(\.widgetFamily) var widgetFamily
 
     var body: some View {
+        if #available(iOS 16.0, *) {
+            switch widgetFamily {
+            case .accessoryCircular:
+                accessoryCircularView
+            case .accessoryRectangular:
+                accessoryRectangularView
+            case .accessoryInline:
+                accessoryInlineView
+            default:
+                homeScreenView
+            }
+        } else {
+            homeScreenView
+        }
+    }
+
+    @available(iOS 16.0, *)
+    private var accessoryCircularView: some View {
+        let pct = entry.changePercent * 100
+        let sign = pct >= 0 ? "+" : ""
+        return ZStack {
+            AccessoryWidgetBackground()
+            VStack(spacing: 1) {
+                Image(systemName: pct >= 0 ? "arrow.up.right" : "arrow.down.right")
+                    .font(.system(size: 11, weight: .bold))
+                Text(String(format: "%@%.1f%%", sign, pct))
+                    .font(.system(size: 12, weight: .bold))
+                    .minimumScaleFactor(0.6)
+                    .lineLimit(1)
+                Text(entry.marketStatus == "OPEN" ? "LIVE" : "CLSD")
+                    .font(.system(size: 7, weight: .semibold))
+                    .opacity(0.75)
+            }
+            .padding(4)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(String(format: "Portfolio daily change %@%.2f percent, market %@", sign, pct, entry.marketStatusLabel))
+    }
+
+    @available(iOS 16.0, *)
+    private var accessoryRectangularView: some View {
+        let pct = entry.changePercent * 100
+        let sign = pct >= 0 ? "+" : ""
+        return VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 4) {
+                Text("RealizeAlpha")
+                    .font(.system(size: 10, weight: .semibold))
+                    .lineLimit(1)
+                Spacer(minLength: 2)
+                Text(entry.marketStatusLabel)
+                    .font(.system(size: 8, weight: .semibold))
+                    .opacity(0.8)
+            }
+            Text(entry.balancesHidden ? "$••••••" : String(format: "$%.2f", entry.equity))
+                .font(.system(size: 15, weight: .bold))
+                .minimumScaleFactor(0.6)
+                .lineLimit(1)
+            HStack(spacing: 4) {
+                Image(systemName: pct >= 0 ? "arrow.up.right" : "arrow.down.right")
+                    .font(.system(size: 9, weight: .bold))
+                Text(String(format: "%@%.2f%%", sign, pct))
+                    .font(.system(size: 11, weight: .semibold))
+                    .lineLimit(1)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(
+            entry.balancesHidden
+                ? String(format: "Portfolio balance hidden, daily change %@%.2f percent, market %@", sign, pct, entry.marketStatusLabel)
+                : String(format: "Portfolio value $%.2f, daily change %@%.2f percent, market %@", entry.equity, sign, pct, entry.marketStatusLabel)
+        )
+    }
+
+    @available(iOS 16.0, *)
+    private var accessoryInlineView: some View {
+        let pct = entry.changePercent * 100
+        let sign = pct >= 0 ? "+" : ""
+        return Label(
+            entry.balancesHidden
+                ? String(format: "RA %@%.2f%%", sign, pct)
+                : String(format: "RA $%.0f (%@%.1f%%)", entry.equity, sign, pct),
+            systemImage: pct >= 0 ? "arrow.up.right" : "arrow.down.right"
+        )
+    }
+
+    private var homeScreenView: some View {
         VStack(alignment: .leading, spacing: 6) {
-            // Header with app name and subtle icon
+            // Header with app name, market-hours badge & stale indicator
             HStack(spacing: 4) {
                 Circle()
                     .fill(Color.blue.opacity(0.8))
@@ -60,6 +191,30 @@ struct PortfolioWidgetEntryView : View {
                 Text("RealizeAlpha")
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundColor(.secondary)
+                    .lineLimit(1)
+                Spacer(minLength: 2)
+                HStack(spacing: 3) {
+                    Circle()
+                        .fill(entry.statusColor)
+                        .frame(width: 5, height: 5)
+                    Text(entry.marketStatusLabel)
+                        .font(.system(size: 8, weight: .semibold))
+                        .foregroundColor(.secondary)
+                        .lineLimit(1)
+                }
+                .padding(.horizontal, 5)
+                .padding(.vertical, 2)
+                .background(entry.statusColor.opacity(0.12))
+                .cornerRadius(6)
+                if #available(iOS 17.0, *) {
+                    Button(intent: ToggleBalanceMaskIntent()) {
+                        Image(systemName: entry.balancesHidden ? "eye.slash.fill" : "eye.fill")
+                            .font(.system(size: 9))
+                            .foregroundColor(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(entry.balancesHidden ? "Show portfolio balance" : "Hide portfolio balance")
+                }
             }
             
             Spacer()
@@ -113,6 +268,13 @@ struct PortfolioWidgetEntryView : View {
                         .lineLimit(1)
                 }
             }
+
+            if let updated = entry.formattedLastUpdated, entry.marketStatus != "OPEN" {
+                Text("Updated \(updated)")
+                    .font(.system(size: 8))
+                    .foregroundColor(.secondary.opacity(0.75))
+                    .lineLimit(1)
+            }
         }
         .padding(16)
     }
@@ -151,7 +313,14 @@ struct PortfolioWidget: Widget {
         }
         .configurationDisplayName("Portfolio Summary")
         .description("Track your portfolio value and daily performance at a glance.")
-        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
+        .supportedFamilies([
+            .systemSmall,
+            .systemMedium,
+            .systemLarge,
+            .accessoryCircular,
+            .accessoryRectangular,
+            .accessoryInline
+        ])
     }
 }
 

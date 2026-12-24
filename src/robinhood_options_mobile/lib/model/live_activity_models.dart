@@ -7,6 +7,8 @@ enum LiveActivitySessionKind {
   manualOption,
   autoTradeAtrStop,
   zeroDteCountdown,
+  pendingApproval,
+  comboSpread,
 }
 
 /// Represents an active iOS Live Activity / Dynamic Island tracking session
@@ -514,6 +516,110 @@ class OptionLiveActivitySession {
       'lastUpdatedMillis': lastUpdated.millisecondsSinceEpoch.toDouble(),
       if (activityId != null) 'activityId': activityId,
     };
+  }
+
+  /// Builds a Live Activity session tracking a pending Auto-Trade approval
+  /// proposal and countdown to expiry.
+  factory OptionLiveActivitySession.forPendingApproval({
+    required String proposalId,
+    required String symbol,
+    required String actionLabel,
+    required double currentPrice,
+    required double estimatedValue,
+    required DateTime expiresAt,
+    String strategy = 'Approval Required',
+    DateTime? now,
+  }) {
+    final ts = now ?? DateTime.now();
+    final mins = expiresAt.difference(ts).inMinutes;
+    final status = mins <= 0
+        ? '$actionLabel · Expired'
+        : '$actionLabel · ${mins}m left to approve';
+    return OptionLiveActivitySession(
+      positionId: proposalId,
+      symbol: symbol.toUpperCase(),
+      strategy: strategy,
+      strikePrice: 0.0,
+      expirationDate: '',
+      optionType: 'call',
+      quantity: 1.0,
+      direction:
+          actionLabel.toLowerCase().contains('sell') ? 'credit' : 'debit',
+      averageOpenPrice: currentPrice,
+      trailingStopPercent: 0.0,
+      is0DTE: false,
+      dte: 0,
+      sessionKind: LiveActivitySessionKind.pendingApproval,
+      expirationTimestamp: expiresAt,
+      currentPrice: currentPrice,
+      marketValue: estimatedValue,
+      gainLoss: 0.0,
+      gainLossPercent: 0.0,
+      changeToday: 0.0,
+      changePercentToday: 0.0,
+      peakPrice: currentPrice,
+      trailingStopPrice: 0.0,
+      trailingStopDistancePercent: 0.0,
+      isTrailingStopTriggered: false,
+      statusText: status,
+      lastUpdated: ts,
+    );
+  }
+
+  /// Builds a Live Activity session tracking a multi-leg combo / spread
+  /// position with net debit/credit mark and breakeven distance.
+  factory OptionLiveActivitySession.forComboSpread({
+    required String comboId,
+    required String symbol,
+    required String strategy,
+    required String expirationDate,
+    required int dte,
+    required double quantity,
+    required bool isCredit,
+    required double netEntryPrice,
+    required double netMarkPrice,
+    required double breakevenDistancePercent,
+    double trailingStopPercent = 15.0,
+    DateTime? now,
+  }) {
+    final ts = now ?? DateTime.now();
+    final basis = netEntryPrice.abs() * quantity * 100.0;
+    final signedPerContract = isCredit
+        ? (netEntryPrice - netMarkPrice)
+        : (netMarkPrice - netEntryPrice);
+    final gainLoss = signedPerContract * quantity * 100.0;
+    final gainLossPercent = basis > 0 ? (gainLoss / basis) * 100.0 : 0.0;
+    final marketValue =
+        (isCredit ? -netMarkPrice : netMarkPrice) * quantity * 100.0;
+    final status =
+        'BE ${breakevenDistancePercent >= 0 ? '+' : ''}${breakevenDistancePercent.toStringAsFixed(1)}% · ${isCredit ? 'Credit' : 'Debit'}';
+    return OptionLiveActivitySession(
+      positionId: comboId,
+      symbol: symbol.toUpperCase(),
+      strategy: strategy,
+      strikePrice: 0.0,
+      expirationDate: expirationDate,
+      optionType: 'call',
+      quantity: quantity,
+      direction: isCredit ? 'credit' : 'debit',
+      averageOpenPrice: netEntryPrice,
+      trailingStopPercent: trailingStopPercent,
+      is0DTE: dte == 0,
+      dte: dte,
+      sessionKind: LiveActivitySessionKind.comboSpread,
+      currentPrice: netMarkPrice,
+      marketValue: marketValue,
+      gainLoss: gainLoss,
+      gainLossPercent: gainLossPercent,
+      changeToday: 0.0,
+      changePercentToday: 0.0,
+      peakPrice: math.max(netEntryPrice, netMarkPrice),
+      trailingStopPrice: 0.0,
+      trailingStopDistancePercent: breakevenDistancePercent.abs(),
+      isTrailingStopTriggered: false,
+      statusText: status,
+      lastUpdated: ts,
+    );
   }
 
   /// Serializes to JSON Map for persistent local state / debugging.

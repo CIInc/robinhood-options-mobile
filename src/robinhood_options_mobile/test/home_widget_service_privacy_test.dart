@@ -134,5 +134,76 @@ void main() {
       expect(storedWidgetData['portfolio_equity_display'], r'$••••••');
       expect(storedWidgetData.values.every((v) => v != null), true);
     });
+
+    test(
+        'computeMarketStatus classifies open, pre, after-hours, weekend & holiday',
+        () {
+      // Tuesday Dec 22, 2026 11:00 AM EST (16:00 UTC) -> Open
+      expect(
+        HomeWidgetService.computeMarketStatus(DateTime.utc(2026, 12, 22, 16, 0))
+            .code,
+        'OPEN',
+      );
+      // Tuesday Dec 22, 2026 7:00 AM EST (12:00 UTC) -> Pre-mkt
+      expect(
+        HomeWidgetService.computeMarketStatus(DateTime.utc(2026, 12, 22, 12, 0))
+            .code,
+        'PRE_MKT',
+      );
+      // Tuesday Dec 22, 2026 5:00 PM EST (22:00 UTC) -> After-hrs
+      expect(
+        HomeWidgetService.computeMarketStatus(DateTime.utc(2026, 12, 22, 22, 0))
+            .code,
+        'AFTER_HRS',
+      );
+      // Saturday Dec 26, 2026 11:00 AM EST (16:00 UTC) -> Closed
+      expect(
+        HomeWidgetService.computeMarketStatus(DateTime.utc(2026, 12, 26, 16, 0))
+            .code,
+        'CLOSED',
+      );
+      // Christmas Day Dec 25, 2026 11:00 AM EST (16:00 UTC) -> Closed
+      expect(
+        HomeWidgetService.computeMarketStatus(DateTime.utc(2026, 12, 25, 16, 0))
+            .code,
+        'CLOSED',
+      );
+    });
+
+    test('updatePortfolio stores market_status and last_updated metadata',
+        () async {
+      final ts = DateTime.utc(2026, 12, 22, 16, 0);
+      final portfolio = makePortfolio(equity: 15000.0, previousClose: 14800.0);
+      await HomeWidgetService.updatePortfolio(
+        portfolio,
+        showBalances: true,
+        now: ts,
+      );
+
+      expect(storedWidgetData['market_status'], 'OPEN');
+      expect(storedWidgetData['market_status_label'], 'Open');
+      expect(storedWidgetData['portfolio_last_updated_ms'],
+          ts.millisecondsSinceEpoch);
+    });
+
+    test('syncWidgetConfiguration scrubs dollars on percentOnly override',
+        () async {
+      final portfolio = makePortfolio(equity: 33000.0, previousClose: 32000.0);
+      await HomeWidgetService.updatePortfolio(portfolio, showBalances: true);
+      expect(storedWidgetData['portfolio_equity'], 33000.0);
+
+      await HomeWidgetService.syncWidgetConfiguration(
+        privacyMode: 'percentOnly',
+        accountScope: 'paper',
+        watchlistId: 'wl_core',
+      );
+
+      expect(storedWidgetData['widget_privacy_mode_override'], 'percentOnly');
+      expect(storedWidgetData['widget_account_scope'], 'paper');
+      expect(storedWidgetData['widget_configured_watchlist_id'], 'wl_core');
+      expect(storedWidgetData['portfolio_balances_hidden'], true);
+      expect(storedWidgetData['portfolio_equity'], 0.0);
+      expect(storedWidgetData['portfolio_change'], 0.0);
+    });
   });
 }
