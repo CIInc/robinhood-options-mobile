@@ -59,6 +59,7 @@ class AccountStore extends ChangeNotifier {
     _showBalances = !_showBalances;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_showBalancesPref, _showBalances);
+    notifyListeners();
     try {
       await HomeWidgetService.syncPrivacyMode(showBalances: _showBalances);
     } catch (e) {
@@ -69,7 +70,6 @@ class AccountStore extends ChangeNotifier {
     } catch (e) {
       debugPrint('AccountStore: failed to sync LiveActivity privacy mode: $e');
     }
-    notifyListeners();
   }
 
   Future<void> saveSelectedAccountNumber(String storageKey) async {
@@ -88,6 +88,7 @@ class AccountStore extends ChangeNotifier {
       _selectedAccountNumber = stored;
     }
     _showBalances = prefs.getBool(_showBalancesPref) ?? true;
+    notifyListeners();
     try {
       await HomeWidgetService.syncPrivacyMode(showBalances: _showBalances);
     } catch (e) {
@@ -98,7 +99,6 @@ class AccountStore extends ChangeNotifier {
     } catch (e) {
       debugPrint('AccountStore: failed to sync LiveActivity privacy mode: $e');
     }
-    notifyListeners();
   }
 
   /// The current total price of all items (assuming all items cost $42).
