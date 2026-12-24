@@ -46,8 +46,8 @@ This document outlines the planned features, enhancements, and delivery mileston
 **Last reviewed:** December 19, 2026 · **Current app version:** 0.70.1+236
 
 ### Quick Stats
-- **Completed checklist items:** 106 checked boxes (500+ sub-features)
-- **Planned checklist items:** 41 actionable tasks across focused semantic minor releases (`v0.63.0`–`v0.66.0`: 1, `v0.67.0`–`v0.70.0`: 0, `v0.71.0`–`v0.76.0`: 34, `v1.0.0+` Exploratory: 6)
+- **Completed checklist items:** 107 checked boxes (500+ sub-features)
+- **Planned checklist items:** 40 actionable tasks across focused semantic minor releases (`v0.63.0`–`v0.66.0`: 1, `v0.67.0`–`v0.70.0`: 0, `v0.71.0`–`v0.76.0`: 33, `v1.0.0+` Exploratory: 6)
 - **GitHub issues:** 173 total — 46 open and 127 closed (as of December 19, 2026)
 - **Planning focus:** Uphold reliability, client-side credential security, and test coverage over speculative breadth; prioritize execution safety, risk circuit breakers, and institutional derivatives analytics.
 
@@ -219,7 +219,7 @@ RealizeAlpha follows **Semantic Versioning (`MAJOR.MINOR.PATCH`)** for planned w
 - [x] **Natural Language AI Strategy Copilot & Instant Mini-Backtest Tuning** ([#346](https://github.com/CIInc/robinhood-options-mobile/issues/346), [Tracking: #84](https://github.com/CIInc/robinhood-options-mobile/issues/84), [#109](https://github.com/CIInc/robinhood-options-mobile/issues/109)):
   - Conversational Gemini-powered strategy designer translating plain-English trader requests into strictly validated `TradeStrategyConfig` schemas with parameter diff cards.
   - Run instant on-device 60-day mini-backtests over cached S&P 500 bars to provide immediate win rate, profit factor, and drawdown feedback before applying.
-- [ ] **Trade Notification Context & Quick Controls** ([#355](https://github.com/CIInc/robinhood-options-mobile/issues/355)): Add fast access to notification preferences and privacy-safe, selected-account exposure context in the in-app notification experience; keep sensitive holdings and balances out of lock-screen payloads.
+- [x] **Trade Notification Context & Quick Controls** ([#355](https://github.com/CIInc/robinhood-options-mobile/issues/355), [docs](docs/trade-signal-notifications.md)): Add fast access to notification preferences and privacy-safe, selected-account exposure context in the in-app notification experience; keep sensitive holdings and balances out of lock-screen payloads.
 - [ ] **Notification Delivery Observability & Content Experiments** ([#354](https://github.com/CIInc/robinhood-options-mobile/issues/354)): Add bounded aggregate delivery outcomes that distinguish provider acceptance from device display, then evaluate privacy-safe, controllable notification-content experiments.
 - [ ] **Mobile UX & Platform-Specific Improvements** ([#117](https://github.com/CIInc/robinhood-options-mobile/issues/117)): Add tablet-optimized layouts, haptic feedback, and voice-assistant integration while retaining the existing landscape and dark-mode support.
 - [ ] **Comprehensive Widget Test Coverage** ([#90](https://github.com/CIInc/robinhood-options-mobile/issues/90)): Expand screen-level interaction, golden, accessibility, and CI-integrated widget testing.

@@ -240,15 +240,24 @@ Ensure your iOS app is configured for push notifications:
 2. Configure APNs certificates in Firebase Console
 3. Request notification permissions in the app
 
+## Inbox Quick Controls & On-Device Exposure Context
+
+> **Added in #355:** Fast alert preference tuning and privacy-safe selected-account exposure context directly inside `TradeSignalNotificationsPage`.
+
+- **Quick Alert Controls (`NotificationQuickControlsSheet`):** Accessible in one tap from the AppBar tune icon or the filter bar summary pill (`Alerts On · BUY/SELL · 70%+` / `Alerts Paused`). Lets users toggle alerts on/off, choose `BUY` / `SELL` / `HOLD` directions, adjust minimum confidence, toggle Quiet Hours, and jump to full `TradeSignalNotificationSettingsWidget`—persisted via `saveTradeSignalNotificationSettings` with automatic in-memory rollback if Firestore fails.
+- **Compact Chips-Only Notification Rows:** Full-width titles prevent ellipsis truncation, dates sit right beneath as subtitles, `Total:` values render as bold trailing amounts (masked as `••••` when `AccountStore.showBalances` is `false`), and `Entry:` / `Qty:` metadata is consolidated into clean chips (`$price`, `qty sh` hidden when masked) while keeping generic signal body text intact.
+- **On-Device Signal Context (`NotificationExposureContext` & `NotificationSignalContextSheet`):** Tapping a row marks it read and opens the context sheet showing selected-account scope (`Robinhood ••1234`, `All Accounts`, `Paper`, `Demo`, or `No Account Linked`), equity/options exposure with gross-absolute-basis return `%` (preserving signed losses on short equity), direct **Open `<SYMBOL>`**, **Track `<SYMBOL>`**, and **Alert Preferences** actions.
+- **Lock-Screen Push Privacy Guarantee:** Exposure context is computed purely on-device from already hydrated stores (`BrokerageUserStore`, `AccountStore`, `InstrumentPositionStore`, `OptionPositionStore`) and is never written to Firestore or included in lock-screen push payloads.
+
 ## Future Enhancements
 
-History, search/filter, chart images, signal-specific sound overrides, and
-symbol/interval/action rate limiting are already implemented. Remaining
-tracked work:
+History, search/filter, chart images, signal-specific sound overrides,
+inbox quick controls, on-device exposure context, and symbol/interval/action
+rate limiting are already implemented. Remaining tracked work:
 
 - [ ] Complete provider-backed Email/SMS delivery for critical signals
       ([#115](https://github.com/CIInc/robinhood-options-mobile/issues/115)).
-- [ ] Add quick notification controls and privacy-safe portfolio context to
+- [x] Add quick notification controls and privacy-safe portfolio context to
       the in-app notification experience
       ([#355](https://github.com/CIInc/robinhood-options-mobile/issues/355)).
 - [ ] Add privacy-preserving delivery observability and evaluate controlled
