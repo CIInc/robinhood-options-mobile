@@ -78,6 +78,8 @@ Data synchronization between the main application and iOS widget extension is ma
 - **Diagnostics & Controls Sheet:** `WidgetsLiveActivitiesSettingsSheet` (`lib/widgets/widgets_live_activities_settings_sheet.dart`) displays current privacy mode, market status, active trailing-stop snooze (`Clear Snooze`), active Live Activity sessions (`End` / `End All`), a `Follow App` / `Always Masked` widget privacy override (`syncWidgetConfiguration`), a `Preview Live Activity` demo trigger, and a `Refresh All Widgets` action.
 - **Read-Only Siri / Shortcuts / Spotlight (`RealizeAlphaShortcuts`):** `PortfolioDailyChangeIntent` (respects `portfolio_balances_hidden` masking) and `CheckPendingApprovalsIntent` expose strictly read-only voice & shortcut queries.
 - **Automatic Lifecycle Cleanup:** `LiveActivityService.cleanupExpiredActivities()` automatically dismisses expired `pendingApproval` and `zeroDteCountdown` sessions.
+- **Pending Approvals Sync & Snooze Action:** `HomeWidgetService.syncPendingApprovalsCount()` keeps `pending_approvals_count` accurate for Siri (`CheckPendingApprovalsIntent`), and `HomeWidgetService.snoozeTrailingStop()` backs interactive snooze actions (clamped 1–120 minutes).
+- **Android Per-Widget Configuration:** `PortfolioWidgetConfigureActivity.kt` (`APPWIDGET_CONFIGURE`) lets users choose `Privacy Mode` (`Follow App` / `Always Masked`) and `Account Scope` (`Active` / `Paper`) when placing `PortfolioWidget`.
 
 ![Widgets & Live Activities Settings Sheet](images/widgets-live-activities/settings-sheet.png)
 
