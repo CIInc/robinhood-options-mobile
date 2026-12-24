@@ -765,7 +765,7 @@ void main() {
       // Only the last (latest) approval (NVDA) is displayed in the card
       expect(find.text('NVDA'), findsOneWidget);
       expect(find.text('AAPL'), findsNothing);
-      expect(find.text('+ 1 more pending approval(s) in Full View'),
+      expect(find.text('+ 1 more pending approval in Full View'),
           findsOneWidget);
 
       // Verify "Today" summary cell is tappable and navigates to AgenticTradingPerformanceWidget
