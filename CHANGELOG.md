@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.71.8] - 2026-12-24
+
 ### Added
 - **iOS Widgets & Live Activities Phase A ([docs](docs/home-widgets.md), [docs](docs/ios-live-activities-and-dynamic-island.md), [#576](https://github.com/CIInc/robinhood-options-mobile/issues/576)):** Added `MarketSessionStatus`, `HomeWidgetService.computeMarketStatus()` (DST-aware US Eastern Time hours, weekends, and fixed-date holidays), and `syncMarketStatus()` persisting `market_status`, `market_status_label`, and `portfolio_last_updated_ms`; updated `ios/PortfolioWidget/PortfolioWidget.swift` with a market-hours badge, relative `Updated ...` label outside regular hours, and iOS 16+ Lock Screen accessory widgets (`.accessoryCircular`, `.accessoryRectangular`, `.accessoryInline`) honoring `balancesHidden` masking; added `LiveActivitySessionKind.pendingApproval` and `comboSpread` factories/service methods with signed credit/debit P&L and breakeven distance; and expanded unit tests (`test/home_widget_service_privacy_test.dart`, `test/live_activity_privacy_and_kinds_test.dart`).
 - **iOS Widgets Phase B: Interactive `AppIntents` & Configuration ([docs](docs/home-widgets.md), [#577](https://github.com/CIInc/robinhood-options-mobile/issues/577)):** Added `ios/PortfolioWidget/PortfolioWidgetIntents.swift` with iOS 17+ `ToggleBalanceMaskIntent`, `SnoozeTrailingStopIntent`, `CycleWatchlistSymbolIntent`, and `PortfolioWidgetConfigurationIntent` (`privacyMode`, `accountScope`, optional `watchlistId`, zero credentials); wired the 1-tap eye toggle into `PortfolioWidget`; added `HomeWidgetService.syncWidgetConfiguration()`, `readTrailingStopSnoozeUntil()`, and `clearTrailingStopSnooze()`; and added unit test coverage in `test/home_widget_service_privacy_test.dart`.
@@ -19,6 +21,29 @@ All notable changes to this project will be documented in this file.
 - **Natural Language AI Strategy Copilot & Instant Mini-Backtest Tuning ([docs](docs/backtesting.md), [#346](https://github.com/CIInc/robinhood-options-mobile/issues/346)):** Added the authenticated `generateStrategyConfig` Cloud Function (`functions/src/gemini.ts`) translating natural-language trader prompts into strictly validated `TradeStrategyConfig` patches with backend and client-side RiskGuard safety clamps (`stopLossPercent`, `takeProfitPercent`, `trailingStopPercent`, concentration/budget caps, `maxPositionSize`, `dailyTradeLimit`, `riskPerTrade`, SMA slow > fast, RSI/signal exit thresholds, and ATR multipliers), `GenerativeService.generateStrategyConfig`, `O(1)`-space on-device `MiniBacktestService` for instant 60-day S&P 500 feedback, `AiStrategyCopilotSheet` (prompt starters, parameter diff card, safety warnings banner, mini-backtest scorecard, and 1-tap apply gated by `FeatureBundle.aiResearch`), entry points in `AgenticTradingSettingsWidget` and `BacktestingWidget`, and unit/widget/security tests (`test/ai_strategy_copilot_test.dart`, `functions/tests/gemini.test.ts`).
 - **Software Factory Efficiency, Diff-Only Critic & Weekly Digest Upgrades ([docs](docs/software-factory.md)):** Added `check_branch_freshness()` and `check_open_pr_file_overlap()` pre-flight guards, `build_applicable_invariants()` task-scoped invariant selection, `build_critic_diff_prompt()` bounded diff-only Critic auditing (12k char cap), `filter_stale_context()` (14-day staleness + closed-issue dedup), `classify_failure_reason()` failure-mode taxonomy surfaced in `metrics_summary.py` (`Failure-Mode Breakdown`), and the zero-LLM-call `.github/workflows/software-factory-weekly-digest.yml` Monday cron workflow; added unit tests in `test_factory_helpers.py`.
 - **Software Factory Token Budget Profiles & Rolling Weekly Run Cap ([docs](docs/software-factory.md)):** Added vendor-neutral `budget_profile` (`eco` default, `balanced`, `max`), complexity-based `role_model_for(role, task_size=...)` (`small` `Maker` tasks use `flash` in `eco`), persistent `.agents/.factory_config.json` + `FACTORY_*` env var defaults, adaptive downshift (`>= 60%` → `eco` / `max_iterations=1`, `>= 100%` → zero-call pause), weighted `estimated_cost_units` / `weekly_weight_limit`, pre-flight 3-line budget estimate, and rolling 7-day `weekly_run_limit` guard in `.github/skills/software-factory/scripts/factory_pipeline.py`; surfaced `Runs (Last 7 Days)`, `Cost Units (Last 7 Days)`, and `Budget Profile` in `metrics_summary.py`; forwarded `--budget-profile`, `--weekly-run-limit`, `--weekly-weight-limit`, and `--config` in `scripts/factory.sh`; documented vendor-specific options, config examples, and token-hygiene rules in `.github/skills/software-factory/SKILL.md` and `docs/software-factory.md`; and added unit tests in `test_factory_helpers.py`.
+
+### Added
+- feat(widgets): interactive notification quick actions & updated sheet screenshot ([#588](https://github.com/CIInc/robinhood-options-mobile/pull/588))
+- feat(widgets): app-resume lifecycle wiring & Smart Stack TimelineEntryRelevance ([#587](https://github.com/CIInc/robinhood-options-mobile/pull/587))
+- feat(widgets): snooze action helper, pending approvals sync & Android config activity ([#586](https://github.com/CIInc/robinhood-options-mobile/pull/586))
+- feat(widgets): Siri AppIntents, sheet privacy override, preview & expiry cleanup ([#585](https://github.com/CIInc/robinhood-options-mobile/pull/585))
+- feat(widgets): sessionKind badges, snooze sync, Android mask toggle & settings sheet ([#584](https://github.com/CIInc/robinhood-options-mobile/pull/584))
+- feat(android): home widget parity with masking, status pill & dedicated receivers (#578) ([#583](https://github.com/CIInc/robinhood-options-mobile/pull/583))
+- feat(widgets): market-hours badge, lock-screen accessories, extra sessions & AppIntents (#576, #577) ([#582](https://github.com/CIInc/robinhood-options-mobile/pull/582))
+- feat(widgets): privacy-safe balance masking, Live Activity kinds & roadmap (#365) ([#579](https://github.com/CIInc/robinhood-options-mobile/pull/579))
+
+### Changed
+- docs(roadmap): add iOS 26 Liquid Glass interface updates (#580) ([#581](https://github.com/CIInc/robinhood-options-mobile/pull/581))
+
+### Fixed
+- fix(investors): render neutral 0.0% for flat estimated return ([#575](https://github.com/CIInc/robinhood-options-mobile/pull/575))
+- fix(trades): render neutral $0.00 for break-even post-mortem P&L ([#573](https://github.com/CIInc/robinhood-options-mobile/pull/573))
+- fix(earnings): render neutral $0.00 for flat straddle expected value ([#571](https://github.com/CIInc/robinhood-options-mobile/pull/571))
+- fix(options): render neutral ($0.00) for unchanged roll breakeven ([#569](https://github.com/CIInc/robinhood-options-mobile/pull/569))
+- fix(trade): render neutral $0.00 for flat tax lot realized P&L ([#567](https://github.com/CIInc/robinhood-options-mobile/pull/567))
+- fix(history): render neutral 0.00% badge for break-even executions ([#565](https://github.com/CIInc/robinhood-options-mobile/pull/565))
+- fix(history): omit + prefix on flat 0.00% in Past Positions summary ([#563](https://github.com/CIInc/robinhood-options-mobile/pull/563))
+- fix(auto-trade): pluralize pending approval label ([#561](https://github.com/CIInc/robinhood-options-mobile/pull/561))
 
 ## [0.71.7] - 2026-12-21
 
