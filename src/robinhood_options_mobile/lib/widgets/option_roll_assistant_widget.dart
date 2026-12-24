@@ -894,13 +894,17 @@ class _OptionRollAssistantWidgetState extends State<OptionRollAssistantWidget> {
                           ),
                           const SizedBox(width: 4),
                           Text(
-                            '(${calc.breakevenDelta >= 0 ? '+' : ''}${formatCurrency.format(calc.breakevenDelta)})',
+                            calc.breakevenDelta.abs() < 0.005
+                                ? '(${formatCurrency.format(0)})'
+                                : '(${calc.breakevenDelta > 0 ? '+' : ''}${formatCurrency.format(calc.breakevenDelta)})',
                             style: TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.w600,
-                              color: calc.breakevenDelta <= 0
-                                  ? Colors.green
-                                  : Colors.red,
+                              color: calc.breakevenDelta.abs() < 0.005
+                                  ? theme.colorScheme.onSurfaceVariant
+                                  : (calc.breakevenDelta < 0
+                                      ? Colors.green
+                                      : Colors.red),
                             ),
                           ),
                         ],
