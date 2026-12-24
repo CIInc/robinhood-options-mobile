@@ -21,10 +21,33 @@ class LiveActivityService {
   }
 
   final Map<String, OptionLiveActivitySession> _activeSessions = {};
+  bool _balancesMasked = false;
+
+  bool get balancesMasked => _balancesMasked;
 
   final ValueNotifier<Map<String, OptionLiveActivitySession>>
       activeSessionsNotifier =
       ValueNotifier<Map<String, OptionLiveActivitySession>>({});
+
+  /// Updates global balance-masking state and immediately pushes masked or
+  /// unmasked payloads for all active Live Activity sessions.
+  Future<void> setBalancesMasked(bool masked) async {
+    _balancesMasked = masked;
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
+      for (final session in _activeSessions.values) {
+        try {
+          await _channel.invokeMethod<void>(
+            'updateLiveActivity',
+            session.toChannelPayload(maskBalances: _balancesMasked),
+          );
+        } catch (e) {
+          debugPrint(
+              'LiveActivityService: Failed to sync privacy mask for ${session.positionId}: $e');
+        }
+      }
+    }
+    _notifyListeners();
+  }
 
   /// Checks if iOS Live Activities are supported and enabled on the current device.
   Future<bool> isSupported() async {
@@ -75,7 +98,7 @@ class LiveActivityService {
 
       String? activityId;
       if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
-        final payload = session.toChannelPayload();
+        final payload = session.toChannelPayload(maskBalances: _balancesMasked);
         activityId =
             await _channel.invokeMethod<String>('startLiveActivity', payload);
       } else {
@@ -115,7 +138,7 @@ class LiveActivityService {
       if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
         await _channel.invokeMethod<void>(
           'updateLiveActivity',
-          updatedSession.toChannelPayload(),
+          updatedSession.toChannelPayload(maskBalances: _balancesMasked),
         );
       }
 
@@ -128,6 +151,93 @@ class LiveActivityService {
     } catch (e) {
       debugPrint('LiveActivityService: Unexpected error updating activity: $e');
       return existingSession;
+    }
+  }
+
+  /// Starts a Live Activity tracking an active Auto-Trade ATR trailing-stop
+  /// / profit-ratchet session.
+  Future<OptionLiveActivitySession?> startAutoTradeAtrStopActivity({
+    required String positionId,
+    required String symbol,
+    required double currentPrice,
+    required double averageEntryPrice,
+    required double quantity,
+    required double atrValue,
+    double atrStopMultiplier = 1.5,
+    double? peakPrice,
+    String ratchetPhase = 'Normal',
+    bool isShort = false,
+  }) async {
+    try {
+      var session = OptionLiveActivitySession.forAutoTradeAtrStop(
+        positionId: positionId,
+        symbol: symbol,
+        currentPrice: currentPrice,
+        averageEntryPrice: averageEntryPrice,
+        quantity: quantity,
+        atrValue: atrValue,
+        atrStopMultiplier: atrStopMultiplier,
+        peakPrice: peakPrice,
+        ratchetPhase: ratchetPhase,
+        isShort: isShort,
+      );
+
+      String? activityId;
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
+        activityId = await _channel.invokeMethod<String>(
+          'startLiveActivity',
+          session.toChannelPayload(maskBalances: _balancesMasked),
+        );
+      } else {
+        activityId = 'mock_atr_activity_$positionId';
+      }
+      if (activityId != null) {
+        session = session.copyWithActivityId(activityId);
+      }
+      _activeSessions[positionId] = session;
+      _notifyListeners();
+      return session;
+    } catch (e) {
+      debugPrint(
+          'LiveActivityService: Failed to start ATR stop Live Activity: $e');
+      return null;
+    }
+  }
+
+  /// Starts a Live Activity tracking a 0DTE option expiration countdown.
+  Future<OptionLiveActivitySession?> startZeroDteCountdownActivity(
+    OptionAggregatePosition position, {
+    required DateTime expirationTimestamp,
+    double trailingStopPercent = 10.0,
+    double? initialPeakPrice,
+  }) async {
+    try {
+      var session = OptionLiveActivitySession.forZeroDteCountdown(
+        position,
+        expirationTimestamp: expirationTimestamp,
+        trailingStopPercent: trailingStopPercent,
+        customInitialPeakPrice: initialPeakPrice,
+      );
+
+      String? activityId;
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
+        activityId = await _channel.invokeMethod<String>(
+          'startLiveActivity',
+          session.toChannelPayload(maskBalances: _balancesMasked),
+        );
+      } else {
+        activityId = 'mock_0dte_activity_${position.id}';
+      }
+      if (activityId != null) {
+        session = session.copyWithActivityId(activityId);
+      }
+      _activeSessions[position.id] = session;
+      _notifyListeners();
+      return session;
+    } catch (e) {
+      debugPrint(
+          'LiveActivityService: Failed to start 0DTE countdown activity: $e');
+      return null;
     }
   }
 
@@ -146,7 +256,7 @@ class LiveActivityService {
       if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
         await _channel.invokeMethod<void>(
           'updateLiveActivity',
-          updatedSession.toChannelPayload(),
+          updatedSession.toChannelPayload(maskBalances: _balancesMasked),
         );
       }
 

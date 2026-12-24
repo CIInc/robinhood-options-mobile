@@ -24,6 +24,7 @@ public struct OptionPositionAttributes: ActivityAttributes {
         public var isTrailingStopTriggered: Bool
         public var statusText: String
         public var lastUpdatedMillis: Double
+        public var balancesMasked: Bool
 
         public init(
             currentPrice: Double,
@@ -37,7 +38,8 @@ public struct OptionPositionAttributes: ActivityAttributes {
             trailingStopDistancePercent: Double,
             isTrailingStopTriggered: Bool,
             statusText: String,
-            lastUpdatedMillis: Double
+            lastUpdatedMillis: Double,
+            balancesMasked: Bool = false
         ) {
             self.currentPrice = currentPrice
             self.marketValue = marketValue
@@ -51,6 +53,7 @@ public struct OptionPositionAttributes: ActivityAttributes {
             self.isTrailingStopTriggered = isTrailingStopTriggered
             self.statusText = statusText
             self.lastUpdatedMillis = lastUpdatedMillis
+            self.balancesMasked = balancesMasked
         }
     }
 
@@ -132,13 +135,26 @@ struct PortfolioWidgetLiveActivity: Widget {
                         Text(String(format: "$%.2f", context.state.currentPrice))
                             .font(.system(size: 16, weight: .bold))
                             .foregroundColor(.white)
-                        Text(String(format: "%@$%.2f (%@%.1f%%)",
-                                    context.state.gainLoss >= 0 ? "+" : "",
-                                    context.state.gainLoss,
-                                    context.state.gainLossPercent >= 0 ? "+" : "",
-                                    context.state.gainLossPercent * 100))
+                        Text(context.state.balancesMasked
+                             ? String(format: "$•••••• (%@%.1f%%)",
+                                      context.state.gainLossPercent >= 0 ? "+" : "",
+                                      context.state.gainLossPercent * 100)
+                             : String(format: "%@$%.2f (%@%.1f%%)",
+                                      context.state.gainLoss >= 0 ? "+" : "",
+                                      context.state.gainLoss,
+                                      context.state.gainLossPercent >= 0 ? "+" : "",
+                                      context.state.gainLossPercent * 100))
                             .font(.system(size: 11, weight: .bold))
-                            .foregroundColor(context.state.gainLoss >= 0 ? .green : .red)
+                            .foregroundColor(context.state.gainLossPercent >= 0 ? .green : .red)
+                            .accessibilityLabel(context.state.balancesMasked
+                                ? String(format: "Balance hidden, return %@%.1f percent",
+                                         context.state.gainLossPercent >= 0 ? "+" : "",
+                                         context.state.gainLossPercent * 100)
+                                : String(format: "Gain or loss %@$%.2f, %@%.1f percent",
+                                         context.state.gainLoss >= 0 ? "+" : "",
+                                         context.state.gainLoss,
+                                         context.state.gainLossPercent >= 0 ? "+" : "",
+                                         context.state.gainLossPercent * 100))
                     }
                     .padding(.top, 4)
                 }
@@ -283,16 +299,29 @@ struct LockScreenLiveActivityView: View {
                         .foregroundColor(.white.opacity(0.6))
                         .tracking(0.5)
                     HStack(spacing: 4) {
-                        Image(systemName: context.state.gainLoss >= 0 ? "arrow.up.right" : "arrow.down.right")
+                        Image(systemName: context.state.gainLossPercent >= 0 ? "arrow.up.right" : "arrow.down.right")
                             .font(.system(size: 11, weight: .bold))
-                        Text(String(format: "%@$%.2f (%@%.1f%%)",
-                                    context.state.gainLoss >= 0 ? "+" : "",
-                                    context.state.gainLoss,
-                                    context.state.gainLossPercent >= 0 ? "+" : "",
-                                    context.state.gainLossPercent * 100))
+                        Text(context.state.balancesMasked
+                             ? String(format: "$•••••• (%@%.1f%%)",
+                                      context.state.gainLossPercent >= 0 ? "+" : "",
+                                      context.state.gainLossPercent * 100)
+                             : String(format: "%@$%.2f (%@%.1f%%)",
+                                      context.state.gainLoss >= 0 ? "+" : "",
+                                      context.state.gainLoss,
+                                      context.state.gainLossPercent >= 0 ? "+" : "",
+                                      context.state.gainLossPercent * 100))
                             .font(.system(size: 14, weight: .bold))
                     }
-                    .foregroundColor(context.state.gainLoss >= 0 ? .green : .red)
+                    .foregroundColor(context.state.gainLossPercent >= 0 ? .green : .red)
+                    .accessibilityLabel(context.state.balancesMasked
+                        ? String(format: "Total P and L hidden, %@%.1f percent",
+                                 context.state.gainLossPercent >= 0 ? "+" : "",
+                                 context.state.gainLossPercent * 100)
+                        : String(format: "Total P and L %@$%.2f, %@%.1f percent",
+                                 context.state.gainLoss >= 0 ? "+" : "",
+                                 context.state.gainLoss,
+                                 context.state.gainLossPercent >= 0 ? "+" : "",
+                                 context.state.gainLossPercent * 100))
                 }
             }
 

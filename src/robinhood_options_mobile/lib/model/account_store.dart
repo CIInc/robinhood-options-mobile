@@ -2,6 +2,8 @@ import 'dart:collection';
 
 import 'package:flutter/foundation.dart';
 import 'package:robinhood_options_mobile/model/account.dart';
+import 'package:robinhood_options_mobile/services/home_widget_service.dart';
+import 'package:robinhood_options_mobile/services/live_activity_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class AccountStore extends ChangeNotifier {
@@ -57,6 +59,16 @@ class AccountStore extends ChangeNotifier {
     _showBalances = !_showBalances;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_showBalancesPref, _showBalances);
+    try {
+      await HomeWidgetService.syncPrivacyMode(showBalances: _showBalances);
+    } catch (e) {
+      debugPrint('AccountStore: failed to sync HomeWidget privacy mode: $e');
+    }
+    try {
+      await LiveActivityService.instance.setBalancesMasked(!_showBalances);
+    } catch (e) {
+      debugPrint('AccountStore: failed to sync LiveActivity privacy mode: $e');
+    }
     notifyListeners();
   }
 
@@ -76,6 +88,16 @@ class AccountStore extends ChangeNotifier {
       _selectedAccountNumber = stored;
     }
     _showBalances = prefs.getBool(_showBalancesPref) ?? true;
+    try {
+      await HomeWidgetService.syncPrivacyMode(showBalances: _showBalances);
+    } catch (e) {
+      debugPrint('AccountStore: failed to sync HomeWidget privacy mode: $e');
+    }
+    try {
+      await LiveActivityService.instance.setBalancesMasked(!_showBalances);
+    } catch (e) {
+      debugPrint('AccountStore: failed to sync LiveActivity privacy mode: $e');
+    }
     notifyListeners();
   }
 

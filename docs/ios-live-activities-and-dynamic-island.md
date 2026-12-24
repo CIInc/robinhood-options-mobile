@@ -115,3 +115,7 @@ Tapping any region of the Live Activity triggers deep navigation to the position
 realizealpha://position/{symbol}
 ```
 If the app is running in the background or killed, iOS automatically opens RealizeAlpha and navigates directly to the instrument.
+
+## Privacy Masking & Session Kinds (`#365`)
+- **Global Balance Masking (`balancesMasked`):** `AccountStore` syncs `LiveActivityService.instance.setBalancesMasked(!showBalances)` on startup and every toggle. When masked, `OptionLiveActivitySession.toChannelPayload(maskBalances: true)` zeroes `marketValue`, `gainLoss`, `changeToday`, and `quantity`, sets `displayMode: 'percent_only'` and `$••••••` placeholders, and both `LiveActivityManager.swift` and `PortfolioWidgetLiveActivity.swift` render `$•••••• (+X.X%)` with VoiceOver accessibility labels while preserving `%` return and stop-buffer readouts.
+- **Session Kind Foundation:** `LiveActivitySessionKind` supports `manualOption`, `autoTradeAtrStop` (`startAutoTradeAtrStopActivity`, signed short equity P&L with abs cost-basis `%`), and `zeroDteCountdown` (`startZeroDteCountdownActivity`, expiration countdown helpers). Only manual option tracking is currently launched from the in-app UI; automatic triggering from `AgenticTradingProvider` is a planned follow-up.
