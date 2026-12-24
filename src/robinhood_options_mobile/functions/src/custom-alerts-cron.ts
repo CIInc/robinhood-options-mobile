@@ -11,6 +11,10 @@ import {
   resolveChannelAndSound,
   dispatchMultiChannelAlert,
 } from "./alert-delivery";
+import {
+  classifyDeliveryFailure,
+  recordNotificationDeliveryOutcome,
+} from "./notification-observability";
 
 if (getApps().length === 0) {
   initializeApp();
@@ -511,26 +515,62 @@ export const checkCustomAlerts = onSchedule("every 5 minutes", async () => {
               };
               const response = await messaging
                 .sendEachForMulticast(notification);
+              await recordNotificationDeliveryOutcome(db, {
+                channel: "push",
+                source: "custom_alert",
+                outcome: "attempted",
+                count: tokens.length,
+              });
+              if (response.successCount > 0) {
+                await recordNotificationDeliveryOutcome(db, {
+                  channel: "push",
+                  source: "custom_alert",
+                  outcome: "provider_accepted",
+                  count: response.successCount,
+                });
+              }
               if (response.failureCount > 0) {
                 logger.warn(`Failed to send ${response.failureCount} ` +
                   `notifications for alert ${alert.id}`);
-                response.responses.forEach((resp, idx) => {
+                for (const resp of response.responses) {
                   if (!resp.success) {
-                    logger.error(`Token ${tokens[idx]} failed: ` +
-                      `${resp.error?.message}`);
+                    await recordNotificationDeliveryOutcome(db, {
+                      channel: "push",
+                      source: "custom_alert",
+                      outcome: "failed",
+                      failureCategory: classifyDeliveryFailure(resp.error),
+                    });
                   }
-                });
+                }
               } else {
-                logger.info(`Notification sent to ${response.successCount} ` +
-                  `devices for alert ${alert.id}`);
+                logger.info(`Provider accepted ${response.successCount} ` +
+                  `push notifications for alert ${alert.id}`);
               }
+            } else if (quietHoursSuppressed) {
+              await recordNotificationDeliveryOutcome(db, {
+                channel: "push",
+                source: "custom_alert",
+                outcome: "suppressed_quiet_hours",
+              });
+            } else if (!resolvedDelivery.channels.includes("push")) {
+              await recordNotificationDeliveryOutcome(db, {
+                channel: "push",
+                source: "custom_alert",
+                outcome: "suppressed_disabled",
+              });
             } else if (tokens.length === 0) {
+              await recordNotificationDeliveryOutcome(db, {
+                channel: "push",
+                source: "custom_alert",
+                outcome: "suppressed_no_tokens",
+              });
               logger.warn(`No FCM tokens found for user ${alert.userId}`);
             }
 
             if (!quietHoursSuppressed) {
               await dispatchMultiChannelAlert(db, {
                 userId: alert.userId,
+                source: "custom_alert",
                 category: alertCategory,
                 symbol,
                 title: `Alert: ${symbol}`,

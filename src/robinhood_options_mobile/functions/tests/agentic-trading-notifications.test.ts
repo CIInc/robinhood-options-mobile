@@ -27,6 +27,7 @@ jest.mock("firebase-admin/firestore", () => ({
             ],
           }),
         })),
+        set: jest.fn(async () => undefined),
         collection: () => ({
           add: jest.fn(async () => ({ id: "notif_123" })),
         }),
@@ -35,6 +36,10 @@ jest.mock("firebase-admin/firestore", () => ({
   }),
   FieldValue: {
     serverTimestamp: () => "TIMESTAMP",
+    increment: (n: number) => ({ __increment: n }),
+  },
+  Timestamp: {
+    fromMillis: (ms: number) => ({ __millis: ms }),
   },
 }));
 

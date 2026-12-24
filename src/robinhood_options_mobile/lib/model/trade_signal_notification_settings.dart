@@ -139,6 +139,13 @@ class TradeSignalNotificationSettings {
   /// Category toggle for institutional Options Flow alerts
   bool optionsFlowTriggerEnabled;
 
+  /// Whether privacy-safe notification content experiments are enabled
+  /// (copy/formatting metadata only; never alters signals or execution)
+  bool contentExperimentsEnabled;
+
+  /// Explicit per-user opt-out from notification content experiments
+  bool experimentOptOut;
+
   TradeSignalNotificationSettings({
     this.enabled = true,
     this.signalTypes = const ['BUY', 'SELL'],
@@ -164,6 +171,8 @@ class TradeSignalNotificationSettings {
     this.priceTriggerEnabled = true,
     this.gexTriggerEnabled = true,
     this.optionsFlowTriggerEnabled = true,
+    this.contentExperimentsEnabled = true,
+    this.experimentOptOut = false,
   });
 
   TradeSignalNotificationSettings.fromJson(Map<String, dynamic> json)
@@ -217,7 +226,10 @@ class TradeSignalNotificationSettings {
         priceTriggerEnabled = json['priceTriggerEnabled'] as bool? ?? true,
         gexTriggerEnabled = json['gexTriggerEnabled'] as bool? ?? true,
         optionsFlowTriggerEnabled =
-            json['optionsFlowTriggerEnabled'] as bool? ?? true;
+            json['optionsFlowTriggerEnabled'] as bool? ?? true,
+        contentExperimentsEnabled =
+            json['contentExperimentsEnabled'] as bool? ?? true,
+        experimentOptOut = json['experimentOptOut'] as bool? ?? false;
 
   Map<String, dynamic> toJson() {
     return {
@@ -245,6 +257,8 @@ class TradeSignalNotificationSettings {
       'priceTriggerEnabled': priceTriggerEnabled,
       'gexTriggerEnabled': gexTriggerEnabled,
       'optionsFlowTriggerEnabled': optionsFlowTriggerEnabled,
+      'contentExperimentsEnabled': contentExperimentsEnabled,
+      'experimentOptOut': experimentOptOut,
     };
   }
 
@@ -296,6 +310,8 @@ class TradeSignalNotificationSettings {
     bool? priceTriggerEnabled,
     bool? gexTriggerEnabled,
     bool? optionsFlowTriggerEnabled,
+    bool? contentExperimentsEnabled,
+    bool? experimentOptOut,
   }) {
     return TradeSignalNotificationSettings(
       enabled: enabled ?? this.enabled,
@@ -333,6 +349,9 @@ class TradeSignalNotificationSettings {
       gexTriggerEnabled: gexTriggerEnabled ?? this.gexTriggerEnabled,
       optionsFlowTriggerEnabled:
           optionsFlowTriggerEnabled ?? this.optionsFlowTriggerEnabled,
+      contentExperimentsEnabled:
+          contentExperimentsEnabled ?? this.contentExperimentsEnabled,
+      experimentOptOut: experimentOptOut ?? this.experimentOptOut,
     );
   }
 }

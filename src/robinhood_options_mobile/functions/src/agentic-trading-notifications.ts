@@ -14,6 +14,10 @@ import * as logger from "firebase-functions/logger";
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { getFirestore, FieldValue } from "firebase-admin/firestore";
 import { getMessaging } from "firebase-admin/messaging";
+import {
+  classifyDeliveryFailure,
+  recordNotificationDeliveryOutcome,
+} from "./notification-observability";
 
 const db = getFirestore();
 const messaging = getMessaging();
@@ -109,6 +113,11 @@ export const sendAgenticTradeNotification = onCall(async (request) => {
       data.type
     );
     if (!notificationEnabled) {
+      await recordNotificationDeliveryOutcome(db, {
+        channel: "push",
+        source: "agentic_trade",
+        outcome: "suppressed_disabled",
+      });
       logger.info("Notification disabled for this event type", {
         userId,
         type: data.type,
@@ -128,6 +137,11 @@ export const sendAgenticTradeNotification = onCall(async (request) => {
     ));
 
     if (fcmTokens.length === 0) {
+      await recordNotificationDeliveryOutcome(db, {
+        channel: "push",
+        source: "agentic_trade",
+        outcome: "suppressed_no_tokens",
+      });
       logger.info("No valid FCM tokens on user.devices", { userId });
       return { success: false, message: "No valid FCM tokens" };
     }
@@ -197,12 +211,40 @@ export const sendAgenticTradeNotification = onCall(async (request) => {
       },
     });
 
-    logger.info("Agentic trade notification sent", {
+    logger.info("Agentic trade notification provider accepted", {
       userId,
       type: data.type,
       successCount: response.successCount,
       failureCount: response.failureCount,
+      deliveryBoundary: "provider_accepted_only",
     });
+
+    await recordNotificationDeliveryOutcome(db, {
+      channel: "push",
+      source: "agentic_trade",
+      outcome: "attempted",
+      count: fcmTokens.length,
+    });
+    if (response.successCount > 0) {
+      await recordNotificationDeliveryOutcome(db, {
+        channel: "push",
+        source: "agentic_trade",
+        outcome: "provider_accepted",
+        count: response.successCount,
+      });
+    }
+    if (response.failureCount > 0) {
+      for (const resp of response.responses) {
+        if (!resp.success) {
+          await recordNotificationDeliveryOutcome(db, {
+            channel: "push",
+            source: "agentic_trade",
+            outcome: "failed",
+            failureCategory: classifyDeliveryFailure(resp.error),
+          });
+        }
+      }
+    }
 
     // Store notification in Firestore history
     let signalType = "INFO";
@@ -219,6 +261,11 @@ export const sendAgenticTradeNotification = onCall(async (request) => {
     }
 
     try {
+      await recordNotificationDeliveryOutcome(db, {
+        channel: "in_app",
+        source: "agentic_trade",
+        outcome: "attempted",
+      });
       await db
         .collection("user")
         .doc(userId)
@@ -242,8 +289,19 @@ export const sendAgenticTradeNotification = onCall(async (request) => {
             profitLoss: data.profitLoss?.toString() || "",
           },
         });
+      await recordNotificationDeliveryOutcome(db, {
+        channel: "in_app",
+        source: "agentic_trade",
+        outcome: "queued",
+      });
       logger.info("Agentic trade notification stored in history", { userId });
     } catch (dbError) {
+      await recordNotificationDeliveryOutcome(db, {
+        channel: "in_app",
+        source: "agentic_trade",
+        outcome: "failed",
+        failureCategory: classifyDeliveryFailure(dbError),
+      });
       logger.error("Error storing agentic notification", { error: dbError });
       // Proceed without failing the function call
     }

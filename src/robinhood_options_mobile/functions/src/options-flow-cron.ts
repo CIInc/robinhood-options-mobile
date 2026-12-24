@@ -9,6 +9,10 @@ import {
   resolveChannelAndSound,
   dispatchMultiChannelAlert,
 } from "./alert-delivery";
+import {
+  classifyDeliveryFailure,
+  recordNotificationDeliveryOutcome,
+} from "./notification-observability";
 
 // Ensure Firebase Admin is initialized
 if (admin.apps.length === 0) {
@@ -134,6 +138,11 @@ export const optionsFlowCron = onSchedule(
               | UserNotificationCustomizationSettings
               | undefined = userData?.tradeSignalNotificationSettings;
             if (userSettings?.optionsFlowTriggerEnabled === false) {
+              await recordNotificationDeliveryOutcome(admin.firestore(), {
+                channel: "push",
+                source: "options_flow",
+                outcome: "suppressed_disabled",
+              });
               continue;
             }
             const resolvedDelivery = resolveChannelAndSound(
@@ -227,13 +236,54 @@ export const optionsFlowCron = onSchedule(
                         },
                       },
                     },
+                  }).then(async (resp) => {
+                    const obsDb = admin.firestore();
+                    await recordNotificationDeliveryOutcome(obsDb, {
+                      channel: "push",
+                      source: "options_flow",
+                      outcome: "attempted",
+                      count: fcmTokens.length,
+                    });
+                    if (resp.successCount > 0) {
+                      await recordNotificationDeliveryOutcome(obsDb, {
+                        channel: "push",
+                        source: "options_flow",
+                        outcome: "provider_accepted",
+                        count: resp.successCount,
+                      });
+                    }
+                    if (resp.failureCount > 0) {
+                      for (const r of resp.responses) {
+                        if (!r.success) {
+                          await recordNotificationDeliveryOutcome(obsDb, {
+                            channel: "push",
+                            source: "options_flow",
+                            outcome: "failed",
+                            failureCategory: classifyDeliveryFailure(r.error),
+                          });
+                        }
+                      }
+                    }
                   })
                 );
+              } else if (quietHoursSuppressed) {
+                await recordNotificationDeliveryOutcome(admin.firestore(), {
+                  channel: "push",
+                  source: "options_flow",
+                  outcome: "suppressed_quiet_hours",
+                });
+              } else if (fcmTokens.length === 0) {
+                await recordNotificationDeliveryOutcome(admin.firestore(), {
+                  channel: "push",
+                  source: "options_flow",
+                  outcome: "suppressed_no_tokens",
+                });
               }
 
               if (!quietHoursSuppressed) {
                 await dispatchMultiChannelAlert(admin.firestore(), {
                   userId: alert.uid,
+                  source: "options_flow",
                   category: "FLOW",
                   symbol: item.symbol,
                   title,
@@ -249,6 +299,11 @@ export const optionsFlowCron = onSchedule(
               }
 
               if (resolvedDelivery.channels.includes("in_app")) {
+                await recordNotificationDeliveryOutcome(admin.firestore(), {
+                  channel: "in_app",
+                  source: "options_flow",
+                  outcome: "attempted",
+                });
                 await admin.firestore()
                   .collection("user")
                   .doc(alert.uid)
@@ -270,6 +325,11 @@ export const optionsFlowCron = onSchedule(
                     timestamp: admin.firestore.FieldValue.serverTimestamp(),
                     data: notificationData,
                   });
+                await recordNotificationDeliveryOutcome(admin.firestore(), {
+                  channel: "in_app",
+                  source: "options_flow",
+                  outcome: "queued",
+                });
               }
 
               logger.info(
