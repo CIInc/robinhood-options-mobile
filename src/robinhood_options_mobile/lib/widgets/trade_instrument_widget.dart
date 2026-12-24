@@ -1327,12 +1327,17 @@ class _TradeInstrumentWidgetState extends State<TradeInstrumentWidget> {
                 children: [
                   Text("Est. Realized P&L", style: theme.textTheme.bodySmall),
                   Text(
-                    "${_currentTaxLotAllocation!.realizedGainLoss >= 0 ? '+' : ''}${formatCurrency.format(_currentTaxLotAllocation!.realizedGainLoss)}",
+                    _currentTaxLotAllocation!.realizedGainLoss.abs() < 0.005
+                        ? formatCurrency.format(0)
+                        : "${_currentTaxLotAllocation!.realizedGainLoss > 0 ? '+' : ''}${formatCurrency.format(_currentTaxLotAllocation!.realizedGainLoss)}",
                     style: theme.textTheme.bodyMedium?.copyWith(
                       fontWeight: FontWeight.bold,
-                      color: _currentTaxLotAllocation!.realizedGainLoss >= 0
-                          ? Colors.green
-                          : Colors.red,
+                      color: _currentTaxLotAllocation!.realizedGainLoss.abs() <
+                              0.005
+                          ? theme.colorScheme.onSurfaceVariant
+                          : (_currentTaxLotAllocation!.realizedGainLoss > 0
+                              ? Colors.green
+                              : Colors.red),
                     ),
                   ),
                 ],
@@ -1559,13 +1564,15 @@ class _TradeInstrumentWidgetState extends State<TradeInstrumentWidget> {
                       ),
                       _buildPreviewRow(
                         "Est. Realized P&L",
-                        "${_currentTaxLotAllocation!.realizedGainLoss >= 0 ? '+' : ''}${formatCurrency.format(_currentTaxLotAllocation!.realizedGainLoss)}",
+                        _currentTaxLotAllocation!.realizedGainLoss.abs() < 0.005
+                            ? formatCurrency.format(0)
+                            : "${_currentTaxLotAllocation!.realizedGainLoss > 0 ? '+' : ''}${formatCurrency.format(_currentTaxLotAllocation!.realizedGainLoss)}",
                       ),
                       if (_currentTaxLotAllocation!.taxSavingsVsFifo.abs() >
                           0.01)
                         _buildPreviewRow(
                           "Tax Savings vs FIFO",
-                          "${_currentTaxLotAllocation!.taxSavingsVsFifo >= 0 ? '+' : ''}${formatCurrency.format(_currentTaxLotAllocation!.taxSavingsVsFifo)}",
+                          "${_currentTaxLotAllocation!.taxSavingsVsFifo > 0 ? '+' : ''}${formatCurrency.format(_currentTaxLotAllocation!.taxSavingsVsFifo)}",
                           isBold: true,
                         ),
                     ],
