@@ -329,7 +329,7 @@ class HomeWidgetService {
     await HomeWidget.saveWidgetData<String>('trade_signals_data', jsonString);
 
     await HomeWidget.updateWidget(
-      name: androidWidgetName,
+      name: 'TradeSignalsWidget',
       iOSName: 'TradeSignalsWidget',
     );
 
