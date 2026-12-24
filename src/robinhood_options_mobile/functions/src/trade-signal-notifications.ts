@@ -20,6 +20,12 @@ import {
   resolveChannelAndSound,
   dispatchMultiChannelAlert,
 } from "./alert-delivery";
+import {
+  assignContentExperiment,
+  classifyDeliveryFailure,
+  recordNotificationDeliveryOutcome,
+  recordNotificationExperimentOutcome,
+} from "./notification-observability";
 
 if (getApps().length === 0) {
   initializeApp();
@@ -378,6 +384,11 @@ async function sendTradeSignalNotification(
       !resolvedDelivery.channels.includes("sms") &&
       !resolvedDelivery.channels.includes("webhook")
     ) {
+      await recordNotificationDeliveryOutcome(db, {
+        channel: "push",
+        source: "trade_signal",
+        outcome: "suppressed_no_tokens",
+      });
       logger.info("No active delivery channels or FCM tokens found for user", {
         userId,
       });
@@ -387,6 +398,11 @@ async function sendTradeSignalNotification(
     const reservation = await reservePushSlot(userId, signal);
     const pushSlot = reservation.slot;
     if (pushSlot === "cooldown") {
+      await recordNotificationDeliveryOutcome(db, {
+        channel: "push",
+        source: "trade_signal",
+        outcome: "suppressed_cooldown",
+      });
       logger.info("Signal notification skipped - cooldown active", {
         userId,
         symbol: signal.symbol,
@@ -395,6 +411,14 @@ async function sendTradeSignalNotification(
       });
       return;
     }
+
+    // Deterministic content experiment assignment (copy/formatting only;
+    // never alters signal generation, RiskGuard, or order execution).
+    const experiment = assignContentExperiment(
+      userId,
+      "trade_signal_copy_v1",
+      { settings: userSettings }
+    );
 
     // Prepare notification
     const intervalLabel = getIntervalLabel(signal.interval);
@@ -461,17 +485,20 @@ async function sendTradeSignalNotification(
     }
 
     // Interval label: "Daily", "1h", "15m"
-    // Combine into: "Daily • 85% Conf."
-    const metaLine = `${intervalLabel} • ${confidenceStr}`;
+    // Combine into: "Daily • 85% Conf." (or concise variant when assigned)
+    const metaLine = experiment.variant === "concise" ?
+      `${intervalLabel} ${confidenceStr}`.trim() :
+      `${intervalLabel} • ${confidenceStr}`;
 
     let body = metaLine;
-    if (indicatorsText) {
+    if (indicatorsText && experiment.variant !== "concise") {
       body += `\n${indicatorsText}`;
     }
     if (signal.reason) {
       // Truncate reason if too long
-      const reasonShort = signal.reason.length > 60 ?
-        signal.reason.substring(0, 57) + "..." : signal.reason;
+      const maxLen = experiment.variant === "concise" ? 40 : 60;
+      const reasonShort = signal.reason.length > maxLen ?
+        signal.reason.substring(0, maxLen - 3) + "..." : signal.reason;
       body += `\n💡 ${reasonShort}`;
     }
 
@@ -504,6 +531,8 @@ async function sendTradeSignalNotification(
           channelId: resolvedDelivery.channelId,
           priority: resolvedDelivery.priority,
           sound: resolvedDelivery.sound || "silent",
+          experimentId: experiment.experimentId,
+          experimentVariant: experiment.variant,
           click_action: "FLUTTER_NOTIFICATION_CLICK",
         },
         android: {
@@ -548,10 +577,96 @@ async function sendTradeSignalNotification(
       await releasePushSlot(userId, signal, reservation);
     }
 
+    // Record bounded, privacy-safe push delivery observability counts
+    if (pushSlot === "capped") {
+      await recordNotificationDeliveryOutcome(db, {
+        channel: "push",
+        source: "trade_signal",
+        outcome: "suppressed_capped",
+      });
+      await recordNotificationExperimentOutcome(db, {
+        experimentId: experiment.experimentId,
+        variant: experiment.variant,
+        outcome: "suppressed",
+      });
+    } else if (quietHoursSuppressed) {
+      await recordNotificationDeliveryOutcome(db, {
+        channel: "push",
+        source: "trade_signal",
+        outcome: "suppressed_quiet_hours",
+      });
+      await recordNotificationExperimentOutcome(db, {
+        experimentId: experiment.experimentId,
+        variant: experiment.variant,
+        outcome: "suppressed",
+      });
+    } else if (!resolvedDelivery.channels.includes("push")) {
+      await recordNotificationDeliveryOutcome(db, {
+        channel: "push",
+        source: "trade_signal",
+        outcome: "suppressed_disabled",
+      });
+    } else if (fcmTokens.length === 0) {
+      await recordNotificationDeliveryOutcome(db, {
+        channel: "push",
+        source: "trade_signal",
+        outcome: "suppressed_no_tokens",
+      });
+    } else if (response) {
+      const obsTasks: Promise<void>[] = [
+        recordNotificationDeliveryOutcome(db, {
+          channel: "push",
+          source: "trade_signal",
+          outcome: "attempted",
+          count: fcmTokens.length,
+        }),
+      ];
+      if (response.successCount > 0) {
+        obsTasks.push(
+          recordNotificationDeliveryOutcome(db, {
+            channel: "push",
+            source: "trade_signal",
+            outcome: "provider_accepted",
+            count: response.successCount,
+          }),
+          recordNotificationExperimentOutcome(db, {
+            experimentId: experiment.experimentId,
+            variant: experiment.variant,
+            outcome: "provider_accepted",
+            count: response.successCount,
+          })
+        );
+      }
+      if (response.failureCount > 0) {
+        for (const resp of response.responses) {
+          if (!resp.success) {
+            obsTasks.push(
+              recordNotificationDeliveryOutcome(db, {
+                channel: "push",
+                source: "trade_signal",
+                outcome: "failed",
+                failureCategory: classifyDeliveryFailure(resp.error),
+              })
+            );
+          }
+        }
+        obsTasks.push(
+          recordNotificationExperimentOutcome(db, {
+            experimentId: experiment.experimentId,
+            variant: experiment.variant,
+            outcome: "failed",
+            count: response.failureCount,
+          })
+        );
+      }
+      await Promise.all(obsTasks);
+    }
+
     // Dispatch external channels (Email, SMS, Webhook) if not in quiet hours
     const deliveredExternal = quietHoursSuppressed ? [] :
       await dispatchMultiChannelAlert(db, {
         userId,
+        source: "trade_signal",
         category: categoryKey as "BUY" | "SELL" | "HOLD",
         symbol: signal.symbol,
         title,
@@ -567,6 +682,11 @@ async function sendTradeSignalNotification(
 
     // Store notification in Firestore history if in_app channel is enabled
     if (resolvedDelivery.channels.includes("in_app")) {
+      await recordNotificationDeliveryOutcome(db, {
+        channel: "in_app",
+        source: "trade_signal",
+        outcome: "attempted",
+      });
       await db.collection("user")
         .doc(userId)
         .collection("signal_notifications")
@@ -582,6 +702,8 @@ async function sendTradeSignalNotification(
           read: false,
           priority: resolvedDelivery.priority,
           channelId: resolvedDelivery.channelId,
+          experimentId: experiment.experimentId,
+          experimentVariant: experiment.variant,
           deliveredChannels: [
             ...(response && response.successCount > 0 ? ["push"] : []),
             "in_app",
@@ -600,6 +722,11 @@ async function sendTradeSignalNotification(
             interval: signal.interval || "1d",
           },
         });
+      await recordNotificationDeliveryOutcome(db, {
+        channel: "in_app",
+        source: "trade_signal",
+        outcome: "queued",
+      });
     }
 
     logger.info("Trade signal notification sent and stored", {

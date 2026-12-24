@@ -87,6 +87,7 @@ describe("Alert delivery & customization helper", () => {
       sms_queue: [],
       webhook_queue: [],
     };
+    const metricWrites: Record<string, unknown>[] = [];
     const fakeDb = {
       collection: (name: string) => ({
         add: async (doc: unknown) => {
@@ -94,6 +95,13 @@ describe("Alert delivery & customization helper", () => {
           addedDocs[name].push(doc);
           return { id: "mock-id" };
         },
+        doc: () => ({
+          set: async (doc: Record<string, unknown>) => {
+            if (name === "notification_delivery_metrics") {
+              metricWrites.push(doc);
+            }
+          },
+        }),
       }),
     } as unknown as FirebaseFirestore.Firestore;
 
@@ -146,6 +154,14 @@ describe("Alert delivery & customization helper", () => {
     expect(addedDocs.mail_queue.length).toBe(1);
     expect(addedDocs.sms_queue.length).toBe(1);
     expect(addedDocs.webhook_queue.length).toBe(1);
+    expect(metricWrites.length).toBeGreaterThanOrEqual(6);
+    expect(
+      metricWrites.every((w) => w.deliveryBoundary ===
+        "provider_accepted_or_queued_only")
+    ).toBe(true);
+    expect(
+      metricWrites.every((w) => w.confirmedDeviceDisplaySupported === false)
+    ).toBe(true);
   });
 });
 

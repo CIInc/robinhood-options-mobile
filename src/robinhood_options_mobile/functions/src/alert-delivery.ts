@@ -9,6 +9,12 @@
 
 import * as logger from "firebase-functions/logger";
 import { Firestore, FieldValue } from "firebase-admin/firestore";
+import {
+  NotificationChannel,
+  NotificationSource,
+  classifyDeliveryFailure,
+  recordNotificationDeliveryOutcome,
+} from "./notification-observability";
 
 /**
  * Extended notification settings stored at user/{uid}.
@@ -37,6 +43,8 @@ export interface UserNotificationCustomizationSettings {
   priceTriggerEnabled?: boolean;
   gexTriggerEnabled?: boolean;
   optionsFlowTriggerEnabled?: boolean;
+  contentExperimentsEnabled?: boolean;
+  experimentOptOut?: boolean;
 }
 
 /**
@@ -75,6 +83,7 @@ export interface MultiChannelDispatchParams {
   settings?: UserNotificationCustomizationSettings;
   resolved: ResolvedAlertDelivery;
   metadata?: Record<string, unknown>;
+  source?: NotificationSource;
 }
 
 /**
@@ -233,6 +242,12 @@ export async function dispatchMultiChannelAlert(
   } = params;
 
   const deliveredExternal: string[] = [];
+  const source: NotificationSource = params.source ??
+    (category === "FLOW" ?
+      "options_flow" :
+      category === "CUSTOM" ?
+        "custom_alert" :
+        "trade_signal");
   const channels = resolved.channels;
   const criticalOnly = settings?.criticalOnlyExternalChannels ?? true;
   const qualifiesForExternal = !criticalOnly ||
@@ -240,16 +255,36 @@ export async function dispatchMultiChannelAlert(
     (confidence !== undefined && confidence >= 0.8);
 
   if (!qualifiesForExternal) {
+    const externalChannels: NotificationChannel[] = ["email", "sms", "webhook"];
+    const gatedTasks: Promise<void>[] = [];
+    for (const ch of externalChannels) {
+      if (channels.includes(ch)) {
+        gatedTasks.push(
+          recordNotificationDeliveryOutcome(db, {
+            channel: ch,
+            source,
+            outcome: "suppressed_critical_gate",
+          })
+        );
+      }
+    }
+    if (gatedTasks.length > 0) {
+      await Promise.all(gatedTasks);
+    }
     return deliveredExternal;
   }
 
-  const writes: Promise<unknown>[] = [];
+  const writes: Array<{
+    channel: NotificationChannel;
+    promise: Promise<unknown>;
+  }> = [];
 
   if (channels.includes("email") && settings?.emailAddress?.trim()) {
     const email = settings.emailAddress.trim();
     deliveredExternal.push("email");
-    writes.push(
-      db.collection("mail_queue").add({
+    writes.push({
+      channel: "email",
+      promise: db.collection("mail_queue").add({
         userId,
         to: [email],
         category,
@@ -261,15 +296,16 @@ export async function dispatchMultiChannelAlert(
         },
         metadata: metadata || {},
         createdAt: FieldValue.serverTimestamp(),
-      })
-    );
+      }),
+    });
   }
 
   if (channels.includes("sms") && settings?.phoneNumber?.trim()) {
     const to = settings.phoneNumber.trim();
     deliveredExternal.push("sms");
-    writes.push(
-      db.collection("sms_queue").add({
+    writes.push({
+      channel: "sms",
+      promise: db.collection("sms_queue").add({
         userId,
         to,
         category,
@@ -278,15 +314,16 @@ export async function dispatchMultiChannelAlert(
         body: `${title} - ${body.replace(/\n+/g, " | ")}`,
         metadata: metadata || {},
         createdAt: FieldValue.serverTimestamp(),
-      })
-    );
+      }),
+    });
   }
 
   if (channels.includes("webhook") && settings?.webhookUrl?.trim()) {
     const url = settings.webhookUrl.trim();
     deliveredExternal.push("webhook");
-    writes.push(
-      db.collection("webhook_queue").add({
+    writes.push({
+      channel: "webhook",
+      promise: db.collection("webhook_queue").add({
         userId,
         url,
         payload: {
@@ -301,24 +338,60 @@ export async function dispatchMultiChannelAlert(
           timestamp: Date.now(),
         },
         createdAt: FieldValue.serverTimestamp(),
-      })
-    );
+      }),
+    });
   }
 
   if (writes.length > 0) {
-    try {
-      await Promise.all(writes);
+    const results = await Promise.allSettled(writes.map((w) => w.promise));
+    const metricTasks: Promise<void>[] = [];
+    let failedCount = 0;
+
+    results.forEach((result, idx) => {
+      const ch = writes[idx].channel;
+      metricTasks.push(
+        recordNotificationDeliveryOutcome(db, {
+          channel: ch,
+          source,
+          outcome: "attempted",
+        })
+      );
+      if (result.status === "fulfilled") {
+        // Queue write succeeded; explicitly NOT confirmed device delivery.
+        metricTasks.push(
+          recordNotificationDeliveryOutcome(db, {
+            channel: ch,
+            source,
+            outcome: "queued",
+          })
+        );
+      } else {
+        failedCount++;
+        metricTasks.push(
+          recordNotificationDeliveryOutcome(db, {
+            channel: ch,
+            source,
+            outcome: "failed",
+            failureCategory: classifyDeliveryFailure(result.reason),
+          })
+        );
+      }
+    });
+
+    await Promise.all(metricTasks);
+
+    if (failedCount === 0) {
       logger.info("Queued external multi-channel notifications", {
         userId,
-        symbol,
         category,
         channels: deliveredExternal,
+        deliveryBoundary: "queued_only",
       });
-    } catch (error) {
+    } else {
       logger.error("Failed to queue external channel notifications", {
         userId,
-        symbol,
-        error,
+        category,
+        failedCount,
       });
     }
   }

@@ -23,6 +23,8 @@ void main() {
       expect(settings.priceTriggerEnabled, true);
       expect(settings.gexTriggerEnabled, true);
       expect(settings.optionsFlowTriggerEnabled, true);
+      expect(settings.contentExperimentsEnabled, true);
+      expect(settings.experimentOptOut, false);
       expect(settings.requiredIndicators, isEmpty);
       expect(settings.androidChannelId, 'trade_signals');
 
@@ -58,6 +60,8 @@ void main() {
         priceTriggerEnabled: true,
         gexTriggerEnabled: true,
         optionsFlowTriggerEnabled: false,
+        contentExperimentsEnabled: false,
+        experimentOptOut: true,
       );
 
       final json = original.toJson();
@@ -80,6 +84,8 @@ void main() {
       expect(decoded.quietHoursEndHour, 6);
       expect(decoded.requiredIndicators, ['rsi', 'macd', 'gex']);
       expect(decoded.optionsFlowTriggerEnabled, false);
+      expect(decoded.contentExperimentsEnabled, false);
+      expect(decoded.experimentOptOut, true);
     });
   });
 

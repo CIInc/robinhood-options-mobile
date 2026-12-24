@@ -249,17 +249,29 @@ Ensure your iOS app is configured for push notifications:
 - **On-Device Signal Context (`NotificationExposureContext` & `NotificationSignalContextSheet`):** Tapping a row marks it read and opens the context sheet showing selected-account scope (`Robinhood ••1234`, `All Accounts`, `Paper`, `Demo`, or `No Account Linked`), equity/options exposure with gross-absolute-basis return `%` (preserving signed losses on short equity), direct **Open `<SYMBOL>`**, **Track `<SYMBOL>`**, and **Alert Preferences** actions.
 - **Lock-Screen Push Privacy Guarantee:** Exposure context is computed purely on-device from already hydrated stores (`BrokerageUserStore`, `AccountStore`, `InstrumentPositionStore`, `OptionPositionStore`) and is never written to Firestore or included in lock-screen push payloads.
 
+## Delivery Observability & Content Experiments
+
+> **Added for [#354](https://github.com/CIInc/robinhood-options-mobile/issues/354):** Bounded, privacy-safe aggregate delivery metrics and deterministic copy-only experiments.
+
+- **Privacy-Safe Aggregate Counts**: `functions/src/notification-observability.ts` records rolling daily UTC buckets (`notification_delivery_metrics/{YYYY-MM-DD}`) by channel (`push`, `in_app`, `email`, `sms`, `webhook`), source (`trade_signal`, `custom_alert`, `options_flow`, `agentic_trade`), and outcome (`attempted`, `provider_accepted`, `queued`, `suppressed_*`, `failed` with categorized error codes). No symbols, prices, quantities, balances, credentials, FCM tokens, or raw notification payloads are logged or persisted.
+- **Explicit Delivery Boundary**: Responses include `deliveryBoundary: "provider_accepted_or_queued_only"` and `confirmedDeviceDisplaySupported: false`, distinguishing FCM provider acceptance and Firestore queue writes (`mail_queue`, `sms_queue`, `webhook_queue`, `signal_notifications`, `flow_notifications`) from confirmed device display.
+- **Bounded Retention Policy**: Daily delivery and experiment metric buckets carry a 30-day `expiresAt` TTL field and are pruned daily by `pruneNotificationDeliveryMetrics` (`every 24 hours`, up to 500 expired documents per collection per run).
+- **Admin Diagnostic Endpoint & Dart Client**: `getNotificationDeliveryHealth` (admin-only `onCall`, input-validated `days` 1–30, optional `channel` and `experimentId` filters) returns channel health summaries, actionable failure categories, retention metadata, and experiment variant aggregates. On Flutter, `NotificationObservabilityService` and `NotificationDeliveryHealth` (`lib/model/notification_delivery_observability.dart`) expose this data without modifying UI screens.
+- **Deterministic Content Experiments**: `assignContentExperiment` assigns users deterministically (SHA-256 bucketing) to `control` or `concise` copy metadata (`trade_signal_copy_v1`) with per-user opt-out (`contentExperimentsEnabled`, `experimentOptOut` on `TradeSignalNotificationSettings`) and a global kill switch (`NOTIFICATION_EXPERIMENTS_KILL_SWITCH=true`). Experiments affect notification formatting metadata only and never alter trade signals, `RiskGuard` checks, or order execution.
+- **Security Rules**: `notification_delivery_metrics` and `notification_experiment_metrics` are strictly server-write-only (`allow write: if false;`) with authenticated admin-only read access.
+
 ## Future Enhancements
 
 History, search/filter, chart images, signal-specific sound overrides,
-inbox quick controls, on-device exposure context, and symbol/interval/action
-rate limiting are already implemented. Remaining tracked work:
+inbox quick controls, on-device exposure context, symbol/interval/action
+rate limiting, and privacy-safe delivery observability are already implemented.
+Remaining tracked work:
 
 - [ ] Complete provider-backed Email/SMS delivery for critical signals
       ([#115](https://github.com/CIInc/robinhood-options-mobile/issues/115)).
 - [x] Add quick notification controls and privacy-safe portfolio context to
       the in-app notification experience
       ([#355](https://github.com/CIInc/robinhood-options-mobile/issues/355)).
-- [ ] Add privacy-preserving delivery observability and evaluate controlled
+- [x] Add privacy-preserving delivery observability and evaluate controlled
       content experiments
       ([#354](https://github.com/CIInc/robinhood-options-mobile/issues/354)).

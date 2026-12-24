@@ -24,6 +24,7 @@ import * as riskguardAgent from "./riskguard-agent";
 import * as copyTrading from "./copy-trading";
 import * as tradeSignalNotifications from "./trade-signal-notifications";
 import * as agenticTradingNotifications from "./agentic-trading-notifications";
+import * as notificationObservability from "./notification-observability";
 import * as cronDiagnosticsFuncs from "./cron-diagnostics";
 import * as signalDiagnosticsFuncs from "./signal-diagnostics";
 import * as backtesting from "./backtesting";
@@ -119,6 +120,10 @@ export const onTradeSignalUpdated =
   tradeSignalNotifications.onTradeSignalUpdated;
 export const sendAgenticTradeNotification =
   agenticTradingNotifications.sendAgenticTradeNotification;
+export const getNotificationDeliveryHealth =
+  notificationObservability.getNotificationDeliveryHealth;
+export const pruneNotificationDeliveryMetrics =
+  notificationObservability.pruneNotificationDeliveryMetrics;
 export const cronDiagnostics = cronDiagnosticsFuncs.cronDiagnostics;
 export const signalDiagnostics = signalDiagnosticsFuncs.signalDiagnostics;
 export const runBacktest = backtesting.runBacktest;
