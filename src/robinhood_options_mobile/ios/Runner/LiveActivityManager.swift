@@ -70,6 +70,7 @@ public struct OptionPositionAttributes: ActivityAttributes {
     public var trailingStopPercent: Double
     public var is0DTE: Bool
     public var dte: Int
+    public var sessionKind: String
 
     public init(
         positionId: String,
@@ -83,7 +84,8 @@ public struct OptionPositionAttributes: ActivityAttributes {
         averageOpenPrice: Double,
         trailingStopPercent: Double,
         is0DTE: Bool,
-        dte: Int
+        dte: Int,
+        sessionKind: String = "manualOption"
     ) {
         self.positionId = positionId
         self.symbol = symbol
@@ -97,6 +99,7 @@ public struct OptionPositionAttributes: ActivityAttributes {
         self.trailingStopPercent = trailingStopPercent
         self.is0DTE = is0DTE
         self.dte = dte
+        self.sessionKind = sessionKind
     }
 }
 
@@ -131,6 +134,7 @@ class LiveActivityManager {
         let trailingStopPercent = (data["trailingStopPercent"] as? NSNumber)?.doubleValue ?? 10.0
         let is0DTE = data["is0DTE"] as? Bool ?? false
         let dte = (data["dte"] as? NSNumber)?.intValue ?? 0
+        let sessionKind = data["sessionKind"] as? String ?? "manualOption"
 
         let currentPrice = (data["currentPrice"] as? NSNumber)?.doubleValue ?? 0.0
         let marketValue = (data["marketValue"] as? NSNumber)?.doubleValue ?? 0.0
@@ -158,7 +162,8 @@ class LiveActivityManager {
             averageOpenPrice: averageOpenPrice,
             trailingStopPercent: trailingStopPercent,
             is0DTE: is0DTE,
-            dte: dte
+            dte: dte,
+            sessionKind: sessionKind
         )
 
         let state = OptionPositionAttributes.ContentState(

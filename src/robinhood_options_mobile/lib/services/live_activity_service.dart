@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:robinhood_options_mobile/model/live_activity_models.dart';
 import 'package:robinhood_options_mobile/model/option_aggregate_position.dart';
+import 'package:robinhood_options_mobile/services/home_widget_service.dart';
 
 /// Service managing iOS ActivityKit Live Activities and Dynamic Island widgets
 /// for real-time option positions and 0DTE trailing stops.
@@ -394,6 +395,13 @@ class LiveActivityService {
       _notifyListeners();
       return false;
     }
+  }
+
+  /// Returns true when trailing-stop alerts are currently snoozed via the
+  /// iOS/Android widget action.
+  Future<bool> isTrailingStopSnoozed({DateTime? now}) async {
+    final until = await HomeWidgetService.readTrailingStopSnoozeUntil(now: now);
+    return until != null;
   }
 
   /// Ends all active Live Activities.

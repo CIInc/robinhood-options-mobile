@@ -3,6 +3,7 @@ package com.cidevelop.robinhood_options_mobile
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
@@ -13,6 +14,28 @@ import android.widget.RemoteViews
 import es.antonborri.home_widget.HomeWidgetPlugin
 
 class PortfolioWidget : AppWidgetProvider() {
+    override fun onReceive(context: Context, intent: Intent) {
+        super.onReceive(context, intent)
+        if (intent.action == ACTION_TOGGLE_BALANCE_MASK) {
+            val prefs = HomeWidgetPlugin.getData(context)
+            val nextHidden = !prefs.getBoolean("portfolio_balances_hidden", false)
+            val editor = prefs.edit()
+                .putBoolean("portfolio_balances_hidden", nextHidden)
+                .putString("portfolio_display_mode", if (nextHidden) "percent_only" else "full")
+            if (nextHidden) {
+                editor.putLong("portfolio_equity", java.lang.Double.doubleToRawLongBits(0.0))
+                editor.putLong("portfolio_change", java.lang.Double.doubleToRawLongBits(0.0))
+                editor.putString("portfolio_equity_display", "$••••••")
+                editor.putString("portfolio_change_display", "$••••••")
+            }
+            editor.apply()
+
+            val manager = AppWidgetManager.getInstance(context)
+            val ids = manager.getAppWidgetIds(ComponentName(context, PortfolioWidget::class.java))
+            onUpdate(context, manager, ids)
+        }
+    }
+
     override fun onUpdate(
         context: Context,
         appWidgetManager: AppWidgetManager,
@@ -34,6 +57,17 @@ class PortfolioWidget : AppWidgetProvider() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
             views.setOnClickPendingIntent(R.id.content, pendingIntent)
+
+            val toggleIntent = Intent(context, PortfolioWidget::class.java).apply {
+                action = ACTION_TOGGLE_BALANCE_MASK
+            }
+            val togglePendingIntent = PendingIntent.getBroadcast(
+                context,
+                appWidgetId + 30000,
+                toggleIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            views.setOnClickPendingIntent(R.id.toggle_mask_button, togglePendingIntent)
 
             appWidgetManager.updateAppWidget(appWidgetId, views)
         }
@@ -84,6 +118,11 @@ class PortfolioWidget : AppWidgetProvider() {
         }
         views.setTextViewText(R.id.market_status_badge, marketStatusLabel)
         views.setTextColor(R.id.market_status_badge, context.getColor(statusColorRes))
+        views.setTextViewText(R.id.toggle_mask_button, if (balancesHidden) "Show" else "Hide")
+        views.setContentDescription(
+            R.id.toggle_mask_button,
+            if (balancesHidden) "Show portfolio balance" else "Hide portfolio balance"
+        )
 
         // Relative stale-data timestamp outside regular market hours
         if (marketStatus != "OPEN" && lastUpdatedMs > 0L) {
@@ -101,6 +140,9 @@ class PortfolioWidget : AppWidgetProvider() {
     }
 
     companion object {
+        const val ACTION_TOGGLE_BALANCE_MASK =
+            "com.cidevelop.robinhood_options_mobile.ACTION_TOGGLE_BALANCE_MASK"
+
         fun readWidgetDouble(prefs: SharedPreferences, key: String): Double {
             return try {
                 java.lang.Double.longBitsToDouble(prefs.getLong(key, java.lang.Double.doubleToRawLongBits(0.0)))

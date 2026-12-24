@@ -57,6 +57,7 @@ import 'package:robinhood_options_mobile/model/verified_track_record.dart';
 import 'package:robinhood_options_mobile/widgets/copy_trade_button_widget.dart';
 import 'package:robinhood_options_mobile/widgets/portfolio_privacy_sheet.dart';
 import 'package:robinhood_options_mobile/widgets/user_follow_list_dialog.dart';
+import 'package:robinhood_options_mobile/widgets/widgets_live_activities_settings_sheet.dart';
 
 import 'package:robinhood_options_mobile/services/ibrokerage_service.dart';
 import 'package:robinhood_options_mobile/widgets/sliverappbar_widget.dart';
@@ -1835,6 +1836,27 @@ class _UserWidgetState extends State<UserWidget> {
                                                         userDocumentReference!,
                                                   ),
                                                 ),
+                                              );
+                                            },
+                                          ),
+                                          // Widgets & Live Activities
+                                          _buildFeatureTile(
+                                            context,
+                                            icon: Icons.widgets_outlined,
+                                            title: 'Widgets & Live Activities',
+                                            subtitle: const Text(
+                                                'Privacy mode, snooze & active Lock Screen sessions'),
+                                            user: user,
+                                            onTap: () async {
+                                              final showBalances =
+                                                  Provider.of<AccountStore>(
+                                                context,
+                                                listen: false,
+                                              ).showBalances;
+                                              await WidgetsLiveActivitiesSettingsSheet
+                                                  .show(
+                                                context,
+                                                showBalances: showBalances,
                                               );
                                             },
                                           ),

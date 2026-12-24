@@ -37,6 +37,15 @@ class TradeSignalsWidget : AppWidgetProvider() {
         for (appWidgetId in appWidgetIds) {
             val views = RemoteViews(context.packageName, R.layout.widget_list)
             views.setTextViewText(R.id.widget_list_title, "Trade Signals")
+            val marketStatus = widgetData.getString("market_status", "CLOSED") ?: "CLOSED"
+            val marketStatusLabel = widgetData.getString("market_status_label", "Closed") ?: "Closed"
+            val statusColorRes = when (marketStatus) {
+                "OPEN" -> android.R.color.holo_green_dark
+                "PRE_MKT", "AFTER_HRS" -> android.R.color.holo_orange_dark
+                else -> android.R.color.darker_gray
+            }
+            views.setTextViewText(R.id.widget_list_status, marketStatusLabel)
+            views.setTextColor(R.id.widget_list_status, context.getColor(statusColorRes))
             for (i in rowIds.indices) {
                 views.setViewVisibility(rowIds[i], View.GONE)
             }

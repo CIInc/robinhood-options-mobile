@@ -69,6 +69,7 @@ public struct OptionPositionAttributes: ActivityAttributes {
     public var trailingStopPercent: Double
     public var is0DTE: Bool
     public var dte: Int
+    public var sessionKind: String
 
     public init(
         positionId: String,
@@ -82,7 +83,8 @@ public struct OptionPositionAttributes: ActivityAttributes {
         averageOpenPrice: Double,
         trailingStopPercent: Double,
         is0DTE: Bool,
-        dte: Int
+        dte: Int,
+        sessionKind: String = "manualOption"
     ) {
         self.positionId = positionId
         self.symbol = symbol
@@ -96,6 +98,7 @@ public struct OptionPositionAttributes: ActivityAttributes {
         self.trailingStopPercent = trailingStopPercent
         self.is0DTE = is0DTE
         self.dte = dte
+        self.sessionKind = sessionKind
     }
 }
 
@@ -260,7 +263,31 @@ struct LockScreenLiveActivityView: View {
 
                 Spacer()
 
-                if context.attributes.is0DTE {
+                if context.attributes.sessionKind == "pendingApproval" {
+                    Text("APPROVAL")
+                        .font(.system(size: 10, weight: .black))
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Color.yellow)
+                        .foregroundColor(.black)
+                        .cornerRadius(6)
+                } else if context.attributes.sessionKind == "comboSpread" {
+                    Text("SPREAD")
+                        .font(.system(size: 10, weight: .black))
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Color.purple)
+                        .foregroundColor(.white)
+                        .cornerRadius(6)
+                } else if context.attributes.sessionKind == "autoTradeAtrStop" {
+                    Text("ATR STOP")
+                        .font(.system(size: 10, weight: .black))
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Color.cyan)
+                        .foregroundColor(.black)
+                        .cornerRadius(6)
+                } else if context.attributes.is0DTE {
                     HStack(spacing: 3) {
                         Image(systemName: "flame.fill")
                             .font(.system(size: 9))
