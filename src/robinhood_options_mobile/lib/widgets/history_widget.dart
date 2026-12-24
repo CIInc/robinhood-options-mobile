@@ -1224,7 +1224,7 @@ class _HistoryPageState extends State<HistoryPage>
                                             fontWeight: FontWeight.bold),
                                       ),
                                       Text(
-                                        "$orderDateFilterDisplay ${pastPositionsTotalRealized > 0 ? "+" : pastPositionsTotalRealized < 0 ? "-" : ""}${formatCurrency.format(pastPositionsTotalRealized.abs())} (${pastPositionsTotalRealized >= 0 ? "+" : ""}${formatPercentage.format(pastPositionsTotalRealizedPercent)}) • $pastPositionsTotalRoundTrips round trip${pastPositionsTotalRoundTrips == 1 ? '' : 's'}",
+                                        "$orderDateFilterDisplay ${pastPositionsTotalRealized > 0 ? "+" : pastPositionsTotalRealized < 0 ? "-" : ""}${formatCurrency.format(pastPositionsTotalRealized.abs())} (${pastPositionsTotalRealized > 0 ? "+" : ""}${formatPercentage.format(pastPositionsTotalRealizedPercent)}) • $pastPositionsTotalRoundTrips round trip${pastPositionsTotalRoundTrips == 1 ? '' : 's'}",
                                         style: TextStyle(
                                           color: _amountColor(
                                               pastPositionsTotalRealized),
