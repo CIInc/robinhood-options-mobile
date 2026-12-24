@@ -235,6 +235,36 @@ void main() {
       expect(roundTripped.sessionKind, LiveActivitySessionKind.comboSpread);
     });
 
+    test('cleanupExpiredActivities removes only expired sessions', () async {
+      final service = LiveActivityService.instance;
+      service.clearInternalState();
+
+      await service.startPendingApprovalActivity(
+        proposalId: 'expired_1',
+        symbol: 'AAPL',
+        actionLabel: 'BUY 1',
+        currentPrice: 200.0,
+        estimatedValue: 200.0,
+        expiresAt: DateTime.now().subtract(const Duration(minutes: 5)),
+      );
+      await service.startPendingApprovalActivity(
+        proposalId: 'active_1',
+        symbol: 'NVDA',
+        actionLabel: 'BUY 1',
+        currentPrice: 130.0,
+        estimatedValue: 130.0,
+        expiresAt: DateTime.now().add(const Duration(minutes: 15)),
+      );
+
+      final removed = await service.cleanupExpiredActivities();
+      expect(removed, 1);
+      expect(service.activeSessionsNotifier.value.containsKey('expired_1'),
+          isFalse);
+      expect(
+          service.activeSessionsNotifier.value.containsKey('active_1'), isTrue);
+      service.clearInternalState();
+    });
+
     test('LiveActivityService tracks ATR stop, 0DTE, and privacy mask state',
         () async {
       final service = LiveActivityService.instance;

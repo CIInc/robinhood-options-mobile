@@ -39,6 +39,7 @@ class WidgetsLiveActivitiesSettingsSheet extends StatefulWidget {
 class _WidgetsLiveActivitiesSettingsSheetState
     extends State<WidgetsLiveActivitiesSettingsSheet> {
   DateTime? _snoozeUntil;
+  String _privacyOverride = 'auto';
   bool _loading = true;
   bool _refreshing = false;
 
@@ -46,6 +47,43 @@ class _WidgetsLiveActivitiesSettingsSheetState
   void initState() {
     super.initState();
     _loadSnooze();
+  }
+
+  Future<void> _setPrivacyOverride(String mode) async {
+    setState(() => _privacyOverride = mode);
+    try {
+      await HomeWidgetService.syncWidgetConfiguration(
+        privacyMode: mode,
+        accountScope: 'active',
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            mode == 'percentOnly'
+                ? 'Widgets set to Always Masked (%-Only)'
+                : 'Widgets follow app balance visibility',
+          ),
+        ),
+      );
+    } catch (_) {
+      // Keep UI responsive in environments without native home_widget channel.
+    }
+  }
+
+  Future<void> _startDemoPreview() async {
+    await LiveActivityService.instance.startComboSpreadActivity(
+      comboId: 'demo_preview_spread',
+      symbol: 'SPY',
+      strategy: 'Demo Preview',
+      expirationDate: '0DTE',
+      dte: 0,
+      quantity: 1,
+      isCredit: true,
+      netEntryPrice: 1.50,
+      netMarkPrice: 1.10,
+      breakevenDistancePercent: 1.2,
+    );
   }
 
   Future<void> _loadSnooze() async {
@@ -221,6 +259,27 @@ class _WidgetsLiveActivitiesSettingsSheetState
                     ),
                   ),
                 const SizedBox(height: 12),
+                SegmentedButton<String>(
+                  segments: const [
+                    ButtonSegment(
+                      value: 'auto',
+                      label: Text('Follow App'),
+                    ),
+                    ButtonSegment(
+                      value: 'percentOnly',
+                      label: Text('Always Masked'),
+                    ),
+                  ],
+                  selected: {_privacyOverride},
+                  onSelectionChanged: (sel) => _setPrivacyOverride(sel.first),
+                ),
+                const SizedBox(height: 10),
+                OutlinedButton.icon(
+                  onPressed: _startDemoPreview,
+                  icon: const Icon(Icons.sensors, size: 18),
+                  label: const Text('Preview Live Activity'),
+                ),
+                const SizedBox(height: 10),
                 FilledButton.icon(
                   onPressed: _refreshing ? null : _refreshWidgets,
                   icon: _refreshing
