@@ -598,13 +598,17 @@ class _EarningsIvCrushWidgetState extends State<EarningsIvCrushWidget> {
                         ),
                         const SizedBox(height: 6),
                         Text(
-                          '${straddle.shortStraddleEv >= 0 ? '+' : ''}${_currencyFormat.format(straddle.shortStraddleEv)}',
+                          straddle.shortStraddleEv.abs() < 0.005
+                              ? _currencyFormat.format(0)
+                              : '${straddle.shortStraddleEv > 0 ? '+' : ''}${_currencyFormat.format(straddle.shortStraddleEv)}',
                           style: TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.bold,
-                            color: straddle.shortStraddleEv >= 0
-                                ? Colors.green
-                                : theme.colorScheme.error,
+                            color: straddle.shortStraddleEv.abs() < 0.005
+                                ? theme.colorScheme.onSurfaceVariant
+                                : (straddle.shortStraddleEv > 0
+                                    ? Colors.green
+                                    : theme.colorScheme.error),
                           ),
                         ),
                         Text(
@@ -656,13 +660,17 @@ class _EarningsIvCrushWidgetState extends State<EarningsIvCrushWidget> {
                         ),
                         const SizedBox(height: 6),
                         Text(
-                          '${straddle.longStraddleEv >= 0 ? '+' : ''}${_currencyFormat.format(straddle.longStraddleEv)}',
+                          straddle.longStraddleEv.abs() < 0.005
+                              ? _currencyFormat.format(0)
+                              : '${straddle.longStraddleEv > 0 ? '+' : ''}${_currencyFormat.format(straddle.longStraddleEv)}',
                           style: TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.bold,
-                            color: straddle.longStraddleEv >= 0
-                                ? Colors.green
-                                : theme.colorScheme.error,
+                            color: straddle.longStraddleEv.abs() < 0.005
+                                ? theme.colorScheme.onSurfaceVariant
+                                : (straddle.longStraddleEv > 0
+                                    ? Colors.green
+                                    : theme.colorScheme.error),
                           ),
                         ),
                         Text(
