@@ -165,6 +165,21 @@ class _AllocationWidgetState extends State<AllocationWidget> {
     }
   }
 
+  bool _matchesAccount(String? positionAccountUrl, bool isAggregate) {
+    final account = widget.account;
+    if (isAggregate || account == null) return true;
+    if (positionAccountUrl == null || positionAccountUrl.isEmpty) return true;
+    if (positionAccountUrl == account.accountNumber ||
+        positionAccountUrl == account.url) {
+      return true;
+    }
+    final accNum = account.accountNumber.trim();
+    if (accNum.isEmpty) return false;
+    final normalizedPos = positionAccountUrl.replaceAll(RegExp(r'/+$'), '');
+    final posSegment = normalizedPos.split('/').last;
+    return posSegment == accNum;
+  }
+
   @override
   Widget build(BuildContext context) {
     return Consumer5<PortfolioStore, InstrumentPositionStore,
@@ -178,10 +193,7 @@ class _AllocationWidgetState extends State<AllocationWidget> {
             child) {
       final isAggregate = widget.account?.url == 'aggregate';
       final filteredStockItems = stockPositionStore.items
-          .where((e) =>
-              isAggregate ||
-              widget.account == null ||
-              e.account == widget.account!.url)
+          .where((e) => _matchesAccount(e.account, isAggregate))
           .toList();
       final stockEquity = filteredStockItems.isEmpty
           ? 0.0
@@ -190,10 +202,7 @@ class _AllocationWidgetState extends State<AllocationWidget> {
               .reduce((a, b) => a + b);
 
       final filteredOptionItems = optionPositionStore.items
-          .where((e) =>
-              isAggregate ||
-              widget.account == null ||
-              e.account == widget.account!.url)
+          .where((e) => _matchesAccount(e.account, isAggregate))
           .toList();
       final optionEquity = filteredOptionItems.isEmpty
           ? 0.0
