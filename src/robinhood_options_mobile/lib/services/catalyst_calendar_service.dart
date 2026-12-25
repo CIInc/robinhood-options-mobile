@@ -42,6 +42,7 @@ class CatalystCalendarEvent {
   final double? estimatedImpactDollar;
   final String? impactLabel;
   final OptionAggregatePosition? optionPosition;
+  final Map<String, dynamic>? futuresPosition;
   final PinCliffSimulationResult? pinCliffResult;
   final DateTime? exDividendDate;
   final double? upcomingDividendAmount;
@@ -59,6 +60,7 @@ class CatalystCalendarEvent {
     this.estimatedImpactDollar,
     this.impactLabel,
     this.optionPosition,
+    this.futuresPosition,
     this.pinCliffResult,
     this.exDividendDate,
     this.upcomingDividendAmount,
@@ -449,6 +451,9 @@ class CatalystCalendarService {
             subtitle: 'Review futures roll timing and margin utilization.',
             estimatedImpactDollar: notional,
             impactLabel: 'Notional',
+            futuresPosition: rawPos is Map<String, dynamic>
+                ? rawPos
+                : Map<String, dynamic>.from(rawPos),
           ),
         );
       }

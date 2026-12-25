@@ -73,6 +73,7 @@ import 'package:robinhood_options_mobile/widgets/disclaimer_widget.dart';
 import 'package:robinhood_options_mobile/widgets/forex_positions_widget.dart';
 import 'package:robinhood_options_mobile/widgets/futures_positions_widget.dart';
 import 'package:robinhood_options_mobile/widgets/instrument_positions_widget.dart';
+import 'package:robinhood_options_mobile/widgets/future_instrument_widget.dart';
 import 'package:robinhood_options_mobile/widgets/instrument_widget.dart';
 import 'package:robinhood_options_mobile/widgets/option_positions_widget.dart';
 import 'package:robinhood_options_mobile/widgets/more_menu_widget.dart';
@@ -2454,6 +2455,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
                       return ActionCenterWidget(
                         alerts: alerts,
                         onCalendarTap: () => _openCatalystCalendar(
+                          account,
                           filteredStocks,
                           filteredOptions,
                           isAggregateMode,
@@ -2672,6 +2674,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
   /// In aggregate mode every linked account contributes; otherwise only the
   /// selected one does.
   void _openCatalystCalendar(
+    Account? account,
     List<InstrumentPosition> filteredStocks,
     List<OptionAggregatePosition> filteredOptions,
     bool isAggregateMode,
@@ -2730,6 +2733,67 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
           events: events,
           allExpirationEvents: allExpirationEvents,
           disableNavigation: isAggregateMode,
+          onEventTap: (event) {
+            if (event.kind == CatalystEventKind.futuresExpiration) {
+              if (isAggregateMode) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text(
+                      'Switch to a single brokerage account to view or trade futures positions.',
+                    ),
+                  ),
+                );
+                return;
+              }
+              final futPos = event.futuresPosition;
+              if (futPos != null &&
+                  widget.brokerageUser != null &&
+                  widget.service != null) {
+                Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => FutureInstrumentWidget(
+                      brokerageUser: widget.brokerageUser!,
+                      service: widget.service!,
+                      position: futPos,
+                      analytics: widget.analytics,
+                      observer: widget.observer,
+                      generativeService: widget.generativeService,
+                      user: widget.user,
+                      userDocRef: widget.userDoc,
+                    ),
+                  ),
+                );
+              }
+              return;
+            }
+            final inst = event.optionPosition?.instrumentObj;
+            if (inst != null &&
+                widget.brokerageUser != null &&
+                widget.service != null) {
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => InstrumentWidget(
+                    widget.brokerageUser!,
+                    widget.service!,
+                    inst,
+                    analytics: widget.analytics,
+                    observer: widget.observer,
+                    generativeService: widget.generativeService,
+                    user: widget.user,
+                    userDocRef: widget.userDoc,
+                  ),
+                ),
+              );
+              return;
+            }
+            if (event.symbol.isNotEmpty) {
+              PortfolioNavigator.openSymbol(
+                context,
+                event.symbol,
+                _sectionContext(account),
+              );
+            }
+          },
           onEventAction: (event) {
             final optPos = event.optionPosition;
             final optInst = optPos?.optionInstrument;

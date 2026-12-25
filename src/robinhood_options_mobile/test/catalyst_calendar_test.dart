@@ -384,5 +384,126 @@ void main() {
         findsOneWidget,
       );
     });
+
+    testWidgets('invokes onEventTap for symbol rows and opens sheet for macro',
+        (WidgetTester tester) async {
+      CatalystCalendarEvent? tappedEvent;
+      final events = [
+        CatalystCalendarEvent(
+          id: 'e_ear',
+          symbol: 'NVDA',
+          kind: CatalystEventKind.earningsBlackout,
+          severity: CatalystSeverity.warning,
+          date: DateTime(2026, 12, 28),
+          daysUntil: 3,
+          title: 'NVDA Earnings Blackout (After Close)',
+          subtitle: 'Automated entries paused.',
+        ),
+        CatalystCalendarEvent(
+          id: 'e_macro',
+          symbol: 'MACRO',
+          kind: CatalystEventKind.macroCatalyst,
+          severity: CatalystSeverity.info,
+          date: DateTime(2026, 12, 29),
+          daysUntil: 4,
+          title: 'FOMC Rate Decision',
+          subtitle: 'Federal Reserve policy announcement.',
+        ),
+      ];
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: CatalystCalendarWidget(
+            events: events,
+            showBalances: true,
+            onEventTap: (event) => tappedEvent = event,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.descendant(
+          of: find.byType(ListView),
+          matching: find.byIcon(Icons.chevron_right),
+        ),
+        findsNWidgets(2),
+      );
+
+      await tester.tap(find.text('NVDA Earnings Blackout (After Close)'));
+      await tester.pumpAndSettle();
+      expect(tappedEvent?.id, 'e_ear');
+
+      await tester.ensureVisible(find.text('FOMC Rate Decision'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('FOMC Rate Decision'));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('Tier-1 macro releases can widen'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets(
+        'scopes Calendar View to visible month and jumps to next position event',
+        (WidgetTester tester) async {
+      final macroOnlyEvents = [
+        CatalystCalendarEvent(
+          id: 'e_macro',
+          symbol: 'MACRO',
+          kind: CatalystEventKind.macroCatalyst,
+          severity: CatalystSeverity.info,
+          date: DateTime(2026, 12, 25),
+          daysUntil: 0,
+          title: 'Core PCE Print',
+          subtitle: 'Deterministic US Macro Calendar',
+        ),
+      ];
+      final allExpirationEvents = [
+        ...macroOnlyEvents,
+        CatalystCalendarEvent(
+          id: 'long_spy_exp',
+          symbol: 'SPY',
+          kind: CatalystEventKind.shortOptionAssignment,
+          severity: CatalystSeverity.info,
+          date: DateTime(2027, 1, 15),
+          daysUntil: 21,
+          title: 'SPY Long Call Expiration (21d)',
+          subtitle: 'Standard option expiration.',
+        ),
+      ];
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: CatalystCalendarWidget(
+            events: macroOnlyEvents,
+            allExpirationEvents: allExpirationEvents,
+            showBalances: true,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Calendar View hides All Expirations chip and scopes list to Dec 2026
+      expect(find.widgetWithText(FilterChip, 'All Expirations'), findsNothing);
+      expect(find.text('Core PCE Print'), findsOneWidget);
+      expect(find.text('SPY Long Call Expiration (21d)'), findsNothing);
+      expect(find.text('Next position event: Jan 15'), findsOneWidget);
+
+      // Jump straight to January 2027
+      await tester.tap(find.text('Next position event: Jan 15'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Core PCE Print'), findsNothing);
+      expect(find.text('SPY Long Call Expiration (21d)'), findsOneWidget);
+
+      // Switching to List View restores All Expirations chip & full timeline
+      await tester.tap(find.byTooltip('List View'));
+      await tester.pumpAndSettle();
+      expect(
+        find.widgetWithText(FilterChip, 'All Expirations'),
+        findsOneWidget,
+      );
+    });
   });
 }
