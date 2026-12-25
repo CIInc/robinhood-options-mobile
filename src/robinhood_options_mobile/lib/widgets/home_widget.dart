@@ -1757,7 +1757,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
   void didUpdateWidget(HomePage oldWidget) {
     super.didUpdateWidget(oldWidget);
     final userChanged = widget.brokerageUser != oldWidget.brokerageUser;
-    if (userChanged || widget.service != oldWidget.service) {
+    final serviceTypeChanged =
+        widget.service?.runtimeType != oldWidget.service?.runtimeType;
+    if (userChanged || serviceTypeChanged) {
       _stopRobinhoodStreamer();
       if (userChanged) {
         account = null;
@@ -2662,8 +2664,16 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
   /// selected one does.
   bool _matchesAccount(String? positionAccountUrl, Account? account) {
     if (_isAggregateMode() || account == null) return true;
-    return positionAccountUrl == account.accountNumber ||
-        positionAccountUrl == account.url;
+    if (positionAccountUrl == null || positionAccountUrl.isEmpty) return true;
+    if (positionAccountUrl == account.accountNumber ||
+        positionAccountUrl == account.url) {
+      return true;
+    }
+    final accNum = account.accountNumber.trim();
+    if (accNum.isEmpty) return false;
+    final normalizedPos = positionAccountUrl.replaceAll(RegExp(r'/+$'), '');
+    final posSegment = normalizedPos.split('/').last;
+    return posSegment == accNum;
   }
 
   /// Calculates which Browse sections are available based on active feature flags and account type.
