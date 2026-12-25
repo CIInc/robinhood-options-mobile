@@ -862,7 +862,7 @@ class _MultiLegMatrixOrderEntryWidgetState
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  '${widget.instrument.symbol} • ${_order.quantity} Contract(s)',
+                  '${widget.instrument.symbol} • ${_order.quantity} ${_order.quantity == 1 ? 'Contract' : 'Contracts'}',
                   style: const TextStyle(fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 8),
