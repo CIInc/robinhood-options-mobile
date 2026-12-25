@@ -1497,16 +1497,35 @@ class _OptionPositionsWidgetState extends State<OptionPositionsWidget> {
           ? null
           : widget.brokerageUser.getDisplayIcon(value, size: 31);
 
+      final firstLeg = op.legs.isNotEmpty ? op.legs.first : null;
+      final strikePrice =
+          firstLeg?.strikePrice ?? op.optionInstrument?.strikePrice;
+      final rawOptionType = (firstLeg != null && firstLeg.optionType.isNotEmpty)
+          ? firstLeg.optionType
+          : (op.optionInstrument?.type ?? '');
+      final expirationDate =
+          firstLeg?.expirationDate ?? op.optionInstrument?.expirationDate;
+      final qty = op.quantity ?? 0;
+      final qtyFormatted = formatCompactNumber.format(qty);
+      final titleParts = <String>[
+        if (strikePrice != null) '\$${formatCompactNumber.format(strikePrice)}',
+        if (rawOptionType.isNotEmpty) rawOptionType.capitalize(),
+      ];
+      final titleText = titleParts.isNotEmpty
+          ? '${titleParts.join(' ')} ${firstLeg != null ? (firstLeg.positionType == 'long' ? '+' : '-') : ''}$qtyFormatted'
+          : '${op.symbol} Option ($qtyFormatted ${qty == 1 ? 'contract' : 'contracts'})';
+      final subtitleText = expirationDate != null
+          ? '${expirationDate.compareTo(DateTime.now()) < 0 ? "Expired" : "Expires"} ${formatDate.format(expirationDate)}'
+          : '';
+
       cards.add(
           //Card(child:
           Column(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
           ListTile(
-            title: Text(
-                '\$${op.legs.isNotEmpty && op.legs.first.strikePrice != null ? formatCompactNumber.format(op.legs.first.strikePrice) : ""} ${op.legs.isNotEmpty && op.legs.first.optionType != '' ? op.legs.first.optionType.capitalize() : ""} ${op.legs.isNotEmpty ? (op.legs.first.positionType == 'long' ? '+' : '-') : ""}${formatCompactNumber.format(op.quantity!)}'),
-            subtitle: Text(
-                '${op.legs.isNotEmpty && op.legs.first.expirationDate != null ? op.legs.first.expirationDate!.compareTo(DateTime.now()) < 0 ? "Expired" : "Expires" : ""} ${op.legs.isNotEmpty && op.legs.first.expirationDate != null ? formatDate.format(op.legs.first.expirationDate!) : ""}'),
+            title: Text(titleText),
+            subtitle: subtitleText.isNotEmpty ? Text(subtitleText) : null,
             trailing: Wrap(spacing: 8, children: [
               if (icon != null) ...[
                 icon,
