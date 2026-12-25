@@ -36,6 +36,9 @@ class CatalystCalendarWidget extends StatefulWidget {
 class _CatalystCalendarWidgetState extends State<CatalystCalendarWidget> {
   CatalystEventKind? _selectedFilter;
   bool _showAllExpirations = false;
+  bool _showCalendarView = true;
+  DateTime? _visibleMonth;
+  DateTime? _selectedDay;
 
   @override
   void initState() {
@@ -47,6 +50,28 @@ class _CatalystCalendarWidgetState extends State<CatalystCalendarWidget> {
         widget.allExpirationEvents!.isNotEmpty) {
       _showAllExpirations = true;
     }
+    final initialEvents =
+        (_showAllExpirations && widget.allExpirationEvents != null)
+            ? widget.allExpirationEvents!
+            : widget.events;
+    final anchor =
+        initialEvents.isNotEmpty ? initialEvents.first.date : DateTime.now();
+    _visibleMonth = DateTime(anchor.year, anchor.month, 1);
+  }
+
+  DateTime _currentMonth(List<CatalystCalendarEvent> activeEvents) {
+    if (_visibleMonth != null) return _visibleMonth!;
+    final anchor =
+        activeEvents.isNotEmpty ? activeEvents.first.date : DateTime.now();
+    return DateTime(anchor.year, anchor.month, 1);
+  }
+
+  void _shiftMonth(int delta, List<CatalystCalendarEvent> activeEvents) {
+    final current = _currentMonth(activeEvents);
+    setState(() {
+      _visibleMonth = DateTime(current.year, current.month + delta, 1);
+      _selectedDay = null;
+    });
   }
 
   bool _resolveShowBalances(BuildContext context) {
@@ -91,11 +116,33 @@ class _CatalystCalendarWidgetState extends State<CatalystCalendarWidget> {
       final day = DateTime(event.date.year, event.date.month, event.date.day);
       grouped.putIfAbsent(day, () => []).add(event);
     }
-    final sortedDays = grouped.keys.toList()..sort();
+    final visibleDays = _selectedDay != null
+        ? (grouped.containsKey(_selectedDay)
+            ? <DateTime>[_selectedDay!]
+            : <DateTime>[])
+        : (grouped.keys.toList()..sort());
 
     return Scaffold(
       appBar: AppBar(
         title: Text(widget.title),
+        actions: [
+          IconButton(
+            tooltip: _showCalendarView ? 'List View' : 'Calendar View',
+            icon: Icon(
+              _showCalendarView
+                  ? Icons.view_agenda_outlined
+                  : Icons.calendar_view_month_outlined,
+            ),
+            onPressed: () {
+              setState(() {
+                _showCalendarView = !_showCalendarView;
+                if (!_showCalendarView) {
+                  _selectedDay = null;
+                }
+              });
+            },
+          ),
+        ],
       ),
       body: Column(
         children: [
@@ -134,6 +181,7 @@ class _CatalystCalendarWidgetState extends State<CatalystCalendarWidget> {
                     onSelected: (selected) {
                       setState(() {
                         _showAllExpirations = selected;
+                        _selectedDay = null;
                       });
                     },
                   ),
@@ -141,6 +189,28 @@ class _CatalystCalendarWidgetState extends State<CatalystCalendarWidget> {
               ],
             ),
           ),
+          if (_showCalendarView) ...[
+            _buildMonthCalendar(context, grouped, activeEvents),
+            if (_selectedDay != null)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Row(
+                  children: [
+                    Text(
+                      DateFormat.MMMEd().format(_selectedDay!),
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const Spacer(),
+                    TextButton(
+                      onPressed: () => setState(() => _selectedDay = null),
+                      child: const Text('Show all dates'),
+                    ),
+                  ],
+                ),
+              ),
+          ],
           Expanded(
             child: filtered.isEmpty
                 ? Center(
@@ -176,53 +246,234 @@ class _CatalystCalendarWidgetState extends State<CatalystCalendarWidget> {
                       ),
                     ),
                   )
-                : ListView.builder(
-                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-                    itemCount: sortedDays.length,
-                    itemBuilder: (context, index) {
-                      final day = sortedDays[index];
-                      final dayEvents = grouped[day]!;
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Padding(
-                            padding: const EdgeInsets.only(top: 12, bottom: 8),
-                            child: Row(
-                              children: [
-                                Text(
-                                  DateFormat.MMMEd().format(day),
-                                  style: theme.textTheme.titleSmall?.copyWith(
-                                    color: theme.colorScheme.primary,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Divider(
-                                    color: theme.colorScheme.outlineVariant,
-                                  ),
-                                ),
-                              ],
-                            ),
+                : visibleDays.isEmpty
+                    ? Center(
+                        child: Text(
+                          'No catalysts on this date',
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
                           ),
-                          ...dayEvents.map(
-                            (event) => Padding(
-                              padding: const EdgeInsets.only(bottom: 10),
-                              child: _CatalystEventCard(
-                                event: event,
-                                showBalances: showBalances,
-                                onAction: event.actionLabel != null
-                                    ? () => _handleAction(context, event)
-                                    : null,
+                        ),
+                      )
+                    : ListView.builder(
+                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+                        itemCount: visibleDays.length,
+                        itemBuilder: (context, index) {
+                          final day = visibleDays[index];
+                          final dayEvents = grouped[day]!;
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Padding(
+                                padding:
+                                    const EdgeInsets.only(top: 12, bottom: 8),
+                                child: Row(
+                                  children: [
+                                    Text(
+                                      DateFormat.MMMEd().format(day),
+                                      style:
+                                          theme.textTheme.titleSmall?.copyWith(
+                                        color: theme.colorScheme.primary,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Divider(
+                                        color: theme.colorScheme.outlineVariant,
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
-                            ),
-                          ),
-                        ],
-                      );
-                    },
-                  ),
+                              ...dayEvents.map(
+                                (event) => Padding(
+                                  padding: const EdgeInsets.only(bottom: 10),
+                                  child: _CatalystEventCard(
+                                    event: event,
+                                    showBalances: showBalances,
+                                    onAction: event.actionLabel != null
+                                        ? () => _handleAction(context, event)
+                                        : null,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          );
+                        },
+                      ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildMonthCalendar(
+    BuildContext context,
+    Map<DateTime, List<CatalystCalendarEvent>> grouped,
+    List<CatalystCalendarEvent> activeEvents,
+  ) {
+    final theme = Theme.of(context);
+    final month = _currentMonth(activeEvents);
+    final firstDay = DateTime(month.year, month.month, 1);
+    final daysInMonth = DateTime(month.year, month.month + 1, 0).day;
+    final leadingBlanks = firstDay.weekday % 7; // Sunday = 0
+    final totalCells = leadingBlanks + daysInMonth;
+    final rowCount = (totalCells / 7).ceil();
+    final today = DateTime.now();
+    final todayOnly = DateTime(today.year, today.month, today.day);
+    const weekdays = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+
+    Color dotColor(CatalystSeverity severity) {
+      switch (severity) {
+        case CatalystSeverity.critical:
+          return theme.colorScheme.error;
+        case CatalystSeverity.warning:
+          return Colors.orange;
+        case CatalystSeverity.info:
+          return theme.colorScheme.primary;
+      }
+    }
+
+    return Card(
+      margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(8, 6, 8, 10),
+        child: Column(
+          children: [
+            Row(
+              children: [
+                IconButton(
+                  icon: const Icon(Icons.chevron_left, size: 20),
+                  tooltip: 'Previous month',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () => _shiftMonth(-1, activeEvents),
+                ),
+                Expanded(
+                  child: Text(
+                    DateFormat.yMMMM().format(month),
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.chevron_right, size: 20),
+                  tooltip: 'Next month',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () => _shiftMonth(1, activeEvents),
+                ),
+              ],
+            ),
+            Row(
+              children: weekdays
+                  .map(
+                    (d) => Expanded(
+                      child: Text(
+                        d,
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  )
+                  .toList(),
+            ),
+            const SizedBox(height: 4),
+            for (var row = 0; row < rowCount; row++)
+              Row(
+                children: [
+                  for (var col = 0; col < 7; col++)
+                    Expanded(
+                      child: Builder(
+                        builder: (context) {
+                          final cellIndex = row * 7 + col;
+                          final dayNum = cellIndex - leadingBlanks + 1;
+                          if (dayNum < 1 || dayNum > daysInMonth) {
+                            return const SizedBox(height: 36);
+                          }
+                          final dayDate = DateTime(
+                            month.year,
+                            month.month,
+                            dayNum,
+                          );
+                          final dayEvents = grouped[dayDate] ?? const [];
+                          final isSelected = _selectedDay == dayDate;
+                          final isToday = dayDate == todayOnly;
+
+                          return InkWell(
+                            borderRadius: BorderRadius.circular(8),
+                            onTap: () {
+                              setState(() {
+                                _selectedDay = isSelected ? null : dayDate;
+                              });
+                            },
+                            child: Container(
+                              height: 36,
+                              margin: const EdgeInsets.all(1),
+                              decoration: BoxDecoration(
+                                color: isSelected
+                                    ? theme.colorScheme.primaryContainer
+                                    : null,
+                                borderRadius: BorderRadius.circular(8),
+                                border: isToday && !isSelected
+                                    ? Border.all(
+                                        color: theme.colorScheme.primary,
+                                        width: 1,
+                                      )
+                                    : null,
+                              ),
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Text(
+                                    '$dayNum',
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      fontWeight:
+                                          isSelected || dayEvents.isNotEmpty
+                                              ? FontWeight.bold
+                                              : FontWeight.normal,
+                                      color: isSelected
+                                          ? theme.colorScheme.onPrimaryContainer
+                                          : null,
+                                    ),
+                                  ),
+                                  if (dayEvents.isNotEmpty)
+                                    Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      children: dayEvents
+                                          .take(3)
+                                          .map(
+                                            (e) => Container(
+                                              width: 5,
+                                              height: 5,
+                                              margin:
+                                                  const EdgeInsets.symmetric(
+                                                horizontal: 1,
+                                              ),
+                                              decoration: BoxDecoration(
+                                                color: dotColor(e.severity),
+                                                shape: BoxShape.circle,
+                                              ),
+                                            ),
+                                          )
+                                          .toList(),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                ],
+              ),
+          ],
+        ),
       ),
     );
   }
