@@ -1124,7 +1124,8 @@ class _FuturesPositionsWidgetState extends State<FuturesPositionsWidget> {
   Color _distributionColor(BuildContext context, int index) {
     final cs = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    Color tone(Color c) => isDark ? (Color.lerp(c, Colors.black, 0.35) ?? c) : c;
+    Color tone(Color c) =>
+        isDark ? (Color.lerp(c, Colors.black, 0.35) ?? c) : c;
     final palette = [
       tone(cs.primary),
       tone(cs.secondary),
@@ -1175,9 +1176,8 @@ class _FuturesPositionsWidgetState extends State<FuturesPositionsWidget> {
                 final selectedColor = selectedIndex >= 0
                     ? _distributionColor(context, selectedIndex)
                     : colorScheme.primary;
-                final shortSelected = isSelected
-                    ? _cleanFuturesLabel(selectedData.label)
-                    : '';
+                final shortSelected =
+                    isSelected ? _cleanFuturesLabel(selectedData.label) : '';
 
                 return Row(
                   children: [
@@ -1220,8 +1220,7 @@ class _FuturesPositionsWidgetState extends State<FuturesPositionsWidget> {
                                   const SizedBox(width: 5),
                                   Text(
                                     shortSelected,
-                                    style:
-                                        theme.textTheme.labelSmall?.copyWith(
+                                    style: theme.textTheme.labelSmall?.copyWith(
                                       fontWeight: FontWeight.w600,
                                       color: colorScheme.onSurface,
                                     ),
@@ -1501,8 +1500,7 @@ class _FuturesPositionsWidgetState extends State<FuturesPositionsWidget> {
                                   const SizedBox(width: 5),
                                   Text(
                                     shortLabel,
-                                    style:
-                                        theme.textTheme.labelSmall?.copyWith(
+                                    style: theme.textTheme.labelSmall?.copyWith(
                                       fontWeight: isSelected
                                           ? FontWeight.bold
                                           : FontWeight.w500,
@@ -1512,8 +1510,7 @@ class _FuturesPositionsWidgetState extends State<FuturesPositionsWidget> {
                                   const SizedBox(width: 4),
                                   Text(
                                     '$percent%',
-                                    style:
-                                        theme.textTheme.labelSmall?.copyWith(
+                                    style: theme.textTheme.labelSmall?.copyWith(
                                       color: colorScheme.onSurfaceVariant,
                                       fontWeight: FontWeight.w600,
                                     ),

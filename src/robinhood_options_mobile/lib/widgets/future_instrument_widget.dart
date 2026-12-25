@@ -129,8 +129,8 @@ class _FutureInstrumentWidgetState extends State<FutureInstrumentWidget> {
             double.tryParse(updated['quantity']?.toString() ?? '0') ?? 0.0;
         final avg =
             double.tryParse(updated['avgTradePrice']?.toString() ?? '0') ?? 0.0;
-        final prevClose = double.tryParse(
-            updated['previousClosePrice']?.toString() ?? '');
+        final prevClose =
+            double.tryParse(updated['previousClosePrice']?.toString() ?? '');
         final contract = updated['contract'];
         final multiplier = contract is Map
             ? double.tryParse(contract['multiplier']?.toString() ?? '1') ?? 1.0
@@ -143,8 +143,7 @@ class _FutureInstrumentWidgetState extends State<FutureInstrumentWidget> {
           updated['dayPnlCalc'] = (quote - prevClose) * quantity * multiplier;
         }
 
-        final trackingId =
-            OptionLiveActivitySession.futuresPositionId(updated);
+        final trackingId = OptionLiveActivitySession.futuresPositionId(updated);
         if (LiveActivityService.instance.isPositionTracked(trackingId)) {
           await LiveActivityService.instance
               .updateFuturesPositionActivity(trackingId, updated);
@@ -267,8 +266,7 @@ class _FutureInstrumentWidgetState extends State<FutureInstrumentWidget> {
       notionalValue = double.tryParse(pos['notionalValue'].toString());
     }
     if (pos['marginRequirement'] != null) {
-      marginRequirement =
-          double.tryParse(pos['marginRequirement'].toString());
+      marginRequirement = double.tryParse(pos['marginRequirement'].toString());
     }
 
     final effectiveMultiplier = multiplier ?? 1.0;
@@ -560,7 +558,8 @@ class _FutureInstrumentWidgetState extends State<FutureInstrumentWidget> {
                                       onSelected: (model) {
                                         if (model != null &&
                                             model.selectedDatum.isNotEmpty) {
-                                          Provider.of<InstrumentHistoricalsSelectionStore>(
+                                          Provider.of<
+                                              InstrumentHistoricalsSelectionStore>(
                                             context,
                                             listen: false,
                                           ).selectionChanged(model

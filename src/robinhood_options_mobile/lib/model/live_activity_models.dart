@@ -432,14 +432,12 @@ class OptionLiveActivitySession {
     final openPnl =
         double.tryParse(position['openPnlCalc']?.toString() ?? '') ??
             (lastPrice - avgPrice) * quantity * multiplier;
-    final gainLossPercent =
-        costBasis > 0 ? openPnl / costBasis : 0.0;
+    final gainLossPercent = costBasis > 0 ? openPnl / costBasis : 0.0;
 
-    final dayPnl =
-        double.tryParse(position['dayPnlCalc']?.toString() ?? '') ??
-            (prevClose != null
-                ? (lastPrice - prevClose) * quantity * multiplier
-                : 0.0);
+    final dayPnl = double.tryParse(position['dayPnlCalc']?.toString() ?? '') ??
+        (prevClose != null
+            ? (lastPrice - prevClose) * quantity * multiplier
+            : 0.0);
     final changePercentToday = (prevClose != null && prevClose > 0)
         ? (lastPrice - prevClose) / prevClose
         : 0.0;
@@ -498,8 +496,8 @@ class OptionLiveActivitySession {
     Map<String, dynamic> position,
   ) {
     final contract = position['contract'];
-    final quantity =
-        double.tryParse(position['quantity']?.toString() ?? '') ?? this.quantity;
+    final quantity = double.tryParse(position['quantity']?.toString() ?? '') ??
+        this.quantity;
     final isShort = direction == 'credit' || quantity < 0;
     final absQty = quantity.abs();
     final multiplier = contract is Map
@@ -516,14 +514,12 @@ class OptionLiveActivitySession {
     final openPnl =
         double.tryParse(position['openPnlCalc']?.toString() ?? '') ??
             (lastPrice - averageOpenPrice) * quantity * multiplier;
-    final gainLossPercent =
-        costBasis > 0 ? openPnl / costBasis : 0.0;
+    final gainLossPercent = costBasis > 0 ? openPnl / costBasis : 0.0;
 
-    final dayPnl =
-        double.tryParse(position['dayPnlCalc']?.toString() ?? '') ??
-            (prevClose != null
-                ? (lastPrice - prevClose) * quantity * multiplier
-                : changeToday);
+    final dayPnl = double.tryParse(position['dayPnlCalc']?.toString() ?? '') ??
+        (prevClose != null
+            ? (lastPrice - prevClose) * quantity * multiplier
+            : changeToday);
     final changePercentToday = (prevClose != null && prevClose > 0)
         ? (lastPrice - prevClose) / prevClose
         : this.changePercentToday;

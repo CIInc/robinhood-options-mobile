@@ -152,7 +152,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text(OptionLiveActivitySession.maskedPlaceholder), findsWidgets);
+    expect(
+        find.text(OptionLiveActivitySession.maskedPlaceholder), findsWidgets);
     expect(find.text('\$20.00'), findsNothing);
   });
 }

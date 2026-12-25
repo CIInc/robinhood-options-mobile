@@ -53,7 +53,8 @@ class _FuturesPositionsPageWidgetState
     extends State<FuturesPositionsPageWidget> {
   final FirestoreService _firestoreService = FirestoreService();
   List<dynamic>? _positions;
-  List<dynamic> get _effectivePositions => _positions ?? widget.futuresPositions;
+  List<dynamic> get _effectivePositions =>
+      _positions ?? widget.futuresPositions;
 
   @override
   void initState() {
@@ -86,8 +87,8 @@ class _FuturesPositionsPageWidgetState
             final avg =
                 double.tryParse(copy['avgTradePrice']?.toString() ?? '0') ??
                     0.0;
-            final prevClose = double.tryParse(
-                copy['previousClosePrice']?.toString() ?? '');
+            final prevClose =
+                double.tryParse(copy['previousClosePrice']?.toString() ?? '');
             final contract = copy['contract'];
             final multiplier = contract is Map
                 ? double.tryParse(contract['multiplier']?.toString() ?? '1') ??

@@ -83,7 +83,8 @@ void main() {
       expect(masked['sessionKind'], 'futuresPosition');
     });
 
-    test('short futures position preserves signed value and trails above trough',
+    test(
+        'short futures position preserves signed value and trails above trough',
         () {
       final pos = _mockFuturesPosition(
         contractId: 'NQZ26',
@@ -220,7 +221,8 @@ void main() {
       expect(service.isPositionTracked(id), isFalse);
     });
 
-    testWidgets('supports starting futures Live Activity with trailing stop Off',
+    testWidgets(
+        'supports starting futures Live Activity with trailing stop Off',
         (WidgetTester tester) async {
       final pos = _mockFuturesPosition(
         contractId: 'CLZ26',

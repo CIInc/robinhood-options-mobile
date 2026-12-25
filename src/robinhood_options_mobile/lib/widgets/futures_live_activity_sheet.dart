@@ -63,8 +63,7 @@ class _FuturesLiveActivitySheetState extends State<FuturesLiveActivitySheet> {
     final isZeroDte = OptionLiveActivitySession.calculateIs0DTE(expDate);
     final daysToExpiry = OptionLiveActivitySession.calculateDTE(expDate);
 
-    final quantity =
-        double.tryParse(pos['quantity']?.toString() ?? '0') ?? 0.0;
+    final quantity = double.tryParse(pos['quantity']?.toString() ?? '0') ?? 0.0;
     final isShort = quantity < 0;
     final absQty = quantity.abs();
     final multiplier = contract is Map
