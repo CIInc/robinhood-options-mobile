@@ -245,16 +245,21 @@ class _PortfolioMoversWidgetState extends State<PortfolioMoversWidget> {
     final currency = NumberFormat.simpleCurrency(decimalDigits: 0);
     final percent = NumberFormat.percentPattern()..maximumFractionDigits = 1;
 
-    final isPositive = mover.gainLoss > 0;
-    final isNegative = mover.gainLoss < 0;
+    // Avoid rendering signed "-$0" or "-0%" when small moves round to zero.
+    final displayGainLoss = mover.gainLoss.abs() < 0.5 ? 0.0 : mover.gainLoss;
+    final displayGainLossPercent =
+        mover.gainLossPercent.abs() < 0.0005 ? 0.0 : mover.gainLossPercent;
+
+    final isPositive = displayGainLoss > 0;
+    final isNegative = displayGainLoss < 0;
     final direction =
         isPositive ? 'gained' : (isNegative ? 'lost' : 'unchanged');
     final amountText = showBalances
         ? (isNegative
-            ? currency.format(mover.gainLoss.abs())
-            : currency.format(mover.gainLoss))
+            ? currency.format(displayGainLoss.abs())
+            : currency.format(displayGainLoss))
         : 'hidden balance';
-    final percentText = percent.format(mover.gainLossPercent.abs());
+    final percentText = percent.format(displayGainLossPercent.abs());
     final semanticLabel =
         '${mover.symbol}, $direction $amountText, $percentText today';
 
@@ -285,7 +290,7 @@ class _PortfolioMoversWidgetState extends State<PortfolioMoversWidget> {
               children: [
                 showBalances
                     ? AnimatedPriceText(
-                        price: mover.gainLoss,
+                        price: displayGainLoss,
                         format: currency,
                         style: theme.textTheme.bodyMedium?.copyWith(
                           color: color,
@@ -300,7 +305,7 @@ class _PortfolioMoversWidgetState extends State<PortfolioMoversWidget> {
                         ),
                       ),
                 Text(
-                  percent.format(mover.gainLossPercent),
+                  percent.format(displayGainLossPercent),
                   style: theme.textTheme.bodySmall
                       ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
                 ),
