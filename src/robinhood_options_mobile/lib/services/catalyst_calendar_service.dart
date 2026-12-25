@@ -3,14 +3,18 @@ import 'package:robinhood_options_mobile/model/dividend_payment_event.dart';
 import 'package:robinhood_options_mobile/model/option_aggregate_position.dart';
 import 'package:robinhood_options_mobile/model/pin_cliff_models.dart';
 import 'package:robinhood_options_mobile/services/earnings_blackout_service.dart';
+import 'package:robinhood_options_mobile/services/macro_event_blackout_service.dart';
 import 'package:robinhood_options_mobile/services/pin_cliff_simulator_service.dart';
 
 /// Category of catalyst shown on the Unified Catalyst Calendar.
 enum CatalystEventKind {
   exDividend,
+  dividendPayable,
   earningsBlackout,
   shortOptionAssignment,
   pinCliff,
+  futuresExpiration,
+  macroCatalyst,
 }
 
 /// Risk urgency of a catalyst calendar entry.
@@ -68,12 +72,18 @@ class CatalystCalendarEvent {
     switch (kind) {
       case CatalystEventKind.exDividend:
         return 'Ex-Div';
+      case CatalystEventKind.dividendPayable:
+        return 'Div Pay';
       case CatalystEventKind.earningsBlackout:
         return 'Earnings';
       case CatalystEventKind.shortOptionAssignment:
         return id.startsWith('long_') ? 'Expiration' : 'Assignment';
       case CatalystEventKind.pinCliff:
         return 'Pin Cliff';
+      case CatalystEventKind.futuresExpiration:
+        return 'Futures';
+      case CatalystEventKind.macroCatalyst:
+        return 'Macro';
     }
   }
 
@@ -125,12 +135,14 @@ class CatalystCalendarService {
     List<DividendPaymentEvent> dividendEvents = const [],
     Map<String, List<dynamic>> rawEarningsBySymbol = const {},
     List<OptionAggregatePosition> optionPositions = const [],
+    List<dynamic> futuresPositions = const [],
     Map<String, double> spotPricesBySymbol = const {},
     double? availableBuyingPower,
     int horizonDays = defaultHorizonDays,
     int shortOptionMaxDte = defaultShortOptionMaxDte,
     int earningsBlackoutDays = 5,
     bool includeLongOptions = false,
+    bool includeMacroCatalysts = false,
     DateTime? now,
   }) {
     final effectiveNow = now ?? DateTime.now();
@@ -202,6 +214,29 @@ class CatalystCalendarService {
           upcomingDividendAmount: estAmount,
         ),
       );
+
+      if (div.payableDate != null) {
+        final payDay = _dateOnly(div.payableDate!);
+        final payDaysUntil = payDay.difference(today).inDays;
+        if (payDaysUntil >= 0 && payDaysUntil <= horizonDays) {
+          events.add(
+            CatalystCalendarEvent(
+              id: 'divpay_${symbol}_${payDay.toIso8601String()}',
+              symbol: symbol,
+              kind: CatalystEventKind.dividendPayable,
+              severity: CatalystSeverity.info,
+              date: payDay,
+              daysUntil: payDaysUntil,
+              title: '$symbol Dividend Payable',
+              subtitle: div.isReinvested
+                  ? 'Scheduled dividend reinvestment payout.'
+                  : 'Scheduled cash dividend payout date.',
+              estimatedImpactDollar: estAmount,
+              impactLabel: 'Est. Payout',
+            ),
+          );
+        }
+      }
     }
 
     // 2. Earnings blackouts
@@ -367,6 +402,100 @@ class CatalystCalendarService {
       );
     }
 
+    // 5. Futures contract expirations / First Notice Dates
+    final seenFuturesKeys = <String>{};
+    for (final rawPos in futuresPositions) {
+      if (rawPos is! Map) continue;
+      final contract = rawPos['contract'];
+      final product = rawPos['product'];
+      final contractMap = contract is Map ? contract : const {};
+      final productMap = product is Map ? product : const {};
+      final rawSymbol = (contractMap['displaySymbol'] ??
+              productMap['displaySymbol'] ??
+              contractMap['symbol'] ??
+              contractMap['rootSymbol'] ??
+              productMap['symbol'] ??
+              rawPos['contractId'] ??
+              '')
+          .toString()
+          .trim();
+      final symbol = rawSymbol.isEmpty ? 'FUTURES' : rawSymbol.toUpperCase();
+      final notional = rawPos['notionalValue'] != null
+          ? double.tryParse(rawPos['notionalValue'].toString())?.abs()
+          : null;
+
+      void addFuturesDate(dynamic rawDate, String label, String keySuffix) {
+        if (rawDate == null) return;
+        final parsed = DateTime.tryParse(rawDate.toString());
+        if (parsed == null) return;
+        final fDay = _dateOnly(parsed);
+        final daysUntil = fDay.difference(today).inDays;
+        if (daysUntil < 0 || daysUntil > horizonDays) return;
+        final key = '${symbol}_${keySuffix}_${fDay.toIso8601String()}';
+        if (!seenFuturesKeys.add(key)) return;
+        events.add(
+          CatalystCalendarEvent(
+            id: 'fut_$key',
+            symbol: symbol,
+            kind: CatalystEventKind.futuresExpiration,
+            severity: daysUntil <= 3
+                ? CatalystSeverity.critical
+                : (daysUntil <= 10
+                    ? CatalystSeverity.warning
+                    : CatalystSeverity.info),
+            date: fDay,
+            daysUntil: daysUntil,
+            title: '$symbol $label (${daysUntil}d)',
+            subtitle: 'Review futures roll timing and margin utilization.',
+            estimatedImpactDollar: notional,
+            impactLabel: 'Notional',
+          ),
+        );
+      }
+
+      addFuturesDate(
+        contractMap['firstNoticeDate'] ?? contractMap['first_notice_date'],
+        'First Notice',
+        'fnd',
+      );
+      addFuturesDate(
+        contractMap['expiration'] ??
+            contractMap['expirationDate'] ??
+            contractMap['expiration_date'] ??
+            contractMap['lastTradeDate'] ??
+            contractMap['last_trade_date'],
+        'Expiration',
+        'exp',
+      );
+    }
+
+    // 6. Tier-1 US Macro Catalysts (CPI, PCE, FOMC, NFP, Triple Witching OPEX)
+    if (includeMacroCatalysts) {
+      final macroEvents = MacroEventBlackoutService.generateUpcomingCatalysts(
+        now: effectiveNow,
+        horizonDays: horizonDays,
+      );
+      for (final m in macroEvents) {
+        final mDay = _dateOnly(m.scheduledAtUtc.toLocal());
+        final daysUntil = mDay.difference(today).inDays;
+        if (daysUntil < 0 || daysUntil > horizonDays) continue;
+        events.add(
+          CatalystCalendarEvent(
+            id: 'macro_${m.type.code}_${mDay.toIso8601String()}',
+            symbol: m.type.code.toUpperCase(),
+            kind: CatalystEventKind.macroCatalyst,
+            severity: daysUntil <= 1
+                ? CatalystSeverity.warning
+                : CatalystSeverity.info,
+            date: mDay,
+            daysUntil: daysUntil,
+            title: m.label,
+            subtitle: '${m.easternTimeLabel} · ${m.source}',
+          ),
+        );
+      }
+    }
+
     events.sort((a, b) {
       final dateCmp = a.date.compareTo(b.date);
       if (dateCmp != 0) return dateCmp;
@@ -384,11 +513,19 @@ class CatalystCalendarService {
     CatalystEventKind? kindFilter,
   ) {
     if (kindFilter == null) return events;
+    if (kindFilter == CatalystEventKind.exDividend) {
+      return events
+          .where((e) =>
+              e.kind == CatalystEventKind.exDividend ||
+              e.kind == CatalystEventKind.dividendPayable)
+          .toList();
+    }
     if (kindFilter == CatalystEventKind.shortOptionAssignment) {
       return events
           .where((e) =>
               e.kind == CatalystEventKind.shortOptionAssignment ||
-              e.kind == CatalystEventKind.pinCliff)
+              e.kind == CatalystEventKind.pinCliff ||
+              e.kind == CatalystEventKind.futuresExpiration)
           .toList();
     }
     return events.where((e) => e.kind == kindFilter).toList();

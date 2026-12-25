@@ -163,6 +163,8 @@ class _CatalystCalendarWidgetState extends State<CatalystCalendarWidget> {
                   'Assignment',
                   CatalystEventKind.shortOptionAssignment,
                 ),
+                const SizedBox(width: 8),
+                _filterChip(context, 'Macro', CatalystEventKind.macroCatalyst),
                 if (widget.allExpirationEvents != null) ...[
                   const SizedBox(width: 8),
                   FilterChip(
@@ -531,12 +533,18 @@ class _CatalystEventCard extends StatelessWidget {
     switch (event.kind) {
       case CatalystEventKind.exDividend:
         return Icons.payments_outlined;
+      case CatalystEventKind.dividendPayable:
+        return Icons.account_balance_wallet_outlined;
       case CatalystEventKind.earningsBlackout:
         return Icons.event_busy_outlined;
       case CatalystEventKind.shortOptionAssignment:
         return Icons.assignment_late_outlined;
       case CatalystEventKind.pinCliff:
         return Icons.warning_amber_rounded;
+      case CatalystEventKind.futuresExpiration:
+        return Icons.candlestick_chart_outlined;
+      case CatalystEventKind.macroCatalyst:
+        return Icons.public_outlined;
     }
   }
 

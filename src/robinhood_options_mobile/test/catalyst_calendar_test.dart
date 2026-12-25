@@ -211,6 +211,74 @@ void main() {
         isNot(contains('83.50')),
       );
     });
+
+    test(
+        'includes futures expiration, dividend payable date, and macro catalysts',
+        () {
+      final timeline = CatalystCalendarService.buildTimeline(
+        now: now,
+        horizonDays: 45,
+        dividendEvents: [
+          DividendPaymentEvent(
+            symbol: 'O',
+            exDividendDate: DateTime(2026, 12, 28),
+            payableDate: DateTime(2027, 1, 15),
+            rate: 0.26,
+            sharesHeld: 50,
+          ),
+        ],
+        futuresPositions: [
+          {
+            'contractId': 'fut_1',
+            'notionalValue': '25000.00',
+            'contract': {
+              'displaySymbol': '/MNGH27',
+              'firstNoticeDate': '2027-01-10',
+              'expiration': '2027-01-20',
+            },
+          },
+        ],
+        includeMacroCatalysts: true,
+      );
+
+      expect(
+        timeline.any((e) =>
+            e.kind == CatalystEventKind.dividendPayable && e.symbol == 'O'),
+        true,
+      );
+      expect(
+        timeline.any((e) =>
+            e.kind == CatalystEventKind.futuresExpiration &&
+            e.title.contains('First Notice')),
+        true,
+      );
+      expect(
+        timeline.any((e) =>
+            e.kind == CatalystEventKind.futuresExpiration &&
+            e.title.contains('Expiration')),
+        true,
+      );
+      expect(
+        timeline.any((e) => e.kind == CatalystEventKind.macroCatalyst),
+        true,
+      );
+
+      final exDivAndPay = CatalystCalendarService.filterByKind(
+        timeline,
+        CatalystEventKind.exDividend,
+      );
+      expect(exDivAndPay.length, 2);
+      final assignmentsAndFutures = CatalystCalendarService.filterByKind(
+        timeline,
+        CatalystEventKind.shortOptionAssignment,
+      );
+      expect(assignmentsAndFutures.length, 2);
+      final macros = CatalystCalendarService.filterByKind(
+        timeline,
+        CatalystEventKind.macroCatalyst,
+      );
+      expect(macros, isNotEmpty);
+    });
   });
 
   group('CatalystCalendarWidget', () {

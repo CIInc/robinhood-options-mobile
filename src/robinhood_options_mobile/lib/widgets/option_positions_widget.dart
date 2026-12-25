@@ -17,6 +17,7 @@ import 'package:robinhood_options_mobile/extensions.dart';
 import 'package:robinhood_options_mobile/model/account_store.dart';
 import 'package:robinhood_options_mobile/model/dividend_payment_event.dart';
 import 'package:robinhood_options_mobile/model/dividend_store.dart';
+import 'package:robinhood_options_mobile/model/futures_position_store.dart';
 import 'package:robinhood_options_mobile/model/instrument_position_store.dart';
 import 'package:robinhood_options_mobile/model/option_aggregate_position.dart';
 import 'package:robinhood_options_mobile/model/brokerage_user.dart';
@@ -625,22 +626,33 @@ class _OptionPositionsWidgetState extends State<OptionPositionsWidget> {
                                         }
                                       }
                                     }
+                                    final futuresStore =
+                                        Provider.of<FuturesPositionStore?>(
+                                            context,
+                                            listen: false);
+                                    final futuresPositions =
+                                        futuresStore?.items.toList() ??
+                                            const [];
                                     final events =
                                         CatalystCalendarService.buildTimeline(
                                       dividendEvents: dividendEvents,
                                       optionPositions:
                                           widget.filteredOptionPositions,
+                                      futuresPositions: futuresPositions,
                                       rawEarningsBySymbol: rawEarningsBySymbol,
+                                      includeMacroCatalysts: true,
                                     );
                                     final allExpirationEvents =
                                         CatalystCalendarService.buildTimeline(
                                       dividendEvents: dividendEvents,
                                       optionPositions:
                                           widget.filteredOptionPositions,
+                                      futuresPositions: futuresPositions,
                                       rawEarningsBySymbol: rawEarningsBySymbol,
                                       horizonDays: 365,
                                       shortOptionMaxDte: 365,
                                       includeLongOptions: true,
+                                      includeMacroCatalysts: true,
                                     );
                                     Navigator.of(context).push(
                                       MaterialPageRoute(
