@@ -1851,9 +1851,15 @@ class _OptionPositionsWidgetState extends State<OptionPositionsWidget> {
                       const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 ),
                 icon: const Icon(Icons.arrow_forward, size: 16),
-                label: const Text('View Details'),
+                label: Text(
+                  op != null || (group != null && group.length == 1)
+                      ? 'View Contract'
+                      : 'View Contracts',
+                ),
                 onPressed: () {
-                  if (op != null) {
+                  final OptionAggregatePosition? singleOp = op ??
+                      (group != null && group.length == 1 ? group.first : null);
+                  if (singleOp != null && singleOp.optionInstrument != null) {
                     _handleNavigation(context, () {
                       Navigator.push(
                         context,
@@ -1861,8 +1867,8 @@ class _OptionPositionsWidgetState extends State<OptionPositionsWidget> {
                           builder: (context) => OptionInstrumentWidget(
                             widget.brokerageUser,
                             widget.service,
-                            op.optionInstrument!,
-                            optionPosition: op,
+                            singleOp.optionInstrument!,
+                            optionPosition: singleOp,
                             analytics: widget.analytics,
                             observer: widget.observer,
                             generativeService: widget.generativeService,
@@ -1873,33 +1879,90 @@ class _OptionPositionsWidgetState extends State<OptionPositionsWidget> {
                       );
                     });
                   } else if (group != null && group.isNotEmpty) {
-                    final targetOp = group.first;
-                    if (targetOp.instrumentObj != null) {
-                      _handleNavigation(context, () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (context) => InstrumentWidget(
-                              widget.brokerageUser,
-                              widget.service,
-                              targetOp.instrumentObj!,
-                              heroTag:
-                                  'logo_${targetOp.symbol}${targetOp.instrumentObj!.id}',
-                              analytics: widget.analytics,
-                              observer: widget.observer,
-                              generativeService: widget.generativeService,
-                              user: widget.user,
-                              userDocRef: widget.userDocRef,
-                            ),
+                    _handleNavigation(context, () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => OptionPositionsPageWidget(
+                            widget.brokerageUser,
+                            widget.service,
+                            group,
+                            analytics: widget.analytics,
+                            observer: widget.observer,
+                            generativeService: widget.generativeService,
+                            user: widget.user,
+                            userDocRef: widget.userDocRef,
+                            disableNavigation: widget.disableNavigation,
                           ),
-                        );
-                      });
-                    }
+                        ),
+                      );
+                    });
                   }
                 },
               ),
             ],
           ),
+          if (op == null && group != null && group.length > 1) ...[
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: group.map((contract) {
+                final leg = contract.legs.isNotEmpty
+                    ? contract.legs.first
+                    : null;
+                final strike = contract.optionInstrument?.strikePrice ??
+                    leg?.strikePrice;
+                final type = (contract.optionInstrument?.type ??
+                        leg?.optionType ??
+                        '')
+                    .toUpperCase();
+                final exp = contract.optionInstrument?.expirationDate ??
+                    leg?.expirationDate;
+                final typeShort = type.isNotEmpty ? type.substring(0, 1) : '';
+                final strikeText = strike != null
+                    ? '\$${formatCompactNumber.format(strike)}$typeShort'
+                    : (contract.strategy.isNotEmpty
+                        ? contract.strategy
+                        : 'Contract');
+                final expText =
+                    exp != null ? ' ${exp.month}/${exp.day}' : '';
+                return ActionChip(
+                  visualDensity: VisualDensity.compact,
+                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  avatar: const Icon(Icons.chevron_right, size: 14),
+                  label: Text(
+                    '$strikeText$expText',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  onPressed: contract.optionInstrument == null
+                      ? null
+                      : () {
+                          _handleNavigation(context, () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (context) => OptionInstrumentWidget(
+                                  widget.brokerageUser,
+                                  widget.service,
+                                  contract.optionInstrument!,
+                                  optionPosition: contract,
+                                  analytics: widget.analytics,
+                                  observer: widget.observer,
+                                  generativeService: widget.generativeService,
+                                  user: widget.user,
+                                  userDocRef: widget.userDocRef,
+                                ),
+                              ),
+                            );
+                          });
+                        },
+                );
+              }).toList(),
+            ),
+          ],
         ],
       ),
     );
