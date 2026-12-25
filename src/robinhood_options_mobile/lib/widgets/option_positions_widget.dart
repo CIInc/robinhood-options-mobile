@@ -599,33 +599,35 @@ class _OptionPositionsWidgetState extends State<OptionPositionsWidget> {
                   ),
                 ),
               ),
-              Card(
-                margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                elevation: 0,
-                color: Theme.of(context)
-                    .colorScheme
-                    .surfaceContainerHighest
-                    .withValues(alpha: 0.25),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
-                  side: BorderSide(
-                    color: Theme.of(context)
-                        .colorScheme
-                        .outlineVariant
-                        .withValues(alpha: 0.4),
+              if (widget.filteredOptionPositions.length > 1)
+                Card(
+                  margin:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  elevation: 0,
+                  color: Theme.of(context)
+                      .colorScheme
+                      .surfaceContainerHighest
+                      .withValues(alpha: 0.25),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                    side: BorderSide(
+                      color: Theme.of(context)
+                          .colorScheme
+                          .outlineVariant
+                          .withValues(alpha: 0.4),
+                    ),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 12.0),
+                    child: _buildDetailScrollRow(
+                      widget.filteredOptionPositions,
+                      greeks,
+                      summaryValueFontSize,
+                      summaryLabelFontSize,
+                      iconSize: 27.0,
+                    ),
                   ),
                 ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 12.0),
-                  child: _buildDetailScrollRow(
-                    widget.filteredOptionPositions,
-                    greeks,
-                    summaryValueFontSize,
-                    summaryLabelFontSize,
-                    iconSize: 27.0,
-                  ),
-                ),
-              ),
             ]
                 //)
                 )),

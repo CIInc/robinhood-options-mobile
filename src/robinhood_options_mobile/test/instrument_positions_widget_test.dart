@@ -200,6 +200,7 @@ void main() {
           ..showPositionDetails = false;
     final positions = [
       _position('aapl-id', 'AAPL', 'Apple', 10.0, 150.0, 175.0),
+      _position('msft-id', 'MSFT', 'Microsoft', 5.0, 300.0, 320.0),
     ];
 
     await tester.pumpWidget(_app(brokerageUser, positions));
@@ -215,6 +216,29 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(brokerageUser.displayValue, DisplayValue.totalReturn);
+  });
+
+  testWidgets('hides top aggregate detail bar when only one position exists',
+      (tester) async {
+    tester.view.physicalSize = const Size(1200, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    final brokerageUser =
+        BrokerageUser(BrokerageSource.demo, 'test-user', null, null)
+          ..displayValue = DisplayValue.marketValue
+          ..showPositionDetails = false;
+    final positions = [
+      _position('aapl-id', 'AAPL', 'Apple', 10.0, 150.0, 175.0),
+    ];
+
+    await tester.pumpWidget(_app(brokerageUser, positions));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Total Return'), findsNothing);
   });
 
   testWidgets(
