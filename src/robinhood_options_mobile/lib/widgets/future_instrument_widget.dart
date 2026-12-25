@@ -24,6 +24,7 @@ import 'package:robinhood_options_mobile/services/ibrokerage_service.dart';
 import 'package:robinhood_options_mobile/services/live_activity_service.dart';
 import 'package:robinhood_options_mobile/widgets/animated_price_text.dart';
 import 'package:robinhood_options_mobile/widgets/asset_detail_sliver_app_bar.dart';
+import 'package:robinhood_options_mobile/widgets/auto_trade_status_badge_widget.dart';
 import 'package:robinhood_options_mobile/widgets/chart_time_series_widget.dart';
 import 'package:robinhood_options_mobile/widgets/disclaimer_widget.dart';
 import 'package:robinhood_options_mobile/widgets/futures_live_activity_sheet.dart';
@@ -442,40 +443,60 @@ class _FutureInstrumentWidgetState extends State<FutureInstrumentWidget> {
                     );
                   },
                 ),
-                IconButton(
-                  icon: () {
-                    try {
-                      final user = auth.currentUser;
-                      if (user != null) {
-                        return (widget.brokerageUser.source ==
-                                    BrokerageSource.demo ||
-                                user.photoURL == null)
-                            ? const Icon(Icons.account_circle)
-                            : CircleAvatar(
-                                maxRadius: 12,
-                                backgroundImage: CachedNetworkImageProvider(
-                                  user.photoURL!,
-                                ),
-                              );
-                      }
-                    } catch (_) {}
-                    return const Icon(Icons.account_circle_outlined);
-                  }(),
-                  onPressed: () async {
-                    final response = await showProfile(
-                      context,
-                      auth,
-                      _firestoreService ??= FirestoreService(),
-                      widget.analytics,
-                      widget.observer,
-                      widget.brokerageUser,
-                      widget.service,
-                    );
-                    if (response != null && mounted) {
-                      setState(() {});
+                () {
+                  try {
+                    final firebaseUser = auth.currentUser;
+                    if (firebaseUser != null) {
+                      final avatar = (widget.brokerageUser.source ==
+                                  BrokerageSource.demo ||
+                              firebaseUser.photoURL == null)
+                          ? const Icon(Icons.account_circle)
+                          : CircleAvatar(
+                              maxRadius: 12,
+                              backgroundImage: CachedNetworkImageProvider(
+                                firebaseUser.photoURL!,
+                              ),
+                            );
+                      return AutoTradeStatusBadgeWidget(
+                        user: widget.user,
+                        userDocRef: widget.userDocRef,
+                        service: widget.service,
+                        userAvatar: avatar,
+                        onProfileTap: () async {
+                          final response = await showProfile(
+                            context,
+                            auth,
+                            _firestoreService ??= FirestoreService(),
+                            widget.analytics,
+                            widget.observer,
+                            widget.brokerageUser,
+                            widget.service,
+                          );
+                          if (response != null && mounted) {
+                            setState(() {});
+                          }
+                        },
+                      );
                     }
-                  },
-                ),
+                  } catch (_) {}
+                  return IconButton(
+                    icon: const Icon(Icons.account_circle_outlined),
+                    onPressed: () async {
+                      final response = await showProfile(
+                        context,
+                        auth,
+                        _firestoreService ??= FirestoreService(),
+                        widget.analytics,
+                        widget.observer,
+                        widget.brokerageUser,
+                        widget.service,
+                      );
+                      if (response != null && mounted) {
+                        setState(() {});
+                      }
+                    },
+                  );
+                }(),
               ],
             ),
 
