@@ -193,8 +193,14 @@ class HomeWidgetService {
   /// explicitly supply [showBalances].
   static Future<bool> _resolveShowBalances(bool? showBalances) async {
     if (showBalances != null) return showBalances;
-    final prefs = await SharedPreferences.getInstance();
-    return prefs.getBool(_showBalancesPrefKey) ?? true;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return prefs.getBool(_showBalancesPrefKey) ?? true;
+    } catch (e) {
+      debugPrint(
+          'HomeWidgetService: failed to read showBalances preference, masking balances: $e');
+      return false;
+    }
   }
 
   /// Scrubs raw numeric portfolio dollar values from shared widget storage
