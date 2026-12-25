@@ -29,7 +29,7 @@ Optional parameters passed as text or key-value pairs:
 - `budget_profile`: `eco` (default), `balanced`, or `max` — follows the same vendor-neutral tiering and hygiene rules as `software-factory`.
 - `focus`: Optional flow or area to prioritize (e.g., `"options"`, `"portfolio"`, `"action center"`, `"search"`, `"signals"`, `"investors"`, `"history"`, `"dark mode"`, `"automated trading"`).
 - `spec`: Optional doc path(s) (e.g., `docs/agentic-trading.md`, `docs/advanced-order-types.md`) to build a doc-driven test charter from. When omitted, maps `focus` (or the least-recently-tested doc under `docs/`) automatically.
-- `depth`: `visual` (default — fast screen/layout sweep), `workflow` (doc-driven functional & persistence testing in Demo/Paper, including `hot_restart` round-trip checks), or `full` (combines `visual` + `workflow` + `theme=both` + `viewport=compact`).
+- `depth`: `visual` (default — screen/layout sweep plus at least 1 sub-route drill-in from `coverage.md`), `workflow` (doc-driven functional, adversarial & persistence testing in Demo/Paper, including `hot_restart` round-trip checks), or `full` (combines `visual` + `workflow` + `theme=both` + `viewport=compact`).
 - `theme`: `current` (default), `light`, `dark`, or `both` — when `both`, re-checks key screens in light and dark mode to catch contrast defects.
 - `viewport`: `device` (default) or `compact` — when `compact`, also verifies narrow (`320px`) layout safety via widget tests or constraint checks.
 - `recheck_closed`: `false` (default) or `true` — when `true`, includes flows tied to recently closed bug issues to catch regressions.
@@ -79,13 +79,24 @@ Optional parameters passed as text or key-value pairs:
 
 ### Stage 2: Doc-Driven Test Charter & Exploratory E2E Crawl
 
-#### 2A. Doc-Driven Test Charter (when `depth=workflow`, `depth=full`, or `spec` is provided)
+#### 2A. Doc-Driven Test Charter & Adversarial Probes (always run when `depth=workflow`, `depth=full`, or `spec` is provided; sample at least 2 probes even in `depth=visual`)
 1. **Load matching feature specs narrowly:** Read the relevant `docs/*.md` file(s) matching `spec` or `focus` (e.g., `docs/agentic-trading.md`, `docs/agentic-risk-copilot.md`, `docs/advanced-order-types.md`, `docs/backtesting.md`, `docs/combo-orders.md`, `docs/copy-trading.md`, `docs/custom-alerts.md`, `docs/gamma-exposure-analysis.md`, `docs/feature-access-and-beta-gating.md`), plus the relevant core invariants in `AGENTS.md`.
-2. **Write 5–10 testable functional assertions** before navigating the simulator (e.g., *"Toggling a safe setting persists across `hot_restart`," "Stopping auto-trading updates `AutoTradeStatusBadgeWidget`," "Approvals History totals format `$1,000+` with commas," "Balance masking hides dialog totals too"*).
+2. **Write 5–10 testable functional & adversarial assertions** before navigating the simulator — don't stop at happy-path rendering checks. Include at least one probe from each applicable category:
+   - **Financial math & data consistency:** Short vs. long P&L sign, `%` return against absolute basis, summary totals vs. underlying rows, and displayed quote vs. indicator/strike ranges.
+   - **State, cache & privacy isolation:** Switching accounts (`demo` ↔ `paper`) or symbols clears stale state; cached quotes/positions match the requested symbol; `showBalances=false` masks hero totals, charts, rows, **and** confirmation dialogs/sheets.
+   - **Persistence & recovery:** Toggling a safe setting persists across tab switches and `hot_restart` (no stale overwrites); canceling/backing out of a modal leaves state unchanged.
+   - **Boundary, invalid input & idempotency:** Test `0`/`1`/negative/empty/invalid form inputs, rapid double-taps on safe non-live actions, and missing/null fixture states (`Approvals History` totals format `$1,000+` with commas, neutral colors at `0`, etc.).
 3. **Entry-point reality check:** Never assume a screen is blocked/Pro-gated solely from a banner on another tab (such as the `PREVIEW` banner on `Signals`). Always tap the real entry widget (e.g., `AutoTradeStatusBadgeWidget` for **Automated Trading**) before concluding a screen is unreachable live.
 4. **Rotate coverage across runs:** Read [coverage.md](coverage.md) first to reuse known entry points/gotchas and pick the least-recently-tested spec/gap matching `focus` (or the next untested spec when no `focus`/`spec` is given). Update `coverage.md` once per session (or inside a `pr_strategy=batched` PR — skip it inside concurrent `per_bug` PRs to avoid merge conflicts).
 
-#### 2B. Exploratory E2E Crawl & Stateful Workflow Testing
+#### 2B. Minimum Crawl Depth (Anti-Early-Exit Gate)
+- **Never stop at the first defect found on the 5 top-level bottom tabs** (even under `max_fixes=1` or `budget_profile=eco`).
+- Before moving to Stage 3, always:
+  1. Drill at least **2 navigation levels deep** into at least **one untested or least-recently-tested area** from `coverage.md` (e.g., list → detail → modal/sheet/form, not just the tab root).
+  2. Exercise at least **1 stateful interaction** in Demo/Paper mode (filter/sort/tab toggle, form validation, `showBalances` masking toggle, or `hot_restart` persistence check).
+  3. Only then collect, deduplicate, and rank all findings together.
+
+#### 2C. Exploratory E2E Crawl & Stateful Workflow Testing
 Systematically navigate core user flows (prioritizing `focus` and the Stage 2A test charter when provided), calling `get_runtime_errors` after every transition and capturing full-screen screenshots with `xcrun simctl io <udid> screenshot <scratch_path>` (inspected via `read_file`):
 - **Portfolio Home:** chart, drag-range/`Why it moved?`, balance-mask eye toggle (`••••`), Action Center cards (check number formatting & wrapping), Today's Movers.
 - **Options:** Options list & bar chart (check for `$0.00` synthetic values, tick-label overlaps, pluralization), Pin-Cliff Radar banner, tap into position detail (`OptionInstrumentWidget`), expanded/collapsed app bar scale & hierarchy, top action bar legibility, Greeks, Defense Playbook + `SpreadPayoffChartWidget` (`Now | Exp` toggle & slider).
@@ -121,11 +132,11 @@ Log each finding with: severity, exact route/flow, reproduction steps, runtime e
    gh pr list --state open --json number,title,files
    ```
    Skip any **new** finding that matches an open issue (already tracked) or whose target file(s) are already being edited in an open PR. Keep open `bug-finder:backlog` issues available as fallback candidates (unless their target files collide with an open PR).
-3. **Rank every candidate by priority** using severity first, then user visibility and blast radius:
+3. **Rank every candidate by priority** using severity first, then user visibility and blast radius (when two findings share the same priority band, prefer root-cause **functional, state, financial-math, or safety-invariant** defects over isolated cosmetic polish):
    1. **P1 — Crash / Runtime Exception:** Red `ErrorWidget`, `setState during build`, null-check crash
-   2. **P2 — Broken Flow:** Dead tap target, broken navigation, order/sheet failure
+   2. **P2 — Broken Flow / Logic / Safety Defect:** Dead tap target, broken navigation, order/sheet failure, wrong financial math/sign, stale state overwrite, or balance-masking/gating leak
    3. **P3 — Layout / Readability:** `RenderFlex` overflow, clipped/truncated text, raw enum labels
-   4. **P4 — Data / Fixture Defect:** `$0.00` synthetic values, stale Demo dates leaving default filters empty
+   4. **P4 — Data / Fixture Defect:** `$0.00` synthetic values, wrong symbol/cached quote fallback, stale Demo dates leaving default filters empty
    5. **P5 — Visual / A11y Polish:** Contrast nudge, missing thousand separators, pluralization, duplicate labels, `Semantics`
 4. **Present a ranked Priority Table** before acting (so the user can inspect the full batch at a glance):
 
@@ -232,10 +243,10 @@ Log each finding with: severity, exact route/flow, reproduction steps, runtime e
 
 To run `bug-finder` periodically while staying budget-conscious, create an Antigravity scheduled automation (via `/automation`) with:
 - **Recommended schedule:** Nightly or 2–3×/week off-peak (e.g., `0 3 * * 1,3,5` — Mon/Wed/Fri at 3:00 AM local time).
-- **Recommended prompt:**
+- **Recommended prompt (deeper coverage):**
   ```text
-  /bug-finder mode=autonomous auto_pr=true max_fixes=1 budget_profile=eco
+  /bug-finder mode=autonomous auto_pr=true depth=workflow account=both max_fixes=1 budget_profile=eco
   ```
-  *(To require multiple fixes per run, add `min_fixes=3 max_fixes=3`.)*
+  *(Use `depth=full theme=both viewport=compact` for broader sweeps, or add `min_fixes=3 max_fixes=3` to require multiple fixes per run.)*
 - **Prerequisites:** Keep an iOS Simulator runtime available (a booted simulator with RealizeAlpha running in debug/driver mode is preferred for faster runs). If no simulator or connected app is running when the schedule fires, the skill will boot an available iOS Simulator and start its own debug build.
 - **Human gate:** Never auto-merge bug-finder PRs; review the highlighted before/after screenshots and merge manually.
