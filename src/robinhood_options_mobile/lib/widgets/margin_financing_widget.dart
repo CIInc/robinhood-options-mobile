@@ -239,7 +239,7 @@ class _MarginFinancingWidgetState extends State<MarginFinancingWidget>
         ? 'Active Margin Deficit: ${summary.formattedTotalDeficit}'
         : 'Good Standing - No Active Margin Calls';
     final subtitle = hasActive
-        ? 'You have ${summary.openCallsCount} active margin deficit demand(s). Immediate deposit or liquidation is required to meet maintenance requirements.'
+        ? 'You have ${summary.openCallsCount} active margin deficit ${summary.openCallsCount == 1 ? 'demand' : 'demands'}. Immediate deposit or liquidation is required to meet maintenance requirements.'
         : 'Your account satisfies all FINRA and house maintenance margin requirements. No deficit demands are outstanding.';
 
     return Card(
