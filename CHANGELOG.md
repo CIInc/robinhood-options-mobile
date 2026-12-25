@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- **Futures Live Activities, Optional Trailing Stops & Sub-View Parity ([docs](docs/futures.md), [docs](docs/ios-live-activities-and-dynamic-island.md)):** Added `LiveActivitySessionKind.futuresPosition`, `OptionLiveActivitySession.fromFuturesPosition` / `copyWithUpdatedFuturesPosition`, `LiveActivityService.startFuturesPositionActivity` / `updateFuturesPositionActivity`, `FuturesLiveActivitySheet`, and native `FUTURES` / `"No stop loss"` states in `PortfolioWidgetLiveActivity.swift`; made trailing stop loss optional with **`Off` (`0.0%`, monitor-only)** as the default across both futures and option Live Activity sheets/models/services; aligned `FutureInstrumentWidget` with `OptionInstrumentWidget` (`AssetDetailSliverAppBar`, `CollapsedAssetHeader`, `LONG`/`SHORT` & `0DTE`/`DTE` badges, `1D`–`1Y` chart timeframe chips, styled cards, balance masking, `sensors` Live Activity button, 15s live quote refresh when `refreshEnabled` is `true`, lazy `FirestoreService` & guarded `auth.currentUser`); aligned `FuturesPositionsPageWidget` (`MoreMenuBottomSheet` with `showFuturesSettings`, pull-to-refresh, Demo avatar guard, empty state, `DisclaimerWidget`); aligned `FuturesPositionsWidget` (`AccountStore.showBalances` masking, reactive `sensors` badge, long-press menu, `Notional Risk` donut card matching `AllocationWidget` with inline cleaned labels, center summary readout, and interactive legend chips, `showPositionDetails` row toggle); and added unit/widget tests (`test/futures_live_activity_test.dart`, `test/future_instrument_widget_test.dart`, expanded `test/futures_positions_widget_test.dart` & `test/option_live_activity_sheet_test.dart`).
+
 ## [0.71.13] - 2026-12-25
 
 ### Added

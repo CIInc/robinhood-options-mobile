@@ -86,7 +86,7 @@ class LiveActivityService {
   /// Starts a Live Activity for the specified option position.
   Future<OptionLiveActivitySession?> startOptionPositionActivity(
     OptionAggregatePosition position, {
-    double trailingStopPercent = 10.0,
+    double trailingStopPercent = 0.0,
     double? initialPeakPrice,
   }) async {
     try {
@@ -151,6 +151,82 @@ class LiveActivityService {
       return existingSession;
     } catch (e) {
       debugPrint('LiveActivityService: Unexpected error updating activity: $e');
+      return existingSession;
+    }
+  }
+
+  /// Starts a Live Activity for the specified futures position.
+  Future<OptionLiveActivitySession?> startFuturesPositionActivity(
+    Map<String, dynamic> position, {
+    double trailingStopPercent = 0.0,
+    double? initialPeakPrice,
+  }) async {
+    try {
+      OptionLiveActivitySession session =
+          OptionLiveActivitySession.fromFuturesPosition(
+        position,
+        trailingStopPercent: trailingStopPercent,
+        customInitialPeakPrice: initialPeakPrice,
+      );
+
+      String? activityId;
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
+        final payload = session.toChannelPayload(maskBalances: _balancesMasked);
+        activityId =
+            await _channel.invokeMethod<String>('startLiveActivity', payload);
+      } else {
+        activityId = 'mock_futures_activity_${session.positionId}';
+      }
+
+      if (activityId != null) {
+        session = session.copyWithActivityId(activityId);
+      }
+
+      _activeSessions[session.positionId] = session;
+      _notifyListeners();
+      debugPrint(
+          'LiveActivityService: Started futures activity for ${session.symbol} (ID: $activityId)');
+      return session;
+    } on PlatformException catch (e) {
+      debugPrint(
+          'LiveActivityService: Failed to start futures Live Activity: $e');
+      return null;
+    } catch (e) {
+      debugPrint(
+          'LiveActivityService: Unexpected error starting futures activity: $e');
+      return null;
+    }
+  }
+
+  /// Updates an active futures Live Activity session with refreshed data.
+  Future<OptionLiveActivitySession?> updateFuturesPositionActivity(
+    String positionId,
+    Map<String, dynamic> position,
+  ) async {
+    final existingSession = _activeSessions[positionId];
+    if (existingSession == null) return null;
+
+    try {
+      final updatedSession =
+          existingSession.copyWithUpdatedFuturesPosition(position);
+
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
+        await _channel.invokeMethod<void>(
+          'updateLiveActivity',
+          updatedSession.toChannelPayload(maskBalances: _balancesMasked),
+        );
+      }
+
+      _activeSessions[positionId] = updatedSession;
+      _notifyListeners();
+      return updatedSession;
+    } on PlatformException catch (e) {
+      debugPrint(
+          'LiveActivityService: Failed to update futures Live Activity: $e');
+      return existingSession;
+    } catch (e) {
+      debugPrint(
+          'LiveActivityService: Unexpected error updating futures activity: $e');
       return existingSession;
     }
   }

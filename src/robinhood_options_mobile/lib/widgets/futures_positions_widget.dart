@@ -6,13 +6,19 @@ import 'package:provider/provider.dart';
 import 'package:community_charts_flutter/community_charts_flutter.dart'
     as charts;
 import 'package:robinhood_options_mobile/constants.dart';
+import 'package:robinhood_options_mobile/enums.dart';
+import 'package:robinhood_options_mobile/model/account_store.dart';
 import 'package:robinhood_options_mobile/model/brokerage_user.dart';
 import 'package:robinhood_options_mobile/model/futures_position_store.dart';
+import 'package:robinhood_options_mobile/model/live_activity_models.dart';
 import 'package:robinhood_options_mobile/model/user.dart';
 import 'package:robinhood_options_mobile/services/generative_service.dart';
 import 'package:robinhood_options_mobile/services/ibrokerage_service.dart';
+import 'package:robinhood_options_mobile/services/live_activity_service.dart';
 import 'package:robinhood_options_mobile/widgets/chart_bar_widget.dart';
 import 'package:robinhood_options_mobile/widgets/future_instrument_widget.dart';
+import 'package:robinhood_options_mobile/widgets/futures_live_activity_sheet.dart';
+import 'package:robinhood_options_mobile/widgets/futures_order_entry_sheet.dart';
 import 'package:robinhood_options_mobile/widgets/futures_positions_page_widget.dart';
 import 'package:robinhood_options_mobile/widgets/chart_pie_widget.dart' as pie;
 import 'package:robinhood_options_mobile/widgets/pnl_badge.dart';
@@ -45,12 +51,14 @@ class FuturesPositionsWidget extends StatefulWidget {
     required this.userDocRef,
     this.showList = false,
     this.showGroupHeader = true,
+    this.showEmptyState = false,
     this.disableNavigation = false,
     this.chartRowLimit,
   });
 
   final bool showList;
   final bool showGroupHeader;
+  final bool showEmptyState;
   final bool disableNavigation;
   final int? chartRowLimit;
   final FirebaseAnalytics analytics;
@@ -70,8 +78,25 @@ class _FuturesPositionsWidgetState extends State<FuturesPositionsWidget> {
   late FuturesPositionStore store;
   final SynchronizedScrollControllerGroup _scrollGroup =
       SynchronizedScrollControllerGroup();
+  final ValueNotifier<pie.PieChartData?> _selectedPieDatumNotifier =
+      ValueNotifier<pie.PieChartData?>(null);
+  bool _pieHasAnimated = false;
   _FuturesChartMeasure _chartMeasure = _FuturesChartMeasure.openPnl;
   bool _sortDescending = true;
+
+  @override
+  void dispose() {
+    _selectedPieDatumNotifier.dispose();
+    super.dispose();
+  }
+
+  bool _shouldShowBalances(BuildContext context) {
+    try {
+      return Provider.of<AccountStore>(context).showBalances;
+    } catch (_) {
+      return true;
+    }
+  }
 
   void _showAggregateTradeDisabled(BuildContext context) {
     ScaffoldMessenger.of(context)
@@ -247,10 +272,52 @@ class _FuturesPositionsWidgetState extends State<FuturesPositionsWidget> {
         value: store,
         child: Consumer<FuturesPositionStore>(
             builder: (context, localStore, child) {
-          var items = localStore.items;
+          final showBalances = _shouldShowBalances(context);
+          final mask = OptionLiveActivitySession.maskedPlaceholder;
+          final items = localStore.items;
           if (items.isEmpty) {
-            return const SliverToBoxAdapter(child: SizedBox.shrink());
+            if (!widget.showEmptyState) {
+              return const SliverToBoxAdapter(child: SizedBox.shrink());
+            }
+            return SliverFillRemaining(
+              hasScrollBody: false,
+              child: Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24.0),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.candlestick_chart_outlined,
+                        size: 48,
+                        color: Theme.of(context).colorScheme.outline,
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        'No futures positions',
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Open futures contracts will appear here.',
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .onSurfaceVariant,
+                            ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
           }
+          final sortedItems = List<dynamic>.from(items)
+            ..sort((a, b) {
+              final va = _positionChartValue(a);
+              final vb = _positionChartValue(b);
+              return _sortDescending ? vb.compareTo(va) : va.compareTo(vb);
+            });
           final contracts = items.fold<double>(0, (total, position) {
             if (position is! Map) {
               return total;
@@ -288,7 +355,9 @@ class _FuturesPositionsWidgetState extends State<FuturesPositionsWidget> {
               .map((entry) => {
                     'domain': entry.key,
                     'measure': entry.value,
-                    'label': compactCurrency.format(entry.value),
+                    'label': showBalances
+                        ? compactCurrency.format(entry.value)
+                        : '••••',
                   })
               .toList();
           final chartSeries = <charts.Series<dynamic, String>>[
@@ -334,9 +403,11 @@ class _FuturesPositionsWidgetState extends State<FuturesPositionsWidget> {
               cornerStrategy: const charts.ConstCornerStrategy(10),
             ),
             primaryMeasureAxis: charts.NumericAxisSpec(
-              renderSpec: charts.GridlineRendererSpec(
-                labelStyle: charts.TextStyleSpec(color: axisLabelColor),
-              ),
+              renderSpec: showBalances
+                  ? charts.GridlineRendererSpec(
+                      labelStyle: charts.TextStyleSpec(color: axisLabelColor),
+                    )
+                  : const charts.NoneRenderSpec(),
               tickFormatterSpec:
                   charts.BasicNumericTickFormatterSpec.fromNumberFormat(
                 compactCurrency,
@@ -441,18 +512,30 @@ class _FuturesPositionsWidgetState extends State<FuturesPositionsWidget> {
                                 child: Padding(
                                   padding: const EdgeInsets.fromLTRB(
                                       8.0, 8.0, 0.0, 8.0),
-                                  child: AnimatedPriceText(
-                                    price: localStore.totalOpenPnl,
-                                    format: formatCurrency,
-                                    style: TextStyle(
-                                      fontSize: assetValueFontSize,
-                                      fontWeight: FontWeight.w600,
-                                      color: Theme.of(context)
-                                          .colorScheme
-                                          .onSurface,
-                                    ),
-                                    textAlign: TextAlign.right,
-                                  ),
+                                  child: showBalances
+                                      ? AnimatedPriceText(
+                                          price: localStore.totalOpenPnl,
+                                          format: formatCurrency,
+                                          style: TextStyle(
+                                            fontSize: assetValueFontSize,
+                                            fontWeight: FontWeight.w600,
+                                            color: Theme.of(context)
+                                                .colorScheme
+                                                .onSurface,
+                                          ),
+                                          textAlign: TextAlign.right,
+                                        )
+                                      : Text(
+                                          mask,
+                                          style: TextStyle(
+                                            fontSize: assetValueFontSize,
+                                            fontWeight: FontWeight.w600,
+                                            color: Theme.of(context)
+                                                .colorScheme
+                                                .onSurface,
+                                          ),
+                                          textAlign: TextAlign.right,
+                                        ),
                                 ),
                               ),
                               if (!widget.showList)
@@ -492,28 +575,33 @@ class _FuturesPositionsWidgetState extends State<FuturesPositionsWidget> {
                               'Day P&L',
                               localStore.totalDayPnl,
                               measure: _FuturesChartMeasure.dayPnl,
+                              showBalances: showBalances,
                             ),
                             _buildSummaryMetric(
                               'Open P&L',
                               localStore.totalOpenPnl,
                               measure: _FuturesChartMeasure.openPnl,
+                              showBalances: showBalances,
                             ),
                             _buildSummaryMetric(
                               'Realized',
                               localStore.totalRealizedPnl,
                               measure: _FuturesChartMeasure.realizedPnl,
+                              showBalances: showBalances,
                             ),
                             _buildSummaryMetric(
                               'Notional',
                               grossNotional,
                               measure: _FuturesChartMeasure.notional,
                               neutral: true,
+                              showBalances: showBalances,
                             ),
                             _buildSummaryMetric(
                               'Margin',
                               localStore.totalMarginRequirement,
                               measure: _FuturesChartMeasure.marginRequirement,
                               neutral: true,
+                              showBalances: showBalances,
                             ),
                           ],
                         ),
@@ -534,59 +622,23 @@ class _FuturesPositionsWidgetState extends State<FuturesPositionsWidget> {
                         ],
                       ),
                     if (localStore.notionalDistribution.isNotEmpty &&
-                        widget.showList) ...[
-                      const Padding(
-                        padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
-                        child: Align(
-                          alignment: Alignment.centerLeft,
-                          child: Text(
-                            'Risk Distribution (Notional)',
-                            style: TextStyle(
-                                fontSize: 16, fontWeight: FontWeight.bold),
-                          ),
-                        ),
+                        widget.showList)
+                      _buildDistributionCard(
+                        context,
+                        localStore.notionalDistribution,
+                        grossNotional,
+                        showBalances,
+                        compactCurrency,
+                        items,
                       ),
-                      SizedBox(
-                        height: 200,
-                        child: pie.PieChart(
-                          [
-                            charts.Series<pie.PieChartData, String>(
-                              id: 'Notional',
-                              domainFn: (pie.PieChartData sales, _) =>
-                                  sales.label,
-                              measureFn: (pie.PieChartData sales, _) =>
-                                  sales.value,
-                              data: localStore.notionalDistribution.entries
-                                  .map((e) => pie.PieChartData(e.key, e.value))
-                                  .toList(),
-                              labelAccessorFn: (pie.PieChartData row, _) =>
-                                  '${row.label}: ${formatCompactNumber.format(row.value)}',
-                              colorFn: (_, index) => pie.PieChart.makeShades(
-                                  charts.MaterialPalette.blue.shadeDefault,
-                                  localStore
-                                      .notionalDistribution.length)[index!],
-                            )
-                          ],
-                          renderer: charts.ArcRendererConfig(
-                            arcWidth: 60,
-                            arcRendererDecorators: [
-                              charts.ArcLabelDecorator(
-                                  labelPosition:
-                                      charts.ArcLabelPosition.outside)
-                            ],
-                          ),
-                          onSelected: (p0) {},
-                        ),
-                      ),
-                    ],
                   ],
                 ),
               ),
-              if (items.isNotEmpty && widget.showList)
+              if (sortedItems.isNotEmpty && widget.showList)
                 SliverList(
                   delegate: SliverChildBuilderDelegate(
                     (context, index) {
-                      final pos = items[index];
+                      final pos = sortedItems[index];
                       String displaySymbol = '—';
                       String description = '';
                       String contractSymbol = '';
@@ -701,6 +753,95 @@ class _FuturesPositionsWidgetState extends State<FuturesPositionsWidget> {
                                   });
                                 }
                               },
+                              onLongPress: pos is Map<String, dynamic>
+                                  ? () {
+                                      showModalBottomSheet(
+                                        context: context,
+                                        builder: (sheetContext) => SafeArea(
+                                          child: Wrap(
+                                            children: [
+                                              if (widget.brokerageUser.source ==
+                                                      BrokerageSource
+                                                          .robinhood &&
+                                                  (pos['accountId']
+                                                          ?.toString()
+                                                          .isNotEmpty ??
+                                                      false) &&
+                                                  (pos['contractId']
+                                                          ?.toString()
+                                                          .isNotEmpty ??
+                                                      false))
+                                                ListTile(
+                                                  leading: const Icon(
+                                                      Icons.swap_vert),
+                                                  title: const Text(
+                                                      'Trade Futures'),
+                                                  subtitle: const Text(
+                                                      'Open or close contracts for this position'),
+                                                  onTap: () {
+                                                    Navigator.pop(sheetContext);
+                                                    _handleNavigation(context,
+                                                        () {
+                                                      showModalBottomSheet<
+                                                          bool>(
+                                                        context: context,
+                                                        isScrollControlled:
+                                                            true,
+                                                        useSafeArea: true,
+                                                        builder: (context) =>
+                                                            FuturesOrderEntrySheet(
+                                                          service:
+                                                              widget.service,
+                                                          brokerageUser: widget
+                                                              .brokerageUser,
+                                                          accountId:
+                                                              pos['accountId']
+                                                                  .toString(),
+                                                          contractId:
+                                                              pos['contractId']
+                                                                  .toString(),
+                                                          symbol: contractSymbol
+                                                                  .isNotEmpty
+                                                              ? contractSymbol
+                                                              : displaySymbol,
+                                                          positionQuantity:
+                                                              quantity,
+                                                        ),
+                                                      );
+                                                    });
+                                                  },
+                                                ),
+                                              ListTile(
+                                                leading:
+                                                    const Icon(Icons.sensors),
+                                                title: const Text(
+                                                    'Live Activity & Dynamic Island'),
+                                                subtitle: const Text(
+                                                    'Real-time lock screen tracking & trailing stop'),
+                                                onTap: () {
+                                                  Navigator.pop(sheetContext);
+                                                  showModalBottomSheet(
+                                                    context: context,
+                                                    showDragHandle: true,
+                                                    isScrollControlled: true,
+                                                    builder: (context) =>
+                                                        FuturesLiveActivitySheet(
+                                                      position: pos,
+                                                      onSessionChanged: () {
+                                                        if (mounted) {
+                                                          setState(() {});
+                                                        }
+                                                      },
+                                                    ),
+                                                  );
+                                                },
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      );
+                                    }
+                                  : null,
                               contentPadding: const EdgeInsets.symmetric(
                                   horizontal: 16.0, vertical: 4.0),
                               leading: CircleAvatar(
@@ -711,14 +852,45 @@ class _FuturesPositionsWidgetState extends State<FuturesPositionsWidget> {
                               ),
                               title: Text(
                                   '$contractSymbol ${quantity > 0 ? '+' : ''}${quantity.toStringAsFixed(quantity.truncateToDouble() == quantity ? 0 : 2)}'),
-                              subtitle: Text(
-                                description.isNotEmpty
-                                    ? description
-                                    : (contractSymbol.isNotEmpty
-                                        ? contractSymbol
-                                        : accountNumber),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
+                              subtitle: Row(
+                                children: [
+                                  Flexible(
+                                    child: Text(
+                                      description.isNotEmpty
+                                          ? description
+                                          : (contractSymbol.isNotEmpty
+                                              ? contractSymbol
+                                              : accountNumber),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                  if (pos is Map<String, dynamic>)
+                                    ValueListenableBuilder<
+                                        Map<String, OptionLiveActivitySession>>(
+                                      valueListenable: LiveActivityService
+                                          .instance.activeSessionsNotifier,
+                                      builder: (context, sessions, _) {
+                                        final trackingId =
+                                            OptionLiveActivitySession
+                                                .futuresPositionId(pos);
+                                        if (!sessions.containsKey(trackingId)) {
+                                          return const SizedBox.shrink();
+                                        }
+                                        return Padding(
+                                          padding:
+                                              const EdgeInsets.only(left: 6),
+                                          child: Icon(
+                                            Icons.sensors,
+                                            size: 14,
+                                            color: Theme.of(context)
+                                                .colorScheme
+                                                .primary,
+                                          ),
+                                        );
+                                      },
+                                    ),
+                                ],
                               ),
                               trailing: lastPrice != null
                                   ? Text(
@@ -729,7 +901,8 @@ class _FuturesPositionsWidgetState extends State<FuturesPositionsWidget> {
                                     )
                                   : null,
                             ),
-                            if (avg > 0 || dayPnl != null || openPnl != null)
+                            if (widget.brokerageUser.showPositionDetails &&
+                                (avg > 0 || dayPnl != null || openPnl != null))
                               SynchronizedDetailScrollRow(
                                 scrollGroup: _scrollGroup,
                                 padding:
@@ -763,9 +936,14 @@ class _FuturesPositionsWidgetState extends State<FuturesPositionsWidget> {
                                           mainAxisSize: MainAxisSize.min,
                                           children: [
                                             PnlBadge(
-                                                text: formatCurrency
-                                                    .format(dayPnl),
-                                                value: dayPnl),
+                                                text: showBalances
+                                                    ? formatCurrency
+                                                        .format(dayPnl)
+                                                    : mask,
+                                                value: showBalances
+                                                    ? dayPnl
+                                                    : null,
+                                                neutral: !showBalances),
                                             const SizedBox(height: 4),
                                             const Text("Day P&L",
                                                 style: TextStyle(
@@ -782,9 +960,14 @@ class _FuturesPositionsWidgetState extends State<FuturesPositionsWidget> {
                                           mainAxisSize: MainAxisSize.min,
                                           children: [
                                             PnlBadge(
-                                                text: formatCurrency
-                                                    .format(realizedPnl),
-                                                value: realizedPnl),
+                                                text: showBalances
+                                                    ? formatCurrency
+                                                        .format(realizedPnl)
+                                                    : mask,
+                                                value: showBalances
+                                                    ? realizedPnl
+                                                    : null,
+                                                neutral: !showBalances),
                                             const SizedBox(height: 4),
                                             const Text("Realized",
                                                 style: TextStyle(
@@ -801,9 +984,14 @@ class _FuturesPositionsWidgetState extends State<FuturesPositionsWidget> {
                                           mainAxisSize: MainAxisSize.min,
                                           children: [
                                             PnlBadge(
-                                                text: formatCurrency
-                                                    .format(openPnl),
-                                                value: openPnl),
+                                                text: showBalances
+                                                    ? formatCurrency
+                                                        .format(openPnl)
+                                                    : mask,
+                                                value: showBalances
+                                                    ? openPnl
+                                                    : null,
+                                                neutral: !showBalances),
                                             const SizedBox(height: 4),
                                             const Text("Open P&L",
                                                 style: TextStyle(
@@ -820,8 +1008,10 @@ class _FuturesPositionsWidgetState extends State<FuturesPositionsWidget> {
                                           mainAxisSize: MainAxisSize.min,
                                           children: [
                                             PnlBadge(
-                                                text: formatCurrency
-                                                    .format(totalCost),
+                                                text: showBalances
+                                                    ? formatCurrency
+                                                        .format(totalCost)
+                                                    : mask,
                                                 neutral: true),
                                             const SizedBox(height: 4),
                                             const Text("Total Cost",
@@ -839,8 +1029,10 @@ class _FuturesPositionsWidgetState extends State<FuturesPositionsWidget> {
                                           mainAxisSize: MainAxisSize.min,
                                           children: [
                                             PnlBadge(
-                                                text: formatCurrency
-                                                    .format(notionalValue),
+                                                text: showBalances
+                                                    ? formatCurrency
+                                                        .format(notionalValue)
+                                                    : mask,
                                                 neutral: true),
                                             const SizedBox(height: 4),
                                             const Text("Notional",
@@ -858,8 +1050,10 @@ class _FuturesPositionsWidgetState extends State<FuturesPositionsWidget> {
                                           mainAxisSize: MainAxisSize.min,
                                           children: [
                                             PnlBadge(
-                                              text: formatCurrency
-                                                  .format(marginRequirement),
+                                              text: showBalances
+                                                  ? formatCurrency
+                                                      .format(marginRequirement)
+                                                  : mask,
                                               neutral: true,
                                             ),
                                             const SizedBox(height: 4),
@@ -915,7 +1109,7 @@ class _FuturesPositionsWidgetState extends State<FuturesPositionsWidget> {
                         ),
                       );
                     },
-                    childCount: items.length,
+                    childCount: sortedItems.length,
                   ),
                 ),
             ],
@@ -923,12 +1117,432 @@ class _FuturesPositionsWidgetState extends State<FuturesPositionsWidget> {
         }));
   }
 
+  String _cleanFuturesLabel(String raw) {
+    return raw.split(':').first.replaceAll('/', '').trim();
+  }
+
+  Color _distributionColor(BuildContext context, int index) {
+    final cs = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    Color tone(Color c) => isDark ? (Color.lerp(c, Colors.black, 0.35) ?? c) : c;
+    final palette = [
+      tone(cs.primary),
+      tone(cs.secondary),
+      tone(cs.tertiary),
+      tone(cs.inversePrimary),
+      tone(cs.onSecondaryFixedVariant),
+    ];
+    return palette[index % palette.length];
+  }
+
+  Widget _buildDistributionCard(
+    BuildContext context,
+    Map<String, double> distribution,
+    double totalValue,
+    bool showBalances,
+    NumberFormat compactCurrency,
+    List<dynamic> items,
+  ) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final entries = distribution.entries
+        .where((e) => e.value > 0)
+        .map((e) => pie.PieChartData(e.key, e.value))
+        .toList();
+
+    return Card(
+      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      elevation: 0,
+      color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.25),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(
+          color: colorScheme.outlineVariant.withValues(alpha: 0.4),
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ValueListenableBuilder<pie.PieChartData?>(
+              valueListenable: _selectedPieDatumNotifier,
+              builder: (context, selectedData, _) {
+                final isSelected = selectedData != null;
+                final selectedIndex = isSelected
+                    ? entries.indexWhere((d) => d.label == selectedData.label)
+                    : -1;
+                final selectedColor = selectedIndex >= 0
+                    ? _distributionColor(context, selectedIndex)
+                    : colorScheme.primary;
+                final shortSelected = isSelected
+                    ? _cleanFuturesLabel(selectedData.label)
+                    : '';
+
+                return Row(
+                  children: [
+                    if (isSelected) ...[
+                      Expanded(
+                        child: Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                'Notional Risk',
+                                style: theme.textTheme.titleMedium?.copyWith(
+                                  fontWeight: FontWeight.bold,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 8, vertical: 3),
+                              decoration: BoxDecoration(
+                                color: selectedColor.withValues(alpha: 0.15),
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                  color: selectedColor.withValues(alpha: 0.4),
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Container(
+                                    width: 6,
+                                    height: 6,
+                                    decoration: BoxDecoration(
+                                      color: selectedColor,
+                                      shape: BoxShape.circle,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 5),
+                                  Text(
+                                    shortSelected,
+                                    style:
+                                        theme.textTheme.labelSmall?.copyWith(
+                                      fontWeight: FontWeight.w600,
+                                      color: colorScheme.onSurface,
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      InkWell(
+                        borderRadius: BorderRadius.circular(12),
+                        onTap: () => _selectedPieDatumNotifier.value = null,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 6, vertical: 2),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.close,
+                                  size: 14, color: colorScheme.outline),
+                              const SizedBox(width: 2),
+                              Text(
+                                'Reset',
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: colorScheme.outline,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ] else ...[
+                      Expanded(
+                        child: Text(
+                          'Notional Risk',
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.bold,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        '${entries.length} ${entries.length == 1 ? 'item' : 'items'}',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: colorScheme.outline,
+                        ),
+                      ),
+                    ],
+                  ],
+                );
+              },
+            ),
+            const SizedBox(height: 6),
+            SizedBox(
+              height: 224,
+              child: Stack(
+                children: [
+                  pie.PieChart(
+                    [
+                      charts.Series<pie.PieChartData, String>(
+                        id: 'Notional',
+                        domainFn: (pie.PieChartData d, _) => d.label,
+                        measureFn: (pie.PieChartData d, _) => d.value,
+                        data: entries,
+                        labelAccessorFn: (pie.PieChartData row, _) =>
+                            _cleanFuturesLabel(row.label),
+                        colorFn: (_, index) => charts.ColorUtil.fromDartColor(
+                          _distributionColor(context, index ?? 0),
+                        ),
+                      ),
+                    ],
+                    animate: !_pieHasAnimated,
+                    renderer: charts.ArcRendererConfig(
+                      arcWidth: 44,
+                      arcRendererDecorators: [
+                        charts.ArcLabelDecorator(
+                          labelPosition: charts.ArcLabelPosition.auto,
+                          showLeaderLines: false,
+                          labelPadding: 2,
+                          insideLabelStyleSpec: const charts.TextStyleSpec(
+                            fontSize: 12,
+                            fontWeight: 'bold',
+                            color: charts.MaterialPalette.white,
+                          ),
+                          outsideLabelStyleSpec: charts.TextStyleSpec(
+                            fontSize: 11,
+                            fontWeight: 'bold',
+                            color: charts.ColorUtil.fromDartColor(
+                              colorScheme.onSurface,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    onSelected: (dynamic selected) {
+                      _pieHasAnimated = true;
+                      if (selected is pie.PieChartData) {
+                        _selectedPieDatumNotifier.value = selected;
+                      }
+                    },
+                  ),
+                  ValueListenableBuilder<pie.PieChartData?>(
+                    valueListenable: _selectedPieDatumNotifier,
+                    builder: (context, selectedData, _) {
+                      final isSelected = selectedData != null;
+                      final centerTitle = isSelected
+                          ? _cleanFuturesLabel(selectedData.label)
+                          : 'Total';
+                      final value = selectedData?.value ?? totalValue;
+                      final pct =
+                          totalValue > 0 ? (value / totalValue) * 100 : 0.0;
+                      final tooltipMessage = showBalances
+                          ? '$centerTitle: ${compactCurrency.format(value)} (${pct.toStringAsFixed(1)}%)'
+                          : '$centerTitle (${pct.toStringAsFixed(1)}%)';
+
+                      return Center(
+                        child: Tooltip(
+                          message: tooltipMessage,
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: isSelected
+                                ? () => _selectedPieDatumNotifier.value = null
+                                : null,
+                            child: Container(
+                              constraints: const BoxConstraints(maxWidth: 98),
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 4.0),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Text(
+                                      centerTitle,
+                                      style:
+                                          theme.textTheme.bodySmall?.copyWith(
+                                        fontSize: 11,
+                                        height: 1.1,
+                                        fontWeight: isSelected
+                                            ? FontWeight.bold
+                                            : FontWeight.w500,
+                                        color: isSelected
+                                            ? colorScheme.primary
+                                            : colorScheme.onSurfaceVariant,
+                                      ),
+                                      textAlign: TextAlign.center,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 1),
+                                  FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Text(
+                                      showBalances
+                                          ? compactCurrency.format(value)
+                                          : OptionLiveActivitySession
+                                              .maskedPlaceholder,
+                                      style:
+                                          theme.textTheme.titleMedium?.copyWith(
+                                        fontSize: 15,
+                                        height: 1.1,
+                                        fontWeight: FontWeight.bold,
+                                        color: colorScheme.onSurface,
+                                      ),
+                                      textAlign: TextAlign.center,
+                                      maxLines: 1,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 1),
+                                  FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Text(
+                                      '${pct.toStringAsFixed(1)}%',
+                                      style:
+                                          theme.textTheme.bodySmall?.copyWith(
+                                        fontSize: 11,
+                                        height: 1.1,
+                                        color: colorScheme.secondary,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                      textAlign: TextAlign.center,
+                                    ),
+                                  ),
+                                  if (isSelected)
+                                    Padding(
+                                      padding: const EdgeInsets.only(top: 1.0),
+                                      child: Text(
+                                        'tap to reset',
+                                        style: TextStyle(
+                                          fontSize: 8.5,
+                                          height: 1.0,
+                                          color: colorScheme.outline
+                                              .withValues(alpha: 0.7),
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ],
+              ),
+            ),
+            if (entries.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              ValueListenableBuilder<pie.PieChartData?>(
+                valueListenable: _selectedPieDatumNotifier,
+                builder: (context, selectedData, _) {
+                  return SizedBox(
+                    height: 28,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      itemCount: entries.length,
+                      separatorBuilder: (_, __) => const SizedBox(width: 6),
+                      itemBuilder: (context, index) {
+                        final item = entries[index];
+                        final isSelected = selectedData?.label == item.label;
+                        final sliceColor = _distributionColor(context, index);
+                        final shortLabel = _cleanFuturesLabel(item.label);
+                        final percent = totalValue > 0
+                            ? ((item.value / totalValue) * 100)
+                                .toStringAsFixed(0)
+                            : '0';
+
+                        return Tooltip(
+                          message: item.label,
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(14),
+                            onTap: () {
+                              _pieHasAnimated = true;
+                              if (isSelected) {
+                                _selectedPieDatumNotifier.value = null;
+                              } else {
+                                _selectedPieDatumNotifier.value = item;
+                              }
+                            },
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 200),
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 8, vertical: 3),
+                              decoration: BoxDecoration(
+                                color: isSelected
+                                    ? sliceColor.withValues(alpha: 0.22)
+                                    : colorScheme.surfaceContainerHighest
+                                        .withValues(alpha: 0.5),
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(
+                                  color: isSelected
+                                      ? sliceColor
+                                      : colorScheme.outlineVariant
+                                          .withValues(alpha: 0.4),
+                                  width: isSelected ? 1.5 : 1,
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Container(
+                                    width: 8,
+                                    height: 8,
+                                    decoration: BoxDecoration(
+                                      color: sliceColor,
+                                      shape: BoxShape.circle,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 5),
+                                  Text(
+                                    shortLabel,
+                                    style:
+                                        theme.textTheme.labelSmall?.copyWith(
+                                      fontWeight: isSelected
+                                          ? FontWeight.bold
+                                          : FontWeight.w500,
+                                      color: colorScheme.onSurface,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    '$percent%',
+                                    style:
+                                        theme.textTheme.labelSmall?.copyWith(
+                                      color: colorScheme.onSurfaceVariant,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  );
+                },
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildSummaryMetric(
     String label,
     double value, {
     required _FuturesChartMeasure measure,
     bool neutral = false,
+    bool showBalances = true,
   }) {
+    final mask = OptionLiveActivitySession.maskedPlaceholder;
     return Semantics(
       button: true,
       selected: _chartMeasure == measure,
@@ -942,9 +1556,9 @@ class _FuturesPositionsWidgetState extends State<FuturesPositionsWidget> {
             mainAxisSize: MainAxisSize.min,
             children: [
               PnlBadge(
-                text: formatCurrency.format(value),
-                value: neutral ? null : value,
-                neutral: neutral,
+                text: showBalances ? formatCurrency.format(value) : mask,
+                value: (neutral || !showBalances) ? null : value,
+                neutral: neutral || !showBalances,
               ),
               const SizedBox(height: 4),
               Text(

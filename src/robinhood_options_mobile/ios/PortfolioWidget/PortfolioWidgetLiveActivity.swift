@@ -165,7 +165,17 @@ struct PortfolioWidgetLiveActivity: Widget {
                 DynamicIslandExpandedRegion(.bottom) {
                     VStack(spacing: 6) {
                         // Trailing stop status meter
-                        if context.state.isTrailingStopTriggered {
+                        if context.attributes.trailingStopPercent <= 0 {
+                            HStack(spacing: 4) {
+                                Image(systemName: "waveform.path.ecg")
+                                    .font(.system(size: 10))
+                                    .foregroundColor(.green)
+                                Text(context.state.statusText)
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundColor(.secondary)
+                            }
+                            .padding(.horizontal, 4)
+                        } else if context.state.isTrailingStopTriggered {
                             HStack {
                                 Image(systemName: "exclamationmark.triangle.fill")
                                     .foregroundColor(.red)
@@ -256,14 +266,28 @@ struct LockScreenLiveActivityView: View {
                     Text(context.attributes.symbol)
                         .font(.system(size: 15, weight: .bold))
                         .foregroundColor(.white)
-                    Text(String(format: "$%.0f %@", context.attributes.strikePrice, context.attributes.optionType.uppercased()))
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundColor(.white.opacity(0.8))
+                    if context.attributes.sessionKind == "futuresPosition" {
+                        Text(context.attributes.strategy.uppercased())
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundColor(.white.opacity(0.8))
+                    } else if context.attributes.strikePrice > 0 {
+                        Text(String(format: "$%.0f %@", context.attributes.strikePrice, context.attributes.optionType.uppercased()))
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundColor(.white.opacity(0.8))
+                    }
                 }
 
                 Spacer()
 
-                if context.attributes.sessionKind == "pendingApproval" {
+                if context.attributes.sessionKind == "futuresPosition" {
+                    Text("FUTURES")
+                        .font(.system(size: 10, weight: .black))
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Color.teal)
+                        .foregroundColor(.black)
+                        .cornerRadius(6)
+                } else if context.attributes.sessionKind == "pendingApproval" {
                     Text("APPROVAL")
                         .font(.system(size: 10, weight: .black))
                         .padding(.horizontal, 6)
@@ -353,7 +377,24 @@ struct LockScreenLiveActivityView: View {
             }
 
             // Trailing Stop Status Bar
-            if context.state.isTrailingStopTriggered {
+            if context.attributes.trailingStopPercent <= 0 {
+                HStack(spacing: 6) {
+                    Image(systemName: "waveform.path.ecg")
+                        .font(.system(size: 10))
+                        .foregroundColor(.green)
+                    Text(context.state.statusText)
+                        .font(.system(size: 11))
+                        .foregroundColor(.white.opacity(0.8))
+                    Spacer()
+                    Text("No stop loss")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundColor(.white.opacity(0.6))
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background(Color.white.opacity(0.08))
+                .cornerRadius(6)
+            } else if context.state.isTrailingStopTriggered {
                 HStack(spacing: 6) {
                     Image(systemName: "exclamationmark.octagon.fill")
                         .font(.system(size: 12))

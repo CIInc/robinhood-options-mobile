@@ -9,6 +9,7 @@ enum LiveActivitySessionKind {
   zeroDteCountdown,
   pendingApproval,
   comboSpread,
+  futuresPosition,
 }
 
 /// Represents an active iOS Live Activity / Dynamic Island tracking session
@@ -86,6 +87,37 @@ class OptionLiveActivitySession {
     this.activityId,
   });
 
+  /// Whether a trailing stop loss alert is configured for this session.
+  bool get hasTrailingStop => trailingStopPercent > 0;
+
+  /// Computes trailing stop metrics. When [stopPercent] is `<= 0`, stop-loss
+  /// tracking is disabled and never triggers.
+  static ({double stopPrice, double distancePercent, bool isTriggered})
+      _calculateTrailingStop({
+    required double currentPrice,
+    required double peakPrice,
+    required double stopPercent,
+    required bool isShort,
+  }) {
+    if (stopPercent <= 0) {
+      return (stopPrice: 0.0, distancePercent: 0.0, isTriggered: false);
+    }
+    final rawStop = isShort
+        ? peakPrice * (1.0 + (stopPercent / 100.0))
+        : peakPrice * (1.0 - (stopPercent / 100.0));
+    final stopPrice = math.max(0.01, rawStop);
+    final isTriggered =
+        isShort ? (currentPrice >= stopPrice) : (currentPrice <= stopPrice);
+    final distancePercent = currentPrice > 0
+        ? ((currentPrice - stopPrice).abs() / currentPrice) * 100.0
+        : 0.0;
+    return (
+      stopPrice: stopPrice,
+      distancePercent: distancePercent,
+      isTriggered: isTriggered,
+    );
+  }
+
   /// Minutes remaining until [expirationTimestamp], clamped at 0.
   int? get minutesToExpiration {
     if (expirationTimestamp == null) return null;
@@ -127,7 +159,7 @@ class OptionLiveActivitySession {
   /// Factory to initialize a tracking session from an [OptionAggregatePosition].
   factory OptionLiveActivitySession.fromPosition(
     OptionAggregatePosition position, {
-    double trailingStopPercent = 10.0,
+    double trailingStopPercent = 0.0,
     double? customInitialPeakPrice,
     String? activityId,
   }) {
@@ -144,18 +176,12 @@ class OptionLiveActivitySession {
     final isDebit = position.direction.toLowerCase() != 'credit';
     final peak = customInitialPeakPrice ?? markPrice;
 
-    // For long (debit) contracts, stop trails below the peak price.
-    // For credit/short contracts, stop trails above the trough price.
-    final stopPrice = isDebit
-        ? peak * (1.0 - (trailingStopPercent / 100.0))
-        : peak * (1.0 + (trailingStopPercent / 100.0));
-
-    final isTriggered =
-        isDebit ? (markPrice <= stopPrice) : (markPrice >= stopPrice);
-
-    final distancePercent = markPrice > 0
-        ? ((markPrice - stopPrice).abs() / markPrice) * 100.0
-        : 0.0;
+    final stop = _calculateTrailingStop(
+      currentPrice: markPrice,
+      peakPrice: peak,
+      stopPercent: trailingStopPercent,
+      isShort: !isDebit,
+    );
 
     final formattedExp = expDate != null
         ? '${expDate.month}/${expDate.day}/${expDate.year.toString().substring(2)}'
@@ -169,8 +195,9 @@ class OptionLiveActivitySession {
     final optType = position.optionInstrument?.type ??
         (position.legs.isNotEmpty ? position.legs.first.optionType : 'call');
 
-    final status =
-        isTriggered ? 'STOP TRIGGERED' : (isZeroDte ? '0DTE Active' : 'Active');
+    final status = stop.isTriggered
+        ? 'STOP TRIGGERED'
+        : (isZeroDte ? '0DTE Active' : 'Active');
 
     return OptionLiveActivitySession(
       positionId: position.id,
@@ -194,9 +221,9 @@ class OptionLiveActivitySession {
       changeToday: position.changeToday,
       changePercentToday: position.changePercentToday,
       peakPrice: peak,
-      trailingStopPrice: math.max(0.01, stopPrice),
-      trailingStopDistancePercent: distancePercent,
-      isTrailingStopTriggered: isTriggered,
+      trailingStopPrice: stop.stopPrice,
+      trailingStopDistancePercent: stop.distancePercent,
+      isTrailingStopTriggered: stop.isTriggered,
       statusText: status,
       lastUpdated: DateTime.now(),
       activityId: activityId,
@@ -218,19 +245,16 @@ class OptionLiveActivitySession {
         ? math.max(peakPrice, markPrice)
         : math.min(peakPrice, markPrice);
 
-    final updatedStop = isDebit
-        ? updatedPeak * (1.0 - (trailingStopPercent / 100.0))
-        : updatedPeak * (1.0 + (trailingStopPercent / 100.0));
+    final stop = _calculateTrailingStop(
+      currentPrice: markPrice,
+      peakPrice: updatedPeak,
+      stopPercent: trailingStopPercent,
+      isShort: !isDebit,
+    );
 
-    final isTriggered =
-        isDebit ? (markPrice <= updatedStop) : (markPrice >= updatedStop);
-
-    final distancePercent = markPrice > 0
-        ? ((markPrice - updatedStop).abs() / markPrice) * 100.0
-        : 0.0;
-
-    final status =
-        isTriggered ? 'STOP TRIGGERED' : (is0DTE ? '0DTE Active' : 'Active');
+    final status = stop.isTriggered
+        ? 'STOP TRIGGERED'
+        : (is0DTE ? '0DTE Active' : 'Active');
 
     return OptionLiveActivitySession(
       positionId: positionId,
@@ -252,9 +276,9 @@ class OptionLiveActivitySession {
       changeToday: position.changeToday,
       changePercentToday: position.changePercentToday,
       peakPrice: updatedPeak,
-      trailingStopPrice: math.max(0.01, updatedStop),
-      trailingStopDistancePercent: distancePercent,
-      isTrailingStopTriggered: isTriggered,
+      trailingStopPrice: stop.stopPrice,
+      trailingStopDistancePercent: stop.distancePercent,
+      isTrailingStopTriggered: stop.isTriggered,
       statusText: status,
       lastUpdated: DateTime.now(),
       sessionKind: sessionKind,
@@ -269,16 +293,12 @@ class OptionLiveActivitySession {
   /// Returns a copy with updated trailing stop percentage
   OptionLiveActivitySession copyWithTrailingStopPercent(double newPercent) {
     final isDebit = direction == 'debit';
-    final updatedStop = isDebit
-        ? peakPrice * (1.0 - (newPercent / 100.0))
-        : peakPrice * (1.0 + (newPercent / 100.0));
-
-    final isTriggered =
-        isDebit ? (currentPrice <= updatedStop) : (currentPrice >= updatedStop);
-
-    final distancePercent = currentPrice > 0
-        ? ((currentPrice - updatedStop).abs() / currentPrice) * 100.0
-        : 0.0;
+    final stop = _calculateTrailingStop(
+      currentPrice: currentPrice,
+      peakPrice: peakPrice,
+      stopPercent: newPercent,
+      isShort: !isDebit,
+    );
 
     return OptionLiveActivitySession(
       positionId: positionId,
@@ -300,17 +320,258 @@ class OptionLiveActivitySession {
       changeToday: changeToday,
       changePercentToday: changePercentToday,
       peakPrice: peakPrice,
-      trailingStopPrice: math.max(0.01, updatedStop),
-      trailingStopDistancePercent: distancePercent,
-      isTrailingStopTriggered: isTriggered,
-      statusText:
-          isTriggered ? 'STOP TRIGGERED' : (is0DTE ? '0DTE Active' : 'Active'),
+      trailingStopPrice: stop.stopPrice,
+      trailingStopDistancePercent: stop.distancePercent,
+      isTrailingStopTriggered: stop.isTriggered,
+      statusText: stop.isTriggered
+          ? 'STOP TRIGGERED'
+          : (is0DTE
+              ? '0DTE Active'
+              : (sessionKind == LiveActivitySessionKind.futuresPosition
+                  ? 'Futures Active'
+                  : 'Active')),
       lastUpdated: DateTime.now(),
       sessionKind: sessionKind,
       atrValue: atrValue,
       atrStopMultiplier: atrStopMultiplier,
       ratchetPhase: ratchetPhase,
       expirationTimestamp: expirationTimestamp,
+      activityId: activityId,
+    );
+  }
+
+  /// Computes a stable Live Activity tracking ID for a futures position map.
+  static String futuresPositionId(Map<String, dynamic> position) {
+    final contractId = position['contractId']?.toString().trim();
+    if (contractId != null && contractId.isNotEmpty) {
+      return 'futures_$contractId';
+    }
+    final contract = position['contract'];
+    if (contract is Map) {
+      final symbol = contract['displaySymbol']?.toString().trim() ??
+          contract['symbol']?.toString().trim();
+      if (symbol != null && symbol.isNotEmpty) {
+        return 'futures_$symbol';
+      }
+    }
+    final product = position['product'];
+    if (product is Map) {
+      final symbol = product['displaySymbol']?.toString().trim() ??
+          product['symbol']?.toString().trim();
+      if (symbol != null && symbol.isNotEmpty) {
+        return 'futures_$symbol';
+      }
+    }
+    return 'futures_unknown';
+  }
+
+  /// Extracts a display symbol for a futures position map.
+  static String futuresDisplaySymbol(Map<String, dynamic> position) {
+    final contract = position['contract'];
+    final product = position['product'];
+    final contractSymbol =
+        contract is Map ? contract['displaySymbol']?.toString().trim() : null;
+    if (contractSymbol != null && contractSymbol.isNotEmpty) {
+      return contractSymbol;
+    }
+    final productSymbol =
+        product is Map ? product['displaySymbol']?.toString().trim() : null;
+    if (productSymbol != null && productSymbol.isNotEmpty) {
+      return productSymbol;
+    }
+    final contractId = position['contractId']?.toString().trim();
+    if (contractId != null && contractId.isNotEmpty) {
+      return contractId;
+    }
+    return 'FUTURES';
+  }
+
+  /// Parses a futures expiration date string if present and valid.
+  static DateTime? parseFuturesExpiration(dynamic raw) {
+    if (raw == null) return null;
+    if (raw is DateTime) return raw;
+    final text = raw.toString().trim();
+    if (text.isEmpty) return null;
+    return DateTime.tryParse(text);
+  }
+
+  /// Factory to initialize a tracking session from a futures position map.
+  factory OptionLiveActivitySession.fromFuturesPosition(
+    Map<String, dynamic> position, {
+    double trailingStopPercent = 0.0,
+    double? customInitialPeakPrice,
+    String? activityId,
+  }) {
+    final positionId = futuresPositionId(position);
+    final symbol = futuresDisplaySymbol(position);
+    final contract = position['contract'];
+    final expDate = contract is Map
+        ? parseFuturesExpiration(contract['expirationDate'])
+        : null;
+    final isZeroDte = calculateIs0DTE(expDate);
+    final daysToExpiry = calculateDTE(expDate);
+
+    final quantity =
+        double.tryParse(position['quantity']?.toString() ?? '0') ?? 0.0;
+    final isShort = quantity < 0;
+    final absQty = quantity.abs();
+    final multiplier = contract is Map
+        ? double.tryParse(contract['multiplier']?.toString() ?? '1') ?? 1.0
+        : 1.0;
+
+    final avgPrice =
+        double.tryParse(position['avgTradePrice']?.toString() ?? '0') ?? 0.0;
+    final lastPrice =
+        double.tryParse(position['lastTradePrice']?.toString() ?? '') ??
+            avgPrice;
+    final prevClose =
+        double.tryParse(position['previousClosePrice']?.toString() ?? '');
+
+    final marketValue = lastPrice * quantity * multiplier;
+    final costBasis = avgPrice * absQty * multiplier;
+    final openPnl =
+        double.tryParse(position['openPnlCalc']?.toString() ?? '') ??
+            (lastPrice - avgPrice) * quantity * multiplier;
+    final gainLossPercent =
+        costBasis > 0 ? openPnl / costBasis : 0.0;
+
+    final dayPnl =
+        double.tryParse(position['dayPnlCalc']?.toString() ?? '') ??
+            (prevClose != null
+                ? (lastPrice - prevClose) * quantity * multiplier
+                : 0.0);
+    final changePercentToday = (prevClose != null && prevClose > 0)
+        ? (lastPrice - prevClose) / prevClose
+        : 0.0;
+
+    final peak = customInitialPeakPrice ?? lastPrice;
+    final stop = _calculateTrailingStop(
+      currentPrice: lastPrice,
+      peakPrice: peak,
+      stopPercent: trailingStopPercent,
+      isShort: isShort,
+    );
+
+    final formattedExp = expDate != null
+        ? '${expDate.month}/${expDate.day}/${expDate.year.toString().substring(2)}'
+        : (contract is Map &&
+                (contract['expirationDate']?.toString().isNotEmpty ?? false)
+            ? contract['expirationDate'].toString()
+            : 'N/A');
+
+    final status = stop.isTriggered
+        ? 'STOP TRIGGERED'
+        : (isZeroDte ? '0DTE Active' : 'Futures Active');
+
+    return OptionLiveActivitySession(
+      positionId: positionId,
+      symbol: symbol,
+      strategy: isShort ? 'Futures Short' : 'Futures Long',
+      strikePrice: 0.0,
+      expirationDate: formattedExp,
+      optionType: 'futures',
+      quantity: quantity,
+      direction: isShort ? 'credit' : 'debit',
+      averageOpenPrice: avgPrice,
+      trailingStopPercent: trailingStopPercent,
+      is0DTE: isZeroDte,
+      dte: daysToExpiry,
+      sessionKind: LiveActivitySessionKind.futuresPosition,
+      currentPrice: lastPrice,
+      marketValue: marketValue,
+      gainLoss: openPnl,
+      gainLossPercent: gainLossPercent,
+      changeToday: dayPnl,
+      changePercentToday: changePercentToday,
+      peakPrice: peak,
+      trailingStopPrice: stop.stopPrice,
+      trailingStopDistancePercent: stop.distancePercent,
+      isTrailingStopTriggered: stop.isTriggered,
+      statusText: status,
+      lastUpdated: DateTime.now(),
+      activityId: activityId,
+    );
+  }
+
+  /// Updates the dynamic market state using a fresh futures position map.
+  OptionLiveActivitySession copyWithUpdatedFuturesPosition(
+    Map<String, dynamic> position,
+  ) {
+    final contract = position['contract'];
+    final quantity =
+        double.tryParse(position['quantity']?.toString() ?? '') ?? this.quantity;
+    final isShort = direction == 'credit' || quantity < 0;
+    final absQty = quantity.abs();
+    final multiplier = contract is Map
+        ? double.tryParse(contract['multiplier']?.toString() ?? '1') ?? 1.0
+        : 1.0;
+
+    final lastPrice =
+        double.tryParse(position['lastTradePrice']?.toString() ?? '') ??
+            currentPrice;
+    final prevClose =
+        double.tryParse(position['previousClosePrice']?.toString() ?? '');
+    final marketValue = lastPrice * quantity * multiplier;
+    final costBasis = averageOpenPrice * absQty * multiplier;
+    final openPnl =
+        double.tryParse(position['openPnlCalc']?.toString() ?? '') ??
+            (lastPrice - averageOpenPrice) * quantity * multiplier;
+    final gainLossPercent =
+        costBasis > 0 ? openPnl / costBasis : 0.0;
+
+    final dayPnl =
+        double.tryParse(position['dayPnlCalc']?.toString() ?? '') ??
+            (prevClose != null
+                ? (lastPrice - prevClose) * quantity * multiplier
+                : changeToday);
+    final changePercentToday = (prevClose != null && prevClose > 0)
+        ? (lastPrice - prevClose) / prevClose
+        : this.changePercentToday;
+
+    final updatedPeak = isShort
+        ? math.min(peakPrice, lastPrice)
+        : math.max(peakPrice, lastPrice);
+    final stop = _calculateTrailingStop(
+      currentPrice: lastPrice,
+      peakPrice: updatedPeak,
+      stopPercent: trailingStopPercent,
+      isShort: isShort,
+    );
+
+    final status = stop.isTriggered
+        ? 'STOP TRIGGERED'
+        : (is0DTE ? '0DTE Active' : 'Futures Active');
+
+    return OptionLiveActivitySession(
+      positionId: positionId,
+      symbol: symbol,
+      strategy: strategy,
+      strikePrice: strikePrice,
+      expirationDate: expirationDate,
+      optionType: optionType,
+      quantity: quantity,
+      direction: isShort ? 'credit' : 'debit',
+      averageOpenPrice: averageOpenPrice,
+      trailingStopPercent: trailingStopPercent,
+      is0DTE: is0DTE,
+      dte: dte,
+      sessionKind: sessionKind,
+      atrValue: atrValue,
+      atrStopMultiplier: atrStopMultiplier,
+      ratchetPhase: ratchetPhase,
+      expirationTimestamp: expirationTimestamp,
+      currentPrice: lastPrice,
+      marketValue: marketValue,
+      gainLoss: openPnl,
+      gainLossPercent: gainLossPercent,
+      changeToday: dayPnl,
+      changePercentToday: changePercentToday,
+      peakPrice: updatedPeak,
+      trailingStopPrice: stop.stopPrice,
+      trailingStopDistancePercent: stop.distancePercent,
+      isTrailingStopTriggered: stop.isTriggered,
+      statusText: status,
+      lastUpdated: DateTime.now(),
       activityId: activityId,
     );
   }
