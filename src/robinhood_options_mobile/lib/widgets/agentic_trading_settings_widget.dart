@@ -5001,7 +5001,7 @@ class _AgenticTradingSettingsWidgetState
           const SizedBox(height: 4),
           Text(
             quoteSourceLabel == null
-                ? '${AgenticTradingProvider.supportsAutoTradingBrokerage(activeSource) ? 'Follows the active $activeLabel account' : 'Uses the first linked supported account'} for live quotes. Pin a source to keep Paper quotes independent.'
+                ? '${AgenticTradingProvider.supportsAutoTradingBrokerage(activeSource) ? 'Follows the active $activeLabel account' : 'Prefers the active supported account, or falls back to the first linked supported account'} for live quotes. Pin a source to keep Paper quotes independent.'
                 : 'Pinned to $quoteSourceLabel quotes. Strategy simulations will use $quoteSourceLabel data regardless of which account you view.',
             style: Theme.of(context).textTheme.bodySmall,
           ),
