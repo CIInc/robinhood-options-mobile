@@ -58,6 +58,8 @@ import 'package:robinhood_options_mobile/widgets/copy_trade_button_widget.dart';
 import 'package:robinhood_options_mobile/widgets/portfolio_privacy_sheet.dart';
 import 'package:robinhood_options_mobile/widgets/user_follow_list_dialog.dart';
 import 'package:robinhood_options_mobile/widgets/widgets_live_activities_settings_sheet.dart';
+import 'package:robinhood_options_mobile/services/github_feedback_service.dart';
+import 'package:robinhood_options_mobile/widgets/github_feedback_widget.dart';
 
 import 'package:robinhood_options_mobile/services/ibrokerage_service.dart';
 import 'package:robinhood_options_mobile/widgets/sliverappbar_widget.dart';
@@ -2477,6 +2479,102 @@ class _UserWidgetState extends State<UserWidget> {
                                             }
                                           },
                                         ),
+                                      const SizedBox(height: 8),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                            SliverToBoxAdapter(
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 12.0, vertical: 8.0),
+                                child: Card(
+                                  elevation: 2,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(16),
+                                  ),
+                                  child: Column(
+                                    children: [
+                                      ListTile(
+                                        contentPadding:
+                                            const EdgeInsets.symmetric(
+                                                horizontal: 20, vertical: 8),
+                                        leading: const Icon(
+                                            Icons.support_agent_outlined),
+                                        title: Text(
+                                          'Support & Feedback',
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .titleMedium
+                                              ?.copyWith(
+                                                  fontWeight: FontWeight.bold),
+                                        ),
+                                        subtitle: const Text(
+                                          'Report bugs or request features on GitHub',
+                                        ),
+                                      ),
+                                      ListTile(
+                                        key: const Key(
+                                            'user_widget_report_bug_tile'),
+                                        leading: CircleAvatar(
+                                          backgroundColor: Theme.of(context)
+                                              .colorScheme
+                                              .surfaceContainerHighest,
+                                          foregroundColor: Theme.of(context)
+                                              .colorScheme
+                                              .onSurfaceVariant,
+                                          child: const Icon(
+                                              Icons.bug_report_outlined),
+                                        ),
+                                        title: const Text('Report a Bug'),
+                                        subtitle: const Text(
+                                            'Send reproducible steps directly to GitHub'),
+                                        trailing:
+                                            const Icon(Icons.chevron_right),
+                                        onTap: () {
+                                          Navigator.push(
+                                            context,
+                                            MaterialPageRoute(
+                                              builder: (context) =>
+                                                  const GithubFeedbackWidget(
+                                                initialType: FeedbackType.bug,
+                                              ),
+                                            ),
+                                          );
+                                        },
+                                      ),
+                                      ListTile(
+                                        key: const Key(
+                                            'user_widget_request_feature_tile'),
+                                        leading: CircleAvatar(
+                                          backgroundColor: Theme.of(context)
+                                              .colorScheme
+                                              .surfaceContainerHighest,
+                                          foregroundColor: Theme.of(context)
+                                              .colorScheme
+                                              .onSurfaceVariant,
+                                          child: const Icon(
+                                              Icons.lightbulb_outline),
+                                        ),
+                                        title: const Text('Request a Feature'),
+                                        subtitle: const Text(
+                                            'Share ideas & improvements with the team'),
+                                        trailing:
+                                            const Icon(Icons.chevron_right),
+                                        onTap: () {
+                                          Navigator.push(
+                                            context,
+                                            MaterialPageRoute(
+                                              builder: (context) =>
+                                                  const GithubFeedbackWidget(
+                                                initialType:
+                                                    FeedbackType.enhancement,
+                                              ),
+                                            ),
+                                          );
+                                        },
+                                      ),
                                       const SizedBox(height: 8),
                                     ],
                                   ),

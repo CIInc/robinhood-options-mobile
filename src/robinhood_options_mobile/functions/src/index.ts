@@ -56,6 +56,7 @@ import * as secEdgar from "./sec-edgar";
 import * as congressTrading from "./congress-trading";
 import * as groupPerformanceAnalytics from "./group-performance-analytics";
 import * as instrumentOrderSync from "./instrument-order-sync";
+import * as githubFeedback from "./github-feedback";
 import { verifySubscription as verifySubscriptionFunc } from "./subscriptions";
 // import * as alphaagent from "./alphaagent";
 
@@ -188,3 +189,4 @@ export const getGroupPerformanceAnalytics =
   groupPerformanceAnalytics.getGroupPerformanceAnalytics;
 export const getCongressTrades = congressTrading.getCongressTrades;
 export const refreshCongressTrades = congressTrading.refreshCongressTrades;
+export const submitGitHubIssue = githubFeedback.submitGitHubIssue;

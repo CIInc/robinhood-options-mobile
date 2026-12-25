@@ -413,6 +413,19 @@ service cloud.firestore {
       allow write: if false; // server-side only
     }
 
+    match /feedback_rate_limits/{uid} {
+      // Strictly server-side only: clients cannot read, enumerate, or tamper
+      // with rate-limit windows or counters
+      allow read, write: if false;
+    }
+
+    match /feedback_submissions/{submissionId} {
+      // Server-managed audit log of submitted GitHub feedback issues
+      // (no credentials, emails, or account data stored): admin read-only
+      allow read: if request.auth != null && request.auth.token.role == 'admin';
+      allow write: if false; // server-side only
+    }
+
     //match /{document=**} {
     //  allow read, write: if false;
     //  //allow read, write: if
