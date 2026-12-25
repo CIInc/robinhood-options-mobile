@@ -756,7 +756,7 @@ class _TopPortfoliosLeaderboardWidgetState
             ),
           const SliverToBoxAdapter(child: SizedBox(height: 25.0)),
           const SliverToBoxAdapter(child: DisclaimerWidget()),
-          const SliverToBoxAdapter(child: SizedBox(height: 32)),
+          const SliverToBoxAdapter(child: SizedBox(height: 96.0)),
         ],
       ),
     );
