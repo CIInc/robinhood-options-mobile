@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.71.9] - 2026-12-25
+
+### Fixed
+- fix(demo): stop returning hardcoded INTC quote for uncached symbols (#590) ([#591](https://github.com/CIInc/robinhood-options-mobile/pull/591))
+
 ## [0.71.8] - 2026-12-24
 
 ### Added
