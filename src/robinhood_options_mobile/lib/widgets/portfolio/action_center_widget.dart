@@ -14,6 +14,7 @@ class ActionCenterWidget extends StatefulWidget {
   final List<PortfolioAlert> alerts;
   final void Function(PortfolioAlert alert) onAlertTap;
   final void Function(String symbol)? onSymbolTap;
+  final VoidCallback? onCalendarTap;
   final int collapsedCount;
 
   const ActionCenterWidget({
@@ -21,6 +22,7 @@ class ActionCenterWidget extends StatefulWidget {
     required this.alerts,
     required this.onAlertTap,
     this.onSymbolTap,
+    this.onCalendarTap,
     this.collapsedCount = 3,
   });
 
@@ -213,6 +215,43 @@ class _ActionCenterWidgetState extends State<ActionCenterWidget> {
                 onPressed: () => setState(() => _showAll = !_showAll),
                 child: Text(
                   _showAll ? 'Show less' : 'Show all $hiddenCount more',
+                ),
+              ),
+            ),
+
+          // Catalyst Calendar footer row
+          if (widget.onCalendarTap != null)
+            InkWell(
+              key: const ValueKey('catalyst_calendar_button'),
+              borderRadius: const BorderRadius.vertical(
+                bottom: Radius.circular(16),
+              ),
+              onTap: widget.onCalendarTap,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 12, 16, 6),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.calendar_month_outlined,
+                      size: 18,
+                      color: theme.colorScheme.primary,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'Catalyst Calendar',
+                        style: theme.textTheme.labelLarge?.copyWith(
+                          color: theme.colorScheme.primary,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    Icon(
+                      Icons.chevron_right,
+                      size: 18,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ],
                 ),
               ),
             ),

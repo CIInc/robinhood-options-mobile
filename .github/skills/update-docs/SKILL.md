@@ -46,29 +46,32 @@ Optional parameters:
    - Group entries: **Added**, **Changed**, **Fixed**, **Removed**, **Security**, **Performance**.
    - Reference associated GitHub issues `([#<num>](https://github.com/CIInc/robinhood-options-mobile/issues/<num>))`.
 
-5. **Update Feature Docs, Screenshots & PRODUCT.md**:
+5. **Visual Docs & Screenshot Stage (Mandatory Standalone Step for UI Changes)**:
+   - Any task touching `lib/widgets/`, screen layouts, charts, sheets, or native widget views **must** complete this step before documentation reconciliation is considered done — never defer a UI task as "standalone / pending."
+   - Capture sanitized, PII-free multi-state screenshots from the running simulator/device (using Demo Mode or redacted views; mount standalone widgets into a live route or Demo Mode preview if not yet reachable) under `docs/images/<feature-slug>/` covering key user states (primary view, interactive filters/modals, and masked/empty/error states). Keep raw temporary artifacts untracked.
+   - Visually inspect every captured PNG (`read_file`) for truncation, contrast, masking, and narrow-viewport fit.
+   - Embed the committed screenshots in `docs/<feature>.md` with descriptive captions and UI callouts, and embed their `raw.githubusercontent.com` URLs in both the PR description and a comment on the linked GitHub issue.
+   - **Privacy & PII Gate:** Always remove, mask, or blur out account numbers, real balances, user avatars/emails, tokens, or PII before committing or posting.
+   - Non-UI/backend-only tasks are exempt only with an explicit justification in the completion report.
+
+6. **Update Feature Docs & PRODUCT.md**:
    - Add or update dedicated feature guides in `docs/` (architecture, algorithms, configuration, operational guides).
    - Update `PRODUCT.md` with new domain models, services, and architectural additions.
    - Update technical parameters, code examples, and mermaid diagrams.
-   - **Visual Docs & Screenshots (UI / User-Facing Changes):**
-     - Capture sanitized multi-state screenshots from the running simulator/device (using Demo Mode or redacted views) under `docs/images/<feature-slug>/` covering key user states (primary view, interactive filters/modals, and key indicators), keeping raw temporary artifacts untracked.
-     - Embed those screenshots in `docs/<feature>.md` with descriptive captions, UI element callouts, and user-workflow explanations.
-     - Embed the committed `raw.githubusercontent.com` screenshot URLs in both the PR description and a comment on the linked GitHub issue.
-     - **Privacy & PII Gate:** Always remove, mask, or blur out any sensitive information (account numbers, real balances, user avatars/emails, tokens, or PII) before committing or posting.
 
-6. **Update ROADMAP.md & Synchronize GitHub Issues**:
+7. **Update ROADMAP.md & Synchronize GitHub Issues**:
    - Mark completed features done (`- [x]`) and ensure GitHub issue links are present.
    - **Automated Roadmap Invariant Check**:
      - Programmatically verify and update **Quick Stats** in `ROADMAP.md` (completed checklist items, planned checklist items per milestone, open/closed issues).
      - Maintain **Key Highlights** as a strictly bounded executive list (maximum 3–5 items); prune older entries as new releases ship.
      - Keep **Completed Features ✅** bounded to high-level capability blocks for recent active minor releases, delegating exhaustive chronological history to `CHANGELOG.md`.
 
-7. **Cross-Check Consistency & Technical Accuracy**:
+8. **Cross-Check Consistency & Technical Accuracy**:
    - Verify file paths, class names, API signatures, and configuration keys match code across `lib/`, `functions/src/`, and `firebase/`.
    - Validate relative markdown links and section anchors between touched docs.
    - Verify that all open GitHub issues are accurately reflected in `ROADMAP.md`.
 
-8. **Automated Quality & Self-Healing Formatting Gate**:
+9. **Automated Quality & Self-Healing Formatting Gate**:
    - Format Dart code: `cd src/robinhood_options_mobile && dart format .`
    - Verify clean formatting: `cd src/robinhood_options_mobile && dart format --output=none --set-exit-if-changed .`
    - Format Functions code: `cd src/robinhood_options_mobile/functions && npm run lint -- --fix`

@@ -23,7 +23,11 @@ import 'package:robinhood_options_mobile/model/agentic_trading_provider.dart';
 import 'package:robinhood_options_mobile/services/macro_event_blackout_service.dart';
 import 'package:robinhood_options_mobile/model/account_store.dart';
 import 'package:robinhood_options_mobile/model/brokerage_user_store.dart';
+import 'package:robinhood_options_mobile/model/dividend_payment_event.dart';
 import 'package:robinhood_options_mobile/model/dividend_store.dart';
+import 'package:robinhood_options_mobile/services/catalyst_calendar_service.dart';
+import 'package:robinhood_options_mobile/widgets/catalyst_calendar_widget.dart';
+import 'package:robinhood_options_mobile/widgets/option_defense_playbook_widget.dart';
 import 'package:robinhood_options_mobile/model/equity_historical.dart';
 import 'package:robinhood_options_mobile/model/forex_holding.dart';
 import 'package:robinhood_options_mobile/model/forex_holding_store.dart';
@@ -69,6 +73,7 @@ import 'package:robinhood_options_mobile/widgets/disclaimer_widget.dart';
 import 'package:robinhood_options_mobile/widgets/forex_positions_widget.dart';
 import 'package:robinhood_options_mobile/widgets/futures_positions_widget.dart';
 import 'package:robinhood_options_mobile/widgets/instrument_positions_widget.dart';
+import 'package:robinhood_options_mobile/widgets/future_instrument_widget.dart';
 import 'package:robinhood_options_mobile/widgets/instrument_widget.dart';
 import 'package:robinhood_options_mobile/widgets/option_positions_widget.dart';
 import 'package:robinhood_options_mobile/widgets/more_menu_widget.dart';
@@ -1757,7 +1762,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
   void didUpdateWidget(HomePage oldWidget) {
     super.didUpdateWidget(oldWidget);
     final userChanged = widget.brokerageUser != oldWidget.brokerageUser;
-    if (userChanged || widget.service != oldWidget.service) {
+    final serviceTypeChanged =
+        widget.service?.runtimeType != oldWidget.service?.runtimeType;
+    if (userChanged || serviceTypeChanged) {
       _stopRobinhoodStreamer();
       if (userChanged) {
         account = null;
@@ -2447,6 +2454,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
                       );
                       return ActionCenterWidget(
                         alerts: alerts,
+                        onCalendarTap: () => _openCatalystCalendar(
+                          account,
+                          filteredStocks,
+                          filteredOptions,
+                          isAggregateMode,
+                        ),
                         onAlertTap: (alert) => PortfolioNavigator.openAlert(
                             context, alert, _sectionContext(account)),
                         onSymbolTap: (symbol) => PortfolioNavigator.openSymbol(
@@ -2660,10 +2673,174 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
 
   /// In aggregate mode every linked account contributes; otherwise only the
   /// selected one does.
+  void _openCatalystCalendar(
+    Account? account,
+    List<InstrumentPosition> filteredStocks,
+    List<OptionAggregatePosition> filteredOptions,
+    bool isAggregateMode,
+  ) {
+    final rawEarningsBySymbol = <String, List<dynamic>>{};
+    for (final pos in filteredOptions) {
+      final earnings = pos.instrumentObj?.earningsObj;
+      if (earnings != null && earnings.isNotEmpty) {
+        rawEarningsBySymbol[pos.symbol.toUpperCase()] = earnings;
+      }
+    }
+    for (final pos in filteredStocks) {
+      final sym = pos.instrumentObj?.symbol.toUpperCase();
+      final earnings = pos.instrumentObj?.earningsObj;
+      if (sym != null &&
+          sym.isNotEmpty &&
+          earnings != null &&
+          earnings.isNotEmpty) {
+        rawEarningsBySymbol.putIfAbsent(sym, () => earnings);
+      }
+    }
+    final dividendEvents = <DividendPaymentEvent>[];
+    final dividendStore = Provider.of<DividendStore?>(context, listen: false);
+    if (dividendStore != null) {
+      for (final raw in dividendStore.items) {
+        if (raw is Map<String, dynamic>) {
+          dividendEvents.add(DividendPaymentEvent.fromDividendMap(raw));
+        }
+      }
+    }
+    final futuresStore =
+        Provider.of<FuturesPositionStore?>(context, listen: false);
+    final futuresPositions = futuresStore?.items.toList() ?? const [];
+
+    final events = CatalystCalendarService.buildTimeline(
+      dividendEvents: dividendEvents,
+      optionPositions: filteredOptions,
+      futuresPositions: futuresPositions,
+      rawEarningsBySymbol: rawEarningsBySymbol,
+      includeMacroCatalysts: true,
+    );
+    final allExpirationEvents = CatalystCalendarService.buildTimeline(
+      dividendEvents: dividendEvents,
+      optionPositions: filteredOptions,
+      futuresPositions: futuresPositions,
+      rawEarningsBySymbol: rawEarningsBySymbol,
+      horizonDays: 365,
+      shortOptionMaxDte: 365,
+      includeLongOptions: true,
+      includeMacroCatalysts: true,
+    );
+
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => CatalystCalendarWidget(
+          events: events,
+          allExpirationEvents: allExpirationEvents,
+          disableNavigation: isAggregateMode,
+          onEventTap: (event) {
+            if (event.kind == CatalystEventKind.futuresExpiration) {
+              if (isAggregateMode) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text(
+                      'Switch to a single brokerage account to view or trade futures positions.',
+                    ),
+                  ),
+                );
+                return;
+              }
+              final futPos = event.futuresPosition;
+              if (futPos != null &&
+                  widget.brokerageUser != null &&
+                  widget.service != null) {
+                Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => FutureInstrumentWidget(
+                      brokerageUser: widget.brokerageUser!,
+                      service: widget.service!,
+                      position: futPos,
+                      analytics: widget.analytics,
+                      observer: widget.observer,
+                      generativeService: widget.generativeService,
+                      user: widget.user,
+                      userDocRef: widget.userDoc,
+                    ),
+                  ),
+                );
+              }
+              return;
+            }
+            final inst = event.optionPosition?.instrumentObj;
+            if (inst != null &&
+                widget.brokerageUser != null &&
+                widget.service != null) {
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => InstrumentWidget(
+                    widget.brokerageUser!,
+                    widget.service!,
+                    inst,
+                    analytics: widget.analytics,
+                    observer: widget.observer,
+                    generativeService: widget.generativeService,
+                    user: widget.user,
+                    userDocRef: widget.userDoc,
+                  ),
+                ),
+              );
+              return;
+            }
+            if (event.symbol.isNotEmpty) {
+              PortfolioNavigator.openSymbol(
+                context,
+                event.symbol,
+                _sectionContext(account),
+              );
+            }
+          },
+          onEventAction: (event) {
+            final optPos = event.optionPosition;
+            final optInst = optPos?.optionInstrument;
+            final inst = optPos?.instrumentObj;
+            if (widget.brokerageUser != null &&
+                widget.service != null &&
+                optPos != null &&
+                optInst != null &&
+                inst != null) {
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => OptionDefensePlaybookWidget(
+                    user: widget.brokerageUser!,
+                    service: widget.service!,
+                    instrument: inst,
+                    optionPosition: optPos,
+                    optionInstrument: optInst,
+                    analytics: widget.analytics,
+                    observer: widget.observer,
+                    generativeService: widget.generativeService,
+                    appUser: widget.user,
+                    userDocRef: widget.userDoc,
+                    exDividendDate: event.exDividendDate,
+                    upcomingDividendAmount: event.upcomingDividendAmount,
+                    disableNavigation: isAggregateMode,
+                  ),
+                ),
+              );
+            }
+          },
+        ),
+      ),
+    );
+  }
+
   bool _matchesAccount(String? positionAccountUrl, Account? account) {
     if (_isAggregateMode() || account == null) return true;
-    return positionAccountUrl == account.accountNumber ||
-        positionAccountUrl == account.url;
+    if (positionAccountUrl == null || positionAccountUrl.isEmpty) return true;
+    if (positionAccountUrl == account.accountNumber ||
+        positionAccountUrl == account.url) {
+      return true;
+    }
+    final accNum = account.accountNumber.trim();
+    if (accNum.isEmpty) return false;
+    final normalizedPos = positionAccountUrl.replaceAll(RegExp(r'/+$'), '');
+    final posSegment = normalizedPos.split('/').last;
+    return posSegment == accNum;
   }
 
   /// Calculates which Browse sections are available based on active feature flags and account type.

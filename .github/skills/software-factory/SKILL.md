@@ -75,7 +75,7 @@ Every implementation task is intended to move through this 5-stage process:
                                                                           |
                                                                 Pass / Fix (<=3)
                                                                           v
-[Stage 5: Reconciler & Git]  <-  [Stage 4: Adversarial Critic Subagent (Audits 7 Invariants)]
+[Stage 5: Visual Docs & Screenshots] -> [Stage 6: Reconciler & Git] <- [Stage 4: Adversarial Critic]
 ```
 
 ### Stage 1: Spec, Triage & Invariant Extraction
@@ -160,13 +160,17 @@ unexpected files (never running `git clean -fd` or touching unrelated developer
 changes); parallel workers run in `workspace="share"` and discard their temporary
 local `feature/...` branch.
 
-### Stage 5: Reconciler, Documentation & Git Lifecycle
-- **Pre-Commit Documentation Gate (Mandatory in `interactive` and `autonomous` modes):** Before committing, pushing, or opening a PR, verify that all relevant feature guides in `docs/` (creating a new `docs/<feature>.md` guide when a major integration or capability is added), `PRODUCT.md`, `README.md`, `.github/copilot-instructions.md`, `ROADMAP.md`, and `CHANGELOG.md` are updated and reconciled. Never commit feature code with only `ROADMAP.md`/`CHANGELOG.md` updated while leaving `docs/` or `PRODUCT.md` stale.
-- **GitHub Issue, PR & Docs Screenshot DoD:** For any UI or user-facing task:
-  - **Capture Multi-State Screenshots:** Capture sanitized screenshots from the running simulator/device (using Demo Mode or redacted views) under `docs/images/<feature-slug>/` covering **key user states** (primary dashboard/card view, interactive filters or breakdown sheets/modals, and key visual indicators) rather than a single generic screen.
-  - **Rich Visual Docs (`docs/*.md`):** Embed those screenshots in `docs/<feature>.md` with descriptive captions, UI element callouts, and user-workflow explanations so documentation visually demonstrates how the feature looks and behaves.
-  - **PR & Issue Visual Parity:** Embed the committed `raw.githubusercontent.com` screenshot URLs in **both** the pull request description (`gh pr create`) **and** a comment on the linked GitHub issue (`gh issue comment #<num>`) before handing off for merge (keeping raw temporary artifacts untracked).
-  - **Privacy & PII Gate:** **Always remove, mask, or blur out any sensitive information** (account numbers, real balances, user avatars/emails, tokens, or PII) from images before posting or committing to docs.
+### Stage 5: Visual Docs & Screenshot Evidence (Hard Gate for UI Tasks)
+This is a **mandatory standalone stage** before documentation reconciliation, commit, push, or PR creation. **Do not skip it or defer it as "standalone widget / pending."**
+1. **Determine applicability:** Any task creating or modifying UI code (`lib/widgets/`, screen layouts, charts, sheets, or native widget views under `ios/PortfolioWidget/` / `android/`) **requires** this stage. Only purely backend/service/logic tasks with zero visual surface are exempt (state the exact non-visual justification explicitly).
+2. **Mount if standalone:** If a new widget is standalone and not yet reachable in the running app, wire it into its live route/entry point (preferred) or temporarily render it inside the app in **Demo Mode (`BrokerageSource.demo`)** so real screenshots can be captured from the booted simulator/device.
+3. **Capture multi-state sanitized screenshots:** Save full-screen, PII-free screenshots under `docs/images/<feature-slug>/` covering key user states (primary view, interactive filters/sheets/modals, and masked/empty/error states). Keep raw temporary scratch captures untracked.
+4. **Visually inspect every image:** Open every captured PNG with `read_file` to verify zero truncation/ellipsis, strong contrast/legibility, correct units/masking, and clean `320px` narrow-viewport fit. Fix any UI defects and re-capture before advancing.
+5. **Privacy & PII Gate:** Always use Demo Mode or mask/redact account numbers, real balances, avatars, emails, tokens, and PII before committing images to `docs/images/` or posting them to GitHub.
+6. **Embed in docs:** Reference every committed screenshot in `docs/<feature>.md` with descriptive captions and UI callouts, and include their `raw.githubusercontent.com` URLs in both the PR description (`gh pr create`) and the linked GitHub issue comment (`gh issue comment #<num>`).
+
+### Stage 6: Reconciler, Documentation & Git Lifecycle
+- **Pre-Commit Documentation Gate (Mandatory in `interactive` and `autonomous` modes):** Before committing, pushing, or opening a PR, verify that Stage 5 is complete (screenshots committed under `docs/images/<feature-slug>/` and embedded in `docs/<feature>.md`, or explicit non-visual exemption recorded), and that all relevant feature guides in `docs/` (creating a new `docs/<feature>.md` guide when a major integration or capability is added), `PRODUCT.md`, `README.md`, `.github/copilot-instructions.md`, `ROADMAP.md`, and `CHANGELOG.md` are updated and reconciled. Never commit feature code with only `ROADMAP.md`/`CHANGELOG.md` updated while leaving `docs/` or `PRODUCT.md` stale.
 - Update dedicated feature documentation in `docs/` and `PRODUCT.md` for new architectural capabilities or services.
 - For single-item / single-PR runs, record completed features (`[x]`) in `ROADMAP.md` with issue links (adding a concise `- [x]` entry under the active milestone if not yet listed, keeping `## Completed Features ✅` bounded to recent minor releases, `### Key Highlights` capped at 3–5 items, and `Quick Stats` reconciled) and add `CHANGELOG.md` entries **inside the feature PR** so `main` stays unchecked while open and updates atomically on merge. For multi-branch parallel runs, bundle approved branches into one integration PR and update `ROADMAP.md` inside it so every merged PR keeps the roadmap current.
 - **Host-Side Roadmap Reconciliation Gate:** `factory_pipeline.py` deterministically runs `verify_roadmap_reconciliation` after Phase 4 to confirm `reconciled: true`, a non-empty `ROADMAP.md` diff, and checked `- [x]` entries (with no remaining unchecked `- [ ]` entries) for every completed issue. If the check fails, the Reconciler gets 1 bounded remediation turn; if it still fails, the pipeline halts before opening a PR. The Lifecycle agent also confirms `ROADMAP.md` appears in `git diff --name-only <base>...HEAD` before creating the PR.
@@ -177,7 +181,7 @@ local `feature/...` branch.
   - Save the PR numbers and linked issue IDs as pending run state, report the PR URLs, and stop the loop. If branch publication or PR creation is blocked, apply the `blocked` label and leave the issue open.
   - After a human merges all pending PRs, the next autonomous invocation resumes by default, verifies `mergedAt` via `gh pr view`, fast-forwards the local base branch (`main`), and continues. If a PR was closed without merging, it is recorded as a human rejection in `rejected_prs` / `failed_tasks`, clearing the queue without deadlocking. No separate post-merge approval flag is required.
 
-### Stage 6: Automated TestFlight CD & Human Production Promotion
+### Stage 7: Automated TestFlight CD & Human Production Promotion
 Release cutting to TestFlight is automated in CD after feature PRs merge:
 - **Feature PRs Stay Unversioned**: Feature PRs record notes under `## [Unreleased]` in `CHANGELOG.md` and do not bump `pubspec.yaml`.
 - **Automated TestFlight Cohort Cut (`cd.yml` + `release_planner.py`)**: After `main` passes `analyze_and_test`, `cd.yml` evaluates merged PRs since the latest `v*` tag alongside active open PRs. Coupled open sibling PRs hold the cohort (up to 5 merged PRs / 24h) so related work ships together; `hotfix` fast-tracks immediately, non-mobile changes skip binary builds, and queue-drained mobile changes automatically bump `pubspec.yaml`, promote `CHANGELOG.md`, build, upload to **TestFlight** and **Google Play `internal`**, and tag `vX.Y.Z`.
