@@ -276,17 +276,15 @@ class _AutoTradeStatusBadgeWidgetState extends State<AutoTradeStatusBadgeWidget>
           SizedBox(
             width: 26,
             height: 26,
-            child: Center(
-              child: _effectiveUserAvatar(context) != null
-                  ? IconTheme.merge(
-                      data: const IconThemeData(size: 26),
-                      child: FittedBox(
-                        fit: BoxFit.contain,
-                        child: _effectiveUserAvatar(context)!,
-                      ),
-                    )
-                  : null,
-            ),
+            child: _effectiveUserAvatar(context) != null
+                ? IconTheme.merge(
+                    data: const IconThemeData(size: 26),
+                    child: FittedBox(
+                      fit: BoxFit.contain,
+                      child: _effectiveUserAvatar(context)!,
+                    ),
+                  )
+                : null,
           ),
         ],
       ),
