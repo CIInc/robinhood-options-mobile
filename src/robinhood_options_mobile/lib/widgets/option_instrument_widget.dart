@@ -522,8 +522,12 @@ class _OptionInstrumentWidgetState extends State<OptionInstrumentWidget> {
       {Instrument? instrument}) {
     if (optionPosition == null) return Container();
 
-    var isLong = optionPosition.legs.first.positionType == "long";
-    var quantity = optionPosition.quantity!.abs();
+    final firstLeg =
+        optionPosition.legs.isNotEmpty ? optionPosition.legs.first : null;
+    final positionType = firstLeg?.positionType ??
+        (optionPosition.direction == 'credit' ? 'short' : 'long');
+    var isLong = positionType == "long";
+    var quantity = (optionPosition.quantity ?? 0).abs();
 
     // ITM/OTM Logic
     bool? isItm;
@@ -654,7 +658,7 @@ class _OptionInstrumentWidgetState extends State<OptionInstrumentWidget> {
                     ],
                   ),
                   Text(
-                      "${formatCompactNumber.format(quantity)}x ${optionPosition.legs.first.positionType} @ ${formatCurrency.format(optionInstrument.strikePrice)}",
+                      "${formatCompactNumber.format(quantity)}x $positionType @ ${optionInstrument.strikePrice != null ? formatCurrency.format(optionInstrument.strikePrice) : '--'}",
                       style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w600,
@@ -1098,6 +1102,7 @@ class _OptionInstrumentWidgetState extends State<OptionInstrumentWidget> {
         builder: (context, optionHistoricalsStore, child) {
       var optionInstrumentHistoricalsObj = optionHistoricalsStore.items
           .firstWhereOrNull((element) =>
+              element.legs.isNotEmpty &&
               element.legs.first.id == optionInstrument.id &&
               element.span == convertChartSpanFilter(chartDateSpanFilter) &&
               element.bounds == convertChartBoundsFilter(chartBoundsFilter));

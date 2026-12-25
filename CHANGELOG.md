@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- **Submit Issue / Request Feature — GitHub Integration ([docs](docs/github-feedback.md), [#388](https://github.com/CIInc/robinhood-options-mobile/issues/388)):** Added `GitHubFeedbackService` (`lib/services/github_feedback_service.dart`), `GithubFeedbackWidget` (`lib/widgets/github_feedback_widget.dart`), and **Support & Feedback** entry points in `UserWidget` (`Report a Bug` / `Request a Feature`), backed by the authenticated `submitGitHubIssue` Cloud Function (`functions/src/github-feedback.ts`) using Secret Manager `GITHUB_TOKEN`, strict metadata allowlisting & token redaction, atomic per-user rate limiting (`5`/hr in `feedback_rate_limits/{uid}`), admin read-only audit logs (`feedback_submissions/{submissionId}`), server-write-only `firestore.rules`, explicit opt-in metadata toggle (OFF by default with inline preview), `320px`-safe UI with `Semantics`, and `url_launcher` **`Open directly in GitHub`** fallback; added unit/widget/Jest tests (`test/github_feedback_test.dart`, `functions/tests/github-feedback.test.ts`).
+
 ## [0.71.12] - 2026-12-25
 
 ### Added

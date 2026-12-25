@@ -58,6 +58,8 @@ import 'package:robinhood_options_mobile/widgets/copy_trade_button_widget.dart';
 import 'package:robinhood_options_mobile/widgets/portfolio_privacy_sheet.dart';
 import 'package:robinhood_options_mobile/widgets/user_follow_list_dialog.dart';
 import 'package:robinhood_options_mobile/widgets/widgets_live_activities_settings_sheet.dart';
+import 'package:robinhood_options_mobile/services/github_feedback_service.dart';
+import 'package:robinhood_options_mobile/widgets/github_feedback_widget.dart';
 
 import 'package:robinhood_options_mobile/services/ibrokerage_service.dart';
 import 'package:robinhood_options_mobile/widgets/sliverappbar_widget.dart';
@@ -2479,6 +2481,57 @@ class _UserWidgetState extends State<UserWidget> {
                                         ),
                                       const SizedBox(height: 8),
                                     ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                            SliverToBoxAdapter(
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 12.0, vertical: 8.0),
+                                child: Card(
+                                  elevation: 2,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(16),
+                                  ),
+                                  child: ListTile(
+                                    key: const Key(
+                                        'user_widget_report_bug_tile'),
+                                    contentPadding: const EdgeInsets.symmetric(
+                                        horizontal: 20, vertical: 8),
+                                    leading: CircleAvatar(
+                                      backgroundColor: Theme.of(context)
+                                          .colorScheme
+                                          .surfaceContainerHighest,
+                                      foregroundColor: Theme.of(context)
+                                          .colorScheme
+                                          .onSurfaceVariant,
+                                      child:
+                                          const Icon(Icons.feedback_outlined),
+                                    ),
+                                    title: Text(
+                                      'Feedback & Support',
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .titleMedium
+                                          ?.copyWith(
+                                              fontWeight: FontWeight.bold),
+                                    ),
+                                    subtitle: const Text(
+                                      'Report a bug or request a feature',
+                                    ),
+                                    trailing: const Icon(Icons.chevron_right),
+                                    onTap: () {
+                                      Navigator.push(
+                                        context,
+                                        MaterialPageRoute(
+                                          builder: (context) =>
+                                              const GithubFeedbackWidget(
+                                            initialType: FeedbackType.bug,
+                                          ),
+                                        ),
+                                      );
+                                    },
                                   ),
                                 ),
                               ),

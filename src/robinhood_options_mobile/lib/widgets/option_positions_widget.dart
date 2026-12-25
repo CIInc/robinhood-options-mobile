@@ -15,6 +15,8 @@ import 'package:robinhood_options_mobile/constants.dart';
 import 'package:robinhood_options_mobile/enums.dart';
 import 'package:robinhood_options_mobile/extensions.dart';
 import 'package:robinhood_options_mobile/model/account_store.dart';
+import 'package:robinhood_options_mobile/model/instrument.dart';
+import 'package:robinhood_options_mobile/model/instrument_store.dart';
 import 'package:robinhood_options_mobile/model/option_aggregate_position.dart';
 import 'package:robinhood_options_mobile/model/brokerage_user.dart';
 import 'package:robinhood_options_mobile/model/user.dart';
@@ -1423,14 +1425,41 @@ class _OptionPositionsWidgetState extends State<OptionPositionsWidget> {
                     builder: (context) =>
                         InstrumentWidget(user, account, instrument!)));
                         */
-            _handleNavigation(context, () {
+            _handleNavigation(context, () async {
+              Instrument? instrument = ops
+                  .map((o) => o.instrumentObj)
+                  .whereType<Instrument>()
+                  .firstOrNull;
+              if (instrument == null) {
+                try {
+                  final instrumentStore =
+                      Provider.of<InstrumentStore>(context, listen: false);
+                  instrument = await widget.service.getInstrumentBySymbol(
+                    widget.brokerageUser,
+                    instrumentStore,
+                    ops.first.symbol,
+                  );
+                } catch (_) {}
+              }
+              if (!context.mounted) return;
+              if (instrument == null) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      'Instrument details unavailable for ${ops.first.symbol}.',
+                    ),
+                  ),
+                );
+                return;
+              }
+              final resolvedInstrument = instrument;
               Navigator.push(
                   context,
                   MaterialPageRoute(
                       builder: (context) => InstrumentWidget(
                             widget.brokerageUser,
                             widget.service,
-                            ops.first.instrumentObj!,
+                            resolvedInstrument,
                             analytics: widget.analytics,
                             observer: widget.observer,
                             generativeService: widget.generativeService,
@@ -1468,16 +1497,35 @@ class _OptionPositionsWidgetState extends State<OptionPositionsWidget> {
           ? null
           : widget.brokerageUser.getDisplayIcon(value, size: 31);
 
+      final firstLeg = op.legs.isNotEmpty ? op.legs.first : null;
+      final strikePrice =
+          firstLeg?.strikePrice ?? op.optionInstrument?.strikePrice;
+      final rawOptionType = (firstLeg != null && firstLeg.optionType.isNotEmpty)
+          ? firstLeg.optionType
+          : (op.optionInstrument?.type ?? '');
+      final expirationDate =
+          firstLeg?.expirationDate ?? op.optionInstrument?.expirationDate;
+      final qty = op.quantity ?? 0;
+      final qtyFormatted = formatCompactNumber.format(qty);
+      final titleParts = <String>[
+        if (strikePrice != null) '\$${formatCompactNumber.format(strikePrice)}',
+        if (rawOptionType.isNotEmpty) rawOptionType.capitalize(),
+      ];
+      final titleText = titleParts.isNotEmpty
+          ? '${titleParts.join(' ')} ${firstLeg != null ? (firstLeg.positionType == 'long' ? '+' : '-') : ''}$qtyFormatted'
+          : '${op.symbol} Option ($qtyFormatted ${qty == 1 ? 'contract' : 'contracts'})';
+      final subtitleText = expirationDate != null
+          ? '${expirationDate.compareTo(DateTime.now()) < 0 ? "Expired" : "Expires"} ${formatDate.format(expirationDate)}'
+          : '';
+
       cards.add(
           //Card(child:
           Column(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
           ListTile(
-            title: Text(
-                '\$${op.legs.isNotEmpty && op.legs.first.strikePrice != null ? formatCompactNumber.format(op.legs.first.strikePrice) : ""} ${op.legs.isNotEmpty && op.legs.first.optionType != '' ? op.legs.first.optionType.capitalize() : ""} ${op.legs.isNotEmpty ? (op.legs.first.positionType == 'long' ? '+' : '-') : ""}${formatCompactNumber.format(op.quantity!)}'),
-            subtitle: Text(
-                '${op.legs.isNotEmpty && op.legs.first.expirationDate != null ? op.legs.first.expirationDate!.compareTo(DateTime.now()) < 0 ? "Expired" : "Expires" : ""} ${op.legs.isNotEmpty && op.legs.first.expirationDate != null ? formatDate.format(op.legs.first.expirationDate!) : ""}'),
+            title: Text(titleText),
+            subtitle: subtitleText.isNotEmpty ? Text(subtitleText) : null,
             trailing: Wrap(spacing: 8, children: [
               if (icon != null) ...[
                 icon,
