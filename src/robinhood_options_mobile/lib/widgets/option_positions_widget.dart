@@ -15,6 +15,8 @@ import 'package:robinhood_options_mobile/constants.dart';
 import 'package:robinhood_options_mobile/enums.dart';
 import 'package:robinhood_options_mobile/extensions.dart';
 import 'package:robinhood_options_mobile/model/account_store.dart';
+import 'package:robinhood_options_mobile/model/instrument.dart';
+import 'package:robinhood_options_mobile/model/instrument_store.dart';
 import 'package:robinhood_options_mobile/model/option_aggregate_position.dart';
 import 'package:robinhood_options_mobile/model/brokerage_user.dart';
 import 'package:robinhood_options_mobile/model/user.dart';
@@ -1423,14 +1425,41 @@ class _OptionPositionsWidgetState extends State<OptionPositionsWidget> {
                     builder: (context) =>
                         InstrumentWidget(user, account, instrument!)));
                         */
-            _handleNavigation(context, () {
+            _handleNavigation(context, () async {
+              Instrument? instrument = ops
+                  .map((o) => o.instrumentObj)
+                  .whereType<Instrument>()
+                  .firstOrNull;
+              if (instrument == null) {
+                try {
+                  final instrumentStore =
+                      Provider.of<InstrumentStore>(context, listen: false);
+                  instrument = await widget.service.getInstrumentBySymbol(
+                    widget.brokerageUser,
+                    instrumentStore,
+                    ops.first.symbol,
+                  );
+                } catch (_) {}
+              }
+              if (!context.mounted) return;
+              if (instrument == null) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      'Instrument details unavailable for ${ops.first.symbol}.',
+                    ),
+                  ),
+                );
+                return;
+              }
+              final resolvedInstrument = instrument;
               Navigator.push(
                   context,
                   MaterialPageRoute(
                       builder: (context) => InstrumentWidget(
                             widget.brokerageUser,
                             widget.service,
-                            ops.first.instrumentObj!,
+                            resolvedInstrument,
                             analytics: widget.analytics,
                             observer: widget.observer,
                             generativeService: widget.generativeService,
