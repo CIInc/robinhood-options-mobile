@@ -4,6 +4,20 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.71.10] - 2026-12-25
+
+### Fixed
+- fix(analytics): pluralize active pair copy in collinearity warnings (#610) ([#611](https://github.com/CIInc/robinhood-options-mobile/pull/611))
+- fix(auth): pluralize active verification method copy in 2FA screen (#608) ([#609](https://github.com/CIInc/robinhood-options-mobile/pull/609))
+- fix(orders): pluralize Contract label in multi-leg review dialog (#606) ([#607](https://github.com/CIInc/robinhood-options-mobile/pull/607))
+- fix(margin): pluralize active margin deficit demand copy (#604) ([#605](https://github.com/CIInc/robinhood-options-mobile/pull/605))
+- fix(options-flow): format FlowType enum labels in filter chips (#602) ([#603](https://github.com/CIInc/robinhood-options-mobile/pull/603))
+- fix(auto-trading): clarify Automatic paper quote source fallback copy (#600) ([#601](https://github.com/CIInc/robinhood-options-mobile/pull/601))
+- fix(portfolio): avoid rendering signed negative zero in Today's Movers (#598) ([#599](https://github.com/CIInc/robinhood-options-mobile/pull/599))
+- fix(investors): add bottom clearance so FABs do not overlap banner ad (#596) ([#597](https://github.com/CIInc/robinhood-options-mobile/pull/597))
+- fix(analytics): use theme onSurface for low-correlation cells in dark mode (#594) ([#595](https://github.com/CIInc/robinhood-options-mobile/pull/595))
+- fix(charts): keep hidden SeriesLegend labels legible in dark mode (#592) ([#593](https://github.com/CIInc/robinhood-options-mobile/pull/593))
+
 ## [0.71.9] - 2026-12-25
 
 ### Fixed
