@@ -7,8 +7,11 @@ import 'package:robinhood_options_mobile/model/brokerage_user.dart';
 import 'package:robinhood_options_mobile/model/group_analysis.dart';
 import 'package:robinhood_options_mobile/model/investor_group.dart';
 import 'package:robinhood_options_mobile/services/firestore_service.dart';
+import 'package:robinhood_options_mobile/services/thesis_outcome_tracker_service.dart';
+import 'package:robinhood_options_mobile/widgets/backtesting_widget.dart';
 import 'package:robinhood_options_mobile/widgets/social_comment_item_widget.dart';
 import 'package:robinhood_options_mobile/widgets/social_sentiment_poll_widget.dart';
+import 'package:robinhood_options_mobile/widgets/thesis_outcome_tracker_card.dart';
 
 class InvestorGroupAnalysisBoardWidget extends StatefulWidget {
   final InvestorGroup group;
@@ -16,6 +19,10 @@ class InvestorGroupAnalysisBoardWidget extends StatefulWidget {
   final BrokerageUser? brokerageUser;
   final FirebaseAnalytics analytics;
   final FirebaseAnalyticsObserver observer;
+  final Map<String, double>? quotePricesBySymbol;
+  final double? currentSpyPrice;
+  final DateTime? quoteTimestamp;
+  final void Function(GroupAnalysisPost post)? onTestInBacktest;
 
   const InvestorGroupAnalysisBoardWidget({
     super.key,
@@ -24,6 +31,10 @@ class InvestorGroupAnalysisBoardWidget extends StatefulWidget {
     this.brokerageUser,
     required this.analytics,
     required this.observer,
+    this.quotePricesBySymbol,
+    this.currentSpyPrice,
+    this.quoteTimestamp,
+    this.onTestInBacktest,
   });
 
   @override
@@ -328,6 +339,13 @@ class _InvestorGroupAnalysisBoardWidgetState
     final isLiked = currentUserId != null && post.isLikedBy(currentUserId);
     final ret = post.potentialReturnPercent;
     final rr = post.riskRewardRatio;
+    final currentPrice = widget.quotePricesBySymbol?[post.symbol.toUpperCase()];
+    final outcome = ThesisOutcomeTrackerService.evaluate(
+      post: post,
+      currentPrice: currentPrice,
+      currentSpyPrice: widget.currentSpyPrice,
+      quoteTimestamp: widget.quoteTimestamp,
+    );
 
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
@@ -507,6 +525,14 @@ class _InvestorGroupAnalysisBoardWidgetState
                     ],
                   ),
                 ),
+              if (outcome != null) ...[
+                const SizedBox(height: 10),
+                ThesisOutcomeTrackerCard(
+                  symbol: post.symbol,
+                  outcome: outcome,
+                  hasStrategyTemplate: false,
+                ),
+              ],
               const SizedBox(height: 12),
 
               // Footer: Author & Actions
@@ -598,6 +624,24 @@ class _InvestorGroupAnalysisBoardWidgetState
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+
+  void _openBacktestReplay(GroupAnalysisPost post) {
+    if (widget.onTestInBacktest != null) {
+      widget.onTestInBacktest!(post);
+      return;
+    }
+    final template = post.strategyTemplate;
+    if (template == null) return;
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => BacktestingWidget(
+          brokerageUser: widget.brokerageUser,
+          prefilledSymbol: post.symbol,
+          prefilledStrategyConfig: template,
         ),
       ),
     );
@@ -885,6 +929,14 @@ class _InvestorGroupAnalysisBoardWidgetState
     final currentUserId = auth.currentUser?.uid;
     final isAuthor = currentUserId == post.authorId;
     final commentController = TextEditingController();
+    final detailPrice = widget.quotePricesBySymbol?[post.symbol.toUpperCase()];
+    final detailOutcome = ThesisOutcomeTrackerService.evaluate(
+      post: post,
+      currentPrice: detailPrice,
+      currentSpyPrice: widget.currentSpyPrice,
+      quoteTimestamp: widget.quoteTimestamp,
+    );
+    final detailTemplate = post.strategyTemplate;
 
     showModalBottomSheet(
       context: context,
@@ -1034,6 +1086,20 @@ class _InvestorGroupAnalysisBoardWidgetState
                           ],
                         ),
                         const SizedBox(height: 16),
+
+                        // Verifiable %-only thesis outcome & 1-tap Backtest replay
+                        if (detailOutcome != null ||
+                            detailTemplate != null) ...[
+                          ThesisOutcomeTrackerCard(
+                            symbol: post.symbol,
+                            outcome: detailOutcome,
+                            hasStrategyTemplate: detailTemplate != null,
+                            onTestInBacktest: detailTemplate != null
+                                ? () => _openBacktestReplay(post)
+                                : null,
+                          ),
+                          const SizedBox(height: 16),
+                        ],
 
                         // Targets breakdown card
                         if (post.targetPrice != null ||

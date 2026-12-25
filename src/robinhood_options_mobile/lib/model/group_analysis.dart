@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:robinhood_options_mobile/model/agentic_trading_config.dart';
 
 /// Sentiment classification for an investment thesis or analysis post.
 enum GroupAnalysisSentiment {
@@ -103,6 +104,12 @@ class GroupAnalysisPost {
   final double? entryTarget;
   final double? targetPrice;
   final double? stopLoss;
+  final double? entryReferencePrice;
+  final DateTime? entryTimestamp;
+  final double? spyEntryPrice;
+  final double? targetPercent;
+  final double? invalidationPercent;
+  final Map<String, dynamic>? strategyTemplateJson;
   final GroupAnalysisTimeHorizon timeHorizon;
   final bool isPinned;
   final List<String> likes;
@@ -125,6 +132,12 @@ class GroupAnalysisPost {
     this.entryTarget,
     this.targetPrice,
     this.stopLoss,
+    this.entryReferencePrice,
+    this.entryTimestamp,
+    this.spyEntryPrice,
+    this.targetPercent,
+    this.invalidationPercent,
+    this.strategyTemplateJson,
     this.timeHorizon = GroupAnalysisTimeHorizon.mediumTerm,
     this.isPinned = false,
     this.likes = const [],
@@ -134,6 +147,18 @@ class GroupAnalysisPost {
     required this.createdAt,
     this.updatedAt,
   });
+
+  /// Safely parses an attached strategy template without throwing on legacy
+  /// or malformed Firestore documents.
+  TradeStrategyConfig? get strategyTemplate {
+    final raw = strategyTemplateJson;
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      return TradeStrategyConfig.fromJson(raw);
+    } catch (_) {
+      return null;
+    }
+  }
 
   /// Potential return percentage from entryTarget to targetPrice.
   double? get potentialReturnPercent {
@@ -190,6 +215,14 @@ class GroupAnalysisPost {
       });
     }
 
+    final rawTemplate = json['strategyTemplateJson'];
+    Map<String, dynamic>? parsedTemplate;
+    if (rawTemplate is Map) {
+      parsedTemplate = rawTemplate.map(
+        (key, value) => MapEntry(key.toString(), value),
+      );
+    }
+
     return GroupAnalysisPost(
       id: documentId,
       groupId: json['groupId'] as String? ?? '',
@@ -204,6 +237,14 @@ class GroupAnalysisPost {
       entryTarget: (json['entryTarget'] as num?)?.toDouble(),
       targetPrice: (json['targetPrice'] as num?)?.toDouble(),
       stopLoss: (json['stopLoss'] as num?)?.toDouble(),
+      entryReferencePrice: (json['entryReferencePrice'] as num?)?.toDouble(),
+      entryTimestamp: json['entryTimestamp'] != null
+          ? parseDate(json['entryTimestamp'])
+          : null,
+      spyEntryPrice: (json['spyEntryPrice'] as num?)?.toDouble(),
+      targetPercent: (json['targetPercent'] as num?)?.toDouble(),
+      invalidationPercent: (json['invalidationPercent'] as num?)?.toDouble(),
+      strategyTemplateJson: parsedTemplate,
       timeHorizon:
           GroupAnalysisTimeHorizon.fromString(json['timeHorizon'] as String?),
       isPinned: json['isPinned'] as bool? ?? false,
@@ -243,6 +284,16 @@ class GroupAnalysisPost {
       if (entryTarget != null) 'entryTarget': entryTarget,
       if (targetPrice != null) 'targetPrice': targetPrice,
       if (stopLoss != null) 'stopLoss': stopLoss,
+      if (entryReferencePrice != null)
+        'entryReferencePrice': entryReferencePrice,
+      if (entryTimestamp != null)
+        'entryTimestamp': Timestamp.fromDate(entryTimestamp!),
+      if (spyEntryPrice != null) 'spyEntryPrice': spyEntryPrice,
+      if (targetPercent != null) 'targetPercent': targetPercent,
+      if (invalidationPercent != null)
+        'invalidationPercent': invalidationPercent,
+      if (strategyTemplateJson != null)
+        'strategyTemplateJson': strategyTemplateJson,
       'timeHorizon': timeHorizon.name,
       'isPinned': isPinned,
       'likes': likes,
@@ -267,6 +318,12 @@ class GroupAnalysisPost {
     double? entryTarget,
     double? targetPrice,
     double? stopLoss,
+    double? entryReferencePrice,
+    DateTime? entryTimestamp,
+    double? spyEntryPrice,
+    double? targetPercent,
+    double? invalidationPercent,
+    Map<String, dynamic>? strategyTemplateJson,
     GroupAnalysisTimeHorizon? timeHorizon,
     bool? isPinned,
     List<String>? likes,
@@ -289,6 +346,12 @@ class GroupAnalysisPost {
       entryTarget: entryTarget ?? this.entryTarget,
       targetPrice: targetPrice ?? this.targetPrice,
       stopLoss: stopLoss ?? this.stopLoss,
+      entryReferencePrice: entryReferencePrice ?? this.entryReferencePrice,
+      entryTimestamp: entryTimestamp ?? this.entryTimestamp,
+      spyEntryPrice: spyEntryPrice ?? this.spyEntryPrice,
+      targetPercent: targetPercent ?? this.targetPercent,
+      invalidationPercent: invalidationPercent ?? this.invalidationPercent,
+      strategyTemplateJson: strategyTemplateJson ?? this.strategyTemplateJson,
       timeHorizon: timeHorizon ?? this.timeHorizon,
       isPinned: isPinned ?? this.isPinned,
       likes: likes ?? this.likes,

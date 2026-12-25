@@ -288,7 +288,12 @@ class BacktestRunTabState extends State<BacktestRunTab> {
 
     if (widget.prefilledStrategyConfig != null) {
       final config = widget.prefilledStrategyConfig!;
-      _symbolController.text = config.symbolFilter.join(', ');
+      if (config.symbolFilter.isNotEmpty) {
+        _symbolController.text = config.symbolFilter.join(', ');
+      } else if (widget.prefilledSymbol != null &&
+          widget.prefilledSymbol!.isNotEmpty) {
+        _symbolController.text = widget.prefilledSymbol!;
+      }
       _initialCapitalController.text = config.initialCapital.toString();
       _tradeQuantityController.text = config.tradeQuantity.toString();
       _takeProfitController.text = config.takeProfitPercent.toString();
