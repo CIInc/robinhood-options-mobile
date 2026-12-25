@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.71.11] - 2026-12-25
+
+### Changed
+- chore(ios): sync Podfile.lock for prebuilt FirebaseFirestore XCFrameworks ([#613](https://github.com/CIInc/robinhood-options-mobile/pull/613))
+- docs(skills): tighten bug-finder depth and adversarial probes ([#612](https://github.com/CIInc/robinhood-options-mobile/pull/612))
+
 ## [0.71.10] - 2026-12-25
 
 ### Fixed
