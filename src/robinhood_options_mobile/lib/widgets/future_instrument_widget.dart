@@ -82,8 +82,9 @@ class _FutureInstrumentWidgetState extends State<FutureInstrumentWidget> {
     final product = pos['product'];
     final symbol = OptionLiveActivitySession.futuresDisplaySymbol(pos);
     final contractId = pos['contractId']?.toString() ?? symbol;
-    final description =
-        product is Map ? (product['description']?.toString() ?? symbol) : symbol;
+    final description = product is Map
+        ? (product['description']?.toString() ?? symbol)
+        : symbol;
     final lastPrice = double.tryParse(pos['lastTradePrice']?.toString() ?? '');
     final prevClose =
         double.tryParse(pos['previousClosePrice']?.toString() ?? '');
