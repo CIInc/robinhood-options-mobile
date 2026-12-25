@@ -3,7 +3,7 @@
 RealizeAlpha provides a privacy-first, in-app **Support & Feedback** workflow that lets users file Bug Reports and Feature Requests directly to `CIInc/robinhood-options-mobile` on GitHub without ever exposing credentials, tokens, emails, or account/balance data.
 
 - **Tracking Issue:** [#388](https://github.com/CIInc/robinhood-options-mobile/issues/388)
-- **Entry Point:** **Account / Profile** (`UserWidget`) → **Support & Feedback** → **Report a Bug** or **Request a Feature**
+- **Entry Point:** **Account / Profile** (`UserWidget`) → **Feedback & Support**
 
 ---
 
@@ -27,7 +27,7 @@ flowchart LR
 | :--- | :--- | :--- |
 | **Flutter Service** | `src/robinhood_options_mobile/lib/services/github_feedback_service.dart` | Typed `FeedbackType` (`bug`, `enhancement`), opt-in `FeedbackDiagnosticMetadata` collection & sanitization, `submitGitHubIssue` callable invocation, typed error mapping, and `url_launcher` fallback URL generation. |
 | **Flutter UI** | `src/robinhood_options_mobile/lib/widgets/github_feedback_widget.dart` | Responsive (`320px+`) Material 3 form with category selector, validated title/description fields, explicit opt-in metadata toggle with inline privacy preview, consolidated `Semantics` labels, error banner with 1-tap GitHub fallback, and confirmation view. |
-| **Entry Point** | `src/robinhood_options_mobile/lib/widgets/user_widget.dart` | **Support & Feedback** card under the current user's profile/settings view with **Report a Bug** and **Request a Feature** actions. |
+| **Entry Point** | `src/robinhood_options_mobile/lib/widgets/user_widget.dart` | Compact **Feedback & Support** row under the current user's profile/settings view opening `GithubFeedbackWidget` (where users switch between Bug Report and Feature). |
 | **Cloud Function** | `src/robinhood_options_mobile/functions/src/github-feedback.ts` | `submitGitHubIssue` (`onCall`) with `GITHUB_TOKEN` via `defineSecret`, auth check, strict input & metadata allowlist validation, best-effort token redaction, per-user Firestore sliding-window rate limiting (`5` issues / hour), GitHub REST API issue creation (`bug` / `enhancement` label), and audit logging. |
 | **Firestore Rules** | `src/robinhood_options_mobile/firebase/firestore.rules` | Server-write-only rules for `feedback_rate_limits/{uid}` (no client read/write) and `feedback_submissions/{submissionId}` (admin read-only, no client write). |
 

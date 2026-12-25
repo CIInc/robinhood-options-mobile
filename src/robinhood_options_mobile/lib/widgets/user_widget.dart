@@ -2494,89 +2494,44 @@ class _UserWidgetState extends State<UserWidget> {
                                   shape: RoundedRectangleBorder(
                                     borderRadius: BorderRadius.circular(16),
                                   ),
-                                  child: Column(
-                                    children: [
-                                      ListTile(
-                                        contentPadding:
-                                            const EdgeInsets.symmetric(
-                                                horizontal: 20, vertical: 8),
-                                        leading: const Icon(
-                                            Icons.support_agent_outlined),
-                                        title: Text(
-                                          'Support & Feedback',
-                                          style: Theme.of(context)
-                                              .textTheme
-                                              .titleMedium
-                                              ?.copyWith(
-                                                  fontWeight: FontWeight.bold),
+                                  child: ListTile(
+                                    key: const Key(
+                                        'user_widget_report_bug_tile'),
+                                    contentPadding: const EdgeInsets.symmetric(
+                                        horizontal: 20, vertical: 8),
+                                    leading: CircleAvatar(
+                                      backgroundColor: Theme.of(context)
+                                          .colorScheme
+                                          .surfaceContainerHighest,
+                                      foregroundColor: Theme.of(context)
+                                          .colorScheme
+                                          .onSurfaceVariant,
+                                      child:
+                                          const Icon(Icons.feedback_outlined),
+                                    ),
+                                    title: Text(
+                                      'Feedback & Support',
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .titleMedium
+                                          ?.copyWith(
+                                              fontWeight: FontWeight.bold),
+                                    ),
+                                    subtitle: const Text(
+                                      'Report a bug or request a feature',
+                                    ),
+                                    trailing: const Icon(Icons.chevron_right),
+                                    onTap: () {
+                                      Navigator.push(
+                                        context,
+                                        MaterialPageRoute(
+                                          builder: (context) =>
+                                              const GithubFeedbackWidget(
+                                            initialType: FeedbackType.bug,
+                                          ),
                                         ),
-                                        subtitle: const Text(
-                                          'Report bugs or request features on GitHub',
-                                        ),
-                                      ),
-                                      ListTile(
-                                        key: const Key(
-                                            'user_widget_report_bug_tile'),
-                                        leading: CircleAvatar(
-                                          backgroundColor: Theme.of(context)
-                                              .colorScheme
-                                              .surfaceContainerHighest,
-                                          foregroundColor: Theme.of(context)
-                                              .colorScheme
-                                              .onSurfaceVariant,
-                                          child: const Icon(
-                                              Icons.bug_report_outlined),
-                                        ),
-                                        title: const Text('Report a Bug'),
-                                        subtitle: const Text(
-                                            'Send reproducible steps directly to GitHub'),
-                                        trailing:
-                                            const Icon(Icons.chevron_right),
-                                        onTap: () {
-                                          Navigator.push(
-                                            context,
-                                            MaterialPageRoute(
-                                              builder: (context) =>
-                                                  const GithubFeedbackWidget(
-                                                initialType: FeedbackType.bug,
-                                              ),
-                                            ),
-                                          );
-                                        },
-                                      ),
-                                      ListTile(
-                                        key: const Key(
-                                            'user_widget_request_feature_tile'),
-                                        leading: CircleAvatar(
-                                          backgroundColor: Theme.of(context)
-                                              .colorScheme
-                                              .surfaceContainerHighest,
-                                          foregroundColor: Theme.of(context)
-                                              .colorScheme
-                                              .onSurfaceVariant,
-                                          child: const Icon(
-                                              Icons.lightbulb_outline),
-                                        ),
-                                        title: const Text('Request a Feature'),
-                                        subtitle: const Text(
-                                            'Share ideas & improvements with the team'),
-                                        trailing:
-                                            const Icon(Icons.chevron_right),
-                                        onTap: () {
-                                          Navigator.push(
-                                            context,
-                                            MaterialPageRoute(
-                                              builder: (context) =>
-                                                  const GithubFeedbackWidget(
-                                                initialType:
-                                                    FeedbackType.enhancement,
-                                              ),
-                                            ),
-                                          );
-                                        },
-                                      ),
-                                      const SizedBox(height: 8),
-                                    ],
+                                      );
+                                    },
                                   ),
                                 ),
                               ),
