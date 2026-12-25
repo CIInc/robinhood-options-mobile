@@ -1908,15 +1908,13 @@ class _OptionPositionsWidgetState extends State<OptionPositionsWidget> {
               spacing: 6,
               runSpacing: 6,
               children: group.map((contract) {
-                final leg = contract.legs.isNotEmpty
-                    ? contract.legs.first
-                    : null;
-                final strike = contract.optionInstrument?.strikePrice ??
-                    leg?.strikePrice;
-                final type = (contract.optionInstrument?.type ??
-                        leg?.optionType ??
-                        '')
-                    .toUpperCase();
+                final leg =
+                    contract.legs.isNotEmpty ? contract.legs.first : null;
+                final strike =
+                    contract.optionInstrument?.strikePrice ?? leg?.strikePrice;
+                final type =
+                    (contract.optionInstrument?.type ?? leg?.optionType ?? '')
+                        .toUpperCase();
                 final exp = contract.optionInstrument?.expirationDate ??
                     leg?.expirationDate;
                 final typeShort = type.isNotEmpty ? type.substring(0, 1) : '';
@@ -1925,8 +1923,7 @@ class _OptionPositionsWidgetState extends State<OptionPositionsWidget> {
                     : (contract.strategy.isNotEmpty
                         ? contract.strategy
                         : 'Contract');
-                final expText =
-                    exp != null ? ' ${exp.month}/${exp.day}' : '';
+                final expText = exp != null ? ' ${exp.month}/${exp.day}' : '';
                 return ActionChip(
                   visualDensity: VisualDensity.compact,
                   materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
