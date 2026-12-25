@@ -2274,7 +2274,7 @@ class _FilterDialogState extends State<_FilterDialog> {
                       spacing: 8,
                       children: FlowType.values.map((type) {
                         return FilterChip(
-                          label: Text(type.name.toUpperCase()),
+                          label: Text(type.label.toUpperCase()),
                           selected: store.filterFlowType == type,
                           onSelected: (bool selected) {
                             store.setFilterFlowType(selected ? type : null);

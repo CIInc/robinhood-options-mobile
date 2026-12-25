@@ -10,6 +10,11 @@ All notable changes to this project will be documented in this file.
 ### Fixed
 - **Robinhood Account URL Matching & Double-Load Guard (`lib/widgets/home_widget.dart`):** Fixed `_matchesAccount()` to compare normalized trailing account-number segments so Robinhood internal shard-router `/accounts/` URLs match `/positions/` and `/options/aggregate_positions/` public URLs (restoring missing Stocks & Options), and updated `didUpdateWidget()` to compare `service.runtimeType` so parent rebuilds allocating a new `RobinhoodService()` instance do not bump `_accountLoadGeneration` and drop in-flight loads.
 
+## [0.71.9] - 2026-12-25
+
+### Fixed
+- fix(demo): stop returning hardcoded INTC quote for uncached symbols (#590) ([#591](https://github.com/CIInc/robinhood-options-mobile/pull/591))
+
 ## [0.71.8] - 2026-12-24
 
 ### Added
