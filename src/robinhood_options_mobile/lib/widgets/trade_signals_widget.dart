@@ -1804,6 +1804,11 @@ class _TradeSignalCardState extends State<_TradeSignalCard> {
 
     try {
       final quote = await service.getQuote(brokerageUser, quoteStore, symbol);
+      if (quote.symbol.toUpperCase() != symbol.toUpperCase()) {
+        debugPrint(
+            'Ignoring mismatched quote ${quote.symbol} for signal $symbol');
+        return;
+      }
       if (mounted) {
         setState(() {
           _quote = quote;
