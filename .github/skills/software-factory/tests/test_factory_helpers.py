@@ -960,6 +960,26 @@ class WorkflowHardeningImprovementsTest(unittest.TestCase):
             ])
         )
 
+    def test_factory_workflow_entrypoint_and_running_loop_guard(self):
+        import ast
+        import asyncio
+
+        workflow_path = (
+            Path(__file__).resolve().parent.parent / "scripts" / "factory_workflow.py"
+        )
+        source = workflow_path.read_text(encoding="utf-8")
+        # Must compile cleanly under run_workflow's top-level-await mode.
+        compile(source, str(workflow_path), "exec", flags=ast.PyCF_ALLOW_TOP_LEVEL_AWAIT)
+        self.assertIn('await _ns["run_pipeline"]()', source)
+
+        # Calling factory_pipeline.main() inside an active event loop must raise
+        # an actionable error pointing to factory_workflow.py.
+        async def call_main_in_loop():
+            fp.main(["--dry-run"])
+
+        with self.assertRaisesRegex(RuntimeError, "factory_workflow\\.py"):
+            asyncio.run(call_main_in_loop())
+
 
 class ReleasePlannerCohortTest(unittest.TestCase):
     def test_pubspec_parsing_bump_and_update(self):

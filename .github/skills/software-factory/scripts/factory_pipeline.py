@@ -2424,7 +2424,17 @@ def main(argv=None):
     if _AGENTS_STUBBED:
         log("Standalone mode: agents are stubbed; ideation, rubric scores and the "
             "execution DAG are only produced under run_workflow.")
-    asyncio.run(run_pipeline())
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        asyncio.run(run_pipeline())
+        return
+    raise RuntimeError(
+        "factory_pipeline.py cannot call asyncio.run() inside a running event "
+        "loop. Under run_workflow, pass "
+        "ScriptPath='.github/skills/software-factory/scripts/factory_workflow.py' "
+        "so run_pipeline() is awaited directly."
+    )
 
 
 # Run only when executed (CLI or run_workflow), never on plain import.

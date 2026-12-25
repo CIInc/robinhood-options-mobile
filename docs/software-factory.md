@@ -80,7 +80,7 @@ Parallel multi-item execution via `run_workflow` (real agents):
 
 ```python
 call_tool("run_workflow",
-  ScriptPath=".github/skills/software-factory/scripts/factory_pipeline.py",
+  ScriptPath=".github/skills/software-factory/scripts/factory_workflow.py",
   Description="Execute autonomous software factory loop for v0.62.x",
   Args={
     "mode": "autonomous",
@@ -131,7 +131,7 @@ The factory supports vendor-neutral **budget profiles** and an optional **rollin
 **2. `run_workflow` script arguments:**
 ```python
 call_tool("run_workflow",
-  ScriptPath=".github/skills/software-factory/scripts/factory_pipeline.py",
+  ScriptPath=".github/skills/software-factory/scripts/factory_workflow.py",
   Description="Budget-capped software factory run",
   Args={
     "mode": "autonomous",
