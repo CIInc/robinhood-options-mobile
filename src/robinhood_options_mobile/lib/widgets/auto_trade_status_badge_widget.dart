@@ -230,15 +230,15 @@ class _AutoTradeStatusBadgeWidgetState extends State<AutoTradeStatusBadgeWidget>
     double? progressValue,
   ) {
     Widget avatarWidget = SizedBox(
-      width: 28,
-      height: 28,
+      width: 32,
+      height: 32,
       child: Stack(
         alignment: Alignment.center,
         children: [
           if (isAutoTrading)
             SizedBox(
-              width: 28,
-              height: 28,
+              width: 32,
+              height: 32,
               child: CircularProgressIndicator(
                 strokeWidth: 2,
                 valueColor: AlwaysStoppedAnimation<Color>(status.color),
@@ -246,8 +246,8 @@ class _AutoTradeStatusBadgeWidgetState extends State<AutoTradeStatusBadgeWidget>
             )
           else if (status.title == 'Auto On')
             SizedBox(
-              width: 28,
-              height: 28,
+              width: 32,
+              height: 32,
               child: TweenAnimationBuilder<double>(
                 tween: Tween<double>(begin: 0, end: progressValue ?? 0),
                 duration: const Duration(milliseconds: 1000),
@@ -261,8 +261,8 @@ class _AutoTradeStatusBadgeWidgetState extends State<AutoTradeStatusBadgeWidget>
             )
           else
             Container(
-              width: 28,
-              height: 28,
+              width: 32,
+              height: 32,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 border: Border.all(
@@ -274,12 +274,12 @@ class _AutoTradeStatusBadgeWidgetState extends State<AutoTradeStatusBadgeWidget>
               ),
             ),
           SizedBox(
-            width: 22,
-            height: 22,
+            width: 26,
+            height: 26,
             child: Center(
               child: _effectiveUserAvatar(context) != null
                   ? IconTheme.merge(
-                      data: const IconThemeData(size: 22),
+                      data: const IconThemeData(size: 26),
                       child: FittedBox(
                         fit: BoxFit.contain,
                         child: _effectiveUserAvatar(context)!,
