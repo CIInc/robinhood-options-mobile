@@ -15,6 +15,9 @@ import 'package:robinhood_options_mobile/constants.dart';
 import 'package:robinhood_options_mobile/enums.dart';
 import 'package:robinhood_options_mobile/extensions.dart';
 import 'package:robinhood_options_mobile/model/account_store.dart';
+import 'package:robinhood_options_mobile/model/dividend_payment_event.dart';
+import 'package:robinhood_options_mobile/model/dividend_store.dart';
+import 'package:robinhood_options_mobile/model/instrument_position_store.dart';
 import 'package:robinhood_options_mobile/model/option_aggregate_position.dart';
 import 'package:robinhood_options_mobile/model/brokerage_user.dart';
 import 'package:robinhood_options_mobile/model/user.dart';
@@ -576,15 +579,75 @@ class _OptionPositionsWidgetState extends State<OptionPositionsWidget> {
                                         Theme.of(context).colorScheme.primary,
                                   ),
                                   onPressed: () {
+                                    final rawEarningsBySymbol =
+                                        <String, List<dynamic>>{};
+                                    for (final pos
+                                        in widget.filteredOptionPositions) {
+                                      final earnings =
+                                          pos.instrumentObj?.earningsObj;
+                                      if (earnings != null &&
+                                          earnings.isNotEmpty) {
+                                        rawEarningsBySymbol[pos.symbol
+                                            .toUpperCase()] = earnings;
+                                      }
+                                    }
+                                    final instPosStore =
+                                        Provider.of<InstrumentPositionStore?>(
+                                            context,
+                                            listen: false);
+                                    if (instPosStore != null) {
+                                      for (final pos in instPosStore.items) {
+                                        final sym = pos.instrumentObj?.symbol
+                                            .toUpperCase();
+                                        final earnings =
+                                            pos.instrumentObj?.earningsObj;
+                                        if (sym != null &&
+                                            sym.isNotEmpty &&
+                                            earnings != null &&
+                                            earnings.isNotEmpty) {
+                                          rawEarningsBySymbol.putIfAbsent(
+                                              sym, () => earnings);
+                                        }
+                                      }
+                                    }
+                                    final dividendEvents =
+                                        <DividendPaymentEvent>[];
+                                    final dividendStore =
+                                        Provider.of<DividendStore?>(context,
+                                            listen: false);
+                                    if (dividendStore != null) {
+                                      for (final raw in dividendStore.items) {
+                                        if (raw is Map<String, dynamic>) {
+                                          dividendEvents.add(
+                                            DividendPaymentEvent
+                                                .fromDividendMap(raw),
+                                          );
+                                        }
+                                      }
+                                    }
                                     final events =
                                         CatalystCalendarService.buildTimeline(
+                                      dividendEvents: dividendEvents,
                                       optionPositions:
                                           widget.filteredOptionPositions,
+                                      rawEarningsBySymbol: rawEarningsBySymbol,
+                                    );
+                                    final allExpirationEvents =
+                                        CatalystCalendarService.buildTimeline(
+                                      dividendEvents: dividendEvents,
+                                      optionPositions:
+                                          widget.filteredOptionPositions,
+                                      rawEarningsBySymbol: rawEarningsBySymbol,
+                                      horizonDays: 365,
+                                      shortOptionMaxDte: 365,
+                                      includeLongOptions: true,
                                     );
                                     Navigator.of(context).push(
                                       MaterialPageRoute(
                                         builder: (_) => CatalystCalendarWidget(
                                           events: events,
+                                          allExpirationEvents:
+                                              allExpirationEvents,
                                           disableNavigation:
                                               widget.disableNavigation,
                                           onEventAction: (event) {

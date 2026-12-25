@@ -71,7 +71,7 @@ class CatalystCalendarEvent {
       case CatalystEventKind.earningsBlackout:
         return 'Earnings';
       case CatalystEventKind.shortOptionAssignment:
-        return 'Assignment';
+        return id.startsWith('long_') ? 'Expiration' : 'Assignment';
       case CatalystEventKind.pinCliff:
         return 'Pin Cliff';
     }
@@ -130,6 +130,7 @@ class CatalystCalendarService {
     int horizonDays = defaultHorizonDays,
     int shortOptionMaxDte = defaultShortOptionMaxDte,
     int earningsBlackoutDays = 5,
+    bool includeLongOptions = false,
     DateTime? now,
   }) {
     final effectiveNow = now ?? DateTime.now();
@@ -304,13 +305,13 @@ class CatalystCalendarService {
       );
     }
 
-    // 4. Single-leg / non-pin-cliff short options expiring <= shortOptionMaxDte
+    // 4. Single-leg / non-pin-cliff option expirations
     for (final pos in optionPositions) {
       if (pinCliffPositionIds.contains(pos.id)) continue;
       final hasShortLeg =
           pos.legs.any((leg) => leg.positionType?.toLowerCase() == 'short') ||
               pos.direction.toLowerCase() == 'credit';
-      if (!hasShortLeg) continue;
+      if (!hasShortLeg && !includeLongOptions) continue;
 
       DateTime? nearestExp;
       for (final leg in pos.legs) {
@@ -324,27 +325,43 @@ class CatalystCalendarService {
 
       final expDay = _dateOnly(nearestExp);
       final daysUntil = expDay.difference(today).inDays;
-      if (daysUntil < 0 || daysUntil > shortOptionMaxDte) continue;
+      final maxDte = hasShortLeg ? shortOptionMaxDte : horizonDays;
+      if (daysUntil < 0 || daysUntil > maxDte) continue;
 
       final symbol = pos.symbol.toUpperCase();
+      final severity = hasShortLeg
+          ? (daysUntil <= 1
+              ? CatalystSeverity.critical
+              : CatalystSeverity.warning)
+          : (daysUntil <= 3 ? CatalystSeverity.warning : CatalystSeverity.info);
+      final rawStrategy = pos.strategy.isNotEmpty
+          ? pos.strategy
+              .split('_')
+              .map((w) =>
+                  w.isEmpty ? '' : '${w[0].toUpperCase()}${w.substring(1)}')
+              .join(' ')
+          : 'Option Contract';
       events.add(
         CatalystCalendarEvent(
-          id: 'short_${pos.id}_${expDay.toIso8601String()}',
+          id: '${hasShortLeg ? 'short' : 'long'}_${pos.id}_${expDay.toIso8601String()}',
           symbol: symbol,
           kind: CatalystEventKind.shortOptionAssignment,
-          severity: daysUntil <= 1
-              ? CatalystSeverity.critical
-              : CatalystSeverity.warning,
+          severity: severity,
           date: expDay,
           daysUntil: daysUntil,
-          title: '$symbol Short Option Expiring (${daysUntil}d)',
-          subtitle:
-              'Review assignment exposure or roll before Friday 4:00 PM ET.',
+          title: hasShortLeg
+              ? '$symbol Short Option Expiring (${daysUntil}d)'
+              : '$symbol Option Expiring (${daysUntil}d)',
+          subtitle: hasShortLeg
+              ? 'Review assignment exposure or roll before Friday 4:00 PM ET.'
+              : 'Upcoming option expiration on held $rawStrategy.',
           actionLabel: 'Defense Playbook',
-          estimatedImpactDollar: pos.shortCollateral > 0
+          estimatedImpactDollar: hasShortLeg && pos.shortCollateral > 0
               ? pos.shortCollateral
               : (pos.marketValue.abs() > 0 ? pos.marketValue.abs() : null),
-          impactLabel: pos.shortCollateral > 0 ? 'Collateral' : 'Market Value',
+          impactLabel: hasShortLeg && pos.shortCollateral > 0
+              ? 'Collateral'
+              : 'Market Value',
           optionPosition: pos,
         ),
       );

@@ -13,6 +13,7 @@ typedef CatalystActionCallback = void Function(CatalystCalendarEvent event);
 /// screen showing a chronological, filterable on-device catalyst timeline.
 class CatalystCalendarWidget extends StatefulWidget {
   final List<CatalystCalendarEvent> events;
+  final List<CatalystCalendarEvent>? allExpirationEvents;
   final bool? showBalances;
   final bool disableNavigation;
   final CatalystActionCallback? onEventAction;
@@ -21,6 +22,7 @@ class CatalystCalendarWidget extends StatefulWidget {
   const CatalystCalendarWidget({
     super.key,
     required this.events,
+    this.allExpirationEvents,
     this.showBalances,
     this.disableNavigation = false,
     this.onEventAction,
@@ -33,6 +35,19 @@ class CatalystCalendarWidget extends StatefulWidget {
 
 class _CatalystCalendarWidgetState extends State<CatalystCalendarWidget> {
   CatalystEventKind? _selectedFilter;
+  bool _showAllExpirations = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // Automatically show all expirations when there are no urgent <= 3 DTE
+    // catalysts so users with longer-dated positions see them immediately.
+    if (widget.events.isEmpty &&
+        widget.allExpirationEvents != null &&
+        widget.allExpirationEvents!.isNotEmpty) {
+      _showAllExpirations = true;
+    }
+  }
 
   bool _resolveShowBalances(BuildContext context) {
     if (widget.showBalances != null) return widget.showBalances!;
@@ -64,8 +79,12 @@ class _CatalystCalendarWidgetState extends State<CatalystCalendarWidget> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final showBalances = _resolveShowBalances(context);
+    final activeEvents =
+        (_showAllExpirations && widget.allExpirationEvents != null)
+            ? widget.allExpirationEvents!
+            : widget.events;
     final filtered =
-        CatalystCalendarService.filterByKind(widget.events, _selectedFilter);
+        CatalystCalendarService.filterByKind(activeEvents, _selectedFilter);
 
     final grouped = <DateTime, List<CatalystCalendarEvent>>{};
     for (final event in filtered) {
@@ -97,6 +116,28 @@ class _CatalystCalendarWidgetState extends State<CatalystCalendarWidget> {
                   'Assignment',
                   CatalystEventKind.shortOptionAssignment,
                 ),
+                if (widget.allExpirationEvents != null) ...[
+                  const SizedBox(width: 8),
+                  FilterChip(
+                    label: const Text('All Expirations'),
+                    selected: _showAllExpirations,
+                    showCheckmark: false,
+                    selectedColor: theme.colorScheme.secondaryContainer,
+                    labelStyle: TextStyle(
+                      color: _showAllExpirations
+                          ? theme.colorScheme.onSecondaryContainer
+                          : theme.colorScheme.onSurface,
+                      fontWeight: _showAllExpirations
+                          ? FontWeight.bold
+                          : FontWeight.normal,
+                    ),
+                    onSelected: (selected) {
+                      setState(() {
+                        _showAllExpirations = selected;
+                      });
+                    },
+                  ),
+                ],
               ],
             ),
           ),
