@@ -32,6 +32,7 @@ import 'package:robinhood_options_mobile/widgets/sliverappbar_widget.dart';
 import 'package:robinhood_options_mobile/widgets/ad_banner_widget.dart';
 import 'package:robinhood_options_mobile/widgets/disclaimer_widget.dart';
 import 'package:robinhood_options_mobile/widgets/option_orders_widget.dart';
+import 'package:robinhood_options_mobile/widgets/shared/accessible_legend_entry_layout.dart';
 //import 'package:firebase_ai/firebase_ai.dart';
 
 import 'package:robinhood_options_mobile/model/brokerage_user.dart';
@@ -1172,10 +1173,20 @@ class _OptionInstrumentWidgetState extends State<OptionInstrumentWidget> {
               .historicals[
                   optionInstrumentHistoricalsObj.historicals.length - 1]
               .closePrice!,
-          seriesLegend: charts.SeriesLegend(
-            horizontalFirst: true,
+          seriesLegend: charts.SeriesLegend.customLayout(
+            charts.TabularLegendContentBuilder(
+              legendLayout: charts.TabularLegendLayout.horizontalFirst(
+                cellPadding: charts.SeriesLegend.defaultCellPadding,
+              ),
+              legendEntryLayout: const AccessibleLegendEntryLayout(),
+            ),
             position: charts.BehaviorPosition.top,
             defaultHiddenSeries: const ["Close", "Low", "High"],
+            entryTextStyle: charts.TextStyleSpec(
+              color: charts.ColorUtil.fromDartColor(
+                Theme.of(context).colorScheme.onSurface,
+              ),
+            ),
             showMeasures: true,
             measureFormatter: (measure) =>
                 measure != null ? formatCurrency.format(measure) : '',
