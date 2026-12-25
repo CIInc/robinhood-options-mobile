@@ -423,13 +423,10 @@ class _AutoTradeStatusBadgeWidgetState extends State<AutoTradeStatusBadgeWidget>
                           borderRadius: const BorderRadius.horizontal(
                             left: Radius.circular(20),
                           ),
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(minHeight: 36),
-                            child: Padding(
-                              padding:
-                                  const EdgeInsets.fromLTRB(4.0, 3.0, 5.0, 3.0),
-                              child: Center(child: avatarWidget),
-                            ),
+                          child: Padding(
+                            padding:
+                                const EdgeInsets.fromLTRB(4.0, 3.0, 5.0, 3.0),
+                            child: avatarWidget,
                           ),
                         ),
                       ),
@@ -486,12 +483,9 @@ class _AutoTradeStatusBadgeWidgetState extends State<AutoTradeStatusBadgeWidget>
                           borderRadius: const BorderRadius.horizontal(
                             right: Radius.circular(20),
                           ),
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(minHeight: 36),
-                            child: Padding(
-                              padding: const EdgeInsets.fromLTRB(6, 6, 9, 6),
-                              child: Center(child: statusLabel),
-                            ),
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(6, 6, 9, 6),
+                            child: statusLabel,
                           ),
                         ),
                       ),
