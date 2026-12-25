@@ -27,13 +27,15 @@ Previously, dividend ex-dates, earnings blackout windows, and `<= 3 DTE` short-o
 
 Captured on **iPhone 18 Pro** (iOS 27.2) using synthetic catalyst data (zero PII):
 
-| All Catalysts | Assignment Filter | Masked Balances (`$••••••`) |
-| :---: | :---: | :---: |
-| ![All Catalysts timeline showing Ex-Div, Pin Cliff, Assignment, and Earnings cards](images/catalyst-calendar/all-catalysts.png) | ![Assignment filter showing SPY Pin-Cliff and QQQ Short Option Expiring](images/catalyst-calendar/assignment-filter.png) | ![Masked Balances state hiding Est. Dividend, Est. Margin Jump, and Collateral](images/catalyst-calendar/masked-balances.png) |
+| All Catalysts | Assignment Filter | Masked Balances (`$••••••`) | Empty State (Live App) |
+| :---: | :---: | :---: | :---: |
+| ![All Catalysts timeline showing Ex-Div, Pin Cliff, Assignment, and Earnings cards](images/catalyst-calendar/all-catalysts.png) | ![Assignment filter showing SPY Pin-Cliff and QQQ Short Option Expiring](images/catalyst-calendar/assignment-filter.png) | ![Masked Balances state hiding Est. Dividend, Est. Margin Jump, and Collateral](images/catalyst-calendar/masked-balances.png) | ![Empty State navigated live from Options > Calendar](images/catalyst-calendar/empty-state.png) |
 
+- **Entry Point:** Tap the calendar icon (`Icons.calendar_month_outlined`, `ValueKey('catalyst_calendar_button')`) beside **`Options >`** on the Portfolio screen (`OptionPositionsWidget`).
 - **All Catalysts:** Chronological date grouping (`Sat, Dec 26`, `Sun, Dec 27`, `Tue, Dec 29`) with severity-colored icons, badges (`Ex-Div`, `Pin Cliff`, `Assignment`, `Earnings`), countdown chips (`Tomorrow`, `In 2d`), and 1-tap **`Roll Ahead of Ex-Div`** / **`Defense Playbook`** CTAs.
 - **Assignment Filter:** Isolates both multi-leg pin-cliff simulations (`SPY`) and single-leg `<= 3 DTE` short-option expirations (`QQQ`).
 - **Masked Balances:** Strictly honors `AccountStore.showBalances == false`, replacing dollar impacts with `$••••••` and speaking `"amount hidden"` in `Semantics` labels.
+- **Empty State:** Shown when no ex-dividend dates, earnings blackouts, or `<= 3 DTE` short-option expirations exist for the active account.
 
 ## Verification
 
