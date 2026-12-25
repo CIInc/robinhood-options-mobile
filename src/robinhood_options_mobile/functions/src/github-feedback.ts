@@ -304,6 +304,7 @@ async function enforceRateLimit(uid: string, now: number): Promise<void> {
 export const submitGitHubIssue = onCall(
   {
     secrets: [githubTokenSecret],
+    invoker: "public",
   },
   async (request) => {
     if (!request.auth || !request.auth.uid) {
