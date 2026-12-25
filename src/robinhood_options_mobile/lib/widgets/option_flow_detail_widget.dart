@@ -74,7 +74,7 @@ class _OptionFlowDetailWidgetState extends State<OptionFlowDetailWidget> {
       final prompt = '''
 Analyze this ${item.isUnusual ? "unusual " : ""}option flow for ${item.symbol}:
 - Contract: ${item.symbol} \$${item.strike} ${item.type} Expiring ${item.expirationDate}
-- Trade: \$${item.premium} Premium (${item.flowType.name.toUpperCase()})
+- Trade: \$${item.premium} Premium (${item.flowType.label.toUpperCase()})
 - Market Context: Spot at \$${item.spotPrice}, Implied Volatility: ${(item.impliedVolatility * 100).toStringAsFixed(1)}%
 - Volume/OI: ${item.volume} / ${item.openInterest} (${(item.volume / (item.openInterest == 0 ? 1 : item.openInterest)).toStringAsFixed(1)}x)
 - Score: ${item.score}/100 (Conviction Rating)

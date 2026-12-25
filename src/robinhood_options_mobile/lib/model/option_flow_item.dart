@@ -1,5 +1,14 @@
 enum FlowType { sweep, block, split, darkPool }
 
+extension FlowTypeLabel on FlowType {
+  String get label => switch (this) {
+        FlowType.sweep => 'Sweep',
+        FlowType.block => 'Block',
+        FlowType.split => 'Split',
+        FlowType.darkPool => 'Dark Pool',
+      };
+}
+
 enum Sentiment { bullish, bearish, neutral }
 
 class OptionFlowItem {

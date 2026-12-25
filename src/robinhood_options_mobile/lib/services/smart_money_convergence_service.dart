@@ -470,7 +470,7 @@ class SmartMoneyConvergenceService {
               normalizedScore: dir * magnitude,
               transactionDate: tradeDate,
               filingDate: tradeDate,
-              summary: '${flow.flowType.name.toUpperCase()} ${flow.type} '
+              summary: '${flow.flowType.label.toUpperCase()} ${flow.type} '
                   '(${flow.details})',
             ),
           );
