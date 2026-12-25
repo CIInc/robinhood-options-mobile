@@ -610,7 +610,7 @@ class _TwoFactorAuthWidgetState extends State<TwoFactorAuthWidget> {
                                   const SizedBox(height: 4),
                                   Text(
                                     is2faEnabled
-                                        ? '${_enrolledFactors.length} verification method(s) active'
+                                        ? '${_enrolledFactors.length} verification ${_enrolledFactors.length == 1 ? 'method' : 'methods'} active'
                                         : 'Add an authenticator app or SMS backup to protect your account.',
                                     style: theme.textTheme.bodySmall,
                                   ),
