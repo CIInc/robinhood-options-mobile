@@ -681,7 +681,7 @@ class EntryStrategiesWidget extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Collinearity Alert: ${warnings.length} active pair(s) '
+                      'Collinearity Alert: ${warnings.length} active ${warnings.length == 1 ? 'pair' : 'pairs'} '
                       'exceed |r| > 0.80 (e.g. ${top.labelA} & ${top.labelB}: '
                       '${top.correlation.toStringAsFixed(2)}). Prefer 1 factor per '
                       'cluster to avoid signal inflation.',

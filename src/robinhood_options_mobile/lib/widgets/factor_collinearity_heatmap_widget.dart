@@ -304,7 +304,7 @@ class _FactorCollinearityHeatmapWidgetState
             const SizedBox(width: 8),
             Expanded(
               child: Text(
-                'Multicollinearity Warning: ${warnings.length} active pair(s) '
+                'Multicollinearity Warning: ${warnings.length} active ${warnings.length == 1 ? 'pair' : 'pairs'} '
                 'exceed |r| > 0.80 (e.g. ${top.labelA} & ${top.labelB}: '
                 '${top.correlation.toStringAsFixed(2)}).',
                 style: theme.textTheme.bodySmall?.copyWith(
