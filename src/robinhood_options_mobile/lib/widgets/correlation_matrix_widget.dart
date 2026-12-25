@@ -472,7 +472,7 @@ class _CorrelationMatrixWidgetState extends State<CorrelationMatrixWidget> {
                                         style: TextStyle(
                                             fontSize: 11,
                                             color: _getTextColorForCorrelation(
-                                                corr),
+                                                corr, context),
                                             fontWeight: FontWeight.w500),
                                       ),
                               ),
@@ -645,8 +645,8 @@ class _CorrelationMatrixWidgetState extends State<CorrelationMatrixWidget> {
     }
   }
 
-  Color _getTextColorForCorrelation(double correlation) {
+  Color _getTextColorForCorrelation(double correlation, BuildContext context) {
     if (correlation.abs() > 0.6) return Colors.white;
-    return Colors.black87;
+    return Theme.of(context).colorScheme.onSurface;
   }
 }
