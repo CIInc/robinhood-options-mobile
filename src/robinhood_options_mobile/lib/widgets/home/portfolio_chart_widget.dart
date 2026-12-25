@@ -25,6 +25,7 @@ import 'package:robinhood_options_mobile/services/ibrokerage_service.dart';
 import 'package:robinhood_options_mobile/services/portfolio_window_attribution_service.dart';
 import 'package:robinhood_options_mobile/widgets/home/full_screen_portfolio_chart_widget.dart';
 import 'package:robinhood_options_mobile/widgets/portfolio/analytics/portfolio_window_attribution_sheet.dart';
+import 'package:robinhood_options_mobile/widgets/shared/accessible_legend_entry_layout.dart';
 
 class PortfolioChartWidget extends StatefulWidget {
   final BrokerageUser brokerageUser;
@@ -337,10 +338,20 @@ class _PortfolioChartWidgetState extends State<PortfolioChartWidget> {
             _domainResolver = resolver;
           },
           seriesLegend: (hasDistinctEquitySeries || hasMarketValueSeries)
-              ? charts.SeriesLegend(
-                  horizontalFirst: true,
+              ? charts.SeriesLegend.customLayout(
+                  charts.TabularLegendContentBuilder(
+                    legendLayout: charts.TabularLegendLayout.horizontalFirst(
+                      cellPadding: charts.SeriesLegend.defaultCellPadding,
+                    ),
+                    legendEntryLayout: const AccessibleLegendEntryLayout(),
+                  ),
                   position: charts.BehaviorPosition.top,
                   defaultHiddenSeries: const ['Equity', 'Market Value'],
+                  entryTextStyle: charts.TextStyleSpec(
+                    color: charts.ColorUtil.fromDartColor(
+                      Theme.of(context).colorScheme.onSurface,
+                    ),
+                  ),
                   showMeasures: false,
                   measureFormatter: (measure) =>
                       measure != null ? formatPercentage.format(measure) : '',
