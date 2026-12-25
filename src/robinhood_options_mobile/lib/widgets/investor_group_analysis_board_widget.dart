@@ -346,7 +346,6 @@ class _InvestorGroupAnalysisBoardWidgetState
       currentSpyPrice: widget.currentSpyPrice,
       quoteTimestamp: widget.quoteTimestamp,
     );
-    final strategyTemplate = post.strategyTemplate;
 
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
@@ -526,15 +525,12 @@ class _InvestorGroupAnalysisBoardWidgetState
                     ],
                   ),
                 ),
-              if (outcome != null || strategyTemplate != null) ...[
+              if (outcome != null) ...[
                 const SizedBox(height: 10),
                 ThesisOutcomeTrackerCard(
                   symbol: post.symbol,
                   outcome: outcome,
-                  hasStrategyTemplate: strategyTemplate != null,
-                  onTestInBacktest: strategyTemplate != null
-                      ? () => _openBacktestReplay(post)
-                      : null,
+                  hasStrategyTemplate: false,
                 ),
               ],
               const SizedBox(height: 12),
@@ -933,6 +929,14 @@ class _InvestorGroupAnalysisBoardWidgetState
     final currentUserId = auth.currentUser?.uid;
     final isAuthor = currentUserId == post.authorId;
     final commentController = TextEditingController();
+    final detailPrice = widget.quotePricesBySymbol?[post.symbol.toUpperCase()];
+    final detailOutcome = ThesisOutcomeTrackerService.evaluate(
+      post: post,
+      currentPrice: detailPrice,
+      currentSpyPrice: widget.currentSpyPrice,
+      quoteTimestamp: widget.quoteTimestamp,
+    );
+    final detailTemplate = post.strategyTemplate;
 
     showModalBottomSheet(
       context: context,
@@ -1082,6 +1086,20 @@ class _InvestorGroupAnalysisBoardWidgetState
                           ],
                         ),
                         const SizedBox(height: 16),
+
+                        // Verifiable %-only thesis outcome & 1-tap Backtest replay
+                        if (detailOutcome != null ||
+                            detailTemplate != null) ...[
+                          ThesisOutcomeTrackerCard(
+                            symbol: post.symbol,
+                            outcome: detailOutcome,
+                            hasStrategyTemplate: detailTemplate != null,
+                            onTestInBacktest: detailTemplate != null
+                                ? () => _openBacktestReplay(post)
+                                : null,
+                          ),
+                          const SizedBox(height: 16),
+                        ],
 
                         // Targets breakdown card
                         if (post.targetPrice != null ||

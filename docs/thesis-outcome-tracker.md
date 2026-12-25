@@ -24,11 +24,12 @@ Members sharing trade theses in Investor Groups previously posted static text wi
 
 Captured on **iPhone 18 Pro** (iOS 27.2) in Dark Mode with zero PII:
 
-| Active & Target Reached | Invalidated & Expired | Empty State |
-| :---: | :---: | :---: |
-| ![Active and Target Reached thesis outcome cards with Test in Backtest CTA](images/thesis-outcome-tracker/all-outcomes.png) | ![Invalidated bearish thesis and Expired thesis cards](images/thesis-outcome-tracker/invalidated-and-expired.png) | ![Analysis Board empty state](images/thesis-outcome-tracker/empty-state.png) |
+| Compact Feed Cards | Detail Sheet + `Test in Backtest` | Invalidated & Expired | Empty State |
+| :---: | :---: | :---: | :---: |
+| ![Compact Active and Target Reached thesis outcome cards](images/thesis-outcome-tracker/all-outcomes.png) | ![Detail sheet showing outcome card and Test in Backtest button](images/thesis-outcome-tracker/detail-sheet.png) | ![Invalidated bearish thesis and Expired thesis cards](images/thesis-outcome-tracker/invalidated-and-expired.png) | ![Analysis Board empty state](images/thesis-outcome-tracker/empty-state.png) |
 
-- **Active & Target Reached:** `NVDA` (`Active`, `+12.5%`, `+9.5% vs SPY`) and `AAPL` (`Target Reached`, `+18.0%`, `+15.0% vs SPY`) showing quote provenance (`Quote 45m ago`), non-advisory `%`-only disclaimer, and **`Test in Backtest`** CTA.
+- **Compact Feed Cards:** Keep feed rows concise with `%` outcome chips (`Active`, `+12.5%`, `+9.5% vs SPY`, `Target +15.0%`, `Stop -5.0%`), quote provenance (`Quote 45m ago`), and the non-advisory `%`-only disclaimer.
+- **Detail Sheet + `Test in Backtest`:** Full `ThesisOutcomeTrackerCard` with the independently focusable **`Test in Backtest`** CTA sits inside `_showAnalysisDetailSheet`, opening `BacktestingWidget` prefilled with the thesis ticker (fixing `symbolFilter` empty-list overwrite in `backtesting_widget.dart`).
 - **Invalidated & Expired:** `TSLA` bearish thesis (`Invalidated`, `-6.0%`, `-9.0% vs SPY`) and `MSFT` past its 30-day window (`Expired`, `+3.5%`, `+0.5% vs SPY`).
 - **Empty State:** Live `Analysis Board` screen when no theses have been shared yet.
 
