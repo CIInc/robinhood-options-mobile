@@ -46,8 +46,8 @@ This document outlines the planned features, enhancements, and delivery mileston
 **Last reviewed:** December 24, 2026 · **Current app version:** 0.71.7+247
 
 ### Quick Stats
-- **Completed checklist items:** 113 checked boxes (500+ sub-features)
-- **Planned checklist items:** 38 actionable tasks across focused semantic minor releases (`v0.63.0`–`v0.66.0`: 1, `v0.67.0`–`v0.70.0`: 0, `v0.71.0`–`v0.76.0`: 31, `v1.0.0+` Exploratory: 6)
+- **Completed checklist items:** 114 checked boxes (500+ sub-features)
+- **Planned checklist items:** 37 actionable tasks across focused semantic minor releases (`v0.63.0`–`v0.66.0`: 1, `v0.67.0`–`v0.70.0`: 0, `v0.71.0`–`v0.76.0`: 30, `v1.0.0+` Exploratory: 6)
 - **GitHub issues:** 243 total — 44 open and 199 closed (as of December 24, 2026)
 - **Planning focus:** Uphold reliability, client-side credential security, and test coverage over speculative breadth; prioritize execution safety, risk circuit breakers, and institutional derivatives analytics.
 
@@ -240,8 +240,8 @@ RealizeAlpha follows **Semantic Versioning (`MAJOR.MINOR.PATCH`)** for planned w
   - Build `SpreadPayoffChartWidget` plotting expiration vs. $T+0$ Black-Scholes payoff curves across strikes with shaded `[Short Strike, Long Strike]` pin-cliff zones inside `MultiLegSpreadBuilderSheet` and `OptionDefensePlaybookWidget`.
 - [x] **Extended-Hours Bid-Ask Spread & Overnight Gap-Risk Execution Guard** ([#380](https://github.com/CIInc/robinhood-options-mobile/issues/380), [PR #389](https://github.com/CIInc/robinhood-options-mobile/pull/389), [docs](docs/risk-circuit-breakers.md)):
   - Add reusable spread-width `%` warning badges and configurable max-spread guardrails in `TradeInstrumentWidget` and `OptionChainWidget` alongside `RiskCircuitBreakerService`.
-- [ ] **Unified Ex-Dividend, Earnings Blackout & Short-Option Assignment Calendar** ([#381](https://github.com/CIInc/robinhood-options-mobile/issues/381)):
-  - Chronological on-device catalyst timeline combining ex-dividend dates, earnings blackouts, and `<= 3 DTE` short-option/pin-cliff expirations with 1-tap `Roll Ahead of Ex-Div` / `Defense Playbook` routing (`AccountStore.showBalances` masked).
+- [x] **Unified Ex-Dividend, Earnings Blackout & Short-Option Assignment Calendar** ([#381](https://github.com/CIInc/robinhood-options-mobile/issues/381), [docs](docs/catalyst-calendar.md)):
+  - Chronological on-device catalyst timeline (`CatalystCalendarService`, `CatalystCalendarWidget`) combining ex-dividend dates, earnings blackouts, and `<= 3 DTE` short-option/pin-cliff expirations with 1-tap `Roll Ahead of Ex-Div` / `Defense Playbook` routing (blocked in aggregate view, `AccountStore.showBalances` masked, `320px`-safe).
 - [ ] **Submit Issue / Request Feature — GitHub Integration** ([#388](https://github.com/CIInc/robinhood-options-mobile/issues/388)):
   - Add an in-app flow to report bugs or request features directly to GitHub (via a backend endpoint with secrets in Secret Manager or a GitHub issue URL/integration), with optional app/device metadata opt-in and zero credentials or private account data included.
 

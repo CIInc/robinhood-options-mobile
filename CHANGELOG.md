@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- **Unified Ex-Dividend, Earnings Blackout & Short-Option Assignment Calendar ([docs](docs/catalyst-calendar.md), [#381](https://github.com/CIInc/robinhood-options-mobile/issues/381)):** Added `CatalystCalendarService` (`lib/services/catalyst_calendar_service.dart`) combining upcoming ex-dividend dates (elevating short-call early-assignment risk with `Roll Ahead of Ex-Div`), earnings blackouts (`EarningsBlackoutService.extractNextEarnings`), multi-leg pin-cliff risks (`PinCliffSimulatorService.analyzePosition`), and `<= 3 DTE` single-leg short-option expirations into a chronologically sorted, filterable on-device timeline; added standalone `CatalystCalendarWidget` (`lib/widgets/catalyst_calendar_widget.dart`) with `AccountStore.showBalances` masking (`$••••••`), focus-safe consolidated `Semantics`, `320px` narrow-viewport wrapping, and aggregate-view routing block `SnackBar`; and added unit/widget tests (`test/catalyst_calendar_test.dart`).
+
 ## [0.71.8] - 2026-12-24
 
 ### Added
