@@ -207,12 +207,12 @@ export function validateFeedbackInput(data: unknown): ValidatedFeedbackInput {
 }
 
 /**
- * Escapes markdown table pipe characters for safe rendering.
+ * Escapes backslashes and markdown table pipe characters for safe rendering.
  * @param {string} value Raw cell value.
  * @return {string} Escaped cell value.
  */
 function escapeTableCell(value: string): string {
-  return value.replace(/\|/g, "\\|");
+  return value.replace(/\\/g, "\\\\").replace(/\|/g, "\\|");
 }
 
 /**
