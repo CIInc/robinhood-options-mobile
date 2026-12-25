@@ -4,12 +4,18 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.71.12] - 2026-12-25
+
 ### Added
 - **Investor Groups 2.0 Verifiable `%`-Only Thesis Outcome Tracker & Backtest Replay ([docs](docs/thesis-outcome-tracker.md), [#366](https://github.com/CIInc/robinhood-options-mobile/issues/366)):** Extended `GroupAnalysisPost` (`lib/model/group_analysis.dart`) with optional structured thesis metadata (`entryReferencePrice`, `entryTimestamp`, `spyEntryPrice`, `targetPercent`, `invalidationPercent`, `strategyTemplateJson` with safe `strategyTemplate` getter); added pure `%`-only `ThesisOutcomeTrackerService` (`lib/services/thesis_outcome_tracker_service.dart`) evaluating *Active*, *Target Reached*, *Invalidated*, and *Expired* states with directional bearish math, `SPY`-relative `%` alpha, neutral `0.0%` formatting, stale-quote provenance (`> 24h`), `.isFinite` guards, and non-advisory `semanticsLabel`; added `320px`-safe `ThesisOutcomeTrackerCard` (`lib/widgets/thesis_outcome_tracker_card.dart`) wired into `InvestorGroupAnalysisBoardWidget` with read-only 1-tap **`Test in Backtest`** replay (`BacktestingWidget`, never mutating `AgenticTradingConfig`); and added unit/widget tests (`test/thesis_outcome_tracker_test.dart`).
 - **Unified Multi-Asset Catalyst Calendar ([docs](docs/catalyst-calendar.md), [#381](https://github.com/CIInc/robinhood-options-mobile/issues/381)):** Added `CatalystCalendarService` (`lib/services/catalyst_calendar_service.dart`) combining ex-dividend dates (elevating short-call early-assignment risk with `Roll Ahead of Ex-Div`), dividend payable dates (`DividendStore`), earnings blackouts (`EarningsBlackoutService.extractNextEarnings`), multi-leg pin-cliff risks (`PinCliffSimulatorService.analyzePosition`), `<= 3 DTE` short-option expirations, optional `All Expirations` long/short option tracking (up to 365 days in List View), futures expirations & First Notice Dates (`FuturesPositionStore`, with `futuresPosition` payload), and Tier-1 US macro catalysts (`MacroEventBlackoutService.generateUpcomingCatalysts`); added `CatalystCalendarWidget` (`lib/widgets/catalyst_calendar_widget.dart`) wired into the **Action Center** footer row (`ActionCenterWidget`, `ValueKey('catalyst_calendar_button')`) with a month-scoped interactive Month Calendar grid (`Next position event` jump link, tap-to-filter day, Calendar/List toggle), color-coded event kinds (`_catalystKindColor` shared across compact chip dots, deduplicated calendar day dots, card icons/badges, and macro sheet), row-level sub-routes (`onEventTap` → macro detail sheet, `FutureInstrumentWidget`, `InstrumentWidget`, `PortfolioNavigator.openSymbol`), `AccountStore.showBalances` masking (`$••••••`), focus-safe consolidated `Semantics`, `320px`-safe layout, and aggregate-view routing block `SnackBar`; and added unit/widget tests (`test/catalyst_calendar_test.dart`).
 
 ### Fixed
 - **Robinhood Account URL Matching & Double-Load Guard (`lib/widgets/home_widget.dart`):** Fixed `_matchesAccount()` to compare normalized trailing account-number segments so Robinhood internal shard-router `/accounts/` URLs match `/positions/` and `/options/aggregate_positions/` public URLs (restoring missing Stocks & Options), and updated `didUpdateWidget()` to compare `service.runtimeType` so parent rebuilds allocating a new `RobinhoodService()` instance do not bump `_accountLoadGeneration` and drop in-flight loads.
+
+### Added
+- feat(social): add verifiable %-only thesis outcome tracker and backtest replay (#366) ([#614](https://github.com/CIInc/robinhood-options-mobile/pull/614))
+- feat(options): add unified catalyst calendar (#381) ([#589](https://github.com/CIInc/robinhood-options-mobile/pull/589))
 
 ## [0.71.11] - 2026-12-25
 
