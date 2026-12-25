@@ -15,18 +15,12 @@ import 'package:robinhood_options_mobile/constants.dart';
 import 'package:robinhood_options_mobile/enums.dart';
 import 'package:robinhood_options_mobile/extensions.dart';
 import 'package:robinhood_options_mobile/model/account_store.dart';
-import 'package:robinhood_options_mobile/model/dividend_payment_event.dart';
-import 'package:robinhood_options_mobile/model/dividend_store.dart';
-import 'package:robinhood_options_mobile/model/futures_position_store.dart';
-import 'package:robinhood_options_mobile/model/instrument_position_store.dart';
 import 'package:robinhood_options_mobile/model/option_aggregate_position.dart';
 import 'package:robinhood_options_mobile/model/brokerage_user.dart';
 import 'package:robinhood_options_mobile/model/user.dart';
-import 'package:robinhood_options_mobile/services/catalyst_calendar_service.dart';
 import 'package:robinhood_options_mobile/services/generative_service.dart';
 import 'package:robinhood_options_mobile/services/ibrokerage_service.dart';
 import 'package:robinhood_options_mobile/services/pin_cliff_simulator_service.dart';
-import 'package:robinhood_options_mobile/widgets/catalyst_calendar_widget.dart';
 import 'package:robinhood_options_mobile/widgets/ad_banner_widget.dart';
 import 'package:robinhood_options_mobile/widgets/chart_bar_widget.dart';
 import 'package:robinhood_options_mobile/widgets/chart_pie_widget.dart';
@@ -565,144 +559,7 @@ class _OptionPositionsWidgetState extends State<OptionPositionsWidget> {
                                         navigateToFullPage(context),
                                   ),
                                 )
-                              ],
-                              SizedBox(
-                                height: 28,
-                                child: IconButton(
-                                  key: const ValueKey(
-                                      'catalyst_calendar_button'),
-                                  padding: EdgeInsets.zero,
-                                  tooltip: 'Catalyst Calendar',
-                                  icon: Icon(
-                                    Icons.calendar_month_outlined,
-                                    size: 20,
-                                    color:
-                                        Theme.of(context).colorScheme.primary,
-                                  ),
-                                  onPressed: () {
-                                    final rawEarningsBySymbol =
-                                        <String, List<dynamic>>{};
-                                    for (final pos
-                                        in widget.filteredOptionPositions) {
-                                      final earnings =
-                                          pos.instrumentObj?.earningsObj;
-                                      if (earnings != null &&
-                                          earnings.isNotEmpty) {
-                                        rawEarningsBySymbol[pos.symbol
-                                            .toUpperCase()] = earnings;
-                                      }
-                                    }
-                                    final instPosStore =
-                                        Provider.of<InstrumentPositionStore?>(
-                                            context,
-                                            listen: false);
-                                    if (instPosStore != null) {
-                                      for (final pos in instPosStore.items) {
-                                        final sym = pos.instrumentObj?.symbol
-                                            .toUpperCase();
-                                        final earnings =
-                                            pos.instrumentObj?.earningsObj;
-                                        if (sym != null &&
-                                            sym.isNotEmpty &&
-                                            earnings != null &&
-                                            earnings.isNotEmpty) {
-                                          rawEarningsBySymbol.putIfAbsent(
-                                              sym, () => earnings);
-                                        }
-                                      }
-                                    }
-                                    final dividendEvents =
-                                        <DividendPaymentEvent>[];
-                                    final dividendStore =
-                                        Provider.of<DividendStore?>(context,
-                                            listen: false);
-                                    if (dividendStore != null) {
-                                      for (final raw in dividendStore.items) {
-                                        if (raw is Map<String, dynamic>) {
-                                          dividendEvents.add(
-                                            DividendPaymentEvent
-                                                .fromDividendMap(raw),
-                                          );
-                                        }
-                                      }
-                                    }
-                                    final futuresStore =
-                                        Provider.of<FuturesPositionStore?>(
-                                            context,
-                                            listen: false);
-                                    final futuresPositions =
-                                        futuresStore?.items.toList() ??
-                                            const [];
-                                    final events =
-                                        CatalystCalendarService.buildTimeline(
-                                      dividendEvents: dividendEvents,
-                                      optionPositions:
-                                          widget.filteredOptionPositions,
-                                      futuresPositions: futuresPositions,
-                                      rawEarningsBySymbol: rawEarningsBySymbol,
-                                      includeMacroCatalysts: true,
-                                    );
-                                    final allExpirationEvents =
-                                        CatalystCalendarService.buildTimeline(
-                                      dividendEvents: dividendEvents,
-                                      optionPositions:
-                                          widget.filteredOptionPositions,
-                                      futuresPositions: futuresPositions,
-                                      rawEarningsBySymbol: rawEarningsBySymbol,
-                                      horizonDays: 365,
-                                      shortOptionMaxDte: 365,
-                                      includeLongOptions: true,
-                                      includeMacroCatalysts: true,
-                                    );
-                                    Navigator.of(context).push(
-                                      MaterialPageRoute(
-                                        builder: (_) => CatalystCalendarWidget(
-                                          events: events,
-                                          allExpirationEvents:
-                                              allExpirationEvents,
-                                          disableNavigation:
-                                              widget.disableNavigation,
-                                          onEventAction: (event) {
-                                            final optPos = event.optionPosition;
-                                            final optInst =
-                                                optPos?.optionInstrument;
-                                            final inst = optPos?.instrumentObj;
-                                            if (optPos != null &&
-                                                optInst != null &&
-                                                inst != null) {
-                                              Navigator.of(context).push(
-                                                MaterialPageRoute(
-                                                  builder: (_) =>
-                                                      OptionDefensePlaybookWidget(
-                                                    user: widget.brokerageUser,
-                                                    service: widget.service,
-                                                    instrument: inst,
-                                                    optionPosition: optPos,
-                                                    optionInstrument: optInst,
-                                                    analytics: widget.analytics,
-                                                    observer: widget.observer,
-                                                    generativeService: widget
-                                                        .generativeService,
-                                                    appUser: widget.user,
-                                                    userDocRef:
-                                                        widget.userDocRef,
-                                                    exDividendDate:
-                                                        event.exDividendDate,
-                                                    upcomingDividendAmount: event
-                                                        .upcomingDividendAmount,
-                                                    disableNavigation: widget
-                                                        .disableNavigation,
-                                                  ),
-                                                ),
-                                              );
-                                            }
-                                          },
-                                        ),
-                                      ),
-                                    );
-                                  },
-                                ),
-                              ),
+                              ]
                             ]),
                             Text(
                               "${formatCompactNumber.format(widget.filteredOptionPositions.length)} ${widget.filteredOptionPositions.length == 1 ? 'position' : 'positions'}, ${formatCompactNumber.format(contracts)} ${contracts == 1 ? 'contract' : 'contracts'}${groupedOptionAggregatePositions.length > 1 ? ", ${formatCompactNumber.format(groupedOptionAggregatePositions.length)} underlyings" : ""}"

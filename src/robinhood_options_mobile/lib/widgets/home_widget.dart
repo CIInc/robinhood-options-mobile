@@ -23,7 +23,11 @@ import 'package:robinhood_options_mobile/model/agentic_trading_provider.dart';
 import 'package:robinhood_options_mobile/services/macro_event_blackout_service.dart';
 import 'package:robinhood_options_mobile/model/account_store.dart';
 import 'package:robinhood_options_mobile/model/brokerage_user_store.dart';
+import 'package:robinhood_options_mobile/model/dividend_payment_event.dart';
 import 'package:robinhood_options_mobile/model/dividend_store.dart';
+import 'package:robinhood_options_mobile/services/catalyst_calendar_service.dart';
+import 'package:robinhood_options_mobile/widgets/catalyst_calendar_widget.dart';
+import 'package:robinhood_options_mobile/widgets/option_defense_playbook_widget.dart';
 import 'package:robinhood_options_mobile/model/equity_historical.dart';
 import 'package:robinhood_options_mobile/model/forex_holding.dart';
 import 'package:robinhood_options_mobile/model/forex_holding_store.dart';
@@ -2449,6 +2453,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
                       );
                       return ActionCenterWidget(
                         alerts: alerts,
+                        onCalendarTap: () => _openCatalystCalendar(
+                          filteredStocks,
+                          filteredOptions,
+                          isAggregateMode,
+                        ),
                         onAlertTap: (alert) => PortfolioNavigator.openAlert(
                             context, alert, _sectionContext(account)),
                         onSymbolTap: (symbol) => PortfolioNavigator.openSymbol(
@@ -2662,6 +2671,100 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
 
   /// In aggregate mode every linked account contributes; otherwise only the
   /// selected one does.
+  void _openCatalystCalendar(
+    List<InstrumentPosition> filteredStocks,
+    List<OptionAggregatePosition> filteredOptions,
+    bool isAggregateMode,
+  ) {
+    final rawEarningsBySymbol = <String, List<dynamic>>{};
+    for (final pos in filteredOptions) {
+      final earnings = pos.instrumentObj?.earningsObj;
+      if (earnings != null && earnings.isNotEmpty) {
+        rawEarningsBySymbol[pos.symbol.toUpperCase()] = earnings;
+      }
+    }
+    for (final pos in filteredStocks) {
+      final sym = pos.instrumentObj?.symbol.toUpperCase();
+      final earnings = pos.instrumentObj?.earningsObj;
+      if (sym != null &&
+          sym.isNotEmpty &&
+          earnings != null &&
+          earnings.isNotEmpty) {
+        rawEarningsBySymbol.putIfAbsent(sym, () => earnings);
+      }
+    }
+    final dividendEvents = <DividendPaymentEvent>[];
+    final dividendStore = Provider.of<DividendStore?>(context, listen: false);
+    if (dividendStore != null) {
+      for (final raw in dividendStore.items) {
+        if (raw is Map<String, dynamic>) {
+          dividendEvents.add(DividendPaymentEvent.fromDividendMap(raw));
+        }
+      }
+    }
+    final futuresStore =
+        Provider.of<FuturesPositionStore?>(context, listen: false);
+    final futuresPositions = futuresStore?.items.toList() ?? const [];
+
+    final events = CatalystCalendarService.buildTimeline(
+      dividendEvents: dividendEvents,
+      optionPositions: filteredOptions,
+      futuresPositions: futuresPositions,
+      rawEarningsBySymbol: rawEarningsBySymbol,
+      includeMacroCatalysts: true,
+    );
+    final allExpirationEvents = CatalystCalendarService.buildTimeline(
+      dividendEvents: dividendEvents,
+      optionPositions: filteredOptions,
+      futuresPositions: futuresPositions,
+      rawEarningsBySymbol: rawEarningsBySymbol,
+      horizonDays: 365,
+      shortOptionMaxDte: 365,
+      includeLongOptions: true,
+      includeMacroCatalysts: true,
+    );
+
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => CatalystCalendarWidget(
+          events: events,
+          allExpirationEvents: allExpirationEvents,
+          disableNavigation: isAggregateMode,
+          onEventAction: (event) {
+            final optPos = event.optionPosition;
+            final optInst = optPos?.optionInstrument;
+            final inst = optPos?.instrumentObj;
+            if (widget.brokerageUser != null &&
+                widget.service != null &&
+                optPos != null &&
+                optInst != null &&
+                inst != null) {
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => OptionDefensePlaybookWidget(
+                    user: widget.brokerageUser!,
+                    service: widget.service!,
+                    instrument: inst,
+                    optionPosition: optPos,
+                    optionInstrument: optInst,
+                    analytics: widget.analytics,
+                    observer: widget.observer,
+                    generativeService: widget.generativeService,
+                    appUser: widget.user,
+                    userDocRef: widget.userDoc,
+                    exDividendDate: event.exDividendDate,
+                    upcomingDividendAmount: event.upcomingDividendAmount,
+                    disableNavigation: isAggregateMode,
+                  ),
+                ),
+              );
+            }
+          },
+        ),
+      ),
+    );
+  }
+
   bool _matchesAccount(String? positionAccountUrl, Account? account) {
     if (_isAggregateMode() || account == null) return true;
     if (positionAccountUrl == null || positionAccountUrl.isEmpty) return true;

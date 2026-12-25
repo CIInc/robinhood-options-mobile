@@ -20,7 +20,7 @@ Previously, dividend dates, earnings blackout windows, `<= 3 DTE` short-option e
   - Sorted chronologically by `date` asc, then `severity` desc, then `symbol` asc.
   - `CatalystCalendarService.filterByKind(...)` powers horizontal filter chips (`All`, `Ex-Div` including payable dates, `Earnings`, `Assignment` including pin cliffs and futures expirations, `Macro`).
 - **Widget (`lib/widgets/catalyst_calendar_widget.dart`):**
-  - Wired into the **Options** header (`OptionPositionsWidget`, `Icons.calendar_month_outlined`, `ValueKey('catalyst_calendar_button')`) with live `DividendStore`, `FuturesPositionStore`, `InstrumentPositionStore`, and `filteredOptionPositions`.
+  - Wired into the **Action Center** header (`ActionCenterWidget` / `HomePage._openCatalystCalendar`, `Icons.calendar_month_outlined`, `ValueKey('catalyst_calendar_button')`) with live `DividendStore`, `FuturesPositionStore`, `filteredStocks`, and `filteredOptions`.
   - **Interactive Month Calendar Grid:** Default view with `‹ Month Year ›` navigation, severity-colored indicator dots under active dates, tap-to-filter day selection (`Show all dates` reset), and an AppBar **Calendar / List view** toggle.
   - **All Expirations Toggle:** Auto-enables when there are no urgent `<= 3 DTE` catalysts so longer-dated holdings are immediately visible.
   - **Privacy & Masking:** Respects `AccountStore.showBalances`, displaying `$••••••` on dollar impacts and `"amount hidden"` in spoken `Semantics` labels when masked.
@@ -38,7 +38,7 @@ Captured on **iPhone 18 Pro** (iOS 27.2) with zero PII:
 | :---: | :---: | :---: | :---: | :---: |
 | ![Interactive Month Calendar grid showing severity dots and Macro/Futures/Dividend events](images/catalyst-calendar/month-calendar.png) | ![All Catalysts timeline showing Ex-Div, Pin Cliff, Assignment, and Earnings cards](images/catalyst-calendar/all-catalysts.png) | ![Assignment filter showing SPY Pin-Cliff and QQQ Short Option Expiring](images/catalyst-calendar/assignment-filter.png) | ![Masked Balances state hiding Est. Dividend, Est. Margin Jump, and Collateral](images/catalyst-calendar/masked-balances.png) | ![Empty State navigated live from Options > Calendar](images/catalyst-calendar/empty-state.png) |
 
-- **Entry Point:** Tap the calendar icon (`Icons.calendar_month_outlined`, `ValueKey('catalyst_calendar_button')`) beside **`Options >`** on the Portfolio screen (`OptionPositionsWidget`).
+- **Entry Point:** Tap the calendar icon (`Icons.calendar_month_outlined`, `ValueKey('catalyst_calendar_button')`) in the **Action Center** header on the Portfolio screen (`ActionCenterWidget`).
 - **Month Calendar Grid:** Auto-anchors to the first upcoming catalyst date with severity dots (`critical` red, `warning` orange, `info` blue), tap-to-filter day selection, `Macro` chip, and Calendar/List toggle.
 - **All Catalysts:** Chronological date grouping with severity-colored icons, badges (`Ex-Div`, `Div Pay`, `Pin Cliff`, `Assignment`, `Expiration`, `Futures`, `Earnings`, `Macro`), countdown chips (`Tomorrow`, `In 2d`), and 1-tap **`Roll Ahead of Ex-Div`** / **`Defense Playbook`** CTAs.
 - **Assignment Filter:** Isolates multi-leg pin-cliff simulations (`SPY`), `<= 3 DTE` short-option expirations (`QQQ`), and futures expirations.

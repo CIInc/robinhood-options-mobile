@@ -14,6 +14,7 @@ class ActionCenterWidget extends StatefulWidget {
   final List<PortfolioAlert> alerts;
   final void Function(PortfolioAlert alert) onAlertTap;
   final void Function(String symbol)? onSymbolTap;
+  final VoidCallback? onCalendarTap;
   final int collapsedCount;
 
   const ActionCenterWidget({
@@ -21,6 +22,7 @@ class ActionCenterWidget extends StatefulWidget {
     required this.alerts,
     required this.onAlertTap,
     this.onSymbolTap,
+    this.onCalendarTap,
     this.collapsedCount = 3,
   });
 
@@ -133,6 +135,18 @@ class _ActionCenterWidgetState extends State<ActionCenterWidget> {
                     ],
                   ),
                 ),
+                if (widget.onCalendarTap != null)
+                  IconButton(
+                    key: const ValueKey('catalyst_calendar_button'),
+                    tooltip: 'Catalyst Calendar',
+                    visualDensity: VisualDensity.compact,
+                    icon: Icon(
+                      Icons.calendar_month_outlined,
+                      size: 20,
+                      color: theme.colorScheme.primary,
+                    ),
+                    onPressed: widget.onCalendarTap,
+                  ),
                 if (actionable > 0)
                   Container(
                     padding:
