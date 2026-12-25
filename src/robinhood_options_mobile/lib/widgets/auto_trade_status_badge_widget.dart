@@ -229,66 +229,19 @@ class _AutoTradeStatusBadgeWidgetState extends State<AutoTradeStatusBadgeWidget>
     bool isEmergencyStop,
     double? progressValue,
   ) {
-    Widget avatarWidget = SizedBox(
-      width: 28,
-      height: 28,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          if (isAutoTrading)
-            SizedBox(
-              width: 28,
-              height: 28,
-              child: CircularProgressIndicator(
-                strokeWidth: 2,
-                valueColor: AlwaysStoppedAnimation<Color>(status.color),
-              ),
-            )
-          else if (status.title == 'Auto On')
-            SizedBox(
-              width: 28,
-              height: 28,
-              child: TweenAnimationBuilder<double>(
-                tween: Tween<double>(begin: 0, end: progressValue ?? 0),
-                duration: const Duration(milliseconds: 1000),
-                builder: (context, value, _) => CircularProgressIndicator(
-                  value: value,
-                  strokeWidth: 2,
-                  backgroundColor: status.color.withValues(alpha: 0.2),
-                  valueColor: AlwaysStoppedAnimation<Color>(status.color),
+    final Widget avatarWidget = SizedBox(
+      width: 26,
+      height: 26,
+      child: Center(
+        child: _effectiveUserAvatar(context) != null
+            ? IconTheme.merge(
+                data: const IconThemeData(size: 24),
+                child: FittedBox(
+                  fit: BoxFit.contain,
+                  child: _effectiveUserAvatar(context)!,
                 ),
-              ),
-            )
-          else
-            Container(
-              width: 28,
-              height: 28,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: status.color.withValues(
-                    alpha: isEmergencyStop ? _opacityAnimation.value : 0.5,
-                  ),
-                  width: 1.5,
-                ),
-              ),
-            ),
-          SizedBox(
-            width: 22,
-            height: 22,
-            child: Center(
-              child: _effectiveUserAvatar(context) != null
-                  ? IconTheme.merge(
-                      data: const IconThemeData(size: 22),
-                      child: FittedBox(
-                        fit: BoxFit.contain,
-                        child: _effectiveUserAvatar(context)!,
-                      ),
-                    )
-                  : null,
-            ),
-          ),
-        ],
+              )
+            : null,
       ),
     );
 
@@ -359,92 +312,50 @@ class _AutoTradeStatusBadgeWidgetState extends State<AutoTradeStatusBadgeWidget>
     }
 
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 4.0),
-      child: AnimatedBuilder(
-        animation: _animationController,
-        builder: (context, child) {
-          double scale = _isPressed ? 0.95 : 1.0;
-          if (isAutoTrading) {
-            scale *= _scaleAnimation.value;
-          }
+      padding: const EdgeInsets.only(right: 4.0),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          AnimatedBuilder(
+            animation: _animationController,
+            builder: (context, child) {
+              double scale = _isPressed ? 0.95 : 1.0;
+              if (isAutoTrading) {
+                scale *= _scaleAnimation.value;
+              }
 
-          return Transform.scale(
-            scale: scale,
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 500),
-              curve: Curves.easeInOut,
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [
-                    status.color.withValues(alpha: 0.16),
-                    status.color.withValues(alpha: 0.06),
-                  ],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(
-                  color: status.color.withValues(
-                    alpha: (isAutoTrading || isEmergencyStop)
-                        ? _opacityAnimation.value
-                        : 0.35,
-                  ),
-                  width: 1,
-                ),
-                boxShadow: (isAutoTrading || isEmergencyStop)
-                    ? [
-                        BoxShadow(
-                          color: status.color.withValues(alpha: 0.2),
-                          blurRadius: 6,
-                          spreadRadius: 1,
-                        )
-                      ]
-                    : null,
-              ),
-              child: Material(
-                color: Colors.transparent,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Semantics(
-                      button: true,
-                      label: 'User profile',
-                      hint:
-                          'Double tap to open profile, double tap and hold for emergency stop options',
-                      excludeSemantics: true,
-                      child: Tooltip(
-                        message: 'Profile',
-                        child: InkResponse(
-                          onTap: () {
-                            HapticFeedback.lightImpact();
-                            if (widget.onProfileTap != null) {
-                              widget.onProfileTap!();
-                            }
-                          },
-                          onLongPress: () =>
-                              _handleLongPress(context, agenticTradingProvider),
-                          radius: 16,
-                          child: Padding(
-                            padding: const EdgeInsets.all(3.0),
-                            child: avatarWidget,
-                          ),
-                        ),
-                      ),
-                    ),
-                    Semantics(
-                      button: true,
-                      label:
-                          'Auto-trade status: ${status.title}, ${status.subtitle}',
-                      hint:
-                          'Double tap for settings, double tap and hold for emergency stop options',
-                      excludeSemantics: true,
-                      child: Tooltip(
-                        message: status.tooltip,
-                        child: InkWell(
-                          onTap: () {
-                            HapticFeedback.lightImpact();
-                            if (widget.user != null &&
-                                widget.userDocRef != null) {
+              return Transform.scale(
+                scale: scale,
+                child: Semantics(
+                  button: true,
+                  label:
+                      'Auto-trade status: ${status.title}, ${status.subtitle}',
+                  hint:
+                      'Double tap for settings, double tap and hold for emergency stop options',
+                  excludeSemantics: true,
+                  child: Tooltip(
+                    message: status.tooltip,
+                    child: Material(
+                      color: Colors.transparent,
+                      child: InkWell(
+                        onTap: () {
+                          HapticFeedback.lightImpact();
+                          if (widget.user != null &&
+                              widget.userDocRef != null) {
+                            if (agenticTradingProvider
+                                .pendingOrders.isNotEmpty) {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (context) =>
+                                      AutomatedTradingApprovalsWidget(
+                                    user: widget.user!,
+                                    userDocRef: widget.userDocRef!,
+                                    service: widget.service,
+                                  ),
+                                ),
+                              );
+                            } else {
                               Navigator.push(
                                 context,
                                 MaterialPageRoute(
@@ -457,25 +368,122 @@ class _AutoTradeStatusBadgeWidgetState extends State<AutoTradeStatusBadgeWidget>
                                 ),
                               );
                             }
-                          },
-                          onLongPress: () =>
-                              _handleLongPress(context, agenticTradingProvider),
-                          borderRadius: const BorderRadius.horizontal(
-                            right: Radius.circular(20),
+                          }
+                        },
+                        onLongPress: () =>
+                            _handleLongPress(context, agenticTradingProvider),
+                        borderRadius: BorderRadius.circular(18),
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 500),
+                          curve: Curves.easeInOut,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8.0,
+                            vertical: 5.0,
                           ),
-                          child: Padding(
-                            padding: const EdgeInsets.fromLTRB(4, 6, 8, 6),
-                            child: statusLabel,
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              colors: [
+                                status.color.withValues(alpha: 0.16),
+                                status.color.withValues(alpha: 0.06),
+                              ],
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                            ),
+                            borderRadius: BorderRadius.circular(18),
+                            border: Border.all(
+                              color: status.color.withValues(
+                                alpha: (isAutoTrading || isEmergencyStop)
+                                    ? _opacityAnimation.value
+                                    : 0.4,
+                              ),
+                              width: 1,
+                            ),
+                            boxShadow: (isAutoTrading || isEmergencyStop)
+                                ? [
+                                    BoxShadow(
+                                      color:
+                                          status.color.withValues(alpha: 0.2),
+                                      blurRadius: 6,
+                                      spreadRadius: 1,
+                                    )
+                                  ]
+                                : null,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (status.title == 'Auto On') ...[
+                                SizedBox(
+                                  width: 14,
+                                  height: 14,
+                                  child: TweenAnimationBuilder<double>(
+                                    tween: Tween<double>(
+                                        begin: 0, end: progressValue ?? 0),
+                                    duration:
+                                        const Duration(milliseconds: 1000),
+                                    builder: (context, value, _) =>
+                                        CircularProgressIndicator(
+                                      value: value,
+                                      strokeWidth: 2,
+                                      backgroundColor:
+                                          status.color.withValues(alpha: 0.2),
+                                      valueColor: AlwaysStoppedAnimation<Color>(
+                                          status.color),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 5),
+                              ] else if (!isEmergencyStop &&
+                                  !isAutoTrading &&
+                                  status.title != 'Done') ...[
+                                Icon(
+                                  status.icon,
+                                  size: 14,
+                                  color: status.color,
+                                ),
+                                const SizedBox(width: 5),
+                              ],
+                              statusLabel,
+                            ],
                           ),
                         ),
                       ),
                     ),
-                  ],
+                  ),
+                ),
+              );
+            },
+          ),
+          const SizedBox(width: 6),
+          Semantics(
+            button: true,
+            label: 'User profile',
+            hint: 'Double tap to open profile',
+            excludeSemantics: true,
+            child: Tooltip(
+              message: 'Profile',
+              child: InkResponse(
+                onTap: () {
+                  HapticFeedback.lightImpact();
+                  if (widget.onProfileTap != null) {
+                    widget.onProfileTap!();
+                  }
+                },
+                radius: 20,
+                child: Padding(
+                  padding: const EdgeInsets.all(4.0),
+                  child: SizedBox(
+                    width: 28,
+                    height: 28,
+                    child: Center(
+                      child: avatarWidget,
+                    ),
+                  ),
                 ),
               ),
             ),
-          );
-        },
+          ),
+        ],
       ),
     );
   }
