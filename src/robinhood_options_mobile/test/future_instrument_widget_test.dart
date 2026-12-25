@@ -62,6 +62,13 @@ class _RecordingDemoService extends DemoService {
 void main() {
   testWidgets('switches chart timeframe chips and requests matching span',
       (tester) async {
+    tester.view.physicalSize = const Size(430, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
     final service = _RecordingDemoService();
     final brokerageUser =
         BrokerageUser(BrokerageSource.demo, 'test-user', null, null)
@@ -110,12 +117,12 @@ void main() {
     expect(find.text('1M'), findsOneWidget);
     expect(find.text('LONG'), findsOneWidget);
 
-    await tester.tap(find.widgetWithText(ChoiceChip, '1M'));
+    await tester.tap(find.text('1M'));
     await tester.pumpAndSettle();
 
     expect(service.requestedSpans.last, ChartDateSpan.month);
 
-    await tester.tap(find.widgetWithText(ChoiceChip, '1Y'));
+    await tester.tap(find.text('1Y'));
     await tester.pumpAndSettle();
 
     expect(service.requestedSpans.last, ChartDateSpan.year);

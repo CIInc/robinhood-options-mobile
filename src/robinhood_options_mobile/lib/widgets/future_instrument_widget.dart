@@ -2,10 +2,7 @@ import 'dart:async';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:community_charts_flutter/community_charts_flutter.dart'
-    as charts;
 import 'package:firebase_analytics/firebase_analytics.dart';
-import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:robinhood_options_mobile/constants.dart';
@@ -14,9 +11,13 @@ import 'package:robinhood_options_mobile/main.dart';
 import 'package:robinhood_options_mobile/model/account_store.dart';
 import 'package:robinhood_options_mobile/model/brokerage_user.dart';
 import 'package:robinhood_options_mobile/model/future_historicals.dart';
-import 'package:robinhood_options_mobile/model/instrument_historical.dart';
+import 'package:robinhood_options_mobile/model/instrument.dart';
+import 'package:robinhood_options_mobile/model/instrument_historicals.dart';
 import 'package:robinhood_options_mobile/model/instrument_historicals_selection_store.dart';
+import 'package:robinhood_options_mobile/model/instrument_historicals_store.dart';
 import 'package:robinhood_options_mobile/model/live_activity_models.dart';
+import 'package:robinhood_options_mobile/model/quote.dart';
+import 'package:robinhood_options_mobile/model/quote_store.dart';
 import 'package:robinhood_options_mobile/model/user.dart';
 import 'package:robinhood_options_mobile/services/firestore_service.dart';
 import 'package:robinhood_options_mobile/services/generative_service.dart';
@@ -25,10 +26,10 @@ import 'package:robinhood_options_mobile/services/live_activity_service.dart';
 import 'package:robinhood_options_mobile/widgets/animated_price_text.dart';
 import 'package:robinhood_options_mobile/widgets/asset_detail_sliver_app_bar.dart';
 import 'package:robinhood_options_mobile/widgets/auto_trade_status_badge_widget.dart';
-import 'package:robinhood_options_mobile/widgets/chart_time_series_widget.dart';
 import 'package:robinhood_options_mobile/widgets/disclaimer_widget.dart';
 import 'package:robinhood_options_mobile/widgets/futures_live_activity_sheet.dart';
 import 'package:robinhood_options_mobile/widgets/futures_order_entry_sheet.dart';
+import 'package:robinhood_options_mobile/widgets/instrument_chart_widget.dart';
 import 'package:robinhood_options_mobile/widgets/sliverappbar_widget.dart';
 
 class FutureInstrumentWidget extends StatefulWidget {
@@ -67,21 +68,102 @@ class _FutureInstrumentWidgetState extends State<FutureInstrumentWidget> {
   Map<String, dynamic>? _position;
   Map<String, dynamic> get _effectivePosition => _position ?? widget.position;
   ChartDateSpan _chartDateSpan = ChartDateSpan.day;
+  Bounds _chartBounds = Bounds.regular;
   Future<FutureHistoricals?>? _futureHistoricals;
+  InstrumentHistoricalsStore? _chartHistoricalsStore;
+  QuoteStore? _chartQuoteStore;
+  Instrument? _chartInstrument;
+  InstrumentHistoricalsStore get _effectiveHistoricalsStore =>
+      _chartHistoricalsStore ??= InstrumentHistoricalsStore();
+  QuoteStore get _effectiveQuoteStore => _chartQuoteStore ??= QuoteStore();
 
-  static const List<({ChartDateSpan span, String label})> _chartSpans = [
-    (span: ChartDateSpan.day, label: '1D'),
-    (span: ChartDateSpan.week, label: '1W'),
-    (span: ChartDateSpan.month, label: '1M'),
-    (span: ChartDateSpan.month_3, label: '3M'),
-    (span: ChartDateSpan.ytd, label: 'YTD'),
-    (span: ChartDateSpan.year, label: '1Y'),
-  ];
+  Instrument _buildChartInstrument(Map<String, dynamic> pos) {
+    final contract = pos['contract'];
+    final product = pos['product'];
+    final symbol = OptionLiveActivitySession.futuresDisplaySymbol(pos);
+    final contractId = pos['contractId']?.toString() ?? symbol;
+    final description =
+        product is Map ? (product['description']?.toString() ?? symbol) : symbol;
+    final lastPrice = double.tryParse(pos['lastTradePrice']?.toString() ?? '');
+    final prevClose =
+        double.tryParse(pos['previousClosePrice']?.toString() ?? '');
+    final quote = Quote(
+      askSize: 0,
+      bidSize: 0,
+      lastTradePrice: lastPrice,
+      previousClose: prevClose,
+      adjustedPreviousClose: prevClose,
+      symbol: symbol,
+      tradingHalted: false,
+      hasTraded: true,
+      lastTradePriceSource: 'futures',
+      updatedAt: DateTime.now(),
+      instrument: contractId,
+      instrumentId: contractId,
+    );
+    return Instrument(
+      id: contractId,
+      url: '',
+      quote: '',
+      fundamentals: '',
+      splits: '',
+      state: 'active',
+      market: contract is Map ? (contract['exchange']?.toString() ?? '') : '',
+      simpleName: description,
+      name: description,
+      tradeable: true,
+      tradability: 'tradable',
+      symbol: symbol,
+      bloombergUnique: contractId,
+      country: 'US',
+      type: 'futures',
+      rhsTradability: 'tradable',
+      fractionalTradability: 'untradable',
+      isSpac: false,
+      isTest: false,
+      ipoAccessSupportsDsp: false,
+      quoteObj: quote,
+      dateCreated: DateTime.now(),
+    );
+  }
+
+  Instrument _ensureChartInstrument(Map<String, dynamic> pos) {
+    final existing = _chartInstrument;
+    final symbol = OptionLiveActivitySession.futuresDisplaySymbol(pos);
+    if (existing == null || existing.symbol != symbol) {
+      _chartInstrument = _buildChartInstrument(pos);
+    }
+    return _chartInstrument!;
+  }
+
+  void _syncQuoteToChart(Map<String, dynamic> pos) {
+    final inst = _ensureChartInstrument(pos);
+    final lastPrice = double.tryParse(pos['lastTradePrice']?.toString() ?? '');
+    final prevClose =
+        double.tryParse(pos['previousClosePrice']?.toString() ?? '');
+    final quote = Quote(
+      askSize: 0,
+      bidSize: 0,
+      lastTradePrice: lastPrice,
+      previousClose: prevClose,
+      adjustedPreviousClose: prevClose,
+      symbol: inst.symbol,
+      tradingHalted: false,
+      hasTraded: true,
+      lastTradePriceSource: 'futures',
+      updatedAt: DateTime.now(),
+      instrument: inst.id,
+      instrumentId: inst.id,
+    );
+    inst.quoteObj = quote;
+    _effectiveQuoteStore.addOrUpdate(quote);
+  }
 
   @override
   void initState() {
     super.initState();
     _position = Map<String, dynamic>.from(widget.position);
+    _syncQuoteToChart(_effectivePosition);
     _loadHistoricals();
     _syncRefreshTimer();
   }
@@ -91,6 +173,7 @@ class _FutureInstrumentWidgetState extends State<FutureInstrumentWidget> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.position != widget.position) {
       _position = Map<String, dynamic>.from(widget.position);
+      _syncQuoteToChart(_effectivePosition);
     }
     if (oldWidget.brokerageUser.refreshEnabled !=
         widget.brokerageUser.refreshEnabled) {
@@ -112,6 +195,8 @@ class _FutureInstrumentWidgetState extends State<FutureInstrumentWidget> {
   @override
   void dispose() {
     _quoteRefreshTimer?.cancel();
+    _chartHistoricalsStore?.dispose();
+    _chartQuoteStore?.dispose();
     _scrollController.dispose();
     super.dispose();
   }
@@ -153,6 +238,7 @@ class _FutureInstrumentWidgetState extends State<FutureInstrumentWidget> {
         if (mounted) {
           setState(() {
             _position = updated;
+            _syncQuoteToChart(updated);
           });
         }
         return true;
@@ -166,14 +252,44 @@ class _FutureInstrumentWidgetState extends State<FutureInstrumentWidget> {
   }
 
   void _loadHistoricals() {
-    final contractId = _effectivePosition['contractId'];
-    if (contractId != null) {
-      _futureHistoricals = widget.service.getFuturesHistoricals(
-        widget.brokerageUser,
+    final pos = _effectivePosition;
+    final contractId = pos['contractId'];
+    if (contractId == null) return;
+    final requestedSpan = _chartDateSpan;
+    final requestedBounds = _chartBounds;
+    final inst = _ensureChartInstrument(pos);
+    final future = widget.service.getFuturesHistoricals(
+      widget.brokerageUser,
+      contractId.toString(),
+      chartBoundsFilter: requestedBounds,
+      chartDateSpanFilter: requestedSpan,
+    );
+    _futureHistoricals = future;
+    future.then((data) {
+      if (!mounted || data == null) return;
+      final prevClose =
+          double.tryParse(pos['previousClosePrice']?.toString() ?? '');
+      final openPrice = data.historicals.isNotEmpty
+          ? (data.historicals.first.openPrice ??
+              data.historicals.first.closePrice)
+          : null;
+      final converted = InstrumentHistoricals(
+        '',
+        inst.symbol,
+        data.interval,
+        convertChartSpanFilter(requestedSpan),
+        convertChartBoundsFilter(requestedBounds),
+        prevClose,
+        null,
+        openPrice,
+        data.historicals.isNotEmpty ? data.historicals.first.beginsAt : null,
         contractId.toString(),
-        chartDateSpanFilter: _chartDateSpan,
+        contractId.toString(),
+        data.historicals,
       );
-    }
+      inst.instrumentHistoricalsObj = converted;
+      _effectiveHistoricalsStore.set(converted);
+    }).catchError((_) {});
   }
 
   Future<void> _pullRefresh() async {
@@ -500,163 +616,90 @@ class _FutureInstrumentWidgetState extends State<FutureInstrumentWidget> {
               ],
             ),
 
-            // Hero price header (matches OptionInstrumentWidget)
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16.0, 4.0, 16.0, 12.0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    AnimatedPriceText(
-                      price: lastPrice ?? 0.0,
-                      format: formatCurrency,
-                      style: TextStyle(
-                        fontSize: 32.0,
-                        fontWeight: FontWeight.bold,
-                        color: colorScheme.onSurface,
+            // Hero price header (shown only when no chart is available;
+            // InstrumentChartWidget renders its own price and period delta).
+            if (_futureHistoricals == null)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16.0, 4.0, 16.0, 12.0),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      AnimatedPriceText(
+                        price: lastPrice ?? 0.0,
+                        format: formatCurrency,
+                        style: TextStyle(
+                          fontSize: 32.0,
+                          fontWeight: FontWeight.bold,
+                          color: colorScheme.onSurface,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 2),
-                    DefaultTextStyle.merge(
-                      style: TextStyle(color: colorScheme.onSurfaceVariant),
-                      child: PriceChangeIndicator(
-                        changeToday: priceChangeToday,
-                        changePercentToday: priceChangePercentToday,
-                        formatPercentage: formatPercentage,
-                        formatCurrency: formatCurrency,
-                        fontSize: 15.0,
-                        iconSize: 18.0,
+                      const SizedBox(height: 2),
+                      DefaultTextStyle.merge(
+                        style: TextStyle(color: colorScheme.onSurfaceVariant),
+                        child: PriceChangeIndicator(
+                          changeToday: priceChangeToday,
+                          changePercentToday: priceChangePercentToday,
+                          formatPercentage: formatPercentage,
+                          formatCurrency: formatCurrency,
+                          fontSize: 15.0,
+                          iconSize: 18.0,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
-            ),
 
-            // Historical chart section with timeframe selector
+            // Historical chart section (full parity via InstrumentChartWidget)
             if (_futureHistoricals != null)
               SliverToBoxAdapter(
-                child: Column(
-                  children: [
-                    FutureBuilder<FutureHistoricals?>(
-                      future: _futureHistoricals,
-                      builder: (context, snapshot) {
-                        if (snapshot.hasData && snapshot.data != null) {
-                          final data = snapshot.data!.historicals;
-                          if (data.isEmpty) {
-                            return const SizedBox(
-                              height: 80,
-                              child: Center(child: Text('No historical data')),
-                            );
-                          }
-                          final isPositive = (data.last.closePrice ?? 0) >=
-                              (data.first.closePrice ?? 0);
-                          final lineColor = isPositive
-                              ? charts.MaterialPalette.green.shadeDefault
-                              : charts.MaterialPalette.red.shadeDefault;
-                          final series = [
-                            charts.Series<InstrumentHistorical, DateTime>(
-                              id: 'Price',
-                              colorFn: (_, __) => lineColor,
-                              domainFn: (InstrumentHistorical h, _) =>
-                                  h.beginsAt!,
-                              measureFn: (InstrumentHistorical h, _) =>
-                                  h.closePrice,
-                              data: data,
-                            ),
-                          ];
-                          return ChangeNotifierProvider(
-                            create: (context) =>
-                                InstrumentHistoricalsSelectionStore(),
-                            child: Column(
-                              children: [
-                                SizedBox(
-                                  height: 250,
-                                  child: Builder(builder: (context) {
-                                    return TimeSeriesChart(
-                                      series,
-                                      zeroBound: false,
-                                      onSelected: (model) {
-                                        if (model != null &&
-                                            model.selectedDatum.isNotEmpty) {
-                                          Provider.of<
-                                              InstrumentHistoricalsSelectionStore>(
-                                            context,
-                                            listen: false,
-                                          ).selectionChanged(model
-                                              .selectedDatum
-                                              .first
-                                              .datum as InstrumentHistorical);
-                                        }
-                                      },
-                                    );
-                                  }),
-                                ),
-                                Consumer<InstrumentHistoricalsSelectionStore>(
-                                  builder: (context, store, child) {
-                                    if (store.selection != null &&
-                                        store.selection!.beginsAt != null) {
-                                      return Padding(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 16.0,
-                                          vertical: 6.0,
-                                        ),
-                                        child: Text(
-                                          '${DateFormat.yMEd().add_jm().format(store.selection!.beginsAt!)}: ${formatCurrency.format(store.selection!.closePrice)}',
-                                          style: theme.textTheme.bodySmall
-                                              ?.copyWith(
-                                            color: colorScheme.onSurfaceVariant,
-                                          ),
-                                        ),
-                                      );
-                                    }
-                                    return const SizedBox.shrink();
-                                  },
-                                ),
-                              ],
-                            ),
-                          );
-                        } else if (snapshot.hasError) {
-                          return const SizedBox(
-                            height: 80,
-                            child: Center(child: Text('Error loading chart')),
-                          );
-                        }
-                        return const SizedBox(
-                          height: 200,
-                          child: Center(child: CircularProgressIndicator()),
-                        );
-                      },
-                    ),
-                    SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16.0,
-                        vertical: 4.0,
+                child: FutureBuilder<FutureHistoricals?>(
+                  future: _futureHistoricals,
+                  builder: (context, snapshot) {
+                    if (snapshot.connectionState == ConnectionState.waiting &&
+                        _effectiveHistoricalsStore.items.isEmpty) {
+                      return const SizedBox(
+                        height: 240,
+                        child: Center(child: CircularProgressIndicator()),
+                      );
+                    }
+                    if (snapshot.hasError &&
+                        _effectiveHistoricalsStore.items.isEmpty) {
+                      return const SizedBox(
+                        height: 80,
+                        child: Center(child: Text('Error loading chart')),
+                      );
+                    }
+                    final inst = _ensureChartInstrument(pos);
+                    return MultiProvider(
+                      providers: [
+                        ChangeNotifierProvider<
+                            InstrumentHistoricalsStore>.value(
+                          value: _effectiveHistoricalsStore,
+                        ),
+                        ChangeNotifierProvider<QuoteStore>.value(
+                          value: _effectiveQuoteStore,
+                        ),
+                        ChangeNotifierProvider<
+                            InstrumentHistoricalsSelectionStore>(
+                          create: (_) => InstrumentHistoricalsSelectionStore(),
+                        ),
+                      ],
+                      child: InstrumentChartWidget(
+                        instrument: inst,
+                        chartDateSpanFilter: _chartDateSpan,
+                        chartBoundsFilter: _chartBounds,
+                        onFilterChanged: (span, bounds) {
+                          setState(() {
+                            _chartDateSpan = span;
+                            _chartBounds = bounds;
+                            _loadHistoricals();
+                          });
+                        },
                       ),
-                      child: Row(
-                        children: _chartSpans.map((entry) {
-                          final selected = _chartDateSpan == entry.span;
-                          return Padding(
-                            padding: const EdgeInsets.only(right: 8.0),
-                            child: ChoiceChip(
-                              label: Text(entry.label),
-                              selected: selected,
-                              onSelected: (isSelected) {
-                                if (isSelected &&
-                                    _chartDateSpan != entry.span) {
-                                  setState(() {
-                                    _chartDateSpan = entry.span;
-                                    _loadHistoricals();
-                                  });
-                                }
-                              },
-                            ),
-                          );
-                        }).toList(),
-                      ),
-                    ),
-                  ],
+                    );
+                  },
                 ),
               ),
 
