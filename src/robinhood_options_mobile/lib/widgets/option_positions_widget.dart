@@ -565,8 +565,8 @@ class _OptionPositionsWidgetState extends State<OptionPositionsWidget> {
                               SizedBox(
                                 height: 28,
                                 child: IconButton(
-                                  key:
-                                      const ValueKey('catalyst_calendar_button'),
+                                  key: const ValueKey(
+                                      'catalyst_calendar_button'),
                                   padding: EdgeInsets.zero,
                                   tooltip: 'Catalyst Calendar',
                                   icon: Icon(
