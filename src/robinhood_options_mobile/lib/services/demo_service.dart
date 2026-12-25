@@ -4074,22 +4074,32 @@ class DemoService implements IBrokerageService {
   @override
   Future<Quote> getQuote(
       BrokerageUser user, QuoteStore store, String symbol) async {
-    var cachedQuotes = store.items.where((element) => element.symbol == symbol);
+    final normalizedSymbol = symbol.trim().toUpperCase();
+    var cachedQuotes = store.items
+        .where((element) => element.symbol.toUpperCase() == normalizedSymbol);
     if (cachedQuotes.isNotEmpty) {
-      debugPrint('Returned quote from cache $symbol');
+      debugPrint('Returned quote from cache $normalizedSymbol');
       return Future.value(cachedQuotes.first);
     }
-    dynamic json = jsonDecode(
-        '{"ask_price":"23.000000","ask_size":652,"venue_ask_time":"2024-10-19T00:00:00.213210204Z","bid_price":"22.490000","bid_size":666,"venue_bid_time":"2024-10-19T00:00:00.213210204Z","last_trade_price":"22.775000","venue_last_trade_time":"2024-10-18T19:59:59.999402559Z","last_extended_hours_trade_price":"22.740000","last_non_reg_trade_price":"22.740000","venue_last_non_reg_trade_time":"2024-10-18T23:59:56.224780105Z","previous_close":"22.440000","adjusted_previous_close":"22.440000","previous_close_date":"2024-10-17","symbol":"INTC","trading_halted":false,"has_traded":true,"last_trade_price_source":"nls","last_non_reg_trade_price_source":"consolidated","updated_at":"2024-10-19T00:00:00Z","instrument":"https://api.robinhood.com/instruments/ad059c69-0c1c-4c6b-8322-f53f1bbd69d4/","instrument_id":"ad059c69-0c1c-4c6b-8322-f53f1bbd69d4","state":"active"}');
-    if (symbol == 'INTC') {
-      json = jsonDecode(
-          '{"ask_price":"23.000000","ask_size":652,"venue_ask_time":"2024-10-19T00:00:00.213210204Z","bid_price":"22.490000","bid_size":666,"venue_bid_time":"2024-10-19T00:00:00.213210204Z","last_trade_price":"22.775000","venue_last_trade_time":"2024-10-18T19:59:59.999402559Z","last_extended_hours_trade_price":"22.740000","last_non_reg_trade_price":"22.740000","venue_last_non_reg_trade_time":"2024-10-18T23:59:56.224780105Z","previous_close":"22.440000","adjusted_previous_close":"22.440000","previous_close_date":"2024-10-17","symbol":"INTC","trading_halted":false,"has_traded":true,"last_trade_price_source":"nls","last_non_reg_trade_price_source":"consolidated","updated_at":"2024-10-19T00:00:00Z","instrument":"https://api.robinhood.com/instruments/ad059c69-0c1c-4c6b-8322-f53f1bbd69d4/","instrument_id":"ad059c69-0c1c-4c6b-8322-f53f1bbd69d4","state":"active"}');
+    final fixture = quotes.firstWhereOrNull(
+      (q) => (q['symbol'] as String?)?.toUpperCase() == normalizedSymbol,
+    );
+    if (fixture != null) {
+      final resultJson = await Future.delayed(Duration.zero, () => fixture);
+      final quote = Quote.fromJson(resultJson);
+      store.addOrUpdate(quote);
+      return quote;
     }
-    final resultJson = await Future.delayed(Duration.zero, () => json);
-    var quote = Quote.fromJson(resultJson);
-    store.add(quote);
-
-    return quote;
+    try {
+      final quote = await yahooService.getQuote(normalizedSymbol);
+      if (quote.symbol.toUpperCase() == normalizedSymbol) {
+        store.addOrUpdate(quote);
+        return quote;
+      }
+    } catch (e) {
+      debugPrint('Yahoo quote fallback failed for $normalizedSymbol: $e');
+    }
+    throw StateError('No demo quote available for $normalizedSymbol');
   }
 
   @override
