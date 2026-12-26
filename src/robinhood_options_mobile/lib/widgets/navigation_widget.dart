@@ -1937,19 +1937,34 @@ class _NavigationStatefulWidgetState extends State<NavigationStatefulWidget>
               !(_pageIndex == 3 &&
                   user != null &&
                   !SubscriptionService().isSubscriptionActive(user!))
-          ? FloatingActionButton(
-              onPressed: () {
-                Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (context) => ChatWidget(
-                      generativeService: _generativeService,
-                      user: user,
+          ? LiquidGlassSurface(
+              borderRadius: BorderRadius.circular(18),
+              blurSigma: 20,
+              opacity:
+                  Theme.of(context).brightness == Brightness.dark ? 0.62 : 0.78,
+              showBorder: true,
+              child: FloatingActionButton(
+                backgroundColor: Colors.transparent,
+                elevation: 0,
+                highlightElevation: 0,
+                focusElevation: 0,
+                hoverElevation: 0,
+                onPressed: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (context) => ChatWidget(
+                        generativeService: _generativeService,
+                        user: user,
+                      ),
                     ),
-                  ),
-                );
-              },
-              tooltip: 'Ask Market Assistant',
-              child: const Icon(Icons.auto_awesome),
+                  );
+                },
+                tooltip: 'Ask Market Assistant',
+                child: Icon(
+                  Icons.auto_awesome,
+                  color: Theme.of(context).colorScheme.primary,
+                ),
+              ),
             )
           : null,
     );

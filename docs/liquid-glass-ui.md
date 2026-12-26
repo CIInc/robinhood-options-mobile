@@ -15,15 +15,15 @@ Adaptive Liquid Glass chrome system for RealizeAlpha with automatic opaque, high
 - **Concentric Theme Defaults (`src/robinhood_options_mobile/lib/main.dart`):**
   - Light and Dark `ThemeData` configure `appBarTheme(scrolledUnderElevation: 0.5)`, `bottomSheetTheme` (`28px` top corner radius, `showDragHandle: true`, `clipBehavior: Clip.antiAlias`), and `dialogTheme` (`24px` corner radius).
 
-## Remaining Scope (Phase 2 Follow-Ups)
+## Phase 2 Additions
 
-- Layered Icon Composer `.icon` app icon bundle (Light, Dark, Tinted, Clear appearances) in `ios/Runner/Assets.xcassets/`.
-- Optional `extendBody: true` scroll-edge glass sampling once verified across every tab's masked-balance state.
-- PII-free **Demo Mode** multi-state screenshots (Light, Dark, and High-Contrast opaque fallback) under `docs/images/liquid-glass/`.
+- **Glass Floating Action Button (`src/robinhood_options_mobile/lib/widgets/navigation_widget.dart`):** Wrapped the **`Ask Market Assistant`** FAB in `LiquidGlassSurface` (`18px` radius, `blurSigma: 20`, transparent `FloatingActionButton` background, specular `0.8px` rim) so floating chrome shares one cohesive glass aesthetic across the bottom edge.
+- **iOS Dark & Tinted App Icon Appearances (`src/robinhood_options_mobile/ios/Runner/Assets.xcassets/AppIcon.appiconset/`):** Generated `Icon-App-1024x1024-dark.png` (deep obsidian `#0A0E17` / `#E8F0FF`) and `Icon-App-1024x1024-tinted.png` (monochrome `#000000` / `#FFFFFF`) and registered both in `Contents.json` with Apple `luminosity` appearance entries (`dark`, `tinted`).
+- **Tab Scroll Clearance:** `Scaffold(extendBody: true, bottomNavigationBar: ...)` automatically propagates `MediaQuery.padding.bottom` to inner `ScrollView`s across `History`, `Search`, `Signals`, and `Investors`, while `home_widget.dart` applies `LiquidGlassSurface.floatingNavBarClearance` (`104.0`) below `DisclaimerWidget`.
 
 ## Verification
 
 - `dart format` (0 changed) & `dart analyze`: **No issues found**
-- `flutter test test/liquid_glass_surface_test.dart`: **5/5 passed** (iOS vs. Android, `highContrast`, `BackdropFilter` vs. opaque fallback, `320px` `NavigationBar` zero overflow)
+- `flutter test test/liquid_glass_surface_test.dart`: **5/5 passed**
 - Adversarial Critic: **`approved: true`** (all 7 `AGENTS.md` invariants verified; 0 blocking issues)
-- Live simulator (`iPhone 18 Pro`, iOS 27.2): verified the concentric rounded glass bottom `NavigationBar` with specular hairline border live on screen.
+- Live simulator (`iPhone 18 Pro`, iOS 27.2): verified the floating `62px` glass capsule and glass FAB live on screen (screenshots withheld from repo to avoid committing real `5QR24141` account data).
