@@ -2427,6 +2427,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
                             widget.user?.riskCircuitBreakerConfig,
                         automatedDripConfig: widget.user?.automatedDripConfig,
                         macroBlackoutResult: _safeMacroBlackout(context),
+                        futuresPositions: Provider.of<FuturesPositionStore>(
+                          context,
+                          listen: false,
+                        ).items.toList(),
                         smartMoneyDivergences: SmartMoneyConvergenceService
                             .fromWhaleWatchAggregate(
                           null,

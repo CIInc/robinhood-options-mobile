@@ -25,6 +25,7 @@ import 'package:robinhood_options_mobile/model/sec_disclosure.dart';
 import 'package:robinhood_options_mobile/model/risk_copilot_model.dart';
 import 'package:robinhood_options_mobile/enums.dart';
 import 'package:robinhood_options_mobile/services/feature_access_service.dart';
+import 'package:robinhood_options_mobile/services/futures_margin_risk_service.dart';
 import 'package:robinhood_options_mobile/services/macro_event_blackout_service.dart';
 import 'package:robinhood_options_mobile/services/pin_cliff_simulator_service.dart';
 import 'package:robinhood_options_mobile/services/risk_copilot_service.dart';
@@ -90,6 +91,7 @@ class PortfolioAlertService {
     RiskCopilotReport? riskCopilotReport,
     MacroBlackoutResult? macroBlackoutResult,
     List<SmartMoneyConvergenceResult>? smartMoneyDivergences,
+    List<dynamic>? futuresPositions,
     bool showBalances = true,
     DateTime? now,
   }) {
@@ -98,6 +100,7 @@ class PortfolioAlertService {
 
     alerts.addAll(
         _circuitBreakerAlerts(riskCircuitBreakerConfig, dayPnL, dayPnLPercent));
+    alerts.addAll(_futuresMarginAlerts(futuresPositions, account: account));
     alerts.addAll(_macroCatalystAlerts(macroBlackoutResult));
     alerts.addAll(_smartMoneyDivergenceAlerts(
       instrumentPositions: instrumentPositions,
@@ -285,6 +288,38 @@ class PortfolioAlertService {
         category: 'Macro',
         actionLabel: 'Macro Radar',
       ),
+    ];
+  }
+
+  static List<PortfolioAlert> _futuresMarginAlerts(
+    List<dynamic>? futuresPositions, {
+    Account? account,
+  }) {
+    if (futuresPositions == null || futuresPositions.isEmpty) {
+      return const [];
+    }
+    final equity = account?.buyingPower ?? account?.portfolioCash;
+    final risk = FuturesMarginRiskService.calculatePortfolioRisk(
+      futuresPositions,
+      availableEquity: equity,
+    );
+    if (!risk.hasAvailableEquity || risk.alerts.isEmpty) {
+      return const [];
+    }
+    return [
+      for (final alert in risk.alerts)
+        PortfolioAlert(
+          id: 'futures_margin_${alert.severity.name}',
+          title: alert.title,
+          detail: alert.message,
+          severity: alert.severity == FuturesMarginHealthStatus.marginCallRisk
+              ? PortfolioAlertSeverity.critical
+              : PortfolioAlertSeverity.warning,
+          category: 'Risk',
+          target: PortfolioAlertTarget.risk,
+          actionLabel: 'View Risk',
+          icon: Icons.warning_amber_rounded,
+        ),
     ];
   }
 
