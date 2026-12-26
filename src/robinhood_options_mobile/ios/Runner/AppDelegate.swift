@@ -26,6 +26,27 @@ import workmanager_apple
     BackgroundExecutionPlugin.register(with: engineBridge.pluginRegistry.registrar(forPlugin: "BackgroundExecutionPlugin")!)
     SecureStoragePlugin.register(with: engineBridge.pluginRegistry.registrar(forPlugin: "SecureStoragePlugin")!)
   }
+
+  override func application(
+    _ application: UIApplication,
+    performActionFor shortcutItem: UIApplicationShortcutItem,
+    completionHandler: @escaping (Bool) -> Void
+  ) {
+    let routeMap: [String: String] = [
+      "com.realizealpha.shortcut.portfolio": "realizealpha://portfolio",
+      "com.realizealpha.shortcut.signals": "realizealpha://signals",
+      "com.realizealpha.shortcut.search": "realizealpha://search",
+      "com.realizealpha.shortcut.approvals": "realizealpha://approvals",
+    ]
+    guard let rawUrl = routeMap[shortcutItem.type],
+          let url = URL(string: rawUrl) else {
+      completionHandler(false)
+      return
+    }
+    UIApplication.shared.open(url, options: [:]) { success in
+      completionHandler(success)
+    }
+  }
 }
 
 public class BackgroundExecutionPlugin: NSObject, FlutterPlugin {
