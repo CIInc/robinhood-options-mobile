@@ -35,7 +35,9 @@ The **Cointegrated Sector Pairs & Statistical Arbitrage (StatArb)** engine adds 
 
 ## Visual Preview
 
-*Pending live Demo Mode capture.* The booted iOS simulator (`iPhone 18 Pro`) was signed into a live brokerage session, so no PII-bearing screenshot was captured. `PairsCointegrationMonitorWidget` is verified at `320px` width and masked-balance mode in `test/pairs_trading_test.dart`.
+![Cointegrated Pairs Monitor — Demo Mode (NVDA/AMD LONG SPREAD)](images/pairs-trading/pairs-monitor.png)
+
+*Interactive `PairsCointegrationMonitorWidget` rendered in Demo Mode inside **Backtesting**, showing sector pair selector chips, Z-score spread sparkline with ±2.0σ entry and ±3.5σ stop bands, Engle-Granger / ADF metrics, and pre-flight borrow/margin guard status.*
 
 ---
 

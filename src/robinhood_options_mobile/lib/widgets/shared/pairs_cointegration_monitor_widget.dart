@@ -328,7 +328,9 @@ class _PairsCointegrationMonitorWidgetState
                           : Icons.shield_outlined,
                       size: 16,
                       color: guard.allowed
-                          ? Colors.green.shade700
+                          ? (theme.brightness == Brightness.dark
+                              ? Colors.green.shade300
+                              : Colors.green.shade700)
                           : scheme.onSurfaceVariant,
                     ),
                     const SizedBox(width: 8),
@@ -337,7 +339,9 @@ class _PairsCointegrationMonitorWidgetState
                         guard.reason,
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: guard.allowed
-                              ? Colors.green.shade800
+                              ? (theme.brightness == Brightness.dark
+                                  ? Colors.green.shade200
+                                  : Colors.green.shade800)
                               : scheme.onSurfaceVariant,
                         ),
                       ),
