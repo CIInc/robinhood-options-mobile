@@ -3348,7 +3348,7 @@ class PortfolioAlertService {
             title:
                 '${dh.symbol} Severe Delta Exposure ($deltaSign${dh.netDelta.toStringAsFixed(1)} Δ)',
             detail:
-                '${dh.hedgeRationale}. Recommended: ${dh.suggestedOptionHedge}.',
+                '${dh.hedgeRationale.replaceFirst(RegExp(r'\.+$'), '')}. ${dh.hedgeRationale.contains('Recommended:') ? 'Alternative' : 'Recommended'}: ${dh.suggestedOptionHedge}.',
             metric: '$deltaSign${dh.netDelta.toStringAsFixed(1)} Δ',
             target: PortfolioAlertTarget.riskCopilot,
             symbol: dh.symbol,
