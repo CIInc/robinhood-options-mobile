@@ -424,22 +424,24 @@ class _GammaExposureWidgetState extends State<GammaExposureWidget> {
     }
   }
 
-  Future<void> _fetchGEX() async {
-    final memCached = GammaExposureRepository.getCachedMemory(
-      widget.symbol,
-      expirationFilter: _selectedFilter,
-    );
-    if (memCached != null) {
-      if (mounted) {
-        setState(() {
-          _data = memCached;
-          _error = null;
-          _isClientFallback = false;
-          _loading = false;
-        });
-        widget.onDataLoaded?.call(memCached);
+  Future<void> _fetchGEX({bool forceRefresh = false}) async {
+    if (!forceRefresh) {
+      final memCached = GammaExposureRepository.getCachedMemory(
+        widget.symbol,
+        expirationFilter: _selectedFilter,
+      );
+      if (memCached != null) {
+        if (mounted) {
+          setState(() {
+            _data = memCached;
+            _error = null;
+            _isClientFallback = false;
+            _loading = false;
+          });
+          widget.onDataLoaded?.call(memCached);
+        }
+        return;
       }
-      return;
     }
 
     setState(() {
@@ -451,17 +453,19 @@ class _GammaExposureWidgetState extends State<GammaExposureWidget> {
       _selectedStrike = null;
     });
 
-    final fsCached = await GammaExposureRepository.readFirestoreSnapshot(
-      widget.symbol,
-      expirationFilter: _selectedFilter,
-    );
-    if (fsCached != null && mounted) {
-      setState(() {
-        _data = fsCached;
-        _loading = false;
-      });
-      widget.onDataLoaded?.call(fsCached);
-      if (!fsCached.isStaleAt(DateTime.now())) return;
+    if (!forceRefresh) {
+      final fsCached = await GammaExposureRepository.readFirestoreSnapshot(
+        widget.symbol,
+        expirationFilter: _selectedFilter,
+      );
+      if (fsCached != null && mounted) {
+        setState(() {
+          _data = fsCached;
+          _loading = false;
+        });
+        widget.onDataLoaded?.call(fsCached);
+        if (!fsCached.isStaleAt(DateTime.now())) return;
+      }
     }
 
     try {
@@ -1631,7 +1635,7 @@ class _GammaExposureWidgetState extends State<GammaExposureWidget> {
                 ),
               ),
             IconButton(
-              onPressed: _fetchGEX,
+              onPressed: () => _fetchGEX(forceRefresh: true),
               icon: const Icon(Icons.refresh, size: 19),
               tooltip: 'Refresh GEX',
               visualDensity: VisualDensity.compact,
