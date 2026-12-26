@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import 'package:robinhood_options_mobile/constants.dart';
 import 'package:robinhood_options_mobile/model/account_store.dart';
 import 'package:robinhood_options_mobile/services/portfolio_tail_risk_hedger_service.dart';
+import 'package:robinhood_options_mobile/widgets/portfolio/analytics/metric_presentation.dart';
 
 /// Compact Tail-Risk Armor protection status panel embedded inside [PortfolioGreeksCard].
 class TailRiskArmorStatusCard extends StatelessWidget {
@@ -111,20 +112,38 @@ class TailRiskArmorStatusCard extends StatelessWidget {
                     ),
                   ],
                 ),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: badgeBg,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Text(
-                    proposal.state.label,
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      fontWeight: FontWeight.bold,
-                      color: badgeColor,
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: badgeBg,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        proposal.state.label,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          fontWeight: FontWeight.bold,
+                          color: badgeColor,
+                        ),
+                      ),
                     ),
-                  ),
+                    IconButton(
+                      visualDensity: VisualDensity.compact,
+                      constraints: const BoxConstraints(),
+                      padding: const EdgeInsets.only(left: 6),
+                      icon: const Icon(Icons.info_outline, size: 18),
+                      tooltip: 'Tail-Risk Armor Guide',
+                      onPressed: () => MetricPresentation.showDefinitionDialog(
+                        context,
+                        'Tail-Risk Armor',
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),

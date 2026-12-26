@@ -4,6 +4,7 @@ import 'package:robinhood_options_mobile/constants.dart';
 import 'package:robinhood_options_mobile/model/account_store.dart';
 import 'package:robinhood_options_mobile/services/gamma_scalping_service.dart';
 import 'package:robinhood_options_mobile/widgets/analytics_style_card.dart';
+import 'package:robinhood_options_mobile/widgets/portfolio/analytics/metric_presentation.dart';
 
 /// Displays options gamma scalping status, net delta gauge, and cumulative
 /// realized scalp P&L vs. ongoing theta decay.
@@ -115,20 +116,38 @@ class GammaScalpLedgerCard extends StatelessWidget {
                     ),
                   ],
                 ),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: badgeBg,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Text(
-                    evaluation.action.label,
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      fontWeight: FontWeight.bold,
-                      color: badgeColor,
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: badgeBg,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        evaluation.action.label,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          fontWeight: FontWeight.bold,
+                          color: badgeColor,
+                        ),
+                      ),
                     ),
-                  ),
+                    IconButton(
+                      visualDensity: VisualDensity.compact,
+                      constraints: const BoxConstraints(),
+                      padding: const EdgeInsets.only(left: 6),
+                      icon: const Icon(Icons.info_outline, size: 18),
+                      tooltip: 'Gamma Scalp Ledger Guide',
+                      onPressed: () => MetricPresentation.showDefinitionDialog(
+                        context,
+                        'Gamma Scalp Ledger',
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),

@@ -6,6 +6,7 @@ import 'package:robinhood_options_mobile/model/instrument_position.dart';
 import 'package:robinhood_options_mobile/model/option_aggregate_position.dart';
 import 'package:robinhood_options_mobile/services/macro_shock_replay_service.dart';
 import 'package:robinhood_options_mobile/widgets/analytics_style_card.dart';
+import 'package:robinhood_options_mobile/widgets/portfolio/analytics/metric_presentation.dart';
 
 /// Portfolio-wide historical macro shock replay card aggregating Equities,
 /// Options, and Futures P&L plus estimated Reg-T/futures margin impact.
@@ -115,6 +116,14 @@ class _MacroShockReplayCardState extends State<MacroShockReplayCard> {
                       style: theme.textTheme.bodySmall,
                     ),
                   ],
+                ),
+              ),
+              IconButton(
+                icon: const Icon(Icons.info_outline, size: 20),
+                tooltip: 'Macro Shock Replay Guide',
+                onPressed: () => MetricPresentation.showDefinitionDialog(
+                  context,
+                  'Macro Shock Replay',
                 ),
               ),
             ],

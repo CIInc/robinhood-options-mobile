@@ -661,6 +661,35 @@ class MetricPresentation {
     );
   }
 
+  /// Shows a compact explanation dialog for a single entry in [definitions].
+  static void showDefinitionDialog(BuildContext context, String metric) {
+    final definition = definitions[metric];
+    if (definition == null) return;
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Row(
+          children: [
+            Icon(
+              Icons.info_outline,
+              color: Theme.of(dialogContext).colorScheme.primary,
+              size: 22,
+            ),
+            const SizedBox(width: 8),
+            Expanded(child: Text(metric)),
+          ],
+        ),
+        content: Text(definition),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Got it'),
+          ),
+        ],
+      ),
+    );
+  }
+
   static void showAllDefinitions(BuildContext context) {
     // Group definitions by category
     final riskAdjusted = [
