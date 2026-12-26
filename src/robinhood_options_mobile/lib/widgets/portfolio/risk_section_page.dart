@@ -15,6 +15,7 @@ import 'package:robinhood_options_mobile/widgets/portfolio/analytics/risk_analyt
 import 'package:robinhood_options_mobile/widgets/portfolio/analytics/rolling_statistics_dashboard.dart';
 import 'package:robinhood_options_mobile/widgets/portfolio/portfolio_risk_summary_widget.dart';
 import 'package:robinhood_options_mobile/services/gamma_scalping_service.dart';
+import 'package:robinhood_options_mobile/utils/analytics_utils.dart';
 import 'package:robinhood_options_mobile/widgets/portfolio/gamma_scalp_ledger_card.dart';
 import 'package:robinhood_options_mobile/widgets/portfolio/portfolio_greeks_card.dart';
 import 'package:robinhood_options_mobile/widgets/portfolio/macro_shock_replay_card.dart';
@@ -171,13 +172,25 @@ class _RiskSectionPageState extends State<RiskSectionPage> {
                     },
                   ),
                 if (isAdvancedTradingEnabled || isAdvancedResearchEnabled)
-                  GammaScalpLedgerCard(
-                    evaluation: GammaScalpingService.evaluate(
-                      config: const GammaScalpConfig(),
-                      symbol: controller.selectedBenchmark,
-                      currentNetDelta:
-                          (metrics['beta'] as num?)?.toDouble() ?? 0.0,
-                    ),
+                  Builder(
+                    builder: (context) {
+                      final betaGreeks =
+                          AnalyticsUtils.calculateBetaWeightedGreeks(
+                        equityPositions: store.items,
+                        optionPositions: optionStore.items,
+                        futuresPositions: futuresStore?.items,
+                        forexHoldings: forexStore?.items,
+                        benchmarkSymbol: controller.selectedBenchmark,
+                      );
+                      return GammaScalpLedgerCard(
+                        evaluation: GammaScalpingService.evaluate(
+                          config: const GammaScalpConfig(),
+                          symbol: controller.selectedBenchmark,
+                          currentNetDelta: betaGreeks.netDeltaShares,
+                          spotPrice: betaGreeks.benchmarkPrice,
+                        ),
+                      );
+                    },
                   ),
                 if (isAdvancedResearchEnabled) ...[
                   AnalyticsStyleCard(
