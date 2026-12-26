@@ -33,7 +33,8 @@ class CopyTradeRiskGuardianCard extends StatelessWidget {
         trades.where((t) => t.isAbortedRiskGuardian).length;
 
     final maxAllocationText = settings?.maxAllocationPerTrade != null
-        ? '\$${settings!.maxAllocationPerTrade!.toStringAsFixed(0)}'
+        ? NumberFormat.simpleCurrency(decimalDigits: 0)
+            .format(settings!.maxAllocationPerTrade!)
         : (settings?.maxAllocationPct != null
             ? '${settings!.maxAllocationPct!.toStringAsFixed(1)}%'
             : 'Default');
