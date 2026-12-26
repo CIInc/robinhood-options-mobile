@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.72.1] - 2026-12-26
+
+### Fixed
+- fix(futures): log cycle activity and wire paperQuoteSource into execution ([#636](https://github.com/CIInc/robinhood-options-mobile/pull/636))
+
 ## [0.72.0] - 2026-12-26
 
 ### Performance
