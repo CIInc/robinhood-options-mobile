@@ -223,6 +223,7 @@ class _RiskSectionPageState extends State<RiskSectionPage> {
                               ),
                             ),
                           ),
+                          const SizedBox(height: 16),
                           GammaScalpLedgerCard(
                             evaluation: GammaScalpingService.evaluate(
                               config: const GammaScalpConfig(),
