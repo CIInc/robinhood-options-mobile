@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.73.6] - 2026-12-26
+
+### Added
+- feat(macro): tint stale timestamp, add sparkline area fill and drag tooltip ([#675](https://github.com/CIInc/robinhood-options-mobile/pull/675))
+
 ## [0.73.5] - 2026-12-26
 
 ### Added
