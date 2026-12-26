@@ -247,13 +247,16 @@ class _RiskSectionPageState extends State<RiskSectionPage> {
                                   .removeLastLedgerEntry();
                               if (!context.mounted) return;
                               setState(() => _gammaLedger = updated);
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text(
-                                    'Removed last entry from Gamma Scalp Ledger.',
+                              ScaffoldMessenger.of(context)
+                                ..hideCurrentSnackBar()
+                                ..showSnackBar(
+                                  const SnackBar(
+                                    duration: Duration(seconds: 3),
+                                    content: Text(
+                                      'Removed last entry from Gamma Scalp Ledger.',
+                                    ),
                                   ),
-                                ),
-                              );
+                                );
                             },
                             onRecordScalp: () async {
                               final entry = GammaScalpLedgerEntry(
@@ -271,23 +274,27 @@ class _RiskSectionPageState extends State<RiskSectionPage> {
                               );
                               if (!context.mounted) return;
                               setState(() => _gammaLedger = updated);
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    'Logged ${entry.side.label} ${entry.shares} ${entry.symbol} locally (no order placed).',
+                              ScaffoldMessenger.of(context)
+                                ..hideCurrentSnackBar()
+                                ..showSnackBar(
+                                  SnackBar(
+                                    duration: const Duration(seconds: 4),
+                                    persist: false,
+                                    content: Text(
+                                      'Logged ${entry.side.label} ${entry.shares} ${entry.symbol} locally (no order placed).',
+                                    ),
+                                    action: SnackBarAction(
+                                      label: 'Undo',
+                                      onPressed: () async {
+                                        final reverted =
+                                            await GammaScalpingService
+                                                .removeLastLedgerEntry();
+                                        if (!context.mounted) return;
+                                        setState(() => _gammaLedger = reverted);
+                                      },
+                                    ),
                                   ),
-                                  action: SnackBarAction(
-                                    label: 'Undo',
-                                    onPressed: () async {
-                                      final reverted =
-                                          await GammaScalpingService
-                                              .removeLastLedgerEntry();
-                                      if (!context.mounted) return;
-                                      setState(() => _gammaLedger = reverted);
-                                    },
-                                  ),
-                                ),
-                              );
+                                );
                             },
                           ),
                         ],
