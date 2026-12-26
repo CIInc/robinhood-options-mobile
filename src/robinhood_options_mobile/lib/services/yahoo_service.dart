@@ -21,9 +21,16 @@ class ScreenerId {
 }
 
 class YahooService {
-  final http.Client httpClient = http.Client();
+  static const Duration _unauthorizedCooldown = Duration(minutes: 5);
+
+  final http.Client httpClient;
   String? _crumb;
   String? _cookie;
+  Future<void>? _crumbFetchFuture;
+  DateTime? _unauthorizedCooldownUntil;
+
+  YahooService({http.Client? httpClient})
+      : httpClient = httpClient ?? http.Client();
 
   // List of supported Yahoo Finance screener IDs (scrIds) with display names
   // Organized by category for better user experience
@@ -1053,38 +1060,51 @@ class YahooService {
 
     var response = await httpClient.get(uri, headers: headers);
 
-    // Retry once if unauthorized
+    // Retry once if unauthorized (unless feature-access 401 is on cooldown)
     if (response.statusCode == 401) {
-      debugPrint("Yahoo API 401, clearing session and retrying...");
-      _crumb = null;
-      _cookie = null;
-      await _fetchCrumb();
+      final isFeatureBlocked = response.body
+          .contains('User is unable to access this feature');
+      final now = DateTime.now();
+      final inCooldown = _unauthorizedCooldownUntil != null &&
+          now.isBefore(_unauthorizedCooldownUntil!);
+      if (!isFeatureBlocked && !inCooldown) {
+        debugPrint("Yahoo API 401, clearing session and retrying...");
+        _crumb = null;
+        _cookie = null;
+        await _fetchCrumb();
 
-      // Re-prepare request with potential new session
-      var retryHeaders = {
-        'User-Agent':
-            'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36',
-        'Accept': '*/*',
-        'Referer': 'https://finance.yahoo.com/',
-        'Origin': 'https://finance.yahoo.com',
-      };
-      if (_cookie != null) {
-        retryHeaders['Cookie'] = _cookie!;
-      }
-
-      var retryUrl = url; // Use original URL
-      if (_crumb != null) {
-        if (retryUrl.contains('?')) {
-          if (!retryUrl.contains('crumb=')) {
-            retryUrl += '&crumb=$_crumb';
-          }
-        } else {
-          retryUrl += '?crumb=$_crumb';
+        // Re-prepare request with potential new session
+        var retryHeaders = {
+          'User-Agent':
+              'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36',
+          'Accept': '*/*',
+          'Referer': 'https://finance.yahoo.com/',
+          'Origin': 'https://finance.yahoo.com',
+        };
+        if (_cookie != null) {
+          retryHeaders['Cookie'] = _cookie!;
         }
-      }
 
-      response =
-          await httpClient.get(Uri.parse(retryUrl), headers: retryHeaders);
+        var retryUrl = url; // Use original URL
+        if (_crumb != null) {
+          if (retryUrl.contains('?')) {
+            if (!retryUrl.contains('crumb=')) {
+              retryUrl += '&crumb=$_crumb';
+            }
+          } else {
+            retryUrl += '?crumb=$_crumb';
+          }
+        }
+
+        response =
+            await httpClient.get(Uri.parse(retryUrl), headers: retryHeaders);
+        if (response.statusCode == 401) {
+          _unauthorizedCooldownUntil =
+              DateTime.now().add(_unauthorizedCooldown);
+        }
+      } else if (isFeatureBlocked) {
+        _unauthorizedCooldownUntil = DateTime.now().add(_unauthorizedCooldown);
+      }
     }
 
     debugPrint(
@@ -1099,10 +1119,20 @@ class YahooService {
     }
   }
 
-  Future<void> _fetchCrumb() async {
+  Future<void> _fetchCrumb() {
     // Browsers can't set the Cookie/User-Agent headers this flow needs and
     // the endpoints are CORS-blocked; web requests use the proxy instead.
-    if (kIsWeb) return;
+    if (kIsWeb) return Future.value();
+    final existing = _crumbFetchFuture;
+    if (existing != null) return existing;
+    final future = _doFetchCrumb().whenComplete(() {
+      _crumbFetchFuture = null;
+    });
+    _crumbFetchFuture = future;
+    return future;
+  }
+
+  Future<void> _doFetchCrumb() async {
     try {
       // 1. Get Cookie from fc.yahoo.com
       final response1 = await httpClient.get(
