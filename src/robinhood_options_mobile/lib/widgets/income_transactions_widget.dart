@@ -1274,7 +1274,7 @@ class _IncomeTransactionsWidgetState extends State<IncomeTransactionsWidget> {
       InkWell(
         onTap: !widget.showList ? () => navigateToFullPage(context) : null,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 10.0),
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
           child: Column(
             children: [
               Row(
@@ -1282,7 +1282,10 @@ class _IncomeTransactionsWidgetState extends State<IncomeTransactionsWidget> {
                 children: [
                   Text(
                     "${instrument != null && widget.showFooter ? '${instrument.symbol} ' : ''}Income",
-                    style: const TextStyle(fontSize: 20.0),
+                    style: const TextStyle(
+                      fontSize: 20.0,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                   if (!widget.showList)
                     const SizedBox(

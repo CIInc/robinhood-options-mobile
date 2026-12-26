@@ -75,16 +75,17 @@ class _ComboOrdersWidgetState extends State<ComboOrdersWidget> {
       header: Material(
         color: theme.scaffoldBackgroundColor,
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
+                  const Text(
                     'Combo Orders',
-                    style: theme.textTheme.titleMedium?.copyWith(
+                    style: TextStyle(
+                      fontSize: 20.0,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
