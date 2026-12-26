@@ -208,6 +208,7 @@ class _FuturesPositionsPageWidgetState
               widget.brokerageUser,
               widget.service,
               _effectivePositions,
+              showFullMarginRiskCard: true,
               analytics: widget.analytics,
               observer: widget.observer,
               generativeService: widget.generativeService,

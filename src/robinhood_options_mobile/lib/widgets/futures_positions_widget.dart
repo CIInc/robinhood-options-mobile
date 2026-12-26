@@ -55,6 +55,7 @@ class FuturesPositionsWidget extends StatefulWidget {
     this.showGroupHeader = true,
     this.showEmptyState = false,
     this.disableNavigation = false,
+    this.showFullMarginRiskCard = false,
     this.chartRowLimit,
   });
 
@@ -62,6 +63,7 @@ class FuturesPositionsWidget extends StatefulWidget {
   final bool showGroupHeader;
   final bool showEmptyState;
   final bool disableNavigation;
+  final bool showFullMarginRiskCard;
   final int? chartRowLimit;
   final FirebaseAnalytics analytics;
   final FirebaseAnalyticsObserver observer;
@@ -609,21 +611,29 @@ class _FuturesPositionsWidgetState extends State<FuturesPositionsWidget> {
                         ),
                       ),
                     ),
-                    if (localStore.items.isNotEmpty)
-                      FuturesMarginRiskCard(
-                        risk: FuturesMarginRiskService.calculatePortfolioRisk(
-                          localStore.items,
-                          availableEquity: context
-                                  .read<AccountStore?>()
-                                  ?.selectedAccount
-                                  ?.buyingPower ??
-                              context
-                                  .read<AccountStore?>()
-                                  ?.selectedAccount
-                                  ?.portfolioCash,
-                        ),
-                        showBalancesOverride: showBalances,
+                    if (localStore.items.isNotEmpty) ...[
+                      Builder(
+                        builder: (context) {
+                          final account =
+                              context.read<AccountStore?>()?.selectedAccount;
+                          final risk =
+                              FuturesMarginRiskService.calculatePortfolioRisk(
+                            localStore.items,
+                            availableEquity:
+                                account?.buyingPower ?? account?.portfolioCash,
+                          );
+                          if (!widget.showFullMarginRiskCard &&
+                              risk.status ==
+                                  FuturesMarginHealthStatus.healthy) {
+                            return const SizedBox.shrink();
+                          }
+                          return FuturesMarginRiskCard(
+                            risk: risk,
+                            showBalancesOverride: showBalances,
+                          );
+                        },
                       ),
+                    ],
                     if (chartData.isNotEmpty)
                       Column(
                         crossAxisAlignment: CrossAxisAlignment.end,
