@@ -15,9 +15,11 @@ import 'package:robinhood_options_mobile/widgets/portfolio/analytics/risk_analyt
 import 'package:robinhood_options_mobile/widgets/portfolio/analytics/rolling_statistics_dashboard.dart';
 import 'package:robinhood_options_mobile/widgets/portfolio/portfolio_risk_summary_widget.dart';
 import 'package:robinhood_options_mobile/services/gamma_scalping_service.dart';
+import 'package:robinhood_options_mobile/services/portfolio_tail_risk_hedger_service.dart';
 import 'package:robinhood_options_mobile/utils/analytics_utils.dart';
 import 'package:robinhood_options_mobile/widgets/portfolio/gamma_scalp_ledger_card.dart';
 import 'package:robinhood_options_mobile/widgets/portfolio/portfolio_greeks_card.dart';
+import 'package:robinhood_options_mobile/widgets/portfolio/tail_risk_armor_status_card.dart';
 import 'package:robinhood_options_mobile/widgets/portfolio/macro_shock_replay_card.dart';
 import 'package:robinhood_options_mobile/widgets/portfolio/portfolio_stress_test_card.dart';
 import 'package:robinhood_options_mobile/widgets/portfolio/tail_risk_card.dart';
@@ -171,7 +173,7 @@ class _RiskSectionPageState extends State<RiskSectionPage> {
                       controller.selectBenchmark(newBenchmark);
                     },
                   ),
-                if (isAdvancedTradingEnabled || isAdvancedResearchEnabled)
+                if (isAdvancedTradingEnabled || isAdvancedResearchEnabled) ...[
                   Builder(
                     builder: (context) {
                       final betaGreeks =
@@ -182,16 +184,34 @@ class _RiskSectionPageState extends State<RiskSectionPage> {
                         forexHoldings: forexStore?.items,
                         benchmarkSymbol: controller.selectedBenchmark,
                       );
-                      return GammaScalpLedgerCard(
-                        evaluation: GammaScalpingService.evaluate(
-                          config: const GammaScalpConfig(),
-                          symbol: controller.selectedBenchmark,
-                          currentNetDelta: betaGreeks.netDeltaShares,
-                          spotPrice: betaGreeks.benchmarkPrice,
-                        ),
+                      return Column(
+                        children: [
+                          AnalyticsStyleCard(
+                            child: TailRiskArmorStatusCard(
+                              proposal: PortfolioTailRiskHedgerService.evaluate(
+                                config: const TailRiskArmorConfig(),
+                                portfolioEquity: store.items.fold<double>(
+                                  0.0,
+                                  (s, p) => s + p.marketValue.abs(),
+                                ),
+                                netDeltaSpy: betaGreeks.netDeltaShares,
+                                regime: TailRiskRegime.neutral,
+                              ),
+                            ),
+                          ),
+                          GammaScalpLedgerCard(
+                            evaluation: GammaScalpingService.evaluate(
+                              config: const GammaScalpConfig(),
+                              symbol: controller.selectedBenchmark,
+                              currentNetDelta: betaGreeks.netDeltaShares,
+                              spotPrice: betaGreeks.benchmarkPrice,
+                            ),
+                          ),
+                        ],
                       );
                     },
                   ),
+                ],
                 if (isAdvancedResearchEnabled) ...[
                   AnalyticsStyleCard(
                     padding: EdgeInsets.zero,
