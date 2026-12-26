@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
+import 'package:robinhood_options_mobile/model/agentic_trading_provider.dart';
 import 'package:robinhood_options_mobile/model/forex_holding_store.dart';
 import 'package:robinhood_options_mobile/model/futures_position_store.dart';
 import 'package:robinhood_options_mobile/model/instrument_position_store.dart';
@@ -14,7 +15,10 @@ import 'package:robinhood_options_mobile/widgets/portfolio/analytics/portfolio_h
 import 'package:robinhood_options_mobile/widgets/portfolio/analytics/risk_analytics_card.dart';
 import 'package:robinhood_options_mobile/widgets/portfolio/analytics/rolling_statistics_dashboard.dart';
 import 'package:robinhood_options_mobile/widgets/portfolio/portfolio_risk_summary_widget.dart';
+import 'package:robinhood_options_mobile/services/gamma_scalping_service.dart';
 import 'package:robinhood_options_mobile/services/portfolio_tail_risk_hedger_service.dart';
+import 'package:robinhood_options_mobile/utils/analytics_utils.dart';
+import 'package:robinhood_options_mobile/widgets/portfolio/gamma_scalp_ledger_card.dart';
 import 'package:robinhood_options_mobile/widgets/portfolio/portfolio_greeks_card.dart';
 import 'package:robinhood_options_mobile/widgets/portfolio/tail_risk_armor_status_card.dart';
 import 'package:robinhood_options_mobile/widgets/portfolio/macro_shock_replay_card.dart';
@@ -43,10 +47,19 @@ class RiskSectionPage extends StatefulWidget {
 }
 
 class _RiskSectionPageState extends State<RiskSectionPage> {
+  List<GammaScalpLedgerEntry> _gammaLedger = const [];
+
   @override
   void initState() {
     super.initState();
     widget.sectionContext.analyticsController.ensureLoaded();
+    _loadGammaLedger();
+  }
+
+  Future<void> _loadGammaLedger() async {
+    final loaded = await GammaScalpingService.loadLedger();
+    if (!mounted || loaded.isEmpty) return;
+    setState(() => _gammaLedger = loaded);
   }
 
   @override
@@ -70,6 +83,20 @@ class _RiskSectionPageState extends State<RiskSectionPage> {
                 Provider.of<FuturesPositionStore?>(context, listen: false);
             final forexStore =
                 Provider.of<ForexHoldingStore?>(context, listen: false);
+            final agenticProvider =
+                Provider.of<AgenticTradingProvider?>(context, listen: false);
+            final macroStatus =
+                agenticProvider?.macroAssessment?.status.toUpperCase() ?? '';
+            final tailRiskRegime = (macroStatus.contains('DEFENSIVE') ||
+                    macroStatus.contains('BEAR') ||
+                    macroStatus.contains('RISK_OFF') ||
+                    macroStatus.contains('HIGH_VOL'))
+                ? TailRiskRegime.bearHighVol
+                : ((macroStatus.contains('RISK_ON') ||
+                        macroStatus.contains('BULL') ||
+                        macroStatus.contains('EXPANSION'))
+                    ? TailRiskRegime.bullLowVol
+                    : TailRiskRegime.neutral);
 
             UserRole? currentUserRole;
             try {
@@ -170,21 +197,111 @@ class _RiskSectionPageState extends State<RiskSectionPage> {
                       controller.selectBenchmark(newBenchmark);
                     },
                   ),
-                if (isAdvancedTradingEnabled || isAdvancedResearchEnabled)
-                  AnalyticsStyleCard(
-                    child: TailRiskArmorStatusCard(
-                      proposal: PortfolioTailRiskHedgerService.evaluate(
-                        config: const TailRiskArmorConfig(),
-                        portfolioEquity: store.items.fold<double>(
-                          0.0,
-                          (s, p) => s + p.marketValue.abs(),
+                if (isAdvancedTradingEnabled || isAdvancedResearchEnabled) ...[
+                  Builder(
+                    builder: (context) {
+                      final betaGreeks =
+                          AnalyticsUtils.calculateBetaWeightedGreeks(
+                        equityPositions: store.items,
+                        optionPositions: optionStore.items,
+                        futuresPositions: futuresStore?.items,
+                        forexHoldings: forexStore?.items,
+                        benchmarkSymbol: controller.selectedBenchmark,
+                      );
+                      final dealerGex =
+                          (metrics['dealerGex'] as num?)?.toDouble() ??
+                              (metrics['netGex'] as num?)?.toDouble() ??
+                              0.0;
+                      final scalpEval = GammaScalpingService.evaluate(
+                        config: const GammaScalpConfig(),
+                        symbol: controller.selectedBenchmark,
+                        currentNetDelta: betaGreeks.netDeltaShares,
+                        spotPrice: betaGreeks.benchmarkPrice,
+                        ledger: _gammaLedger,
+                        roundTripsToday:
+                            GammaScalpingService.countRoundTripsToday(
+                          _gammaLedger,
                         ),
-                        netDeltaSpy:
-                            (metrics['beta'] as num?)?.toDouble() ?? 0.0,
-                        regime: TailRiskRegime.neutral,
-                      ),
-                    ),
+                      );
+                      return Column(
+                        children: [
+                          AnalyticsStyleCard(
+                            child: TailRiskArmorStatusCard(
+                              proposal: PortfolioTailRiskHedgerService.evaluate(
+                                config: const TailRiskArmorConfig(),
+                                portfolioEquity: store.items.fold<double>(
+                                  0.0,
+                                  (s, p) => s + p.marketValue.abs(),
+                                ),
+                                netDeltaSpy: betaGreeks.netDeltaShares,
+                                regime: tailRiskRegime,
+                                dealerGex: dealerGex,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                          GammaScalpLedgerCard(
+                            evaluation: scalpEval,
+                            onUndoLast: () async {
+                              final updated = await GammaScalpingService
+                                  .removeLastLedgerEntry();
+                              if (!context.mounted) return;
+                              setState(() => _gammaLedger = updated);
+                              ScaffoldMessenger.of(context)
+                                ..hideCurrentSnackBar()
+                                ..showSnackBar(
+                                  const SnackBar(
+                                    duration: Duration(seconds: 3),
+                                    content: Text(
+                                      'Removed last entry from Gamma Scalp Ledger.',
+                                    ),
+                                  ),
+                                );
+                            },
+                            onRecordScalp: () async {
+                              final entry = GammaScalpLedgerEntry(
+                                timestamp: DateTime.now().toUtc(),
+                                symbol: scalpEval.symbol,
+                                side: scalpEval.action,
+                                shares: scalpEval.sharesToTrade,
+                                fillPrice: betaGreeks.benchmarkPrice,
+                                realizedScalpPnl: 0.0,
+                                thetaDecayOffset: 0.0,
+                              );
+                              final updated =
+                                  await GammaScalpingService.appendLedgerEntry(
+                                entry,
+                              );
+                              if (!context.mounted) return;
+                              setState(() => _gammaLedger = updated);
+                              ScaffoldMessenger.of(context)
+                                ..hideCurrentSnackBar()
+                                ..showSnackBar(
+                                  SnackBar(
+                                    duration: const Duration(seconds: 4),
+                                    persist: false,
+                                    content: Text(
+                                      'Logged ${entry.side.label} ${entry.shares} ${entry.symbol} locally (no order placed).',
+                                    ),
+                                    action: SnackBarAction(
+                                      label: 'Undo',
+                                      onPressed: () async {
+                                        final reverted =
+                                            await GammaScalpingService
+                                                .removeLastLedgerEntry();
+                                        if (!context.mounted) return;
+                                        setState(() => _gammaLedger = reverted);
+                                      },
+                                    ),
+                                  ),
+                                );
+                            },
+                          ),
+                        ],
+                      );
+                    },
                   ),
+                ],
                 if (isAdvancedResearchEnabled) ...[
                   AnalyticsStyleCard(
                     padding: EdgeInsets.zero,

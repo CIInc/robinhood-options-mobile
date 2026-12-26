@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import 'package:robinhood_options_mobile/model/account.dart';
+import 'package:robinhood_options_mobile/model/brokerage_user.dart';
 import 'package:robinhood_options_mobile/model/forex_holding_store.dart';
 import 'package:robinhood_options_mobile/model/futures_position_store.dart';
 import 'package:robinhood_options_mobile/model/instrument_position_store.dart';
@@ -16,6 +17,7 @@ import 'package:robinhood_options_mobile/model/option_position_store.dart';
 import 'package:robinhood_options_mobile/model/portfolio_store.dart';
 import 'package:robinhood_options_mobile/model/rebalancing_config.dart';
 import 'package:robinhood_options_mobile/model/user.dart';
+import 'package:robinhood_options_mobile/services/ibrokerage_service.dart';
 import 'package:robinhood_options_mobile/services/rebalance_order_planner_service.dart';
 import 'package:robinhood_options_mobile/services/risk_parity_service.dart';
 import 'package:robinhood_options_mobile/widgets/chart_pie_widget.dart';
@@ -27,6 +29,8 @@ class RebalancingWidget extends StatefulWidget {
   final Account account;
   final Map<String, double>? initialAssetAllocation;
   final bool applyMacroGuidance;
+  final IBrokerageService? service;
+  final BrokerageUser? brokerageUser;
 
   const RebalancingWidget(
       {super.key,
@@ -34,7 +38,9 @@ class RebalancingWidget extends StatefulWidget {
       required this.userDocRef,
       required this.account,
       this.initialAssetAllocation,
-      this.applyMacroGuidance = false});
+      this.applyMacroGuidance = false,
+      this.service,
+      this.brokerageUser});
 
   @override
   State<RebalancingWidget> createState() => _RebalancingWidgetState();
@@ -115,21 +121,45 @@ class _RebalancingWidgetState extends State<RebalancingWidget> {
     final maskedAcct = rawAcct.length > 4
         ? '••••${rawAcct.substring(rawAcct.length - 4)}'
         : rawAcct;
+    final totalStockValue = validPositions.fold<double>(
+      0.0,
+      (acc, p) =>
+          acc +
+          ((p.quantity ?? 0.0) * (p.instrumentObj!.quoteObj!.lastTradePrice!)),
+    );
+    final configuredStocksTarget = _assetTargets['Stocks'] ?? 0.0;
+    final useConfiguredWeights =
+        configuredStocksTarget > 0 && totalStockValue > 0;
+    final cbConfig = widget.user.riskCircuitBreakerConfig;
+    final cbLocked = cbConfig != null &&
+        cbConfig.enabled &&
+        (cbConfig.isTripped ||
+            (cbConfig.coolingOffUntil?.isAfter(DateTime.now()) ?? false));
 
     for (final p in validPositions) {
       final sym = p.instrumentObj!.symbol;
       final price = p.instrumentObj!.quoteObj!.lastTradePrice!;
+      final qty = p.quantity ?? 0.0;
       holdings.add(
         RebalanceHoldingInput(
           accountId: rawAcct,
           accountLabel: 'Account $maskedAcct',
           symbol: sym,
-          currentQuantity: p.quantity ?? 0.0,
+          currentQuantity: qty,
           price: price,
         ),
       );
-      targetWeights[sym] = equalWeight;
+      targetWeights[sym] = useConfiguredWeights
+          ? ((qty * price) / totalStockValue) * configuredStocksTarget
+          : equalWeight;
     }
+
+    final instrumentsBySymbol = {
+      for (final p in validPositions)
+        p.instrumentObj!.symbol.toUpperCase(): p.instrumentObj!,
+    };
+    final svc = widget.service;
+    final bUser = widget.brokerageUser;
 
     RebalanceExecutionSheet.show(
       context,
@@ -137,6 +167,24 @@ class _RebalancingWidgetState extends State<RebalancingWidget> {
       targetWeights: targetWeights,
       availableCash: widget.account.buyingPower ?? 0.0,
       isAuthenticated: rawAcct.isNotEmpty,
+      isCircuitBreakerLocked: cbLocked,
+      onSubmitOrder: (svc != null && bUser != null)
+          ? (order) async {
+              final inst = instrumentsBySymbol[order.symbol.toUpperCase()];
+              if (inst == null) return false;
+              await svc.placeInstrumentOrder(
+                bUser,
+                widget.account,
+                inst,
+                order.symbol,
+                order.side == RebalanceOrderSide.buy ? 'buy' : 'sell',
+                order.limitPrice,
+                order.quantity,
+                type: 'limit',
+              );
+              return true;
+            }
+          : null,
     );
   }
 

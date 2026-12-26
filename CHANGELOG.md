@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- **Options Gamma Scalping & Dynamic Delta Rebalancing ([docs](docs/gamma-scalping.md), [#349](https://github.com/CIInc/robinhood-options-mobile/issues/349)):** Added deterministic on-device `GammaScalpingService` (`lib/services/gamma_scalping_service.dart`) and `GammaScalpLedgerCard` (`lib/widgets/portfolio/gamma_scalp_ledger_card.dart`) inside **Portfolio → Risk** (`RiskSectionPage`). Tracks real Beta-Weighted Net Delta drift vs. `±25 Δ` threshold, computes share offsets back into `±5 Δ` neutral band, enforces max-round-trip, PDT, and live circuit-breaker guards (with paper bypass), aggregates cumulative scalp P&L vs. theta decay, masks balances fail-closed, and adds unit/widget tests (`test/gamma_scalping_service_test.dart`).
+
 ## [0.72.3] - 2026-12-26
 
 ### Added

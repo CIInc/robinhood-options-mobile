@@ -6,6 +6,7 @@ import 'package:robinhood_options_mobile/model/instrument_position.dart';
 import 'package:robinhood_options_mobile/model/option_aggregate_position.dart';
 import 'package:robinhood_options_mobile/services/macro_shock_replay_service.dart';
 import 'package:robinhood_options_mobile/widgets/analytics_style_card.dart';
+import 'package:robinhood_options_mobile/widgets/portfolio/analytics/metric_presentation.dart';
 
 /// Portfolio-wide historical macro shock replay card aggregating Equities,
 /// Options, and Futures P&L plus estimated Reg-T/futures margin impact.
@@ -56,11 +57,24 @@ class _MacroShockReplayCardState extends State<MacroShockReplayCard> {
     final showBalances = _getShowBalances(context);
     final scenario =
         MacroShockReplayService.builtInScenarios[_selectedScenarioIndex];
+    final underlyingSpotBySymbol = <String, double>{};
+    for (final p in widget.positions) {
+      final sym = p.instrumentObj?.symbol.toUpperCase();
+      final spot = p.instrumentObj?.quoteObj?.lastTradePrice;
+      if (sym != null &&
+          sym.isNotEmpty &&
+          spot != null &&
+          spot.isFinite &&
+          spot > 0) {
+        underlyingSpotBySymbol[sym] = spot;
+      }
+    }
     final result = MacroShockReplayService.replay(
       scenario: scenario,
       equityPositions: widget.positions,
       optionPositions: widget.optionPositions,
       futuresPositions: widget.futuresPositions,
+      underlyingSpotBySymbol: underlyingSpotBySymbol,
     );
 
     final pnlColor = result.totalShockPnl >= 0
@@ -102,6 +116,14 @@ class _MacroShockReplayCardState extends State<MacroShockReplayCard> {
                       style: theme.textTheme.bodySmall,
                     ),
                   ],
+                ),
+              ),
+              IconButton(
+                icon: const Icon(Icons.info_outline, size: 20),
+                tooltip: 'Macro Shock Replay Guide',
+                onPressed: () => MetricPresentation.showDefinitionDialog(
+                  context,
+                  'Macro Shock Replay',
                 ),
               ),
             ],
