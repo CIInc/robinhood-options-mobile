@@ -712,6 +712,10 @@ class AgenticTradingProvider with ChangeNotifier {
       _previousMacroAssessment = assessment;
   List<MacroAssessment> _macroHistory = [];
   List<MacroAssessment> get macroHistory => _macroHistory;
+  int _macroHistoryLoadedLimit = 0;
+  int get macroHistoryLoadedLimit => _macroHistoryLoadedLimit;
+  bool _isMacroHistoryLoading = false;
+  bool get isMacroHistoryLoading => _isMacroHistoryLoading;
   bool _isAiAnalysisLoading = false;
   bool get isAiAnalysisLoading => _isAiAnalysisLoading;
 
@@ -945,34 +949,46 @@ class AgenticTradingProvider with ChangeNotifier {
   void _loadMockMacroHistory() {
     final now = DateTime.now();
     final mockCurrent = _macroAssessment ?? _getMockMacroAssessment();
-    _macroHistory = [
-      mockCurrent,
-      mockCurrent.copyWith(
-        score: 70,
-        status: 'BULLISH',
-        timestamp: now.subtract(const Duration(days: 1)),
-      ),
-      mockCurrent.copyWith(
-        score: 68,
-        status: 'BULLISH',
-        timestamp: now.subtract(const Duration(days: 2)),
-      ),
-      mockCurrent.copyWith(
-        score: 65,
-        status: 'NEUTRAL',
-        timestamp: now.subtract(const Duration(days: 3)),
-      ),
-      mockCurrent.copyWith(
-        score: 63,
-        status: 'NEUTRAL',
-        timestamp: now.subtract(const Duration(days: 4)),
-      ),
-      mockCurrent.copyWith(
-        score: 67,
-        status: 'BULLISH',
-        timestamp: now.subtract(const Duration(days: 5)),
-      ),
+    final points = <MacroAssessment>[mockCurrent];
+    // Deterministic multi-regime series spanning 365 days so 7D/14D/30D/90D/1Y
+    // each display distinct macro regime shifts in Demo Mode.
+    const waypoints = <(int daysAgo, int score)>[
+      (1, 70),
+      (3, 68),
+      (6, 65),
+      (10, 62),
+      (14, 59),
+      (20, 64),
+      (28, 67),
+      (38, 61),
+      (50, 52),
+      (62, 44),
+      (75, 48),
+      (90, 55),
+      (115, 63),
+      (140, 69),
+      (168, 72),
+      (195, 58),
+      (225, 41),
+      (255, 36),
+      (285, 49),
+      (315, 60),
+      (340, 66),
+      (365, 62),
     ];
+    for (final (daysAgo, score) in waypoints) {
+      final status =
+          score >= 65 ? 'BULLISH' : (score <= 45 ? 'BEARISH' : 'NEUTRAL');
+      points.add(
+        mockCurrent.copyWith(
+          score: score,
+          status: status,
+          timestamp: now.subtract(Duration(days: daysAgo)),
+        ),
+      );
+    }
+    _macroHistory = points;
+    _macroHistoryLoadedLimit = 500;
     if (_previousMacroAssessment == null && _macroHistory.length > 1) {
       _previousMacroAssessment = _macroHistory[1];
     }
@@ -1104,7 +1120,22 @@ class AgenticTradingProvider with ChangeNotifier {
     }
   }
 
-  Future<void> fetchMacroHistory({int limit = 30}) async {
+  Future<void> fetchMacroHistory({
+    int limit = 30,
+    int? days,
+    bool forceRefresh = false,
+  }) async {
+    final effectiveLimit = limit.clamp(1, 500);
+    if (!forceRefresh &&
+        _macroHistory.isNotEmpty &&
+        effectiveLimit <= _macroHistoryLoadedLimit &&
+        days == null) {
+      return;
+    }
+    if (_isMacroHistoryLoading) return;
+    _isMacroHistoryLoading = true;
+    notifyListeners();
+
     try {
       if (!_isFirebaseAuthenticated) {
         _loadMockMacroHistory();
@@ -1113,25 +1144,34 @@ class AgenticTradingProvider with ChangeNotifier {
 
       final functions = FirebaseFunctions.instance;
       final callable = functions.httpsCallable('getMacroHistory');
-      final result = await callable.call({'limit': limit});
+      final payload = <String, dynamic>{
+        'limit': effectiveLimit,
+        if (days != null) 'days': days.clamp(1, 3650),
+      };
+      final result = await callable.call(payload);
       if (result.data != null && result.data is List) {
-        _macroHistory = (result.data as List)
+        final fetched = (result.data as List)
             .map((item) =>
                 MacroAssessment.fromMap(Map<String, dynamic>.from(item)))
             .toList();
+        _macroHistory = fetched;
+        if (effectiveLimit > _macroHistoryLoadedLimit) {
+          _macroHistoryLoadedLimit = effectiveLimit;
+        }
 
         // Set previous assessment from history if not already set by session
         if (_previousMacroAssessment == null && _macroHistory.length > 1) {
           _previousMacroAssessment = _macroHistory[1];
         }
-
-        notifyListeners();
       }
     } catch (e) {
       _log("Error fetching macro history: $e");
       if (_macroHistory.isEmpty) {
         _loadMockMacroHistory();
       }
+    } finally {
+      _isMacroHistoryLoading = false;
+      notifyListeners();
     }
   }
 
