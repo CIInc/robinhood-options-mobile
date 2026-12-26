@@ -105,6 +105,17 @@ An interactive **Notional Risk** donut card (aligned with `AllocationWidget`) vi
 - **Short Position Parity:** Preserves signed market value and P&L for short futures and trails stops above the intraday trough price.
 - **Native Lock Screen / Dynamic Island:** `PortfolioWidgetLiveActivity.swift` renders a `FUTURES` badge and strategy label (`FUTURES LONG` / `FUTURES SHORT`), and displays a clean `"No stop loss"` status bar when `trailingStopPercent <= 0`. (Requires a native iOS rebuild for widget extension changes.)
 
+## SPAN Margin Health, Liquidation Distance, VaR/CVaR & Seasonality
+
+`FuturesMarginRiskService` (`lib/services/futures_margin_risk_service.dart`) and `FuturesMarginRiskCard` (`lib/widgets/futures_margin_risk_card.dart`) extend futures risk analytics completely on-device:
+
+- **SPAN-Style Margin & Health Classification:** Estimates initial and maintenance margin using CME/ICE scan-range approximations (or broker-supplied `marginRequirement`), flags `Healthy` / `Caution` (`>= 65%`) / `Margin Call Risk` (`>= 85%` or maintenance breach), and feeds **Action Center** alerts via `PortfolioAlertService`.
+- **Effective Notional Leverage:** Computes `totalNotional / availableEquity` with safe zero/non-finite guards.
+- **Per-Contract Estimated Liquidation Price:** Computes `markPrice - liqPoints` (long) or `markPrice + liqPoints` (short), clamped `>= 0`.
+- **1-Day 95% Parametric VaR & Expected Shortfall (CVaR):** Uses a conservative undiversified sum derived from CME root scan-range `3σ` shock approximations (`1.64485σ` VaR, `2.06271σ` CVaR).
+- **Seasonal Volatility & Session Tendencies:** `FuturesMarginRiskService.buildSeasonalityProfile(rootSymbol, month)` provides deterministic monthly bias (`Bullish` / `Neutral` / `Bearish`), volatility tier (`Normal` / `Elevated`), and active session labels across equity index, energy, metals, and crypto futures.
+- **Privacy & Accessibility:** Masks all dollar readouts (`Initial`, `Maint.`, `Excess Liq.`, `95% VaR`, `95% CVaR`, `Est. Liq.`) under `AccountStore.showBalances`, consolidates spoken screen-reader context via `Semantics`, and renders `320px`-safe `Wrap` rows.
+
 ## Futures Order Entry
 
 Users can place live futures orders directly from `FutureInstrumentWidget` via the modal `FuturesOrderEntrySheet`.

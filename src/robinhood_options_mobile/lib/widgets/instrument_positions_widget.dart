@@ -26,6 +26,7 @@ import 'package:robinhood_options_mobile/widgets/more_menu_widget.dart';
 import 'package:robinhood_options_mobile/widgets/pnl_badge.dart';
 import 'package:robinhood_options_mobile/widgets/animated_price_text.dart';
 import 'package:robinhood_options_mobile/widgets/synchronized_scroll_controller.dart';
+import 'package:robinhood_options_mobile/widgets/position_analytics_quick_links.dart';
 import 'package:robinhood_options_mobile/widgets/web_promotion_banner_widget.dart';
 
 class InstrumentPositionsWidget extends StatefulWidget {
@@ -801,6 +802,21 @@ class _InstrumentPositionsWidgetState extends State<InstrumentPositionsWidget> {
             },
             // Or, uncomment the following line:
             childCount: sortedFilteredPositions.length,
+          ),
+        ),
+        SliverToBoxAdapter(
+          child: PositionAnalyticsQuickLinks(
+            brokerageUser: widget.brokerageUser,
+            service: widget.service,
+            analytics: widget.analytics,
+            observer: widget.observer,
+            generativeService: widget.generativeService,
+            user: widget.user,
+            userDocRef: widget.userDocRef,
+            symbols: sortedFilteredPositions
+                .map((p) => p.instrumentObj?.symbol ?? '')
+                .toList(),
+            scopeLabel: 'Stocks & ETFs',
           ),
         ),
         if (kIsWeb) const WebPromotionBannerSliver(),

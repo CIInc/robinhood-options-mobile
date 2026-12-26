@@ -1,0 +1,256 @@
+import 'package:flutter/foundation.dart';
+import 'package:intl/intl.dart';
+import 'package:robinhood_options_mobile/model/brokerage_user.dart';
+import 'package:robinhood_options_mobile/model/gamma_exposure_model.dart';
+import 'package:robinhood_options_mobile/model/instrument_store.dart';
+import 'package:robinhood_options_mobile/model/option_instrument.dart';
+import 'package:robinhood_options_mobile/model/option_instrument_store.dart';
+import 'package:robinhood_options_mobile/model/quote_store.dart';
+import 'package:robinhood_options_mobile/services/ibrokerage_service.dart';
+
+/// Computes Gamma Exposure (GEX) strictly on-device using the user's connected
+/// brokerage option chain (`IBrokerageService`), providing a zero-Yahoo-429
+/// fallback when Cloud Function market-data caches miss or rate-limit.
+///
+/// Brokerage credentials and account identifiers never leave the device.
+class LocalGexService {
+  const LocalGexService._();
+
+  static const int defaultMaxExpirations = 2;
+
+  /// Fetches live spot price and near-term option contracts from [service],
+  /// returning a computed [GammaExposureData] snapshot or `null` if the symbol
+  /// lacks tradable options / usable gamma & open interest.
+  static Future<GammaExposureData?> fetchFromBrokerage({
+    required IBrokerageService service,
+    required BrokerageUser user,
+    required String symbol,
+    int maxExpirations = defaultMaxExpirations,
+  }) async {
+    final upper = symbol.trim().toUpperCase();
+    if (upper.isEmpty) return null;
+
+    final instrument =
+        await service.getInstrumentBySymbol(user, InstrumentStore(), upper);
+    if (instrument == null) return null;
+
+    final quote = await service.getQuote(user, QuoteStore(), upper);
+    final spot = (quote.lastExtendedHoursTradePrice != null &&
+            quote.lastExtendedHoursTradePrice! > 0)
+        ? quote.lastExtendedHoursTradePrice!
+        : ((quote.lastTradePrice != null && quote.lastTradePrice! > 0)
+            ? quote.lastTradePrice!
+            : (quote.previousClose ?? 0.0));
+    if (!spot.isFinite || spot <= 0) return null;
+
+    final chainId = instrument.tradeableChainId;
+    if (chainId == null || chainId.isEmpty) return null;
+
+    final chain = await service.getOptionChains(user, instrument.id);
+    final now = DateTime.now().toUtc();
+    final today = DateTime.utc(now.year, now.month, now.day);
+    final upcomingDates =
+        chain.expirationDates.where((d) => !d.isBefore(today)).toList()..sort();
+    if (upcomingDates.isEmpty) return null;
+
+    final dateFmt = DateFormat('yyyy-MM-dd');
+    final targetDates = upcomingDates.take(maxExpirations.clamp(1, 8)).toList();
+
+    final contracts = <OptionInstrument>[];
+    final optionStore = OptionInstrumentStore();
+    for (final date in targetDates) {
+      final dateStr = dateFmt.format(date);
+      try {
+        final batch = await service
+            .streamOptionInstruments(
+              user,
+              optionStore,
+              instrument,
+              dateStr,
+              null,
+              includeMarketData: true,
+            )
+            .last
+            .timeout(const Duration(seconds: 15));
+        contracts.addAll(batch);
+      } catch (e) {
+        debugPrint('LocalGexService $upper $dateStr error: $e');
+      }
+    }
+
+    final result = computeFromContracts(
+      symbol: upper,
+      spotPrice: spot,
+      contracts: contracts,
+    );
+    debugPrint(
+      'LocalGexService $upper: spot=$spot, dates=$targetDates, '
+      'contracts=${contracts.length}, computed=${result != null}',
+    );
+    return result;
+  }
+
+  /// Pure deterministic strike-by-strike GEX calculation from option contracts
+  /// carrying live [OptionInstrument.optionMarketData].
+  static GammaExposureData? computeFromContracts({
+    required String symbol,
+    required double spotPrice,
+    required List<OptionInstrument> contracts,
+    int? updatedAtMs,
+  }) {
+    if (!spotPrice.isFinite || spotPrice <= 0 || contracts.isEmpty) {
+      return null;
+    }
+
+    final dollarGammaScale = 100.0 * spotPrice * spotPrice * 0.01;
+    final buckets = <double, _StrikeAccumulator>{};
+    var usableContracts = 0;
+
+    for (final contract in contracts) {
+      final strike = contract.strikePrice;
+      final md = contract.optionMarketData;
+      if (strike == null || !strike.isFinite || strike <= 0 || md == null) {
+        continue;
+      }
+
+      final gamma = md.gamma ?? 0.0;
+      final oi = md.openInterest.toDouble();
+      if (!gamma.isFinite || !oi.isFinite || gamma <= 0 || oi <= 0) {
+        continue;
+      }
+
+      usableContracts++;
+      final acc = buckets.putIfAbsent(strike, _StrikeAccumulator.new);
+      final gex = gamma * oi * dollarGammaScale;
+      if (contract.type.toLowerCase() == 'call') {
+        acc.callGamma += gamma;
+        acc.callOI += oi;
+        acc.callGEX += gex;
+      } else if (contract.type.toLowerCase() == 'put') {
+        acc.putGamma += gamma;
+        acc.putOI += oi;
+        acc.putGEX -= gex;
+      }
+    }
+
+    if (usableContracts == 0 || buckets.isEmpty) {
+      return null;
+    }
+
+    final sortedStrikes = buckets.keys.toList()..sort();
+    final levels = <GexStrikeLevel>[];
+
+    var totalCallGex = 0.0;
+    var totalPutGex = 0.0;
+    double? callWall;
+    var maxCallGex = 0.0;
+    double? putWall;
+    var maxPutMag = 0.0;
+    double? maxGammaStrike;
+    var maxAbsGex = 0.0;
+
+    for (final strike in sortedStrikes) {
+      final acc = buckets[strike]!;
+      final netGex = acc.callGEX + acc.putGEX;
+      totalCallGex += acc.callGEX;
+      totalPutGex += acc.putGEX;
+
+      if (acc.callGEX > maxCallGex) {
+        maxCallGex = acc.callGEX;
+        callWall = strike;
+      }
+      if (acc.putGEX.abs() > maxPutMag) {
+        maxPutMag = acc.putGEX.abs();
+        putWall = strike;
+      }
+      if (netGex.abs() > maxAbsGex) {
+        maxAbsGex = netGex.abs();
+        maxGammaStrike = strike;
+      }
+
+      levels.add(
+        GexStrikeLevel(
+          strike: strike,
+          callGamma: acc.callGamma,
+          putGamma: acc.putGamma,
+          callOI: acc.callOI,
+          putOI: acc.putOI,
+          callGEX: acc.callGEX,
+          putGEX: acc.putGEX,
+          netGEX: netGex,
+        ),
+      );
+    }
+
+    final totalNetGex = totalCallGex + totalPutGex;
+    final grossGex = totalCallGex.abs() + totalPutGex.abs();
+    final gexRatio =
+        grossGex > 0 ? (totalCallGex.abs() / grossGex).clamp(0.0, 1.0) : 0.5;
+
+    final gammaFlip = _findGammaFlip(levels);
+    final positioning = grossGex == 0
+        ? DealerPositioning.neutral
+        : (totalNetGex > grossGex * 0.05
+            ? DealerPositioning.longGamma
+            : (totalNetGex < -grossGex * 0.05
+                ? DealerPositioning.shortGamma
+                : DealerPositioning.neutral));
+
+    final signalStrength = grossGex > 0
+        ? ((totalNetGex.abs() / grossGex) * 100.0).round().clamp(0, 100)
+        : 0;
+
+    return GammaExposureData(
+      symbol: symbol.trim().toUpperCase(),
+      spotPrice: spotPrice,
+      totalCallGEX: totalCallGex,
+      totalPutGEX: totalPutGex,
+      totalNetGEX: totalNetGex,
+      gammaFlip: gammaFlip,
+      maxGammaStrike: maxGammaStrike,
+      gexByStrike: levels,
+      dealerPositioning: positioning,
+      signalStrength: signalStrength,
+      updatedAt: updatedAtMs ?? DateTime.now().millisecondsSinceEpoch,
+      expirationFilter: 'brokerage_local',
+      callWall: callWall,
+      putWall: putWall,
+      gexRatio: gexRatio,
+    );
+  }
+
+  static double? _findGammaFlip(List<GexStrikeLevel> levels) {
+    if (levels.isEmpty) return null;
+    double cumulative = 0.0;
+    double? prevCum;
+    double? prevStrike;
+    for (final level in levels) {
+      cumulative += level.netGEX;
+      if (prevCum != null && prevStrike != null) {
+        if ((prevCum < 0 && cumulative >= 0) ||
+            (prevCum > 0 && cumulative <= 0)) {
+          final span = (cumulative - prevCum).abs();
+          if (span > 0) {
+            final t = prevCum.abs() / span;
+            return prevStrike + t * (level.strike - prevStrike);
+          }
+          return level.strike;
+        }
+      }
+      prevCum = cumulative;
+      prevStrike = level.strike;
+    }
+    return levels
+        .reduce((a, b) => (a.netGEX.abs() < b.netGEX.abs()) ? a : b)
+        .strike;
+  }
+}
+
+class _StrikeAccumulator {
+  double callGamma = 0.0;
+  double putGamma = 0.0;
+  double callOI = 0.0;
+  double putOI = 0.0;
+  double callGEX = 0.0;
+  double putGEX = 0.0;
+}

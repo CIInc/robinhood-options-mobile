@@ -1248,3 +1248,183 @@ export const getTopGammaExposure = onCall({
     data: sorted,
   };
 });
+
+const SYMBOL_RE = /^[A-Z][A-Z0-9.-]{0,9}$/;
+const CONTRIBUTE_FRESH_MS = 30 * 60 * 1000;
+const MAX_CONTRIBUTED_STRIKES = 500;
+
+/**
+ * Accepts sanitized strike-level GEX numbers computed on-device from a user's
+ * brokerage chain, recomputes all aggregates server-side, and refreshes the
+ * shared `gamma_exposure` cache when stale or missing. Zero user/account
+ * identifiers are accepted or stored.
+ */
+export const contributeGammaExposureCache = onCall({}, async (req) => {
+  if (!req.auth) {
+    throw new HttpsError("unauthenticated", "Authentication required.");
+  }
+
+  const rawSymbol = req.data?.symbol;
+  const spotPrice = req.data?.spotPrice;
+  const rawStrikes = req.data?.gexByStrike;
+
+  if (typeof rawSymbol !== "string") {
+    throw new HttpsError("invalid-argument", "symbol is required.");
+  }
+  const symbol = rawSymbol.trim().toUpperCase();
+  if (!SYMBOL_RE.test(symbol)) {
+    throw new HttpsError("invalid-argument", "Invalid symbol format.");
+  }
+  if (
+    typeof spotPrice !== "number" ||
+    !Number.isFinite(spotPrice) ||
+    spotPrice <= 0 ||
+    spotPrice >= 1e7
+  ) {
+    throw new HttpsError("invalid-argument", "Invalid spotPrice.");
+  }
+  if (
+    !Array.isArray(rawStrikes) ||
+    rawStrikes.length === 0 ||
+    rawStrikes.length > MAX_CONTRIBUTED_STRIKES
+  ) {
+    throw new HttpsError("invalid-argument", "Invalid gexByStrike array.");
+  }
+
+  const existing = await getCachedGEX(symbol, false, CONTRIBUTE_FRESH_MS);
+  if (existing) {
+    return { status: "skipped", reason: "fresh_cache" };
+  }
+
+  const scale = 100 * spotPrice * spotPrice * 0.01;
+  const gexByStrike: GexStrikeLevel[] = [];
+  let totalCallGEX = 0;
+  let totalPutGEX = 0;
+  let callWall: number | null = null;
+  let maxCallGEX = 0;
+  let putWall: number | null = null;
+  let maxPutMag = 0;
+  let maxGammaStrike: number | null = null;
+  let maxAbsNet = 0;
+
+  for (const row of rawStrikes) {
+    const strike = row?.strike;
+    const callGamma = row?.callGamma;
+    const putGamma = row?.putGamma;
+    const callOI = row?.callOI;
+    const putOI = row?.putOI;
+
+    const validNums = [strike, callGamma, putGamma, callOI, putOI].every(
+      (n) => typeof n === "number" && Number.isFinite(n)
+    );
+    if (
+      !validNums ||
+      strike <= 0 ||
+      callGamma < 0 ||
+      putGamma < 0 ||
+      callOI < 0 ||
+      putOI < 0
+    ) {
+      throw new HttpsError("invalid-argument", "Invalid strike metrics.");
+    }
+
+    const callGEX = callGamma * callOI * scale;
+    const putGEX = -(putGamma * putOI * scale);
+    const netGEX = callGEX + putGEX;
+
+    totalCallGEX += callGEX;
+    totalPutGEX += putGEX;
+    if (callGEX > maxCallGEX) {
+      maxCallGEX = callGEX;
+      callWall = strike;
+    }
+    if (Math.abs(putGEX) > maxPutMag) {
+      maxPutMag = Math.abs(putGEX);
+      putWall = strike;
+    }
+    if (Math.abs(netGEX) > maxAbsNet) {
+      maxAbsNet = Math.abs(netGEX);
+      maxGammaStrike = strike;
+    }
+
+    gexByStrike.push({
+      strike,
+      callGamma,
+      putGamma,
+      callOI,
+      putOI,
+      callGEX,
+      putGEX,
+      netGEX,
+    });
+  }
+
+  gexByStrike.sort((a, b) => a.strike - b.strike);
+  const totalNetGEX = totalCallGEX + totalPutGEX;
+  const grossGEX = Math.abs(totalCallGEX) + Math.abs(totalPutGEX);
+  if (grossGEX <= 0) {
+    throw new HttpsError("invalid-argument", "Empty GEX contribution.");
+  }
+
+  const gexRatio = Math.max(
+    0,
+    Math.min(1, Math.abs(totalCallGEX) / grossGEX)
+  );
+  const dealerPositioning =
+    totalNetGEX > grossGEX * 0.05 ?
+      "long_gamma" :
+      totalNetGEX < -grossGEX * 0.05 ?
+        "short_gamma" :
+        "neutral";
+  const signalStrength = Math.max(
+    0,
+    Math.min(100, Math.round((Math.abs(totalNetGEX) / grossGEX) * 100))
+  );
+
+  // Find cumulative net-GEX zero-crossing flip strike.
+  let gammaFlip: number | null = null;
+  let cum = 0;
+  let prevCum: number | null = null;
+  let prevStrike: number | null = null;
+  for (const level of gexByStrike) {
+    cum += level.netGEX;
+    if (prevCum !== null && prevStrike !== null) {
+      if ((prevCum < 0 && cum >= 0) || (prevCum > 0 && cum <= 0)) {
+        const span = Math.abs(cum - prevCum);
+        gammaFlip =
+          span > 0 ?
+            prevStrike + (Math.abs(prevCum) / span) *
+              (level.strike - prevStrike) :
+            level.strike;
+        break;
+      }
+    }
+    prevCum = cum;
+    prevStrike = level.strike;
+  }
+
+  const payload: GammaExposureData = {
+    symbol,
+    spotPrice,
+    totalCallGEX,
+    totalPutGEX,
+    totalNetGEX,
+    gammaFlip,
+    maxGammaStrike,
+    gexByStrike,
+    dealerPositioning,
+    signalStrength,
+    updatedAt: Date.now(),
+    expirationFilter: "brokerage_local",
+    callWall,
+    putWall,
+    gexRatio,
+    riskFreeRate: 0.05,
+  };
+
+  await saveGEXCache(payload, symbol);
+  logger.info(`Contributed GEX cache for ${symbol}`, {
+    strikes: gexByStrike.length,
+  });
+  return { status: "ok", symbol };
+});

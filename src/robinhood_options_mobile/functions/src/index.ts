@@ -178,6 +178,8 @@ export const futuresSignalsCronJob = futuresSignalsCron.futuresSignalsCron;
 export const aggregateWhaleWatch = whaleWatchCron.aggregateWhaleWatch;
 export const getGammaExposure = gammaExposureFuncs.getGammaExposure;
 export const getTopGammaExposure = gammaExposureFuncs.getTopGammaExposure;
+export const contributeGammaExposureCache =
+  gammaExposureFuncs.contributeGammaExposureCache;
 export const getNewsIntelligence = newsIntelligence.getNewsIntelligence;
 export const getSecDisclosures = secEdgar.getSecDisclosures;
 export const analyzeSecFiling = secEdgar.analyzeSecFiling;
