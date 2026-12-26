@@ -28,6 +28,7 @@ import 'package:robinhood_options_mobile/model/paper_trading_store.dart';
 import 'package:robinhood_options_mobile/model/quote_store.dart';
 import 'package:robinhood_options_mobile/model/options_flow_store.dart';
 import 'package:robinhood_options_mobile/widgets/asset_detail_sliver_app_bar.dart';
+import 'package:robinhood_options_mobile/widgets/auto_trade_status_badge_widget.dart';
 import 'package:robinhood_options_mobile/widgets/sliverappbar_widget.dart';
 import 'package:robinhood_options_mobile/widgets/ad_banner_widget.dart';
 import 'package:robinhood_options_mobile/widgets/disclaimer_widget.dart';
@@ -1530,33 +1531,53 @@ class _OptionInstrumentWidgetState extends State<OptionInstrumentWidget> {
               );
             },
           ),
-        IconButton(
-          icon: auth.currentUser != null
-              ? ((widget.brokerageUser.source == BrokerageSource.demo ||
-                      auth.currentUser!.photoURL == null)
-                  ? const Icon(Icons.account_circle)
-                  : CircleAvatar(
-                      maxRadius: 12,
-                      backgroundImage: CachedNetworkImageProvider(
-                        auth.currentUser!.photoURL!,
-                      ),
-                    ))
-              : const Icon(Icons.account_circle_outlined),
-          onPressed: () async {
-            var response = await showProfile(
-              context,
-              auth,
-              _firestoreService,
-              widget.analytics,
-              widget.observer,
-              widget.brokerageUser,
-              widget.service,
-            );
-            if (response != null) {
-              setState(() {});
-            }
-          },
-        ),
+        if (auth.currentUser != null)
+          AutoTradeStatusBadgeWidget(
+            user: widget.user,
+            userDocRef: widget.userDocRef,
+            service: widget.service,
+            userAvatar: (widget.brokerageUser.source == BrokerageSource.demo ||
+                    auth.currentUser!.photoURL == null)
+                ? const Icon(Icons.account_circle)
+                : CircleAvatar(
+                    maxRadius: 12,
+                    backgroundImage: CachedNetworkImageProvider(
+                      auth.currentUser!.photoURL!,
+                    ),
+                  ),
+            onProfileTap: () async {
+              var response = await showProfile(
+                context,
+                auth,
+                _firestoreService,
+                widget.analytics,
+                widget.observer,
+                widget.brokerageUser,
+                widget.service,
+              );
+              if (response != null && mounted) {
+                setState(() {});
+              }
+            },
+          )
+        else
+          IconButton(
+            icon: const Icon(Icons.account_circle_outlined),
+            onPressed: () async {
+              var response = await showProfile(
+                context,
+                auth,
+                _firestoreService,
+                widget.analytics,
+                widget.observer,
+                widget.brokerageUser,
+                widget.service,
+              );
+              if (response != null && mounted) {
+                setState(() {});
+              }
+            },
+          ),
       ],
     );
   }

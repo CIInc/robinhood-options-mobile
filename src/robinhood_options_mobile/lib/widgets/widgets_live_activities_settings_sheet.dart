@@ -137,6 +137,7 @@ class _WidgetsLiveActivitiesSettingsSheetState
       LiveActivitySessionKind.zeroDteCountdown => '0DTE',
       LiveActivitySessionKind.pendingApproval => 'Approval',
       LiveActivitySessionKind.comboSpread => 'Spread',
+      LiveActivitySessionKind.futuresPosition => 'Futures',
     };
   }
 

@@ -230,15 +230,15 @@ class _AutoTradeStatusBadgeWidgetState extends State<AutoTradeStatusBadgeWidget>
     double? progressValue,
   ) {
     Widget avatarWidget = SizedBox(
-      width: 28,
-      height: 28,
+      width: 32,
+      height: 32,
       child: Stack(
         alignment: Alignment.center,
         children: [
           if (isAutoTrading)
             SizedBox(
-              width: 28,
-              height: 28,
+              width: 32,
+              height: 32,
               child: CircularProgressIndicator(
                 strokeWidth: 2,
                 valueColor: AlwaysStoppedAnimation<Color>(status.color),
@@ -246,8 +246,8 @@ class _AutoTradeStatusBadgeWidgetState extends State<AutoTradeStatusBadgeWidget>
             )
           else if (status.title == 'Auto On')
             SizedBox(
-              width: 28,
-              height: 28,
+              width: 32,
+              height: 32,
               child: TweenAnimationBuilder<double>(
                 tween: Tween<double>(begin: 0, end: progressValue ?? 0),
                 duration: const Duration(milliseconds: 1000),
@@ -261,8 +261,8 @@ class _AutoTradeStatusBadgeWidgetState extends State<AutoTradeStatusBadgeWidget>
             )
           else
             Container(
-              width: 28,
-              height: 28,
+              width: 32,
+              height: 32,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 border: Border.all(
@@ -274,19 +274,17 @@ class _AutoTradeStatusBadgeWidgetState extends State<AutoTradeStatusBadgeWidget>
               ),
             ),
           SizedBox(
-            width: 22,
-            height: 22,
-            child: Center(
-              child: _effectiveUserAvatar(context) != null
-                  ? IconTheme.merge(
-                      data: const IconThemeData(size: 22),
-                      child: FittedBox(
-                        fit: BoxFit.contain,
-                        child: _effectiveUserAvatar(context)!,
-                      ),
-                    )
-                  : null,
-            ),
+            width: 26,
+            height: 26,
+            child: _effectiveUserAvatar(context) != null
+                ? IconTheme.merge(
+                    data: const IconThemeData(size: 26),
+                    child: FittedBox(
+                      fit: BoxFit.contain,
+                      child: _effectiveUserAvatar(context)!,
+                    ),
+                  )
+                : null,
           ),
         ],
       ),
@@ -409,27 +407,32 @@ class _AutoTradeStatusBadgeWidgetState extends State<AutoTradeStatusBadgeWidget>
                     Semantics(
                       button: true,
                       label: 'User profile',
-                      hint:
-                          'Double tap to open profile, double tap and hold for emergency stop options',
+                      hint: 'Double tap to open profile',
                       excludeSemantics: true,
                       child: Tooltip(
                         message: 'Profile',
-                        child: InkResponse(
+                        child: InkWell(
                           onTap: () {
                             HapticFeedback.lightImpact();
                             if (widget.onProfileTap != null) {
                               widget.onProfileTap!();
                             }
                           },
-                          onLongPress: () =>
-                              _handleLongPress(context, agenticTradingProvider),
-                          radius: 16,
+                          borderRadius: const BorderRadius.horizontal(
+                            left: Radius.circular(20),
+                          ),
                           child: Padding(
-                            padding: const EdgeInsets.all(3.0),
+                            padding:
+                                const EdgeInsets.fromLTRB(4.0, 3.0, 5.0, 3.0),
                             child: avatarWidget,
                           ),
                         ),
                       ),
+                    ),
+                    Container(
+                      width: 1,
+                      height: 18,
+                      color: status.color.withValues(alpha: 0.3),
                     ),
                     Semantics(
                       button: true,
@@ -445,17 +448,32 @@ class _AutoTradeStatusBadgeWidgetState extends State<AutoTradeStatusBadgeWidget>
                             HapticFeedback.lightImpact();
                             if (widget.user != null &&
                                 widget.userDocRef != null) {
-                              Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (context) =>
-                                      AgenticTradingSettingsWidget(
-                                    user: widget.user!,
-                                    userDocRef: widget.userDocRef!,
-                                    service: widget.service,
+                              if (agenticTradingProvider
+                                  .pendingOrders.isNotEmpty) {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (context) =>
+                                        AutomatedTradingApprovalsWidget(
+                                      user: widget.user!,
+                                      userDocRef: widget.userDocRef!,
+                                      service: widget.service,
+                                    ),
                                   ),
-                                ),
-                              );
+                                );
+                              } else {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (context) =>
+                                        AgenticTradingSettingsWidget(
+                                      user: widget.user!,
+                                      userDocRef: widget.userDocRef!,
+                                      service: widget.service,
+                                    ),
+                                  ),
+                                );
+                              }
                             }
                           },
                           onLongPress: () =>
@@ -464,7 +482,7 @@ class _AutoTradeStatusBadgeWidgetState extends State<AutoTradeStatusBadgeWidget>
                             right: Radius.circular(20),
                           ),
                           child: Padding(
-                            padding: const EdgeInsets.fromLTRB(4, 6, 8, 6),
+                            padding: const EdgeInsets.fromLTRB(6, 6, 9, 6),
                             child: statusLabel,
                           ),
                         ),

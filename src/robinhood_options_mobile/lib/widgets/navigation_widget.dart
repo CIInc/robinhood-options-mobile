@@ -48,6 +48,8 @@ import 'package:robinhood_options_mobile/widgets/history_widget.dart';
 import 'package:robinhood_options_mobile/widgets/home_widget.dart';
 import 'package:robinhood_options_mobile/widgets/login_widget.dart';
 import 'package:robinhood_options_mobile/widgets/search_widget.dart';
+import 'package:robinhood_options_mobile/services/app_haptics.dart';
+import 'package:robinhood_options_mobile/widgets/shared/adaptive_navigation_scaffold.dart';
 import 'package:robinhood_options_mobile/widgets/shared/liquid_glass_surface.dart';
 import 'package:robinhood_options_mobile/widgets/sliverappbar_widget.dart';
 import 'package:robinhood_options_mobile/widgets/welcome_widget.dart';
@@ -1436,6 +1438,31 @@ class _NavigationStatefulWidgetState extends State<NavigationStatefulWidget>
         (pathSegments.isNotEmpty && pathSegments[0] == 'signals')) {
       await _navigateToTradeSignals(context);
     }
+    // realizealpha://search
+    else if (host == 'search' ||
+        (pathSegments.isNotEmpty && pathSegments[0] == 'search')) {
+      _onPageChanged(2);
+    }
+    // realizealpha://approvals
+    else if (host == 'approvals' ||
+        (pathSegments.isNotEmpty && pathSegments[0] == 'approvals')) {
+      final currentUser =
+          Provider.of<BrokerageUserStore>(context, listen: false).currentUser;
+      if (currentUser != null && service != null) {
+        Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (context) => AutomatedTradingApprovalsWidget(
+              brokerageUser: currentUser,
+              service: service!,
+              user: user,
+              userDocRef: userDoc,
+              analytics: widget.analytics,
+              observer: widget.observer,
+            ),
+          ),
+        );
+      }
+    }
     // realizealpha://rebalancing OR https://realizealpha.com/rebalancing
     else if (host == 'rebalancing' ||
         (pathSegments.isNotEmpty && pathSegments[0] == 'rebalancing')) {
@@ -1711,6 +1738,9 @@ class _NavigationStatefulWidgetState extends State<NavigationStatefulWidget>
   */
 
   void _onPageChanged(int index) {
+    if (_pageIndex != index) {
+      AppHaptics.selection();
+    }
     setState(() {
       _pageIndex = index;
     });
@@ -1798,29 +1828,82 @@ class _NavigationStatefulWidgetState extends State<NavigationStatefulWidget>
     ];
   }
 
-  Scaffold buildScaffold(BrokerageUserStore userStore,
+  Widget buildScaffold(BrokerageUserStore userStore,
       {String? message, VoidCallback? onLogin}) {
-    return Scaffold(
-      /*
-      appBar: AppBar(
-        title: const Text('BottomNavigationBar Sample'),
+    final destinations = <AdaptiveNavDestination>[
+      const AdaptiveNavDestination(
+        icon: Icons.account_balance,
+        label: 'Portfolio',
       ),
-      */
-      /*
-      body: Navigator(
-        key: _navKey,
-        onGenerateRoute: (_) => MaterialPageRoute(
-            builder: (_) => PageView(
-                  children: tabPages,
-                  //onPageChanged: _onPageChanged,
-                  controller: _pageController,
-                  // physics: const NeverScrollableScrollPhysics(),
-                )
+      const AdaptiveNavDestination(
+        icon: Icons.history,
+        label: 'History',
+      ),
+      const AdaptiveNavDestination(
+        icon: Icons.search,
+        label: 'Search',
+      ),
+      const AdaptiveNavDestination(
+        icon: Icons.insights,
+        label: 'Signals',
+      ),
+      if (FeatureAccessService.instance.isFeatureEnabled(
+        FeatureBundle.investorGroups,
+        userRole: userRole,
+        user: user,
+      ))
+        const AdaptiveNavDestination(
+          icon: Icons.groups,
+          label: 'Investors',
+        ),
+    ];
+
+    final fab = message == null &&
+            _pageIndex != 4 &&
+            FeatureAccessService.instance.isFeatureEnabled(
+              FeatureBundle.aiResearch,
+              userRole: userRole,
+            ) &&
+            !(_pageIndex == 3 &&
+                user != null &&
+                !SubscriptionService().isSubscriptionActive(user!))
+        ? LiquidGlassSurface(
+            borderRadius: BorderRadius.circular(18),
+            blurSigma: 20,
+            opacity:
+                Theme.of(context).brightness == Brightness.dark ? 0.62 : 0.78,
+            showBorder: true,
+            child: FloatingActionButton(
+              backgroundColor: Colors.transparent,
+              elevation: 0,
+              highlightElevation: 0,
+              focusElevation: 0,
+              hoverElevation: 0,
+              onPressed: () {
+                AppHaptics.lightImpact();
+                Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (context) => ChatWidget(
+                      generativeService: _generativeService,
+                      user: user,
+                    ),
+                  ),
+                );
+              },
+              tooltip: 'Ask Market Assistant',
+              child: Icon(
+                Icons.auto_awesome,
+                color: Theme.of(context).colorScheme.primary,
+              ),
             ),
-      ),
-      */
-      // drawer: userStore.items.isEmpty ? null : _buildDrawer(userStore),
-      extendBody: true,
+          )
+        : null;
+
+    return AdaptiveNavigationShell(
+      destinations: destinations,
+      selectedIndex: _pageIndex > tabPages.length - 1 ? 0 : _pageIndex,
+      onDestinationSelected: _onPageChanged,
+      floatingActionButton: fab,
       body: TabNavigation(
         onPageChanged: _onPageChanged,
         child: message != null
@@ -1861,112 +1944,6 @@ class _NavigationStatefulWidgetState extends State<NavigationStatefulWidget>
                 children: tabPages,
               ),
       ),
-      bottomNavigationBar: SafeArea(
-        top: false,
-        minimum: const EdgeInsets.only(bottom: 6),
-        child: Container(
-          margin: const EdgeInsets.symmetric(horizontal: 12),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(32),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.28),
-                blurRadius: 24,
-                offset: const Offset(0, 8),
-              ),
-            ],
-          ),
-          child: LiquidGlassSurface(
-            borderRadius: BorderRadius.circular(32),
-            blurSigma: 26,
-            opacity:
-                Theme.of(context).brightness == Brightness.dark ? 0.52 : 0.68,
-            showBorder: true,
-            child: MediaQuery.removePadding(
-              context: context,
-              removeTop: true,
-              removeBottom: true,
-              child: SizedBox(
-                height: 62,
-                child: NavigationBar(
-                  backgroundColor: Colors.transparent,
-                  elevation: 0,
-                  height: 62,
-                  destinations: <NavigationDestination>[
-                    const NavigationDestination(
-                      icon: Icon(Icons.account_balance), //home
-                      label: 'Portfolio',
-                    ),
-                    const NavigationDestination(
-                      icon: Icon(Icons.history),
-                      label: 'History',
-                    ),
-                    const NavigationDestination(
-                      icon: Icon(Icons.search),
-                      label: 'Search',
-                    ),
-                    const NavigationDestination(
-                      icon: Icon(Icons.insights),
-                      label: 'Signals', // Trade Signals
-                    ),
-                    if (FeatureAccessService.instance.isFeatureEnabled(
-                      FeatureBundle.investorGroups,
-                      userRole: userRole,
-                      user: user,
-                    ))
-                      const NavigationDestination(
-                        icon: Icon(Icons.groups),
-                        label: 'Investors',
-                      ),
-                  ],
-                  selectedIndex:
-                      _pageIndex > tabPages.length - 1 ? 0 : _pageIndex,
-                  onDestinationSelected: _onPageChanged,
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-      floatingActionButton: message == null &&
-              _pageIndex != 4 &&
-              FeatureAccessService.instance.isFeatureEnabled(
-                FeatureBundle.aiResearch,
-                userRole: userRole,
-              ) &&
-              !(_pageIndex == 3 &&
-                  user != null &&
-                  !SubscriptionService().isSubscriptionActive(user!))
-          ? LiquidGlassSurface(
-              borderRadius: BorderRadius.circular(18),
-              blurSigma: 20,
-              opacity:
-                  Theme.of(context).brightness == Brightness.dark ? 0.62 : 0.78,
-              showBorder: true,
-              child: FloatingActionButton(
-                backgroundColor: Colors.transparent,
-                elevation: 0,
-                highlightElevation: 0,
-                focusElevation: 0,
-                hoverElevation: 0,
-                onPressed: () {
-                  Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (context) => ChatWidget(
-                        generativeService: _generativeService,
-                        user: user,
-                      ),
-                    ),
-                  );
-                },
-                tooltip: 'Ask Market Assistant',
-                child: Icon(
-                  Icons.auto_awesome,
-                  color: Theme.of(context).colorScheme.primary,
-                ),
-              ),
-            )
-          : null,
     );
   }
 

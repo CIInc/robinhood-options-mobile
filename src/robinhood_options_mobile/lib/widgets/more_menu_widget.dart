@@ -15,6 +15,7 @@ class MoreMenuBottomSheet extends StatefulWidget {
       this.showStockSettings = false,
       this.showOptionsSettings = false,
       this.showCryptoSettings = false,
+      this.showFuturesSettings = false,
       this.showOnlyPrimaryMeasure = false,
       this.showOnlySort = false,
       this.chainSymbols,
@@ -38,6 +39,7 @@ class MoreMenuBottomSheet extends StatefulWidget {
   final bool showStockSettings;
   final bool showOptionsSettings;
   final bool showCryptoSettings;
+  final bool showFuturesSettings;
   final bool showOnlyPrimaryMeasure;
   final bool showOnlySort;
 
@@ -109,7 +111,9 @@ class _MoreMenuBottomSheetState extends State<MoreMenuBottomSheet> {
         // const Divider(
         //   height: 10,
         // ),
-        if (widget.showStockSettings || widget.showOptionsSettings) ...[
+        if (widget.showStockSettings ||
+            widget.showOptionsSettings ||
+            widget.showFuturesSettings) ...[
           const ListTile(
             // leading: Icon(Icons),
             title: Text(
@@ -120,7 +124,11 @@ class _MoreMenuBottomSheetState extends State<MoreMenuBottomSheet> {
           SwitchListTile(
             //leading: Icon(Icons.functions),
             title: const Text("Position Details"),
-            subtitle: const Text("Displays P/L and Greeks."),
+            subtitle: Text(widget.showFuturesSettings &&
+                    !widget.showStockSettings &&
+                    !widget.showOptionsSettings
+                ? "Displays P/L, notional, and margin metrics."
+                : "Displays P/L and Greeks."),
             value: widget.brokerageUser!.showPositionDetails,
             onChanged: (bool value) {
               setState(() {

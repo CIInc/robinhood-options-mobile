@@ -443,7 +443,7 @@ class _InstrumentChartWidgetState extends State<InstrumentChartWidget> {
 
               chart = TimeSeriesChart(seriesList,
                   key: ValueKey(
-                      'chart_${_showVolume}_${_activeIndicators.length}'),
+                      'chart_${widget.instrument.symbol}_${widget.chartDateSpanFilter.name}_${hasVolume}_${seriesList.map((s) => s.id).join(',')}'),
                   open: open,
                   close: close,
                   animate: true,
@@ -475,7 +475,8 @@ class _InstrumentChartWidgetState extends State<InstrumentChartWidget> {
                         position: charts.BehaviorPosition.top,
                         outsideJustification: charts.OutsideJustification.start,
                         horizontalFirst: true,
-                        desiredMaxColumns: 5,
+                        desiredMaxColumns:
+                            MediaQuery.of(context).size.width < 480 ? 3 : 5,
                         cellPadding: const EdgeInsets.symmetric(
                             horizontal: 4, vertical: 2),
                         entryTextStyle: charts.TextStyleSpec(

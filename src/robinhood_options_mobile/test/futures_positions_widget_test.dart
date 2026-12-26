@@ -1,11 +1,15 @@
 import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
 import 'package:robinhood_options_mobile/enums.dart';
+import 'package:robinhood_options_mobile/model/account_store.dart';
 import 'package:robinhood_options_mobile/model/brokerage_user.dart';
+import 'package:robinhood_options_mobile/model/live_activity_models.dart';
 import 'package:robinhood_options_mobile/services/demo_service.dart';
 import 'package:robinhood_options_mobile/services/generative_service.dart';
 import 'package:robinhood_options_mobile/widgets/futures_positions_widget.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class FakeFirebaseAnalytics extends Fake implements FirebaseAnalytics {}
 
@@ -87,6 +91,73 @@ void main() {
 
     expect(find.text('ES39Z26 +1'), findsOneWidget);
   });
+
+  testWidgets('selects and resets a Notional Risk distribution chip',
+      (tester) async {
+    _setViewport(tester);
+    final positions = [
+      _position('ESZ26', '/ES:XCME', 'E-mini S&P 500', 2, 5100, 20, 5, 10),
+      _position('NQZ26', '/NQ:XCME', 'E-mini Nasdaq 100', 1, 18000, 25, 5, 15),
+    ];
+
+    await tester.pumpWidget(_app(positions));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Notional Risk'), findsOneWidget);
+    expect(find.text('2 items'), findsOneWidget);
+    expect(find.text('Total'), findsOneWidget);
+
+    await tester.tap(find.text('ES').last);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Reset'), findsOneWidget);
+    expect(find.text('tap to reset'), findsOneWidget);
+
+    await tester.tap(find.text('Reset'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Reset'), findsNothing);
+    expect(find.text('Total'), findsOneWidget);
+  });
+
+  testWidgets('shows row metrics only when showPositionDetails is enabled',
+      (tester) async {
+    _setViewport(tester);
+    final positions = [
+      _position('ESZ26', 'ES', 'E-mini S&P 500', 2, 5100, 20, 5, 10),
+    ];
+
+    await tester.pumpWidget(_app(positions, showPositionDetails: false));
+    await tester.pumpAndSettle();
+    expect(find.text('Total Cost'), findsNothing);
+
+    await tester.pumpWidget(_app(positions, showPositionDetails: true));
+    await tester.pumpAndSettle();
+    expect(find.text('Total Cost'), findsOneWidget);
+    expect(find.text('Margin Requirement'), findsOneWidget);
+  });
+
+  testWidgets('masks summary, chart, and donut values when balances are hidden',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({'show_balances': false});
+    final accountStore = AccountStore();
+    await tester.runAsync(
+      () => accountStore.loadSelectedAccountNumber('test_selected_account'),
+    );
+    _setViewport(tester);
+    final positions = [
+      _position('ESZ26', 'ES', 'E-mini S&P 500', 2, 5100, 20, 5, 10),
+    ];
+
+    await tester.pumpWidget(
+      _app(positions, showPositionDetails: true, accountStore: accountStore),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+        find.text(OptionLiveActivitySession.maskedPlaceholder), findsWidgets);
+    expect(find.text('\$20.00'), findsNothing);
+  });
 }
 
 void _setViewport(WidgetTester tester) {
@@ -102,11 +173,13 @@ Widget _app(
   List<dynamic> positions, {
   int? chartRowLimit,
   bool disableNavigation = false,
+  bool showPositionDetails = false,
+  AccountStore? accountStore,
 }) {
   final brokerageUser =
       BrokerageUser(BrokerageSource.demo, 'test-user', null, null)
-        ..showPositionDetails = false;
-  return MaterialApp(
+        ..showPositionDetails = showPositionDetails;
+  final app = MaterialApp(
     home: Scaffold(
       body: CustomScrollView(
         slivers: [
@@ -127,6 +200,13 @@ Widget _app(
       ),
     ),
   );
+  if (accountStore != null) {
+    return ChangeNotifierProvider<AccountStore>.value(
+      value: accountStore,
+      child: app,
+    );
+  }
+  return app;
 }
 
 Map<String, dynamic> _position(

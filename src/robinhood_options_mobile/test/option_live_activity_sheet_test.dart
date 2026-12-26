@@ -131,7 +131,7 @@ void main() {
       expect(find.text('SPY'), findsWidgets);
       expect(find.text('0DTE'), findsWidgets); // header and preview capsule
       expect(find.text('Trailing Stop Loss'), findsOneWidget);
-      expect(find.text('10%'), findsWidgets); // chip and current readout
+      expect(find.text('Off'), findsWidgets); // chip and default readout
       expect(find.text('Track 0DTE Position on Lock Screen'), findsOneWidget);
     });
 
@@ -157,7 +157,14 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Initial 10%: stop is 10.00 * (1 - 0.10) = $9.00
+      // Default is Off (monitor only), no stop trigger price shown
+      expect(find.text('Stop Trigger Price'), findsNothing);
+
+      // Tap 10% chip -> stop is 10.00 * (1 - 0.10) = $9.00
+      final chip10 = find.widgetWithText(ChoiceChip, '10%');
+      expect(chip10, findsOneWidget);
+      await tester.tap(chip10);
+      await tester.pumpAndSettle();
       expect(find.text('\$9.00'), findsOneWidget);
 
       // Tap 20% chip
@@ -211,7 +218,8 @@ void main() {
       expect(session, isNotNull);
       expect(session!.symbol, 'QQQ');
       expect(session.currentPrice, 4.00);
-      expect(session.trailingStopPrice, closeTo(3.60, 0.001)); // 4.00 * 0.90
+      expect(session.hasTrailingStop, isFalse);
+      expect(session.trailingStopPrice, 0.0);
     });
 
     testWidgets('shows update and end buttons when already tracking',
@@ -250,6 +258,60 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(service.isPositionTracked(pos.id), isFalse);
+    });
+
+    testWidgets('supports starting option Live Activity with trailing stop Off',
+        (WidgetTester tester) async {
+      final now = DateTime.now();
+      final pos = createMockPosition(
+        symbol: 'MSFT',
+        strike: 420.0,
+        expiration: now.add(const Duration(days: 5)),
+        markPrice: 6.00,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => Center(
+                child: ElevatedButton(
+                  onPressed: () {
+                    showModalBottomSheet(
+                      context: context,
+                      isScrollControlled: true,
+                      builder: (_) => OptionLiveActivitySheet(
+                        position: pos,
+                        liveActivityService: service,
+                      ),
+                    );
+                  },
+                  child: const Text('Open Sheet'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Open Sheet'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Off'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Stop Trigger Price'), findsNothing);
+      await tester.tap(find.text('Start Live Activity & Dynamic Island'));
+      await tester.pumpAndSettle();
+
+      final session = service.getSession(pos.id);
+      expect(session, isNotNull);
+      expect(session!.hasTrailingStop, isFalse);
+      expect(session.trailingStopPercent, 0.0);
+      expect(session.trailingStopPrice, 0.0);
+      expect(session.isTrailingStopTriggered, isFalse);
+      expect(session.statusText, 'Active');
     });
   });
 }
