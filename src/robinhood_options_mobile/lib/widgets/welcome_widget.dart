@@ -171,12 +171,15 @@ class _WelcomeWidgetState extends State<WelcomeWidget>
                             color: colorScheme.primary,
                           ),
                           const SizedBox(width: 8),
-                          Text(
-                            "AI & Quantitative Trading Platform",
-                            style: theme.textTheme.labelMedium?.copyWith(
-                              color: colorScheme.primary,
-                              fontWeight: FontWeight.w600,
-                              letterSpacing: 0.3,
+                          Flexible(
+                            child: Text(
+                              "AI & Quantitative Trading Platform",
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.labelMedium?.copyWith(
+                                color: colorScheme.primary,
+                                fontWeight: FontWeight.w600,
+                                letterSpacing: 0.3,
+                              ),
                             ),
                           ),
                         ],
@@ -473,11 +476,14 @@ class _WelcomeWidgetState extends State<WelcomeWidget>
                 color: colorScheme.onSurfaceVariant,
               ),
               const SizedBox(width: 6),
-              Text(
-                "Multi-Brokerage Ecosystem",
-                style: theme.textTheme.labelMedium?.copyWith(
-                  fontWeight: FontWeight.w600,
-                  color: colorScheme.onSurfaceVariant,
+              Flexible(
+                child: Text(
+                  "Multi-Brokerage Ecosystem",
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: colorScheme.onSurfaceVariant,
+                  ),
                 ),
               ),
             ],
