@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- **Portfolio-Wide Historical Macro Shock Replay ([docs](docs/macro-shock-replay.md), [#379](https://github.com/CIInc/robinhood-options-mobile/issues/379)):** Added deterministic, on-device `MacroShockReplayService` (`lib/services/macro_shock_replay_service.dart`) and `MacroShockReplayCard` (`lib/widgets/portfolio/macro_shock_replay_card.dart`) inside **Portfolio → Risk** (`RiskSectionPage`, gated by `FeatureBundle.advancedResearch`). Aggregates equity, option (bounded 2nd-order Greek Taylor expansion with strike proxy, spread-width clamping, and `0.0` maintenance margin for paid-in-full long options), and futures (normalized CME roots, signed notional/qty handling, maintenance margin stress multipliers) P&L across 5 historical regimes (`2022 Rates`, `Aug 24 VIX`, `2020 Crash`, `2023 Banks`, `Oil Spike`) with fail-closed `AccountStore.showBalances` masking, consolidated `Semantics`, `320px`-safe layout, Demo Mode screenshots, and unit/widget tests (`test/macro_shock_replay_test.dart`).
+
 ## [0.72.1] - 2026-12-26
 
 ### Fixed
