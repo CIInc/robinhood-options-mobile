@@ -1259,7 +1259,9 @@ const MAX_CONTRIBUTED_STRIKES = 500;
  * shared `gamma_exposure` cache when stale or missing. Zero user/account
  * identifiers are accepted or stored.
  */
-export const contributeGammaExposureCache = onCall({}, async (req) => {
+export const contributeGammaExposureCache = onCall({
+  invoker: "public",
+}, async (req) => {
   if (!req.auth) {
     throw new HttpsError("unauthenticated", "Authentication required.");
   }
