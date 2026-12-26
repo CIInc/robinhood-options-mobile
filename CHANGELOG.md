@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.73.2] - 2026-12-26
+
+### Fixed
+- fix(risk-copilot): resolve spot price from option strikes (#653) ([#655](https://github.com/CIInc/robinhood-options-mobile/pull/655))
+- fix(risk-copilot): respect AccountStore.showBalances masking (#652) ([#654](https://github.com/CIInc/robinhood-options-mobile/pull/654))
+
 ## [0.73.1] - 2026-12-26
 
 ### Added
