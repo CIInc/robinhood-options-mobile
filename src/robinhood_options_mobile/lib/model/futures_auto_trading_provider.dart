@@ -60,6 +60,7 @@ class FuturesAutoTradingProvider with ChangeNotifier {
     'MCL': 'MCL=F',
     'GC': 'GC=F',
     'MGC': 'MGC=F',
+    '1OZ': 'GC=F',
     'SI': 'SI=F',
     'SIL': 'SIL=F',
     'HG': 'HG=F',
