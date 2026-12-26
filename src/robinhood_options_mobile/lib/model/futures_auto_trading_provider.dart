@@ -6,6 +6,7 @@ import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:robinhood_options_mobile/model/account_store.dart';
+import 'package:robinhood_options_mobile/model/agentic_trading_provider.dart';
 import 'package:robinhood_options_mobile/model/brokerage_user_store.dart';
 import 'package:robinhood_options_mobile/model/paper_trading_store.dart';
 import 'package:robinhood_options_mobile/model/futures_position_store.dart';
@@ -356,6 +357,12 @@ class FuturesAutoTradingProvider with ChangeNotifier {
 
       final isPaperMode = _config.paperTradingMode;
       final currentUser = userStore.currentUser;
+      final quoteUser = isPaperMode
+          ? AgenticTradingProvider.resolvePaperQuoteUser(
+              userStore: userStore,
+              source: _config.paperQuoteSource,
+            )
+          : currentUser;
       if (!isPaperMode && currentUser == null) {
         _log('❌ Missing brokerage user for live futures trading');
         return;
@@ -546,24 +553,37 @@ class FuturesAutoTradingProvider with ChangeNotifier {
       }
       // --- END RISK MANAGEMENT ---
 
-      final contracts = currentUser != null
+      final contracts = quoteUser != null
           ? await brokerageService.getFuturesContractsBySymbols(
-              currentUser,
+              quoteUser,
               contractIds,
             )
           : contractIds.map((id) => {'id': id}).toList();
 
+      final quoteSourceLabel =
+          quoteUser != null ? quoteUser.source.name.toUpperCase() : 'FALLBACK';
+      _log(
+        '▶️ Checking ${contracts.length} contract(s) '
+        '(${isPaperMode ? 'PAPER · quotes: $quoteSourceLabel' : 'LIVE'})...',
+      );
       for (final contract in contracts) {
         if (contract == null) continue;
         final contractId = contract['id']?.toString();
         if (contractId == null) continue;
 
+        final contractLabel = contract['symbol']?.toString() ??
+            contract['displaySymbol']?.toString() ??
+            contractId;
         final yahooSymbol = _resolveYahooSymbol(
           contractId: contractId,
           contract: contract,
         );
         final multiplier =
             double.tryParse(contract['multiplier']?.toString() ?? '1') ?? 1.0;
+        _log(
+          '🔎 $contractLabel → $yahooSymbol '
+          '(${_config.strategyConfig.interval})',
+        );
 
         // Prepopulate Firestore cache with market data
         // Backend's getMarketData will hit the cache instead of calling Yahoo API
@@ -694,6 +714,15 @@ class FuturesAutoTradingProvider with ChangeNotifier {
         // --- END TRAILING STOP LOGIC ---
 
         if (data['status'] != 'approved') {
+          final status = data['status']?.toString() ?? 'skipped';
+          final reason = data['reason']?.toString() ??
+              (data['proposal'] is Map
+                  ? (data['proposal'] as Map)['reason']?.toString()
+                  : null);
+          _log(
+            '⏭️ $contractLabel → $yahooSymbol: $status'
+            '${reason != null && reason.isNotEmpty ? ' ($reason)' : ''}',
+          );
           continue;
         }
 
@@ -703,28 +732,50 @@ class FuturesAutoTradingProvider with ChangeNotifier {
         // --- POSITION MANAGEMENT ---
         // Don't duplicate positions of the same side
         if (action == 'BUY' && currentQty > 0) {
-          _log('Skipping $contractId Signal: Already LONG');
+          _log('Skipping $contractLabel Signal: Already LONG');
           continue;
         }
         if (action == 'SELL' && currentQty < 0) {
-          _log('Skipping $contractId Signal: Already SHORT');
+          _log('Skipping $contractLabel Signal: Already SHORT');
           continue;
         }
 
         if (action == 'HOLD') {
+          _log('⏸️ $contractLabel → $yahooSymbol: HOLD');
           continue;
         }
         // --- END POSITION MANAGEMENT ---
+
+        double? liveContractPrice;
+        if (isPaperMode && quoteUser != null) {
+          try {
+            liveContractPrice = await brokerageService.getFuturesQuote(
+              quoteUser,
+              contractId,
+            );
+          } catch (e) {
+            _log('⚠️ Live quote fetch failed for $contractLabel: $e');
+          }
+        }
+        final resolvedPrice =
+            (liveContractPrice != null && liveContractPrice > 0)
+                ? liveContractPrice
+                : proposal['price'];
 
         final order = {
           'contractId': contractId,
           'symbol': yahooSymbol,
           'action': action,
           'quantity': proposal['quantity'],
-          'price': proposal['price'],
+          'price': resolvedPrice,
           'multiplier': multiplier,
           'timestamp': DateTime.now().toIso8601String(),
-          'proposal': proposal,
+          'proposal': {
+            ...proposal,
+            'price': resolvedPrice,
+            if (liveContractPrice != null && liveContractPrice > 0)
+              'quoteSource': quoteUser!.source.name,
+          },
         };
 
         if (_config.requireApproval) {
