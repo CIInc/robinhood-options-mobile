@@ -16,8 +16,10 @@ import 'package:robinhood_options_mobile/model/option_position_store.dart';
 import 'package:robinhood_options_mobile/model/portfolio_store.dart';
 import 'package:robinhood_options_mobile/model/rebalancing_config.dart';
 import 'package:robinhood_options_mobile/model/user.dart';
+import 'package:robinhood_options_mobile/services/rebalance_order_planner_service.dart';
 import 'package:robinhood_options_mobile/services/risk_parity_service.dart';
 import 'package:robinhood_options_mobile/widgets/chart_pie_widget.dart';
+import 'package:robinhood_options_mobile/widgets/portfolio/rebalance_execution_sheet.dart';
 
 class RebalancingWidget extends StatefulWidget {
   final User user;
@@ -90,6 +92,52 @@ class _RebalancingWidgetState extends State<RebalancingWidget> {
     }
     _rebalancingConfig = widget.user.rebalancingConfig ?? RebalancingConfig();
     _driftThreshold = _rebalancingConfig.driftThreshold;
+  }
+
+  void _openExecutionSheet() {
+    final stockStore =
+        Provider.of<InstrumentPositionStore>(context, listen: false);
+    final holdings = <RebalanceHoldingInput>[];
+    final targetWeights = <String, double>{};
+    final validPositions = stockStore.items.where((p) {
+      final sym = p.instrumentObj?.symbol;
+      final price = p.instrumentObj?.quoteObj?.lastTradePrice;
+      return sym != null &&
+          sym.isNotEmpty &&
+          price != null &&
+          price > 0 &&
+          (p.quantity ?? 0) > 0;
+    }).toList();
+    final equalWeight =
+        validPositions.isNotEmpty ? 1.0 / validPositions.length : 0.0;
+
+    final rawAcct = widget.account.accountNumber;
+    final maskedAcct = rawAcct.length > 4
+        ? '••••${rawAcct.substring(rawAcct.length - 4)}'
+        : rawAcct;
+
+    for (final p in validPositions) {
+      final sym = p.instrumentObj!.symbol;
+      final price = p.instrumentObj!.quoteObj!.lastTradePrice!;
+      holdings.add(
+        RebalanceHoldingInput(
+          accountId: rawAcct,
+          accountLabel: 'Account $maskedAcct',
+          symbol: sym,
+          currentQuantity: p.quantity ?? 0.0,
+          price: price,
+        ),
+      );
+      targetWeights[sym] = equalWeight;
+    }
+
+    RebalanceExecutionSheet.show(
+      context,
+      holdings: holdings,
+      targetWeights: targetWeights,
+      availableCash: widget.account.buyingPower ?? 0.0,
+      isAuthenticated: rawAcct.isNotEmpty,
+    );
   }
 
   void _startEditing() {
@@ -862,8 +910,14 @@ class _RebalancingWidgetState extends State<RebalancingWidget> {
       },
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('Portfolio Rebalance'),
+          title: const Text('Rebalance'),
           actions: [
+            if (!_isEditing)
+              IconButton(
+                icon: const Icon(Icons.playlist_add_check_outlined),
+                onPressed: _openExecutionSheet,
+                tooltip: 'Stage Orders',
+              ),
             IconButton(
               icon: const Icon(Icons.auto_awesome),
               onPressed: _optimizeWithAI,
@@ -1181,37 +1235,50 @@ class _RebalancingWidgetState extends State<RebalancingWidget> {
               children: [
                 Padding(
                   padding: const EdgeInsets.symmetric(
-                      horizontal: 8.0, vertical: 4.0),
-                  child: Row(
+                      horizontal: 12.0, vertical: 6.0),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Expanded(
-                        child: SegmentedButton<int>(
-                          segments: const [
-                            ButtonSegment(value: 0, label: Text('Asset Class')),
-                            ButtonSegment(value: 1, label: Text('Sector')),
-                          ],
-                          selected: {_viewMode},
-                          onSelectionChanged: (Set<int> newSelection) {
-                            setState(() {
-                              _viewMode = newSelection.first;
-                              _isEditing =
-                                  false; // Exit edit mode when switching views
-                            });
-                          },
-                        ),
+                      SegmentedButton<int>(
+                        showSelectedIcon: false,
+                        segments: const [
+                          ButtonSegment(
+                            value: 0,
+                            label: Text('Asset Class',
+                                maxLines: 1, overflow: TextOverflow.ellipsis),
+                          ),
+                          ButtonSegment(
+                            value: 1,
+                            label: Text('Sector',
+                                maxLines: 1, overflow: TextOverflow.ellipsis),
+                          ),
+                        ],
+                        selected: {_viewMode},
+                        onSelectionChanged: (Set<int> newSelection) {
+                          setState(() {
+                            _viewMode = newSelection.first;
+                            _isEditing =
+                                false; // Exit edit mode when switching views
+                          });
+                        },
                       ),
                       if (!_isEditing) ...[
-                        const SizedBox(width: 8),
+                        const SizedBox(height: 8),
                         SegmentedButton<int>(
+                          showSelectedIcon: false,
                           segments: const [
                             ButtonSegment(
-                                value: 0,
-                                icon: Icon(Icons.pie_chart, size: 16),
-                                label: Text('Capital')),
+                              value: 0,
+                              icon: Icon(Icons.pie_chart, size: 16),
+                              label: Text('Capital',
+                                  maxLines: 1, overflow: TextOverflow.ellipsis),
+                            ),
                             ButtonSegment(
-                                value: 1,
-                                icon: Icon(Icons.shield_outlined, size: 16),
-                                label: Text('Risk MCR')),
+                              value: 1,
+                              icon: Icon(Icons.shield_outlined, size: 16),
+                              label: Text('Risk MCR',
+                                  maxLines: 1, overflow: TextOverflow.ellipsis),
+                            ),
                           ],
                           selected: {_analysisMode},
                           onSelectionChanged: (Set<int> newSelection) {
@@ -1755,19 +1822,27 @@ class _RebalancingWidgetState extends State<RebalancingWidget> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 Row(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(Icons.shield, color: colorScheme.primary),
                     const SizedBox(width: 8),
-                    Text(
-                      'Portfolio Risk Profile',
-                      style: Theme.of(context)
-                          .textTheme
-                          .titleMedium
-                          ?.copyWith(fontWeight: FontWeight.bold),
+                    Flexible(
+                      child: Text(
+                        'Portfolio Risk Profile',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context)
+                            .textTheme
+                            .titleMedium
+                            ?.copyWith(fontWeight: FontWeight.bold),
+                      ),
                     ),
                   ],
                 ),
@@ -1788,8 +1863,12 @@ class _RebalancingWidgetState extends State<RebalancingWidget> {
                       fontSize: 12,
                       fontWeight: FontWeight.bold,
                       color: riskAnalysis.isWellDiversified
-                          ? Colors.green.shade800
-                          : Colors.amber.shade900,
+                          ? (Theme.of(context).brightness == Brightness.dark
+                              ? Colors.green.shade300
+                              : Colors.green.shade800)
+                          : (Theme.of(context).brightness == Brightness.dark
+                              ? Colors.amber.shade300
+                              : Colors.amber.shade900),
                     ),
                   ),
                 ),
@@ -1800,12 +1879,13 @@ class _RebalancingWidgetState extends State<RebalancingWidget> {
               children: [
                 Expanded(
                   child: _buildMetricTile(
-                    'Realized Volatility',
+                    'Volatility',
                     '${(riskAnalysis.portfolioVolatility * 100).toStringAsFixed(1)}%',
                     Icons.show_chart,
                     colorScheme.primary,
                   ),
                 ),
+                const SizedBox(width: 8),
                 Expanded(
                   child: _buildMetricTile(
                     'Risk HHI',
@@ -1814,9 +1894,10 @@ class _RebalancingWidgetState extends State<RebalancingWidget> {
                     colorScheme.secondary,
                   ),
                 ),
+                const SizedBox(width: 8),
                 Expanded(
                   child: _buildMetricTile(
-                    'Top Risk Driver',
+                    'Top Driver',
                     '${riskAnalysis.topRiskDriver} (${(riskAnalysis.topRiskPercentage * 100).toStringAsFixed(0)}%)',
                     Icons.warning_amber_rounded,
                     Colors.orange,
@@ -2171,76 +2252,128 @@ class _RebalancingWidgetState extends State<RebalancingWidget> {
             final action = amount > 0
                 ? (key == 'Cash' ? 'Raise' : 'Buy')
                 : (key == 'Cash' ? 'Invest' : 'Sell');
-            final color = amount > 0 ? Colors.green : Colors.red;
+            final isDark = Theme.of(context).brightness == Brightness.dark;
+            final color = amount > 0
+                ? (isDark ? Colors.green.shade300 : Colors.green.shade700)
+                : (isDark ? Colors.red.shade300 : Colors.red.shade700);
             final taxHint = taxHintMap[key];
+            final hintColor = taxHint != null && taxHint.isTaxAdvantaged
+                ? (isDark ? Colors.green.shade300 : Colors.green.shade800)
+                : (isDark ? Colors.amber.shade300 : Colors.amber.shade900);
+            final hintBaseColor = taxHint != null && taxHint.isTaxAdvantaged
+                ? Colors.green
+                : Colors.amber;
 
-            return Padding(
-              padding: const EdgeInsets.only(bottom: 4.0),
-              child: ListTile(
-                leading: CircleAvatar(
-                  backgroundColor: color.withValues(alpha: 0.1),
-                  child:
-                      Icon(amount > 0 ? Icons.add : Icons.remove, color: color),
-                ),
-                title: Text('$action $key',
-                    style: const TextStyle(fontWeight: FontWeight.bold)),
-                subtitle: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Target: ${formatPercentage.format(targetPct)}'),
-                    if (taxHint != null) ...[
-                      const SizedBox(height: 4),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 6, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: taxHint.isTaxAdvantaged
-                              ? Colors.green.withValues(alpha: 0.12)
-                              : Colors.amber.withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(4),
-                          border: Border.all(
-                            color: taxHint.isTaxAdvantaged
-                                ? Colors.green.withValues(alpha: 0.3)
-                                : Colors.amber.withValues(alpha: 0.3),
-                          ),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              taxHint.isTaxAdvantaged
-                                  ? Icons.check_circle_outline
-                                  : Icons.info_outline,
-                              size: 12,
-                              color: taxHint.isTaxAdvantaged
-                                  ? Colors.green.shade800
-                                  : Colors.amber.shade900,
+            return Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16.0,
+                    vertical: 12.0,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          CircleAvatar(
+                            radius: 18,
+                            backgroundColor: color.withValues(alpha: 0.14),
+                            child: Icon(
+                              amount > 0 ? Icons.add : Icons.remove,
+                              color: color,
+                              size: 20,
                             ),
-                            const SizedBox(width: 4),
-                            Flexible(
-                              child: Text(
-                                taxHint.hintMessage,
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w500,
-                                  color: taxHint.isTaxAdvantaged
-                                      ? Colors.green.shade800
-                                      : Colors.amber.shade900,
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  '$action $key',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .titleSmall
+                                      ?.copyWith(fontWeight: FontWeight.bold),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  'Target: ${formatPercentage.format(targetPct)}',
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .bodySmall
+                                      ?.copyWith(
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .onSurfaceVariant,
+                                      ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            formatCurrency.format(amount.abs()),
+                            style: TextStyle(
+                              color: color,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 15,
+                            ),
+                          ),
+                        ],
+                      ),
+                      if (taxHint != null) ...[
+                        const SizedBox(height: 8),
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 8,
+                          ),
+                          decoration: BoxDecoration(
+                            color: hintBaseColor.withValues(alpha: 0.10),
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(
+                              color: hintBaseColor.withValues(alpha: 0.28),
+                            ),
+                          ),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Padding(
+                                padding: const EdgeInsets.only(top: 1.5),
+                                child: Icon(
+                                  taxHint.isTaxAdvantaged
+                                      ? Icons.check_circle_outline
+                                      : Icons.info_outline,
+                                  size: 14,
+                                  color: hintColor,
                                 ),
                               ),
-                            ),
-                          ],
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  taxHint.hintMessage,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    height: 1.3,
+                                    fontWeight: FontWeight.w500,
+                                    color: hintColor,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
-                trailing: Text(
-                  formatCurrency.format(amount.abs()),
-                  style: TextStyle(
-                      color: color, fontWeight: FontWeight.bold, fontSize: 16),
-                ),
-              ),
+                const Divider(height: 1, indent: 16, endIndent: 16),
+              ],
             );
           }),
         ],
