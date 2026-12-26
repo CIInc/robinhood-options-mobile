@@ -303,7 +303,7 @@ class RiskCopilotService {
       if (hasNakedShort) {
         // Naked short options have uncapped tail risk on gap
         potentialDollarLoss +=
-            (stockPos?.instrumentObj?.quoteObj?.lastTradePrice ?? 100.0) *
+            _resolveUnderlyingSpotPrice(stockPos, symbolOptions) *
                 100 *
                 estimatedGapPct *
                 1.5;
@@ -622,10 +622,6 @@ class RiskCopilotService {
       final stockPos = instrumentPositions.firstWhereOrNull(
         (p) => p.instrumentObj?.symbol.toUpperCase() == symbol,
       );
-      final double spotPrice =
-          stockPos?.instrumentObj?.quoteObj?.lastTradePrice ??
-              stockPos?.instrumentObj?.quoteObj?.previousClose ??
-              100.0;
       final double stockQty = stockPos?.quantity ?? 0.0;
 
       final symbolOptions = optionPositions.where((o) {
@@ -634,6 +630,9 @@ class RiskCopilotService {
             : (o.optionInstrument?.chainSymbol ?? '');
         return s.toUpperCase() == symbol;
       }).toList();
+
+      final double spotPrice =
+          _resolveUnderlyingSpotPrice(stockPos, symbolOptions);
 
       // Convert to DeltaPositionLeg
       final legs = DeltaNeutralService.importExistingPositions(
@@ -766,14 +765,19 @@ class RiskCopilotService {
       if (dh.severity == RiskCopilotSeverity.critical ||
           dh.severity == RiskCopilotSeverity.high) {
         final deltaSign = dh.netDelta >= 0 ? '+' : '';
+        final rationale = dh.hedgeRationale.trim().endsWith('.')
+            ? dh.hedgeRationale.trim()
+            : '${dh.hedgeRationale.trim()}.';
+        final optionRec = dh.suggestedOptionHedge.trim().endsWith('.')
+            ? dh.suggestedOptionHedge.trim()
+            : '${dh.suggestedOptionHedge.trim()}.';
         actions.add(
           RiskCopilotMitigationAction(
             id: 'mitigation_delta_${dh.symbol}',
             symbol: dh.symbol,
             title:
                 '${dh.symbol} Delta Imbalance ($deltaSign${dh.netDelta.toStringAsFixed(1)} Δ)',
-            description:
-                '${dh.hedgeRationale}. Recommended: ${dh.suggestedOptionHedge}.',
+            description: '$rationale Recommended: $optionRec',
             severity: dh.severity,
             actionLabel: 'Hedge Delta',
             targetRoute: 'delta_neutral',
@@ -790,6 +794,27 @@ class RiskCopilotService {
   // --------------------------------------------------------------------------
   // Helpers
   // --------------------------------------------------------------------------
+
+  static double _resolveUnderlyingSpotPrice(
+    InstrumentPosition? stockPos,
+    List<OptionAggregatePosition> symbolOptions,
+  ) {
+    final stockPrice = stockPos?.instrumentObj?.quoteObj?.lastTradePrice ??
+        stockPos?.instrumentObj?.quoteObj?.previousClose;
+    if (stockPrice != null && stockPrice > 0) {
+      return stockPrice;
+    }
+    final strikes = symbolOptions
+        .map((o) => o.optionInstrument?.strikePrice)
+        .whereType<double>()
+        .where((s) => s > 0)
+        .toList();
+    if (strikes.isNotEmpty) {
+      final sum = strikes.fold<double>(0.0, (acc, s) => acc + s);
+      return sum / strikes.length;
+    }
+    return 100.0;
+  }
 
   static double _estimateTotalEquity(
     List<InstrumentPosition> instrumentPositions,
