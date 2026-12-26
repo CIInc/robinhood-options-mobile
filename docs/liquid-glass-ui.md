@@ -23,7 +23,7 @@ Adaptive Liquid Glass chrome system for RealizeAlpha with automatic opaque, high
 
 ## Screenshots
 
-Captured on **iPhone 18 Pro** (iOS 27.2, Dark Mode) with account identifiers, avatars, and dollar balances redacted:
+Captured on **iPhone 18 Pro** (iOS 27.2, Dark Mode) in **Demo Mode** (`Demo • 5DM12345`, zero PII):
 
 | Floating Glass Tab Bar & Glass FAB (Signals) | Floating Glass Tab Bar (Portfolio) |
 | :---: | :---: |
