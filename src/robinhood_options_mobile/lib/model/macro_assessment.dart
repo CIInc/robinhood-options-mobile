@@ -253,6 +253,8 @@ class OfficialInflationData {
   final double? fedFundsRate;
   final String? fedFundsReleaseDate;
   final double? realPolicyRate;
+  final double? tipsBreakeven10Y;
+  final String? tipsBreakevenReleaseDate;
   final String? cpiReleaseDate;
   final String? coreCpiReleaseDate;
   final String? corePceReleaseDate;
@@ -274,6 +276,8 @@ class OfficialInflationData {
     this.fedFundsRate,
     this.fedFundsReleaseDate,
     this.realPolicyRate,
+    this.tipsBreakeven10Y,
+    this.tipsBreakevenReleaseDate,
     this.cpiReleaseDate,
     this.coreCpiReleaseDate,
     this.corePceReleaseDate,
@@ -310,6 +314,8 @@ class OfficialInflationData {
       fedFundsRate: (map['fedFundsRate'] as num?)?.toDouble(),
       fedFundsReleaseDate: map['fedFundsReleaseDate']?.toString(),
       realPolicyRate: (map['realPolicyRate'] as num?)?.toDouble(),
+      tipsBreakeven10Y: (map['tipsBreakeven10Y'] as num?)?.toDouble(),
+      tipsBreakevenReleaseDate: map['tipsBreakevenReleaseDate']?.toString(),
       cpiReleaseDate: map['cpiReleaseDate']?.toString(),
       coreCpiReleaseDate: map['coreCpiReleaseDate']?.toString(),
       corePceReleaseDate: map['corePceReleaseDate']?.toString(),
@@ -337,6 +343,9 @@ class OfficialInflationData {
       if (fedFundsReleaseDate != null)
         'fedFundsReleaseDate': fedFundsReleaseDate,
       if (realPolicyRate != null) 'realPolicyRate': realPolicyRate,
+      if (tipsBreakeven10Y != null) 'tipsBreakeven10Y': tipsBreakeven10Y,
+      if (tipsBreakevenReleaseDate != null)
+        'tipsBreakevenReleaseDate': tipsBreakevenReleaseDate,
       if (cpiReleaseDate != null) 'cpiReleaseDate': cpiReleaseDate,
       if (coreCpiReleaseDate != null) 'coreCpiReleaseDate': coreCpiReleaseDate,
       if (corePceReleaseDate != null) 'corePceReleaseDate': corePceReleaseDate,

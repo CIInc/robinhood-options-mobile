@@ -50,12 +50,13 @@ class OfficialInflationCard extends StatelessWidget {
     final realRateColor =
         (data.realPolicyRate ?? 0) >= 0 ? Colors.indigo : Colors.orange;
 
+    final effectiveBreakeven = data.tipsBreakeven10Y ?? tipsBreakeven;
     final hasComparison = data.cpiYoY != null &&
-        tipsBreakeven != null &&
-        tipsBreakeven! > 0 &&
-        tipsBreakeven! < 20;
+        effectiveBreakeven != null &&
+        effectiveBreakeven > 0 &&
+        effectiveBreakeven < 20;
     final spreadBps =
-        hasComparison ? ((data.cpiYoY! - tipsBreakeven!) * 100).round() : 0;
+        hasComparison ? ((data.cpiYoY! - effectiveBreakeven) * 100).round() : 0;
     final spreadStr = spreadBps >= 0 ? '+$spreadBps bps' : '$spreadBps bps';
 
     return Semantics(
@@ -229,7 +230,7 @@ class OfficialInflationCard extends StatelessWidget {
                     Expanded(
                       child: Text(
                         'Official ${data.cpiYoY!.toStringAsFixed(1)}% vs. '
-                        '10Y Breakeven ${tipsBreakeven!.toStringAsFixed(1)}% '
+                        '10Y Breakeven ${effectiveBreakeven.toStringAsFixed(1)}% '
                         '($spreadStr)',
                         style: theme.textTheme.bodySmall?.copyWith(
                           fontWeight: FontWeight.w600,
