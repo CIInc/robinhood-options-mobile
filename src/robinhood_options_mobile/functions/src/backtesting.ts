@@ -57,6 +57,114 @@ interface BacktestParams {
   signalStrengthExitThreshold: number;
   gexExitEnabled: boolean;
   gexExitThreshold: number;
+  // Regime Gate Calibration (#377)
+  enableGexGammaFlipGate?: boolean;
+  enableSmartMoneyGate?: boolean;
+  enableEarningsBlackoutGate?: boolean;
+  earningsBlackoutDays?: number;
+  earningsTimestamps?: number[];
+  skipBaselineComparison?: boolean;
+}
+
+export interface RegimeGateConfig {
+  enableGexGammaFlipGate?: boolean;
+  enableSmartMoneyGate?: boolean;
+  enableEarningsBlackoutGate?: boolean;
+  earningsBlackoutDays?: number;
+}
+
+export interface RegimeGateEvaluation {
+  allowed: boolean;
+  blockedBy?: "GEX_GAMMA_FLIP" | "SMART_MONEY" | "EARNINGS_BLACKOUT";
+  nextEarningsIdx: number;
+}
+
+export interface RegimeGateCalibration {
+  enabledGates: string[];
+  skippedByGex: number;
+  skippedBySmartMoney: number;
+  skippedByEarningsBlackout: number;
+  totalSkippedSignals: number;
+  winRateDelta: number;
+  profitFactorDelta: number;
+  sharpeDelta: number;
+  maxDrawdownDeltaPercent: number;
+}
+
+/**
+ * Evaluates optional GEX Gamma Flip, Smart Money Accumulation, and Earnings
+ * Blackout BUY-entry gates in O(1) auxiliary space using scalar state and a
+ * monotonic earnings timestamp cursor.
+ *
+ * @param {number} timestampSec Current bar UNIX timestamp (seconds).
+ * @param {MarketRegimeType} currentRegime Current macro volatility regime.
+ * @param {string | undefined} cmfSignal CMF indicator signal.
+ * @param {string | undefined} obvSignal OBV indicator signal.
+ * @param {RegimeGateConfig} gateConfig Enabled regime gate toggles.
+ * @param {number[]} sortedEarningsTs Sorted earnings UNIX timestamps (seconds).
+ * @param {number} earningsCursor Current monotonic cursor into earnings array.
+ * @return {RegimeGateEvaluation} Gate allow/block decision and next cursor.
+ */
+export function evaluateRegimeEntryGates(
+  timestampSec: number,
+  currentRegime: MarketRegimeType,
+  cmfSignal: string | undefined,
+  obvSignal: string | undefined,
+  gateConfig: RegimeGateConfig,
+  sortedEarningsTs: number[] = [],
+  earningsCursor = 0
+): RegimeGateEvaluation {
+  let cursor = earningsCursor;
+  const blackoutDays = Math.max(
+    1,
+    Math.min(10, Math.floor(gateConfig.earningsBlackoutDays ?? 3))
+  );
+  const preSec = blackoutDays * 86400;
+  const postSec = 86400;
+
+  // Advance cursor past expired earnings windows in O(1) amortized time.
+  if (gateConfig.enableEarningsBlackoutGate && sortedEarningsTs.length > 0) {
+    while (
+      cursor < sortedEarningsTs.length &&
+      sortedEarningsTs[cursor] + postSec < timestampSec
+    ) {
+      cursor++;
+    }
+    if (cursor < sortedEarningsTs.length) {
+      const target = sortedEarningsTs[cursor];
+      if (timestampSec >= target - preSec && timestampSec <= target + postSec) {
+        return {
+          allowed: false,
+          blockedBy: "EARNINGS_BLACKOUT",
+          nextEarningsIdx: cursor,
+        };
+      }
+    }
+  }
+
+  if (
+    gateConfig.enableGexGammaFlipGate &&
+    currentRegime === "BEAR_HIGH_VOL"
+  ) {
+    return {
+      allowed: false,
+      blockedBy: "GEX_GAMMA_FLIP",
+      nextEarningsIdx: cursor,
+    };
+  }
+
+  if (
+    gateConfig.enableSmartMoneyGate &&
+    (cmfSignal === "SELL" || obvSignal === "SELL")
+  ) {
+    return {
+      allowed: false,
+      blockedBy: "SMART_MONEY",
+      nextEarningsIdx: cursor,
+    };
+  }
+
+  return { allowed: true, nextEarningsIdx: cursor };
 }
 
 export type MarketRegimeType =
@@ -707,6 +815,16 @@ export const runBacktest = onCall({
           request.data.signalStrengthExitThreshold || 40,
         gexExitEnabled: request.data.gexExitEnabled || false,
         gexExitThreshold: request.data.gexExitThreshold || 0,
+        enableGexGammaFlipGate: request.data.enableGexGammaFlipGate === true,
+        enableSmartMoneyGate: request.data.enableSmartMoneyGate === true,
+        enableEarningsBlackoutGate:
+          request.data.enableEarningsBlackoutGate === true,
+        earningsBlackoutDays:
+          typeof request.data.earningsBlackoutDays === "number" &&
+          Number.isFinite(request.data.earningsBlackoutDays) ?
+            Math.max(1, Math.min(10, Math.floor(
+              request.data.earningsBlackoutDays
+            ))) : 3,
       });
     }));
 
@@ -889,7 +1007,9 @@ export const runBacktest = onCall({
  * @param {BacktestParams} params - Backtest configuration parameters
  * @return {Promise<any>} Backtest results
  */
-async function runBacktestSimulation(params: BacktestParams) {
+async function runBacktestSimulation(
+  params: BacktestParams
+): Promise<Record<string, unknown>> {
   const {
     symbol,
     symbolData,
@@ -925,7 +1045,26 @@ async function runBacktestSimulation(params: BacktestParams) {
     signalStrengthExitThreshold,
     gexExitEnabled,
     gexExitThreshold,
+    enableGexGammaFlipGate = false,
+    enableSmartMoneyGate = false,
+    enableEarningsBlackoutGate = false,
+    earningsBlackoutDays = 3,
+    earningsTimestamps = [],
+    skipBaselineComparison = false,
   } = params;
+
+  let skippedByGex = 0;
+  let skippedBySmartMoney = 0;
+  let skippedByEarningsBlackout = 0;
+  let earningsCursor = 0;
+  const anyRegimeGateEnabled =
+    enableGexGammaFlipGate ||
+    enableSmartMoneyGate ||
+    enableEarningsBlackoutGate;
+  const sortedEarningsTs =
+    earningsTimestamps.length > 1 ?
+      [...earningsTimestamps].sort((a, b) => a - b) :
+      earningsTimestamps;
 
   const trades: Trade[] = [];
   let capital = initialCapital;
@@ -1258,6 +1397,34 @@ async function runBacktestSimulation(params: BacktestParams) {
         shouldEnter = strength >= minSignalStrength;
       }
 
+      if (shouldEnter && anyRegimeGateEnabled) {
+        const gateEval = evaluateRegimeEntryGates(
+          timestamps[i],
+          currentRegime,
+          indicatorResults.chaikinMoneyFlow?.signal,
+          indicatorResults.obv?.signal,
+          {
+            enableGexGammaFlipGate,
+            enableSmartMoneyGate,
+            enableEarningsBlackoutGate,
+            earningsBlackoutDays,
+          },
+          sortedEarningsTs,
+          earningsCursor
+        );
+        earningsCursor = gateEval.nextEarningsIdx;
+        if (!gateEval.allowed) {
+          shouldEnter = false;
+          if (gateEval.blockedBy === "GEX_GAMMA_FLIP") {
+            skippedByGex++;
+          } else if (gateEval.blockedBy === "SMART_MONEY") {
+            skippedBySmartMoney++;
+          } else if (gateEval.blockedBy === "EARNINGS_BLACKOUT") {
+            skippedByEarningsBlackout++;
+          }
+        }
+      }
+
       if (shouldEnter) {
         // Enter position
         const entryPrice = close;
@@ -1507,6 +1674,41 @@ async function runBacktestSimulation(params: BacktestParams) {
     initialCapital
   );
 
+  let regimeGateCalibration: RegimeGateCalibration | null = null;
+  if (anyRegimeGateEnabled && !skipBaselineComparison) {
+    const baseline = await runBacktestSimulation({
+      ...params,
+      enableGexGammaFlipGate: false,
+      enableSmartMoneyGate: false,
+      enableEarningsBlackoutGate: false,
+      skipBaselineComparison: true,
+    });
+    const enabledGates: string[] = [];
+    if (enableGexGammaFlipGate) enabledGates.push("GEX_GAMMA_FLIP");
+    if (enableSmartMoneyGate) enabledGates.push("SMART_MONEY");
+    if (enableEarningsBlackoutGate) enabledGates.push("EARNINGS_BLACKOUT");
+
+    const safeNum = (v: number) => (Number.isFinite(v) ? v : 0);
+    const round2 = (v: number) => Math.round(safeNum(v) * 100) / 100;
+
+    regimeGateCalibration = {
+      enabledGates,
+      skippedByGex,
+      skippedBySmartMoney,
+      skippedByEarningsBlackout,
+      totalSkippedSignals:
+        skippedByGex + skippedBySmartMoney + skippedByEarningsBlackout,
+      winRateDelta: round2((winRate - Number(baseline.winRate ?? 0)) * 100),
+      profitFactorDelta: round2(
+        profitFactor - Number(baseline.profitFactor ?? 0)
+      ),
+      sharpeDelta: round2(sharpeRatio - Number(baseline.sharpeRatio ?? 0)),
+      maxDrawdownDeltaPercent: round2(
+        maxDrawdownPercent - Number(baseline.maxDrawdownPercent ?? 0)
+      ),
+    };
+  }
+
   return {
     config,
     trades,
@@ -1535,5 +1737,6 @@ async function runBacktestSimulation(params: BacktestParams) {
     indicatorSignalCounts,
     regimeAttribution,
     walkForwardValidation,
+    regimeGateCalibration,
   };
 }

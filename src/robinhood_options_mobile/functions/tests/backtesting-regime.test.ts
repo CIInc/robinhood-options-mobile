@@ -2,6 +2,7 @@ import {
   classifyMarketRegime,
   computeRegimeAttribution,
   computeWalkForwardValidation,
+  evaluateRegimeEntryGates,
   MarketRegimeType,
 } from "../src/backtesting";
 
@@ -242,5 +243,75 @@ describe("computeWalkForwardValidation", () => {
     expect(wf.inSample.totalReturn).toBe(700); // 7 * $100
     expect(wf.outOfSample.totalReturn).toBe(-600); // 3 * -$200
     expect(wf.stabilityScore).toBe("OVERFITTED");
+  });
+});
+
+describe("evaluateRegimeEntryGates", () => {
+  const baseTs = 1767225600; // 2026-01-01T00:00:00Z
+
+  it("allows entry when all regime gates are disabled", () => {
+    const res = evaluateRegimeEntryGates(
+      baseTs,
+      "BEAR_HIGH_VOL",
+      "SELL",
+      "SELL",
+      {},
+      [baseTs],
+      0
+    );
+    expect(res.allowed).toBe(true);
+    expect(res.blockedBy).toBeUndefined();
+  });
+
+  it("blocks entry on BEAR_HIGH_VOL when GEX Gamma Flip gate is on", () => {
+    const res = evaluateRegimeEntryGates(
+      baseTs,
+      "BEAR_HIGH_VOL",
+      "BUY",
+      "BUY",
+      { enableGexGammaFlipGate: true }
+    );
+    expect(res.allowed).toBe(false);
+    expect(res.blockedBy).toBe("GEX_GAMMA_FLIP");
+  });
+
+  it("blocks entry when CMF or OBV signals SELL under Smart Money gate", () => {
+    const res = evaluateRegimeEntryGates(
+      baseTs,
+      "BULL_LOW_VOL",
+      "SELL",
+      "BUY",
+      { enableSmartMoneyGate: true }
+    );
+    expect(res.allowed).toBe(false);
+    expect(res.blockedBy).toBe("SMART_MONEY");
+  });
+
+  it("blocks inside earnings window and advances monotonic cursor", () => {
+    const earnings = [baseTs + 86400, baseTs + 86400 * 30];
+    const inside = evaluateRegimeEntryGates(
+      baseTs,
+      "BULL_LOW_VOL",
+      "BUY",
+      "BUY",
+      { enableEarningsBlackoutGate: true, earningsBlackoutDays: 3 },
+      earnings,
+      0
+    );
+    expect(inside.allowed).toBe(false);
+    expect(inside.blockedBy).toBe("EARNINGS_BLACKOUT");
+    expect(inside.nextEarningsIdx).toBe(0);
+
+    const afterFirst = evaluateRegimeEntryGates(
+      baseTs + 86400 * 5,
+      "BULL_LOW_VOL",
+      "BUY",
+      "BUY",
+      { enableEarningsBlackoutGate: true, earningsBlackoutDays: 3 },
+      earnings,
+      inside.nextEarningsIdx
+    );
+    expect(afterFirst.allowed).toBe(true);
+    expect(afterFirst.nextEarningsIdx).toBe(1);
   });
 });

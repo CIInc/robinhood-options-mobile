@@ -161,6 +161,9 @@ class TradeStrategyConfig {
   final bool signalStrengthExitEnabled;
   final double signalStrengthExitThreshold;
   final bool gexExitEnabled;
+  final bool enableGexGammaFlipGate;
+  final bool enableSmartMoneyGate;
+  final bool enableEarningsBlackoutGate;
   final double gexExitThreshold;
 
   // 5-Tier GEX Sequential Stop Queue
@@ -237,6 +240,9 @@ class TradeStrategyConfig {
     bool? signalStrengthExitEnabled,
     double? signalStrengthExitThreshold,
     bool? gexExitEnabled,
+    bool? enableGexGammaFlipGate,
+    bool? enableSmartMoneyGate,
+    bool? enableEarningsBlackoutGate,
     double? gexExitThreshold,
     bool? enableGexStructuralStops,
     bool? enableTrailingPeakStop,
@@ -325,6 +331,11 @@ class TradeStrategyConfig {
       signalStrengthExitThreshold:
           signalStrengthExitThreshold ?? this.signalStrengthExitThreshold,
       gexExitEnabled: gexExitEnabled ?? this.gexExitEnabled,
+      enableGexGammaFlipGate:
+          enableGexGammaFlipGate ?? this.enableGexGammaFlipGate,
+      enableSmartMoneyGate: enableSmartMoneyGate ?? this.enableSmartMoneyGate,
+      enableEarningsBlackoutGate:
+          enableEarningsBlackoutGate ?? this.enableEarningsBlackoutGate,
       gexExitThreshold: gexExitThreshold ?? this.gexExitThreshold,
       enableGexStructuralStops:
           enableGexStructuralStops ?? this.enableGexStructuralStops,
@@ -404,6 +415,9 @@ class TradeStrategyConfig {
     this.signalStrengthExitEnabled = false,
     this.signalStrengthExitThreshold = 40.0,
     this.gexExitEnabled = false,
+    this.enableGexGammaFlipGate = false,
+    this.enableSmartMoneyGate = false,
+    this.enableEarningsBlackoutGate = false,
     this.gexExitThreshold = 0.0,
     this.enableGexStructuralStops = false,
     this.enableTrailingPeakStop = false,
@@ -512,6 +526,9 @@ class TradeStrategyConfig {
         'signalStrengthExitEnabled': signalStrengthExitEnabled,
         'signalStrengthExitThreshold': signalStrengthExitThreshold,
         'gexExitEnabled': gexExitEnabled,
+        'enableGexGammaFlipGate': enableGexGammaFlipGate,
+        'enableSmartMoneyGate': enableSmartMoneyGate,
+        'enableEarningsBlackoutGate': enableEarningsBlackoutGate,
         'gexExitThreshold': gexExitThreshold,
         'enableGexStructuralStops': enableGexStructuralStops,
         'enableTrailingPeakStop': enableTrailingPeakStop,
@@ -619,6 +636,11 @@ class TradeStrategyConfig {
         signalStrengthExitThreshold:
             (json['signalStrengthExitThreshold'] as num?)?.toDouble() ?? 40.0,
         gexExitEnabled: json['gexExitEnabled'] as bool? ?? false,
+        enableGexGammaFlipGate:
+            json['enableGexGammaFlipGate'] as bool? ?? false,
+        enableSmartMoneyGate: json['enableSmartMoneyGate'] as bool? ?? false,
+        enableEarningsBlackoutGate:
+            json['enableEarningsBlackoutGate'] as bool? ?? false,
         gexExitThreshold: (json['gexExitThreshold'] as num?)?.toDouble() ?? 0.0,
         enableGexStructuralStops:
             json['enableGexStructuralStops'] as bool? ?? false,
@@ -699,6 +721,21 @@ class TradeStrategyConfig {
     check('Strength Threshold', other.signalStrengthExitThreshold,
         signalStrengthExitThreshold);
     check('GEX Exit', other.gexExitEnabled, gexExitEnabled);
+    check(
+      'GEX Gamma Flip Gate',
+      other.enableGexGammaFlipGate,
+      enableGexGammaFlipGate,
+    );
+    check(
+      'Smart Money Gate',
+      other.enableSmartMoneyGate,
+      enableSmartMoneyGate,
+    );
+    check(
+      'Earnings Blackout Gate',
+      other.enableEarningsBlackoutGate,
+      enableEarningsBlackoutGate,
+    );
     check('GEX Threshold', other.gexExitThreshold, gexExitThreshold);
 
     // Advanced Logic

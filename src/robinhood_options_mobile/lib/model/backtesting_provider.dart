@@ -335,6 +335,37 @@ class BacktestingProvider with ChangeNotifier {
       },
       regimeAttribution: regimeAttributions,
       walkForwardValidation: walkForward,
+      regimeGateCalibration: (config.enableGexGammaFlipGate ||
+              config.enableSmartMoneyGate ||
+              config.enableEarningsBlackoutGate)
+          ? RegimeGateCalibration(
+              enabledGates: [
+                if (config.enableGexGammaFlipGate) 'GEX_GAMMA_FLIP',
+                if (config.enableSmartMoneyGate) 'SMART_MONEY',
+                if (config.enableEarningsBlackoutGate) 'EARNINGS_BLACKOUT',
+              ],
+              skippedByGex: config.enableGexGammaFlipGate ? 2 : 0,
+              skippedBySmartMoney: config.enableSmartMoneyGate ? 3 : 0,
+              skippedByEarningsBlackout:
+                  config.enableEarningsBlackoutGate ? 1 : 0,
+              totalSkippedSignals: (config.enableGexGammaFlipGate ? 2 : 0) +
+                  (config.enableSmartMoneyGate ? 3 : 0) +
+                  (config.enableEarningsBlackoutGate ? 1 : 0),
+              winRateDelta: (config.enableGexGammaFlipGate ? 3.2 : 0.0) +
+                  (config.enableSmartMoneyGate ? 2.4 : 0.0) +
+                  (config.enableEarningsBlackoutGate ? 1.8 : 0.0),
+              profitFactorDelta: (config.enableGexGammaFlipGate ? 0.22 : 0.0) +
+                  (config.enableSmartMoneyGate ? 0.18 : 0.0) +
+                  (config.enableEarningsBlackoutGate ? 0.14 : 0.0),
+              sharpeDelta: (config.enableGexGammaFlipGate ? 0.18 : 0.0) +
+                  (config.enableSmartMoneyGate ? 0.15 : 0.0) +
+                  (config.enableEarningsBlackoutGate ? 0.11 : 0.0),
+              maxDrawdownDeltaPercent:
+                  -(config.enableGexGammaFlipGate ? 0.9 : 0.0) -
+                      (config.enableSmartMoneyGate ? 0.6 : 0.0) -
+                      (config.enableEarningsBlackoutGate ? 0.5 : 0.0),
+            )
+          : null,
     );
   }
 

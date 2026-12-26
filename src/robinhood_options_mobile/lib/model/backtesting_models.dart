@@ -221,6 +221,65 @@ class WalkForwardValidationResult {
       );
 }
 
+/// Delta attribution metrics comparing a regime-gated backtest run against
+/// its ungated baseline (#377).
+class RegimeGateCalibration {
+  final List<String> enabledGates;
+  final int skippedByGex;
+  final int skippedBySmartMoney;
+  final int skippedByEarningsBlackout;
+  final int totalSkippedSignals;
+  final double winRateDelta;
+  final double profitFactorDelta;
+  final double sharpeDelta;
+  final double maxDrawdownDeltaPercent;
+
+  const RegimeGateCalibration({
+    required this.enabledGates,
+    required this.skippedByGex,
+    required this.skippedBySmartMoney,
+    required this.skippedByEarningsBlackout,
+    required this.totalSkippedSignals,
+    required this.winRateDelta,
+    required this.profitFactorDelta,
+    required this.sharpeDelta,
+    required this.maxDrawdownDeltaPercent,
+  });
+
+  Map<String, dynamic> toJson() => {
+        'enabledGates': enabledGates,
+        'skippedByGex': skippedByGex,
+        'skippedBySmartMoney': skippedBySmartMoney,
+        'skippedByEarningsBlackout': skippedByEarningsBlackout,
+        'totalSkippedSignals': totalSkippedSignals,
+        'winRateDelta': winRateDelta,
+        'profitFactorDelta': profitFactorDelta,
+        'sharpeDelta': sharpeDelta,
+        'maxDrawdownDeltaPercent': maxDrawdownDeltaPercent,
+      };
+
+  factory RegimeGateCalibration.fromJson(Map<String, dynamic> json) =>
+      RegimeGateCalibration(
+        enabledGates: (json['enabledGates'] as List<dynamic>?)
+                ?.map((e) => e.toString())
+                .toList() ??
+            const [],
+        skippedByGex: (json['skippedByGex'] as num?)?.toInt() ?? 0,
+        skippedBySmartMoney:
+            (json['skippedBySmartMoney'] as num?)?.toInt() ?? 0,
+        skippedByEarningsBlackout:
+            (json['skippedByEarningsBlackout'] as num?)?.toInt() ?? 0,
+        totalSkippedSignals:
+            (json['totalSkippedSignals'] as num?)?.toInt() ?? 0,
+        winRateDelta: (json['winRateDelta'] as num?)?.toDouble() ?? 0.0,
+        profitFactorDelta:
+            (json['profitFactorDelta'] as num?)?.toDouble() ?? 0.0,
+        sharpeDelta: (json['sharpeDelta'] as num?)?.toDouble() ?? 0.0,
+        maxDrawdownDeltaPercent:
+            (json['maxDrawdownDeltaPercent'] as num?)?.toDouble() ?? 0.0,
+      );
+}
+
 /// Results from a completed backtest run
 class BacktestResult {
   final String? id; // Firestore Document ID
@@ -252,6 +311,7 @@ class BacktestResult {
   final Map<String, dynamic> performanceByIndicator;
   final List<RegimePerformanceAttribution> regimeAttribution;
   final WalkForwardValidationResult? walkForwardValidation;
+  final RegimeGateCalibration? regimeGateCalibration;
 
   BacktestResult({
     this.id,
@@ -283,6 +343,7 @@ class BacktestResult {
     required this.performanceByIndicator,
     this.regimeAttribution = const [],
     this.walkForwardValidation,
+    this.regimeGateCalibration,
   });
 
   BacktestResult copyWith({
@@ -291,6 +352,7 @@ class BacktestResult {
     String? templateName,
     List<RegimePerformanceAttribution>? regimeAttribution,
     WalkForwardValidationResult? walkForwardValidation,
+    RegimeGateCalibration? regimeGateCalibration,
   }) {
     return BacktestResult(
       id: id ?? this.id,
@@ -323,6 +385,8 @@ class BacktestResult {
       regimeAttribution: regimeAttribution ?? this.regimeAttribution,
       walkForwardValidation:
           walkForwardValidation ?? this.walkForwardValidation,
+      regimeGateCalibration:
+          regimeGateCalibration ?? this.regimeGateCalibration,
     );
   }
 
@@ -356,6 +420,8 @@ class BacktestResult {
         'regimeAttribution': regimeAttribution.map((r) => r.toJson()).toList(),
         if (walkForwardValidation != null)
           'walkForwardValidation': walkForwardValidation!.toJson(),
+        if (regimeGateCalibration != null)
+          'regimeGateCalibration': regimeGateCalibration!.toJson(),
       };
 
   factory BacktestResult.fromJson(Map<String, dynamic> json, {String? id}) =>
@@ -418,6 +484,10 @@ class BacktestResult {
         walkForwardValidation: json['walkForwardValidation'] != null
             ? WalkForwardValidationResult.fromJson(
                 Map<String, dynamic>.from(json['walkForwardValidation'] as Map))
+            : null,
+        regimeGateCalibration: json['regimeGateCalibration'] != null
+            ? RegimeGateCalibration.fromJson(
+                Map<String, dynamic>.from(json['regimeGateCalibration'] as Map))
             : null,
       );
 }
