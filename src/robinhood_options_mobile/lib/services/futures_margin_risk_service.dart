@@ -20,6 +20,39 @@ extension FuturesMarginHealthStatusLabel on FuturesMarginHealthStatus {
   }
 }
 
+/// Historical seasonal tendency bias for a futures root symbol and month.
+enum FuturesSeasonalityBias { bullish, neutral, bearish }
+
+extension FuturesSeasonalityBiasLabel on FuturesSeasonalityBias {
+  String get label {
+    switch (this) {
+      case FuturesSeasonalityBias.bullish:
+        return 'Bullish';
+      case FuturesSeasonalityBias.neutral:
+        return 'Neutral';
+      case FuturesSeasonalityBias.bearish:
+        return 'Bearish';
+    }
+  }
+}
+
+/// Deterministic seasonal volatility & session tendency profile for a contract.
+class FuturesSeasonalityProfile {
+  final String rootSymbol;
+  final int month;
+  final FuturesSeasonalityBias bias;
+  final String volatilityTier;
+  final String activeSession;
+
+  const FuturesSeasonalityProfile({
+    required this.rootSymbol,
+    required this.month,
+    required this.bias,
+    required this.volatilityTier,
+    required this.activeSession,
+  });
+}
+
 /// Actionable alert surfaced when margin utilization approaches thresholds.
 class FuturesMarginAlert {
   final FuturesMarginHealthStatus severity;
@@ -46,6 +79,10 @@ class FuturesPositionMarginRisk {
   final double scanRisk;
   final double liquidationDistancePoints;
   final double liquidationDistancePercent;
+  final double? estimatedLiquidationPrice;
+  final double valueAtRisk95;
+  final double expectedShortfall95;
+  final FuturesSeasonalityProfile? seasonality;
   final double delta;
   final double gamma;
   final double vega;
@@ -63,6 +100,10 @@ class FuturesPositionMarginRisk {
     required this.scanRisk,
     required this.liquidationDistancePoints,
     required this.liquidationDistancePercent,
+    this.estimatedLiquidationPrice,
+    this.valueAtRisk95 = 0.0,
+    this.expectedShortfall95 = 0.0,
+    this.seasonality,
     required this.delta,
     required this.gamma,
     required this.vega,
@@ -86,6 +127,15 @@ class FuturesPortfolioMarginRisk {
   /// Estimated adverse portfolio move (%) to breach maintenance margin.
   final double liquidationDistancePercent;
 
+  /// Effective notional leverage (`totalNotional / availableEquity`).
+  final double effectiveLeverage;
+
+  /// Conservative 1-day 95% parametric Value at Risk (undiversified sum).
+  final double portfolioVar95;
+
+  /// Conservative 1-day 95% Expected Shortfall / CVaR (undiversified sum).
+  final double portfolioExpectedShortfall95;
+
   final double totalDelta;
   final double totalGamma;
   final double totalVega;
@@ -106,6 +156,9 @@ class FuturesPortfolioMarginRisk {
     required this.excessLiquidity,
     required this.utilizationRatio,
     required this.liquidationDistancePercent,
+    this.effectiveLeverage = 0.0,
+    this.portfolioVar95 = 0.0,
+    this.portfolioExpectedShortfall95 = 0.0,
     required this.totalDelta,
     required this.totalGamma,
     required this.totalVega,
@@ -131,6 +184,8 @@ class FuturesMarginRiskService {
   static const double marginCallUtilizationThreshold = 0.85;
   static const double defaultMaintenanceFactor = 0.90;
   static const double defaultScanRangePercent = 0.06;
+  static const double _z95 = 1.64485;
+  static const double _cvar95Factor = 2.06271;
 
   /// Typical CME/ICE initial scan-range approximations by root symbol.
   static const Map<String, double> _scanRangeByRoot = {
@@ -146,8 +201,12 @@ class FuturesMarginRiskService {
     'MCL': 0.090,
     'GC': 0.055,
     'MGC': 0.055,
+    '1OZ': 0.055,
     'SI': 0.085,
+    'HG': 0.085,
+    'MHG': 0.085,
     'NG': 0.140,
+    'MNG': 0.140,
     'ZB': 0.035,
     'ZN': 0.020,
     'ZC': 0.060,
@@ -162,17 +221,18 @@ class FuturesMarginRiskService {
   ///
   /// [availableEquity] represents the futures account equity or buying power
   /// buffer available to support maintenance margin. When omitted or non-finite,
-  /// it falls back to `totalOpenPnl` + `totalInitialMargin` if positive, else
-  /// `0.0`.
+  /// `hasAvailableEquity` is `false` and equity-dependent fields default to `0`.
   static FuturesPortfolioMarginRisk calculatePortfolioRisk(
     List<dynamic> rawPositions, {
     double? availableEquity,
     double maintenanceFactor = defaultMaintenanceFactor,
     double? overrideScanRangePercent,
+    DateTime? asOfDate,
   }) {
     final safeMaintFactor = maintenanceFactor.isFinite
         ? maintenanceFactor.clamp(0.5, 1.0)
         : defaultMaintenanceFactor;
+    final resolvedMonth = (asOfDate ?? DateTime.now()).month;
 
     final positionRisks = <FuturesPositionMarginRisk>[];
     final marginByRoot = <String, double>{};
@@ -181,6 +241,8 @@ class FuturesMarginRiskService {
     var totalInitial = 0.0;
     var totalMaint = 0.0;
     var totalScan = 0.0;
+    var totalVar95 = 0.0;
+    var totalCvar95 = 0.0;
     var totalDelta = 0.0;
     var totalGamma = 0.0;
     var totalVega = 0.0;
@@ -192,15 +254,26 @@ class FuturesMarginRiskService {
           raw['contract'] is Map ? raw['contract'] as Map : null;
       final productMap = raw['product'] is Map ? raw['product'] as Map : null;
 
-      final contractId = raw['contractId']?.toString() ??
+      final rawDisplaySymbol = contractMap?['displaySymbol']?.toString() ??
           contractMap?['symbol']?.toString() ??
+          raw['symbol']?.toString() ??
+          raw['contractId']?.toString() ??
           'UNKNOWN';
-      final rootSymbol = (contractMap?['rootSymbol'] ??
+      final contractId =
+          rawDisplaySymbol.split(':').first.replaceFirst('/', '').trim();
+
+      final rawRoot = (contractMap?['rootSymbol'] ??
               productMap?['symbol'] ??
+              productMap?['displaySymbol'] ??
               raw['rootSymbol'] ??
               contractId)
           .toString()
+          .split(':')
+          .first
+          .replaceFirst('/', '')
+          .trim()
           .toUpperCase();
+      final rootSymbol = rawRoot;
 
       final signedQty = _parseDouble(raw['quantity']);
       final multiplier = _parsePositiveDouble(
@@ -210,9 +283,11 @@ class FuturesMarginRiskService {
         fallback: 1.0,
       );
       final markPrice = _parsePositiveDouble(
-        raw['markPrice'] ??
+        raw['lastTradePrice'] ??
+            raw['markPrice'] ??
             raw['currentPrice'] ??
             raw['lastPrice'] ??
+            raw['avgTradePrice'] ??
             raw['averagePrice'],
         fallback: 0.0,
       );
@@ -237,7 +312,7 @@ class FuturesMarginRiskService {
 
       // Outright futures are linear instruments (delta = signedQty * multiplier,
       // gamma/vega/theta = 0 unless supplied by an options-on-futures feed).
-      final delta = raw.containsKey('delta')
+      final delta = raw['delta'] != null
           ? _parseDouble(raw['delta'])
           : signedQty * multiplier;
       final gamma = _parseDouble(raw['gamma']);
@@ -248,6 +323,19 @@ class FuturesMarginRiskService {
       final denomPoints = signedQty.abs() * multiplier;
       final liqPoints = denomPoints > 0 ? posExcess / denomPoints : 0.0;
       final liqPercent = notional > 0 ? (posExcess / notional) * 100.0 : 0.0;
+      final double? estLiqPrice = (markPrice > 0 && signedQty != 0)
+          ? math.max(
+              0.0,
+              signedQty > 0 ? markPrice - liqPoints : markPrice + liqPoints,
+            )
+          : null;
+
+      // 1-day parametric 95% VaR & Expected Shortfall (CVaR) derived from
+      // CME scan-range approximation (3-sigma shock proxy).
+      final sigmaDaily = scanRangePct / 3.0;
+      final posVar95 = _safeFinite(notional * sigmaDaily * _z95);
+      final posCvar95 = _safeFinite(notional * sigmaDaily * _cvar95Factor);
+      final seasonality = buildSeasonalityProfile(rootSymbol, resolvedMonth);
 
       positionRisks.add(
         FuturesPositionMarginRisk(
@@ -262,6 +350,11 @@ class FuturesMarginRiskService {
           scanRisk: _safeFinite(computedScanRisk),
           liquidationDistancePoints: _safeFinite(liqPoints),
           liquidationDistancePercent: _safeFinite(liqPercent),
+          estimatedLiquidationPrice:
+              estLiqPrice != null && estLiqPrice.isFinite ? estLiqPrice : null,
+          valueAtRisk95: posVar95,
+          expectedShortfall95: posCvar95,
+          seasonality: seasonality,
           delta: _safeFinite(delta),
           gamma: _safeFinite(gamma),
           vega: _safeFinite(vega),
@@ -273,6 +366,8 @@ class FuturesMarginRiskService {
       totalInitial += _safeFinite(initialMargin);
       totalMaint += _safeFinite(maintenanceMargin);
       totalScan += _safeFinite(computedScanRisk);
+      totalVar95 += posVar95;
+      totalCvar95 += posCvar95;
       totalDelta += _safeFinite(delta);
       totalGamma += _safeFinite(gamma);
       totalVega += _safeFinite(vega);
@@ -294,6 +389,10 @@ class FuturesMarginRiskService {
     final liqDistancePct = hasEquity && totalNotional > 0 && excessLiquidity > 0
         ? _safeFinite((excessLiquidity / totalNotional) * 100.0)
         : 0.0;
+    final effectiveLeverage =
+        hasEquity && resolvedEquity > 0 && totalNotional > 0
+            ? _safeFinite(totalNotional / resolvedEquity)
+            : 0.0;
 
     final status = hasEquity
         ? _classifyHealth(
@@ -323,6 +422,9 @@ class FuturesMarginRiskService {
       excessLiquidity: excessLiquidity,
       utilizationRatio: utilizationRatio,
       liquidationDistancePercent: liqDistancePct,
+      effectiveLeverage: effectiveLeverage,
+      portfolioVar95: _safeFinite(totalVar95),
+      portfolioExpectedShortfall95: _safeFinite(totalCvar95),
       totalDelta: _safeFinite(totalDelta),
       totalGamma: _safeFinite(totalGamma),
       totalVega: _safeFinite(totalVega),
@@ -388,6 +490,77 @@ class FuturesMarginRiskService {
       case FuturesMarginHealthStatus.healthy:
         return const [];
     }
+  }
+
+  /// Returns a deterministic seasonal bias & volatility tier for [rootSymbol]
+  /// in calendar [month] (1 = January .. 12 = December).
+  static FuturesSeasonalityProfile buildSeasonalityProfile(
+    String rootSymbol,
+    int month,
+  ) {
+    final normalized = rootSymbol.toUpperCase();
+    final safeMonth = month.clamp(1, 12);
+
+    final isEquityIndex = const {
+      'ES',
+      'MES',
+      'NQ',
+      'MNQ',
+      'RTY',
+      'M2K',
+      'YM',
+      'MYM'
+    }.contains(normalized);
+    final isEnergy = const {'CL', 'MCL', 'NG', 'MNG'}.contains(normalized);
+    final isMetals =
+        const {'GC', 'MGC', '1OZ', 'SI', 'HG', 'MHG'}.contains(normalized);
+    final isCrypto = const {'BTC', 'MBT', 'ETH', 'MET'}.contains(normalized);
+
+    FuturesSeasonalityBias bias = FuturesSeasonalityBias.neutral;
+    String volTier = 'Normal';
+    String session = '23h Globex';
+
+    if (isEquityIndex) {
+      session = 'RTH 9:30–16:00 ET';
+      if (const {4, 11, 12}.contains(safeMonth)) {
+        bias = FuturesSeasonalityBias.bullish;
+      } else if (safeMonth == 9) {
+        bias = FuturesSeasonalityBias.bearish;
+        volTier = 'Elevated';
+      } else if (safeMonth == 10 || safeMonth == 3) {
+        volTier = 'Elevated';
+      }
+    } else if (isEnergy) {
+      session = 'NYMEX 9:00–14:30 ET';
+      if ((normalized == 'NG' || normalized == 'MNG') &&
+          const {10, 11, 12, 1}.contains(safeMonth)) {
+        bias = FuturesSeasonalityBias.bullish;
+        volTier = 'Elevated';
+      } else if (const {4, 5, 6, 7}.contains(safeMonth)) {
+        bias = FuturesSeasonalityBias.bullish;
+      } else if (const {9, 10}.contains(safeMonth)) {
+        volTier = 'Elevated';
+      }
+    } else if (isMetals) {
+      session = 'COMEX 8:20–13:30 ET';
+      if (const {1, 2, 8}.contains(safeMonth)) {
+        bias = FuturesSeasonalityBias.bullish;
+      }
+    } else if (isCrypto) {
+      session = '24/7 CME/Spot';
+      volTier = 'Elevated';
+      if (const {10, 11}.contains(safeMonth)) {
+        bias = FuturesSeasonalityBias.bullish;
+      }
+    }
+
+    return FuturesSeasonalityProfile(
+      rootSymbol: normalized,
+      month: safeMonth,
+      bias: bias,
+      volatilityTier: volTier,
+      activeSession: session,
+    );
   }
 
   static double _parseDouble(dynamic value) {

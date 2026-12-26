@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- **Futures SPAN Margin Health, Liquidation Distance, VaR/CVaR & Seasonality Analytics ([docs](docs/futures.md), [#67](https://github.com/CIInc/robinhood-options-mobile/issues/67), [#106](https://github.com/CIInc/robinhood-options-mobile/issues/106), [#111](https://github.com/CIInc/robinhood-options-mobile/issues/111)):** Extended `FuturesMarginRiskService` and `FuturesMarginRiskCard` with effective notional leverage, per-contract estimated liquidation prices (long/short), conservative 1-day 95% parametric VaR & Expected Shortfall (CVaR), and deterministic monthly seasonality/volatility/session profiles. All dollar readouts honor `AccountStore.showBalances` masking, with enriched `Semantics`, `320px`-safe `Wrap` layouts, and expanded tests (`test/futures_margin_risk_test.dart`).
+
 ## [0.72.4] - 2026-12-26
 
 ### Added
