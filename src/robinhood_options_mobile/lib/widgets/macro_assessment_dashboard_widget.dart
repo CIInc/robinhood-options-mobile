@@ -203,6 +203,13 @@ class _MacroAssessmentDashboardWidgetState
                     .titleLarge
                     ?.copyWith(fontWeight: FontWeight.bold),
               ),
+              const SizedBox(height: 2),
+              Text(
+                "Historical regime playbook — compare against live signals above.",
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+              ),
               const SizedBox(height: 12),
               if (assessment.sectorRotation != null) ...[
                 _buildSectorSection(context, assessment.sectorRotation!),
@@ -444,16 +451,7 @@ class _MacroAssessmentDashboardWidgetState
             const Divider(height: 24),
             if (assessment.aiAnalysis != null &&
                 assessment.aiAnalysis!.isNotEmpty) ...[
-              MarkdownBody(
-                data: assessment.aiAnalysis!,
-                styleSheet: MarkdownStyleSheet(
-                  p: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                        height: 1.5,
-                        color: colorScheme.onSurface.withValues(alpha: 0.8),
-                      ),
-                  listBullet: Theme.of(context).textTheme.bodyLarge,
-                ),
-              ),
+              _ExpandableMarkdownAnalysis(markdown: assessment.aiAnalysis!),
               const SizedBox(height: 16),
               const Divider(),
               const SizedBox(height: 16),
@@ -692,29 +690,31 @@ class _MacroAssessmentDashboardWidgetState
   }
 
   Widget _buildSectorSection(BuildContext context, SectorRotation rotation) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(
-          child: _buildSectorCard(
-            context,
-            "FAVORED",
-            rotation.bullish,
-            Colors.green,
-            Icons.keyboard_double_arrow_up_rounded,
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: _buildSectorCard(
+              context,
+              "FAVORED",
+              rotation.bullish,
+              Colors.green,
+              Icons.keyboard_double_arrow_up_rounded,
+            ),
           ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: _buildSectorCard(
-            context,
-            "AVOID",
-            rotation.bearish,
-            Colors.red,
-            Icons.keyboard_double_arrow_down_rounded,
+          const SizedBox(width: 12),
+          Expanded(
+            child: _buildSectorCard(
+              context,
+              "AVOID",
+              rotation.bearish,
+              Colors.red,
+              Icons.keyboard_double_arrow_down_rounded,
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 
@@ -2449,11 +2449,6 @@ class _MacroAssessmentDashboardWidgetState
                   animate: false,
                   defaultRenderer: charts.ArcRendererConfig<String>(
                     arcWidth: 28,
-                    arcRendererDecorators: [
-                      charts.ArcLabelDecorator<String>(
-                        labelPosition: charts.ArcLabelPosition.inside,
-                      )
-                    ],
                   ),
                 ),
               ),
@@ -2954,7 +2949,7 @@ class _MacroAssessmentDashboardWidgetState
       case 'RISK_OFF':
         return "High risk environment. Prioritize capital preservation. Increase cash levels, use tighter stop losses, and consider hedging with puts or inverse ETFs.";
       default:
-        return "Neutral regime. Expect range-bound action. Focus on high-quality setups and income-generating strategies like covered calls or iron condors.";
+        return "Neutral regime. Expect range-bound action. Focus on high-quality setups and defined-risk strategies like iron condors, calendar spreads, or butterflies.";
     }
   }
 
@@ -3677,6 +3672,82 @@ class _PillarIndicatorsSectionState extends State<_PillarIndicatorsSection> {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _ExpandableMarkdownAnalysis extends StatefulWidget {
+  final String markdown;
+
+  const _ExpandableMarkdownAnalysis({required this.markdown});
+
+  @override
+  State<_ExpandableMarkdownAnalysis> createState() =>
+      _ExpandableMarkdownAnalysisState();
+}
+
+class _ExpandableMarkdownAnalysisState
+    extends State<_ExpandableMarkdownAnalysis> {
+  static const double _collapsedMaxHeight = 140.0;
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final bodyStyle = Theme.of(context).textTheme.bodyMedium?.copyWith(
+          height: 1.48,
+          color: colorScheme.onSurface.withValues(alpha: 0.82),
+        );
+    final shouldCollapse = widget.markdown.length > 320;
+
+    final content = MarkdownBody(
+      data: widget.markdown,
+      styleSheet: MarkdownStyleSheet(
+        p: bodyStyle,
+        listBullet: Theme.of(context).textTheme.bodyMedium,
+      ),
+    );
+
+    if (!shouldCollapse) return content;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (_expanded)
+          content
+        else
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: _collapsedMaxHeight),
+            child: ClipRect(
+              child: ShaderMask(
+                shaderCallback: (bounds) => const LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  stops: [0.65, 1.0],
+                  colors: [Colors.white, Colors.transparent],
+                ).createShader(bounds),
+                blendMode: BlendMode.dstIn,
+                child: SingleChildScrollView(
+                  physics: const NeverScrollableScrollPhysics(),
+                  child: content,
+                ),
+              ),
+            ),
+          ),
+        const SizedBox(height: 6),
+        TextButton.icon(
+          style: TextButton.styleFrom(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            visualDensity: VisualDensity.compact,
+          ),
+          onPressed: () => setState(() => _expanded = !_expanded),
+          icon: Icon(
+            _expanded ? Icons.expand_less_rounded : Icons.expand_more_rounded,
+            size: 16,
+          ),
+          label: Text(_expanded ? 'Show less' : 'Read full analysis'),
+        ),
+      ],
     );
   }
 }
