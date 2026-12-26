@@ -3,32 +3,50 @@ import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import 'package:robinhood_options_mobile/model/account_store.dart';
+import 'package:robinhood_options_mobile/model/forex_holding.dart';
 import 'package:robinhood_options_mobile/model/instrument_position.dart';
+import 'package:robinhood_options_mobile/model/live_activity_models.dart';
+import 'package:robinhood_options_mobile/model/option_aggregate_position.dart';
 import 'package:robinhood_options_mobile/model/quote_store.dart';
 import 'package:robinhood_options_mobile/widgets/analytics_style_card.dart';
 import 'package:robinhood_options_mobile/widgets/animated_price_text.dart';
+
+/// Asset class represented by a [PortfolioMover] row.
+enum PortfolioMoverAssetType { stock, option, future, crypto, forex }
 
 /// A single ranked holding shown in the winners/losers columns.
 class PortfolioMover {
   final String symbol;
   final double gainLoss;
   final double gainLossPercent;
+  final PortfolioMoverAssetType assetType;
   final InstrumentPosition? position;
+  final OptionAggregatePosition? optionPosition;
+  final Map<String, dynamic>? futurePosition;
+  final ForexHolding? forexHolding;
 
   const PortfolioMover({
     required this.symbol,
     required this.gainLoss,
     required this.gainLossPercent,
+    this.assetType = PortfolioMoverAssetType.stock,
     this.position,
+    this.optionPosition,
+    this.futurePosition,
+    this.forexHolding,
   });
 }
 
 /// Today's largest contributors and detractors, side by side.
 ///
-/// Shows top winners and losers and supports expanding inline to reveal up to
+/// Shows top winners and losers across stocks/ETFs, options, futures, and
+/// crypto/forex and supports expanding inline to reveal up to
 /// [expandedRowCount] holdings without leaving the page.
 class PortfolioMoversWidget extends StatefulWidget {
   final List<InstrumentPosition> positions;
+  final List<OptionAggregatePosition> optionPositions;
+  final List<dynamic> futuresPositions;
+  final List<ForexHolding> forexHoldings;
   final VoidCallback? onTap;
   final void Function(PortfolioMover mover)? onMoverTap;
   final int rowCount;
@@ -39,6 +57,9 @@ class PortfolioMoversWidget extends StatefulWidget {
   const PortfolioMoversWidget({
     super.key,
     required this.positions,
+    this.optionPositions = const [],
+    this.futuresPositions = const [],
+    this.forexHoldings = const [],
     this.onTap,
     this.onMoverTap,
     this.rowCount = 3,
@@ -68,7 +89,13 @@ class _PortfolioMoversWidgetState extends State<PortfolioMoversWidget> {
     } on ProviderNotFoundException {
       quoteStore = null;
     }
-    final ranked = _rank(widget.positions, quoteStore);
+    final ranked = _rank(
+      widget.positions,
+      widget.optionPositions,
+      widget.futuresPositions,
+      widget.forexHoldings,
+      quoteStore,
+    );
     if (ranked.isEmpty) return const SizedBox.shrink();
 
     final allWinners = ranked.where((mover) => mover.gainLoss > 0).toList();
@@ -181,10 +208,16 @@ class _PortfolioMoversWidgetState extends State<PortfolioMoversWidget> {
     );
   }
 
-  /// Ranks positions by today's dollar gain, descending, using the latest
-  /// streaming [QuoteStore] quote when available.
+  /// Ranks stock/ETF, option, futures, and crypto/forex positions by today's
+  /// signed dollar P&L, descending, using the latest streaming [QuoteStore]
+  /// quote for equities when available.
   List<PortfolioMover> _rank(
-      List<InstrumentPosition> positions, QuoteStore? quoteStore) {
+    List<InstrumentPosition> positions,
+    List<OptionAggregatePosition> optionPositions,
+    List<dynamic> futuresPositions,
+    List<ForexHolding> forexHoldings,
+    QuoteStore? quoteStore,
+  ) {
     final movers = <PortfolioMover>[];
     for (final position in positions) {
       final symbol = position.instrumentObj?.symbol;
@@ -200,8 +233,6 @@ class _PortfolioMoversWidgetState extends State<PortfolioMoversWidget> {
       if (prevClose == null || price == null || qty == null || qty == 0) {
         continue;
       }
-      final marketValue = price * qty;
-      if (marketValue <= 0) continue;
       final gainLoss = (price - prevClose) * qty;
       final previousMarketValue = (prevClose * qty).abs();
       final gainLossPercent =
@@ -210,9 +241,111 @@ class _PortfolioMoversWidgetState extends State<PortfolioMoversWidget> {
         symbol: symbol,
         gainLoss: gainLoss,
         gainLossPercent: gainLossPercent,
+        assetType: PortfolioMoverAssetType.stock,
         position: position,
       ));
     }
+
+    for (final option in optionPositions) {
+      final marketData = option.optionInstrument?.optionMarketData;
+      final qty = option.quantity;
+      if (marketData == null || qty == null || qty == 0) continue;
+      final rawChangeToday = option.changeToday;
+      final rawChangePct = marketData.previousClosePrice != null &&
+              marketData.previousClosePrice! > 0
+          ? option.changePercentToday
+          : 0.0;
+      final isShort = option.direction.toLowerCase() == 'credit' ||
+          option.direction.toLowerCase() == 'short';
+      final gainLoss = isShort ? -rawChangeToday : rawChangeToday;
+      final gainLossPercent = isShort ? -rawChangePct : rawChangePct;
+      if (gainLoss == 0 || !gainLoss.isFinite) continue;
+      movers.add(PortfolioMover(
+        symbol: option.symbol,
+        gainLoss: gainLoss,
+        gainLossPercent: gainLossPercent.isFinite ? gainLossPercent : 0.0,
+        assetType: PortfolioMoverAssetType.option,
+        optionPosition: option,
+      ));
+    }
+
+    for (final raw in futuresPositions) {
+      if (raw is! Map) continue;
+      final pos = Map<String, dynamic>.from(raw);
+      final qty = double.tryParse(pos['quantity']?.toString() ?? '') ?? 0.0;
+      if (qty == 0) continue;
+      final prevClose =
+          double.tryParse(pos['previousClosePrice']?.toString() ?? '');
+      final lastPrice = double.tryParse(pos['lastTradePrice']?.toString() ??
+              pos['lastPrice']?.toString() ??
+              '') ??
+          0.0;
+      final contract = pos['contract'];
+      final product = pos['product'];
+      final multiplier = double.tryParse(
+            (pos['multiplier'] ??
+                        (contract is Map ? contract['multiplier'] : null) ??
+                        (product is Map ? product['multiplier'] : null))
+                    ?.toString() ??
+                '',
+          ) ??
+          1.0;
+      final dayPnl = double.tryParse(pos['dayPnlCalc']?.toString() ?? '') ??
+          (prevClose != null && lastPrice > 0
+              ? (lastPrice - prevClose) * qty * multiplier
+              : 0.0);
+      if (dayPnl == 0 || !dayPnl.isFinite) continue;
+      final rawNotional =
+          (double.tryParse(pos['notionalValue']?.toString() ?? '') ?? 0.0)
+              .abs();
+      final previousNotional = prevClose != null && multiplier > 1.0
+          ? (prevClose * qty * multiplier).abs()
+          : (rawNotional > 0
+              ? rawNotional
+              : (prevClose != null
+                  ? (prevClose * qty * multiplier).abs()
+                  : 0.0));
+      final gainLossPercent = previousNotional > 0
+          ? dayPnl / previousNotional
+          : (prevClose != null && prevClose > 0 && lastPrice > 0
+              ? (lastPrice - prevClose) / prevClose * (qty < 0 ? -1 : 1)
+              : 0.0);
+      final symbol = OptionLiveActivitySession.futuresDisplaySymbol(pos);
+      movers.add(PortfolioMover(
+        symbol: symbol,
+        gainLoss: dayPnl,
+        gainLossPercent: gainLossPercent.isFinite ? gainLossPercent : 0.0,
+        assetType: PortfolioMoverAssetType.future,
+        futurePosition: pos,
+      ));
+    }
+
+    for (final holding in forexHoldings) {
+      final quote = holding.quoteObj;
+      final qty = holding.quantity;
+      final markPrice = quote?.markPrice;
+      final openPrice = quote?.openPrice;
+      if (qty == null ||
+          qty == 0 ||
+          markPrice == null ||
+          openPrice == null ||
+          openPrice <= 0) {
+        continue;
+      }
+      final gainLoss = (markPrice - openPrice) * qty;
+      final gainLossPercent = (markPrice - openPrice) / openPrice;
+      if (gainLoss == 0 || !gainLoss.isFinite) continue;
+      movers.add(PortfolioMover(
+        symbol: holding.currencyCode,
+        gainLoss: gainLoss,
+        gainLossPercent: gainLossPercent.isFinite ? gainLossPercent : 0.0,
+        assetType: holding.isFiatForex
+            ? PortfolioMoverAssetType.forex
+            : PortfolioMoverAssetType.crypto,
+        forexHolding: holding,
+      ));
+    }
+
     movers.sort((a, b) => b.gainLoss.compareTo(a.gainLoss));
     return movers;
   }
@@ -260,8 +393,23 @@ class _PortfolioMoversWidgetState extends State<PortfolioMoversWidget> {
             : currency.format(displayGainLoss))
         : 'hidden balance';
     final percentText = percent.format(displayGainLossPercent.abs());
-    final semanticLabel =
-        '${mover.symbol}, $direction $amountText, $percentText today';
+    final assetLabel = switch (mover.assetType) {
+      PortfolioMoverAssetType.option => 'option',
+      PortfolioMoverAssetType.future => 'future',
+      PortfolioMoverAssetType.crypto => 'crypto',
+      PortfolioMoverAssetType.forex => 'forex',
+      PortfolioMoverAssetType.stock => '',
+    };
+    final badgeText = switch (mover.assetType) {
+      PortfolioMoverAssetType.option => 'OPT',
+      PortfolioMoverAssetType.future => 'FUT',
+      PortfolioMoverAssetType.crypto => 'CRYPTO',
+      PortfolioMoverAssetType.forex => 'FX',
+      PortfolioMoverAssetType.stock => null,
+    };
+    final semanticLabel = assetLabel.isEmpty
+        ? '${mover.symbol}, $direction $amountText, $percentText today'
+        : '${mover.symbol} $assetLabel, $direction $amountText, $percentText today';
 
     final rowContent = Semantics(
       container: true,
@@ -274,14 +422,41 @@ class _PortfolioMoversWidgetState extends State<PortfolioMoversWidget> {
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 4.0),
         child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(
-              child: Text(
-                mover.symbol,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.titleSmall
-                    ?.copyWith(fontWeight: FontWeight.bold),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    mover.symbol,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleSmall
+                        ?.copyWith(fontWeight: FontWeight.bold),
+                  ),
+                  if (badgeText != null) ...[
+                    const SizedBox(height: 2),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 4,
+                        vertical: 1,
+                      ),
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.surfaceContainerHighest,
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      child: Text(
+                        badgeText,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          fontSize: 9,
+                          fontWeight: FontWeight.w600,
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
               ),
             ),
             const SizedBox(width: 4),

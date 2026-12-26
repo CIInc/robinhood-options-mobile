@@ -73,7 +73,9 @@ import 'package:robinhood_options_mobile/widgets/disclaimer_widget.dart';
 import 'package:robinhood_options_mobile/widgets/forex_positions_widget.dart';
 import 'package:robinhood_options_mobile/widgets/futures_positions_widget.dart';
 import 'package:robinhood_options_mobile/widgets/instrument_positions_widget.dart';
+import 'package:robinhood_options_mobile/widgets/forex_instrument_widget.dart';
 import 'package:robinhood_options_mobile/widgets/future_instrument_widget.dart';
+import 'package:robinhood_options_mobile/widgets/option_instrument_widget.dart';
 import 'package:robinhood_options_mobile/widgets/instrument_widget.dart';
 import 'package:robinhood_options_mobile/widgets/option_positions_widget.dart';
 import 'package:robinhood_options_mobile/widgets/more_menu_widget.dart';
@@ -2483,18 +2485,31 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
             child: Padding(
               padding:
                   const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
-              child: Consumer<InstrumentPositionStore>(
-                builder: (context, stockStore, child) {
+              child: Consumer4<InstrumentPositionStore, OptionPositionStore,
+                  FuturesPositionStore, ForexHoldingStore>(
+                builder: (context, stockStore, optionStore, futuresStore,
+                    forexStore, child) {
                   final selectedAccount =
                       Provider.of<AccountStore>(context).selectedAccount;
+                  final activeAccount =
+                      isAggregateMode ? null : selectedAccount;
                   return PortfolioMoversWidget(
                     positions: stockStore.items
-                        .where((position) => _matchesAccount(position.account,
-                            isAggregateMode ? null : selectedAccount))
+                        .where((position) =>
+                            _matchesAccount(position.account, activeAccount))
                         .toList(),
+                    optionPositions: optionStore.items
+                        .where((position) =>
+                            _matchesAccount(position.account, activeAccount))
+                        .toList(),
+                    futuresPositions: futuresStore.items.toList(),
+                    forexHoldings: forexStore.items.toList(),
                     onMoverTap: (mover) {
-                      if (widget.brokerageUser != null &&
-                          widget.service != null &&
+                      if (widget.brokerageUser == null ||
+                          widget.service == null) {
+                        return;
+                      }
+                      if (mover.assetType == PortfolioMoverAssetType.stock &&
                           mover.position?.instrumentObj != null) {
                         Navigator.push(
                           context,
@@ -2510,6 +2525,63 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
                               userDocRef: widget.userDoc,
                               heroTag:
                                   'logo_${mover.position!.instrumentObj!.symbol}${mover.position!.instrumentObj!.id}',
+                            ),
+                          ),
+                        );
+                      } else if (mover.assetType ==
+                              PortfolioMoverAssetType.option &&
+                          mover.optionPosition?.optionInstrument != null) {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) => OptionInstrumentWidget(
+                              widget.brokerageUser!,
+                              widget.service!,
+                              mover.optionPosition!.optionInstrument!,
+                              optionPosition: mover.optionPosition,
+                              analytics: widget.analytics,
+                              observer: widget.observer,
+                              generativeService: widget.generativeService,
+                              user: widget.user,
+                              userDocRef: widget.userDoc,
+                            ),
+                          ),
+                        );
+                      } else if (mover.assetType ==
+                              PortfolioMoverAssetType.future &&
+                          mover.futurePosition != null) {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) => FutureInstrumentWidget(
+                              brokerageUser: widget.brokerageUser!,
+                              service: widget.service!,
+                              position: mover.futurePosition!,
+                              analytics: widget.analytics,
+                              observer: widget.observer,
+                              generativeService: widget.generativeService,
+                              user: widget.user,
+                              userDocRef: widget.userDoc,
+                            ),
+                          ),
+                        );
+                      } else if ((mover.assetType ==
+                                  PortfolioMoverAssetType.crypto ||
+                              mover.assetType ==
+                                  PortfolioMoverAssetType.forex) &&
+                          mover.forexHolding != null) {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) => ForexInstrumentWidget(
+                              widget.brokerageUser!,
+                              widget.service!,
+                              mover.forexHolding!,
+                              analytics: widget.analytics,
+                              observer: widget.observer,
+                              generativeService: widget.generativeService,
+                              user: widget.user,
+                              userDocRef: widget.userDoc,
                             ),
                           ),
                         );

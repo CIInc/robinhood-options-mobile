@@ -1,6 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
+import 'package:robinhood_options_mobile/model/forex_holding_store.dart';
+import 'package:robinhood_options_mobile/model/futures_position_store.dart';
 import 'package:robinhood_options_mobile/model/instrument_position_store.dart';
+import 'package:robinhood_options_mobile/model/option_position_store.dart';
 import 'package:robinhood_options_mobile/widgets/analytics_style_card.dart';
 import 'package:robinhood_options_mobile/widgets/home/allocation_widget.dart';
 import 'package:robinhood_options_mobile/widgets/portfolio/portfolio_movers_widget.dart';
@@ -27,11 +30,19 @@ class PositionsSectionPage extends StatelessWidget {
       title: 'Positions',
       subtitle: 'Allocation, sectors & concentration',
       cards: [
-        Consumer<InstrumentPositionStore>(
-          builder: (context, store, child) => PortfolioMoversWidget(
-            positions: store.items
+        Consumer4<InstrumentPositionStore, OptionPositionStore,
+            FuturesPositionStore, ForexHoldingStore>(
+          builder: (context, stockStore, optionStore, futuresStore, forexStore,
+                  child) =>
+              PortfolioMoversWidget(
+            positions: stockStore.items
                 .where((position) => _matchesAccount(position.account))
                 .toList(),
+            optionPositions: optionStore.items
+                .where((position) => _matchesAccount(position.account))
+                .toList(),
+            futuresPositions: futuresStore.items.toList(),
+            forexHoldings: forexStore.items.toList(),
             rowCount: 5,
           ),
         ),
