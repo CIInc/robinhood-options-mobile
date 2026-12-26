@@ -1,8 +1,12 @@
 import 'dart:math';
 import 'package:material_ui/material_ui.dart';
+import '../enums.dart';
+import '../model/brokerage_user.dart';
 import '../model/gamma_exposure_model.dart';
 import '../services/gamma_exposure_repository.dart';
 import '../services/generative_service.dart';
+import '../services/ibrokerage_service.dart';
+import '../services/local_gex_service.dart';
 import '../services/yahoo_service.dart';
 import 'indicator_documentation_widget.dart';
 import 'zero_dte_gex_radar_widget.dart';
@@ -17,6 +21,8 @@ class GammaExposureWidget extends StatefulWidget {
   final double? spotPrice;
   final GenerativeService? generativeService;
   final ValueChanged<GammaExposureData>? onDataLoaded;
+  final IBrokerageService? service;
+  final BrokerageUser? brokerageUser;
 
   const GammaExposureWidget({
     super.key,
@@ -24,6 +30,8 @@ class GammaExposureWidget extends StatefulWidget {
     this.spotPrice,
     this.generativeService,
     this.onDataLoaded,
+    this.service,
+    this.brokerageUser,
   });
 
   @override
@@ -466,6 +474,33 @@ class _GammaExposureWidgetState extends State<GammaExposureWidget> {
         });
         widget.onDataLoaded?.call(fsCached);
         if (!fsCached.isStaleAt(DateTime.now())) return;
+      }
+    }
+
+    if (forceRefresh &&
+        widget.service != null &&
+        widget.brokerageUser != null &&
+        widget.brokerageUser!.source != BrokerageSource.demo &&
+        widget.brokerageUser!.source != BrokerageSource.paper) {
+      try {
+        final local = await LocalGexService.fetchFromBrokerage(
+          service: widget.service!,
+          user: widget.brokerageUser!,
+          symbol: widget.symbol,
+        );
+        if (local != null && mounted) {
+          LocalGexService.contributeToCache(local);
+          setState(() {
+            _data = local;
+            _error = null;
+            _isClientFallback = false;
+            _loading = false;
+          });
+          widget.onDataLoaded?.call(local);
+          return;
+        }
+      } catch (e) {
+        debugPrint('LocalGexService refresh failed for ${widget.symbol}: $e');
       }
     }
 
@@ -2615,6 +2650,8 @@ class GammaExposurePage extends StatefulWidget {
   final double? spotPrice;
   final GenerativeService? generativeService;
   final bool initialShowZeroDteRadar;
+  final IBrokerageService? service;
+  final BrokerageUser? brokerageUser;
 
   const GammaExposurePage({
     super.key,
@@ -2622,6 +2659,8 @@ class GammaExposurePage extends StatefulWidget {
     this.spotPrice,
     this.generativeService,
     this.initialShowZeroDteRadar = false,
+    this.service,
+    this.brokerageUser,
   });
 
   @override
@@ -2723,6 +2762,8 @@ class _GammaExposurePageState extends State<GammaExposurePage> {
                   spotPrice: widget.spotPrice,
                   generativeService: widget.generativeService,
                   onDataLoaded: _onGexDataLoaded,
+                  service: widget.service,
+                  brokerageUser: widget.brokerageUser,
                 ),
               ),
             if (_visitedSegments.contains(1))

@@ -225,7 +225,7 @@ class _PortfolioGexDashboardWidgetState
           _portfolioGexData = current;
         });
         if (usedLocalBrokerage) {
-          _contributeLocalGexToCache(resolved);
+          LocalGexService.contributeToCache(resolved);
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text('Loaded $upper GEX from brokerage option chain.'),
@@ -247,32 +247,6 @@ class _PortfolioGexDashboardWidgetState
       if (mounted) {
         setState(() => _loadingSymbols.remove(upper));
       }
-    }
-  }
-
-  Future<void> _contributeLocalGexToCache(GammaExposureData data) async {
-    if (FirebaseAuth.instance.currentUser == null || data.gexByStrike.isEmpty) {
-      return;
-    }
-    try {
-      final callable = FirebaseFunctions.instance
-          .httpsCallable('contributeGammaExposureCache');
-      await callable.call<Map<String, dynamic>>({
-        'symbol': data.symbol,
-        'spotPrice': data.spotPrice,
-        'gexByStrike': data.gexByStrike
-            .take(500)
-            .map((s) => {
-                  'strike': s.strike,
-                  'callGamma': s.callGamma,
-                  'putGamma': s.putGamma,
-                  'callOI': s.callOI,
-                  'putOI': s.putOI,
-                })
-            .toList(),
-      });
-    } catch (e) {
-      debugPrint('contributeGammaExposureCache skipped for ${data.symbol}: $e');
     }
   }
 
@@ -388,6 +362,8 @@ class _PortfolioGexDashboardWidgetState
         builder: (context) => GammaExposurePage(
           symbol: symbol,
           generativeService: widget.generativeService,
+          service: widget.service,
+          brokerageUser: widget.brokerageUser,
         ),
       ),
     );

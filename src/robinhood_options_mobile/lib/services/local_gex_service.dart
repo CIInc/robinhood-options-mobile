@@ -1,3 +1,5 @@
+import 'package:cloud_functions/cloud_functions.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:intl/intl.dart';
 import 'package:robinhood_options_mobile/model/brokerage_user.dart';
@@ -88,6 +90,34 @@ class LocalGexService {
       'contracts=${contracts.length}, computed=${result != null}',
     );
     return result;
+  }
+
+  /// Sends sanitized strike-level GEX numbers (zero user/account fields) to
+  /// `contributeGammaExposureCache` so other users benefit from fresh data.
+  static Future<void> contributeToCache(GammaExposureData data) async {
+    if (FirebaseAuth.instance.currentUser == null || data.gexByStrike.isEmpty) {
+      return;
+    }
+    try {
+      final callable = FirebaseFunctions.instance
+          .httpsCallable('contributeGammaExposureCache');
+      await callable.call<Map<String, dynamic>>({
+        'symbol': data.symbol,
+        'spotPrice': data.spotPrice,
+        'gexByStrike': data.gexByStrike
+            .take(500)
+            .map((s) => {
+                  'strike': s.strike,
+                  'callGamma': s.callGamma,
+                  'putGamma': s.putGamma,
+                  'callOI': s.callOI,
+                  'putOI': s.putOI,
+                })
+            .toList(),
+      });
+    } catch (e) {
+      debugPrint('contributeGammaExposureCache skipped for ${data.symbol}: $e');
+    }
   }
 
   /// Pure deterministic strike-by-strike GEX calculation from option contracts
