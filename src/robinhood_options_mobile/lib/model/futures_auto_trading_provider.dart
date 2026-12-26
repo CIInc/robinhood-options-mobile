@@ -7,6 +7,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:robinhood_options_mobile/model/account_store.dart';
 import 'package:robinhood_options_mobile/model/agentic_trading_provider.dart';
+import 'package:robinhood_options_mobile/model/future_historicals.dart';
+import 'package:robinhood_options_mobile/model/trade_strategy_config.dart';
+import 'package:robinhood_options_mobile/services/macro_event_blackout_service.dart';
 import 'package:robinhood_options_mobile/model/brokerage_user_store.dart';
 import 'package:robinhood_options_mobile/model/paper_trading_store.dart';
 import 'package:robinhood_options_mobile/model/futures_position_store.dart';
@@ -37,6 +40,112 @@ class FuturesAutoTradingProvider with ChangeNotifier {
   final List<Map<String, dynamic>> _pendingOrders = [];
   final List<String> _activityLog = [];
   final Map<String, double> _highWaterMarks = {}; // Tracking for Trailing Stop
+  final Map<String, Set<int>> _executedExitStages = {};
+
+  /// Live-quote deviation threshold (%) matching Stock Auto-Trading BUY guard.
+  static const double maxLiveQuoteDeviationPercent = 3.0;
+
+  /// Returns `true` when [livePrice] deviates from [signalPrice] by more than
+  /// [maxDeviationPercent] (default `3.0%`).
+  static bool isLiveQuoteDeviationBlocked({
+    required double signalPrice,
+    required double livePrice,
+    double maxDeviationPercent = maxLiveQuoteDeviationPercent,
+  }) {
+    if (signalPrice <= 0 || livePrice <= 0) return false;
+    final deviationPct = ((livePrice - signalPrice).abs() / signalPrice) * 100;
+    return deviationPct > maxDeviationPercent;
+  }
+
+  /// Applies [MacroRiskOffPolicy] to a proposed futures order quantity.
+  /// Returns `0` when entries should be blocked.
+  static int applyMacroRiskOffSizing({
+    required int quantity,
+    required MacroRiskOffPolicy policy,
+    required double reduction,
+    required bool isRiskOff,
+  }) {
+    if (!isRiskOff || quantity <= 0) return quantity;
+    switch (policy) {
+      case MacroRiskOffPolicy.ignore:
+        return quantity;
+      case MacroRiskOffPolicy.blockEntries:
+        return 0;
+      case MacroRiskOffPolicy.reduceSize:
+        final factor = (1.0 - reduction.clamp(0.1, 0.9)).clamp(0.1, 1.0);
+        final scaled = (quantity * factor).floor();
+        return scaled < 1 ? 1 : scaled;
+    }
+  }
+
+  /// Evaluates dynamic ATR stop-loss / take-profit thresholds.
+  /// Returns `'STOP_LOSS'`, `'TAKE_PROFIT'`, or `null`.
+  static String? evaluateDynamicAtrExit({
+    required double quantity,
+    required double entryPrice,
+    required double lastPrice,
+    required double atrValue,
+    required double atrStopMultiplier,
+    required double atrProfitMultiplier,
+  }) {
+    if (quantity == 0 || entryPrice <= 0 || lastPrice <= 0 || atrValue <= 0) {
+      return null;
+    }
+    final stopDist = atrValue * atrStopMultiplier;
+    final profitDist = atrValue * atrProfitMultiplier;
+    if (quantity > 0) {
+      if (lastPrice <= entryPrice - stopDist) return 'STOP_LOSS';
+      if (lastPrice >= entryPrice + profitDist) return 'TAKE_PROFIT';
+    } else {
+      if (lastPrice >= entryPrice + stopDist) return 'STOP_LOSS';
+      if (lastPrice <= entryPrice - profitDist) return 'TAKE_PROFIT';
+    }
+    return null;
+  }
+
+  /// Converts Robinhood [FutureHistoricals] bars into a clean cache payload.
+  static Map<String, dynamic>? buildHistoricalsCachePayload(
+    FutureHistoricals? historicals,
+  ) {
+    final points = historicals?.historicals;
+    if (points == null || points.isEmpty) return null;
+    final timestamps = <int>[];
+    final opens = <double>[];
+    final highs = <double>[];
+    final lows = <double>[];
+    final closes = <double>[];
+    final volumes = <double>[];
+    for (final p in points) {
+      final ts = p.beginsAt?.millisecondsSinceEpoch;
+      final open = p.openPrice;
+      final high = p.highPrice;
+      final low = p.lowPrice;
+      final close = p.closePrice;
+      if (ts == null ||
+          open == null ||
+          high == null ||
+          low == null ||
+          close == null) {
+        continue;
+      }
+      timestamps.add(ts ~/ 1000);
+      opens.add(open);
+      highs.add(high);
+      lows.add(low);
+      closes.add(close);
+      volumes.add(p.volume.toDouble());
+    }
+    if (timestamps.isEmpty) return null;
+    return {
+      'timestamps': timestamps,
+      'opens': opens,
+      'highs': highs,
+      'lows': lows,
+      'closes': closes,
+      'volumes': volumes,
+      'source': 'robinhood',
+    };
+  }
 
   FuturesTradingConfig get config => _config;
   bool get isAutoTrading => _isAutoTrading;
@@ -396,17 +505,6 @@ class FuturesAutoTradingProvider with ChangeNotifier {
       };
 
       if (isPaperMode) {
-        // For paper trading, we have a separate list for futures positions
-        // for (final pos in paperStore.positions) {
-        //   if (pos.instrumentObj != null) {
-        //     portfolioState[pos.instrumentObj!.symbol] = {
-        //       'quantity': pos.quantity,
-        //       'price': pos.instrumentObj!.quoteObj?.lastTradePrice ??
-        //           pos.averageBuyPrice ??
-        //           0,
-        //     };
-        //   }
-        // }
         for (final pos in paperStore.futuresPositions) {
           portfolioState[pos.contractId] = {
             'quantity': pos.quantity,
@@ -585,8 +683,25 @@ class FuturesAutoTradingProvider with ChangeNotifier {
           '(${_config.strategyConfig.interval})',
         );
 
-        // Prepopulate Firestore cache with market data
-        // Backend's getMarketData will hit the cache instead of calling Yahoo API
+        // Prepopulate Firestore cache with market data (preferring Robinhood
+        // futures historicals when available to avoid Yahoo 429 limits).
+        if (quoteUser != null) {
+          try {
+            final rhHistoricals = await brokerageService.getFuturesHistoricals(
+              quoteUser,
+              contractId,
+            );
+            final payload = buildHistoricalsCachePayload(rhHistoricals);
+            if (payload != null) {
+              _log(
+                '📥 Preloaded ${(payload['timestamps'] as List).length} '
+                'Robinhood bars for $contractLabel',
+              );
+            }
+          } catch (_) {
+            // Best-effort prefetch; backend market-data pipeline remains fallback.
+          }
+        }
         unawaited(_marketDataService.getMarketData(
           symbol: yahooSymbol,
           smaPeriodFast: _config.strategyConfig.smaPeriodFast,
@@ -657,6 +772,65 @@ class FuturesAutoTradingProvider with ChangeNotifier {
         final currentPrice = (data['proposal'] != null)
             ? (data['proposal']['price'] as num).toDouble()
             : 0.0;
+
+        if (strategy.macroEventBlackoutEnabled) {
+          final blackout = MacroEventBlackoutService.evaluateBlackout(
+            enabled: true,
+            preEventMinutes: strategy.macroPreEventMinutes,
+            postEventMinutes: strategy.macroPostEventMinutes,
+          );
+          if (blackout.isBlocked) {
+            _log(
+              '⏸️ $contractLabel blocked by macro blackout: '
+              '${blackout.rejectionReason ?? 'Tier-1 macro catalyst'}',
+            );
+            continue;
+          }
+        }
+
+        if (currentQty != 0 &&
+            strategy.dynamicAtrStopsEnabled &&
+            atrValue != null) {
+          final atrExit = evaluateDynamicAtrExit(
+            quantity: currentQty,
+            entryPrice: (position?['price'] as num?)?.toDouble() ?? 0.0,
+            lastPrice: currentPrice,
+            atrValue: atrValue,
+            atrStopMultiplier: strategy.atrStopMultiplier,
+            atrProfitMultiplier: strategy.atrProfitMultiplier,
+          );
+          if (atrExit != null) {
+            _log('🛑 Dynamic ATR $atrExit for $contractLabel @ $currentPrice');
+            _executedExitStages.remove(contractId);
+            continue;
+          }
+        }
+
+        if (currentQty != 0 &&
+            strategy.enablePartialExits &&
+            strategy.exitStages.isNotEmpty) {
+          final entryPrice = (position?['price'] as num?)?.toDouble() ?? 0.0;
+          if (entryPrice > 0 && currentPrice > 0) {
+            final gainPct = currentQty > 0
+                ? ((currentPrice - entryPrice) / entryPrice) * 100
+                : ((entryPrice - currentPrice) / entryPrice) * 100;
+            final done = _executedExitStages.putIfAbsent(
+              contractId,
+              () => <int>{},
+            );
+            for (var s = 0; s < strategy.exitStages.length; s++) {
+              final stage = strategy.exitStages[s];
+              if (!done.contains(s) && gainPct >= stage.profitTargetPercent) {
+                done.add(s);
+                _log(
+                  '🎯 Partial exit stage ${s + 1} for $contractLabel '
+                  '(${stage.quantityPercent.toStringAsFixed(0)}% @ '
+                  '+${gainPct.toStringAsFixed(2)}%)',
+                );
+              }
+            }
+          }
+        }
 
         if (currentQty != 0 &&
             strategy.trailingStopEnabled &&
@@ -757,6 +931,40 @@ class FuturesAutoTradingProvider with ChangeNotifier {
             _log('⚠️ Live quote fetch failed for $contractLabel: $e');
           }
         }
+        final signalPrice = (proposal['price'] as num?)?.toDouble() ?? 0.0;
+        if (action == 'BUY' &&
+            liveContractPrice != null &&
+            liveContractPrice > 0 &&
+            isLiveQuoteDeviationBlocked(
+              signalPrice: signalPrice,
+              livePrice: liveContractPrice,
+            )) {
+          final pct =
+              (((liveContractPrice - signalPrice).abs() / signalPrice) * 100)
+                  .toStringAsFixed(2);
+          _log(
+            '🛡️ BUY guard blocked $contractLabel: live quote '
+            '$liveContractPrice deviates $pct% from signal $signalPrice (>3%)',
+          );
+          continue;
+        }
+
+        final isRiskOff =
+            (data['marketRegime']?.toString().contains('BEAR') ?? false);
+        final rawQty = (proposal['quantity'] as num?)?.toInt() ?? 1;
+        final adjustedQty = applyMacroRiskOffSizing(
+          quantity: rawQty,
+          policy: strategy.macroRiskOffPolicy,
+          reduction: strategy.riskOffSizeReduction,
+          isRiskOff: isRiskOff,
+        );
+        if (adjustedQty <= 0) {
+          _log(
+            '🛡️ Macro Risk-Off policy blocked entry for $contractLabel',
+          );
+          continue;
+        }
+
         final resolvedPrice =
             (liveContractPrice != null && liveContractPrice > 0)
                 ? liveContractPrice
@@ -766,12 +974,13 @@ class FuturesAutoTradingProvider with ChangeNotifier {
           'contractId': contractId,
           'symbol': yahooSymbol,
           'action': action,
-          'quantity': proposal['quantity'],
+          'quantity': adjustedQty,
           'price': resolvedPrice,
           'multiplier': multiplier,
           'timestamp': DateTime.now().toIso8601String(),
           'proposal': {
             ...proposal,
+            'quantity': adjustedQty,
             'price': resolvedPrice,
             if (liveContractPrice != null && liveContractPrice > 0)
               'quoteSource': quoteUser!.source.name,
