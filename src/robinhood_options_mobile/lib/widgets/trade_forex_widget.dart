@@ -66,9 +66,13 @@ class _TradeForexWidgetState extends State<TradeForexWidget> {
     _updateEstimates();
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final user = FirebaseAuth.instance.currentUser;
-      if (user != null) {
-        context.read<OrderTemplateStore>().loadTemplates(user.uid);
+      try {
+        final user = FirebaseAuth.instance.currentUser;
+        if (user != null) {
+          context.read<OrderTemplateStore>().loadTemplates(user.uid);
+        }
+      } catch (_) {
+        // Ignore when Firebase isn't initialized in isolated widget tests.
       }
     });
   }
@@ -140,18 +144,23 @@ class _TradeForexWidgetState extends State<TradeForexWidget> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             // Balance Info
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              spacing: 12,
+              runSpacing: 4,
               children: [
                 Consumer<AccountStore>(
                   builder: (context, accountStore, child) {
                     final buyingPower = accountStore.items.isNotEmpty
                         ? accountStore.items.first.buyingPower
                         : null;
+                    final bpText = accountStore.showBalances
+                        ? (buyingPower != null
+                            ? formatCurrency.format(buyingPower)
+                            : '')
+                        : r'$••••••';
                     return Text(
-                      buyingPower != null
-                          ? "Buying Power: ${formatCurrency.format(buyingPower)}"
-                          : "",
+                      buyingPower != null ? "Buying Power: $bpText" : "",
                       style: theme.textTheme.bodySmall,
                     );
                   },
@@ -208,6 +217,7 @@ class _TradeForexWidgetState extends State<TradeForexWidget> {
 
             // Order Type
             DropdownButtonFormField<String>(
+              key: ValueKey('orderType_$orderType'),
               initialValue: orderType,
               decoration: const InputDecoration(
                 labelText: "Order Type",
@@ -399,6 +409,7 @@ class _TradeForexWidgetState extends State<TradeForexWidget> {
 
             // Time in Force
             DropdownButtonFormField<String>(
+              key: ValueKey('tif_$timeInForce'),
               initialValue: timeInForce,
               decoration: const InputDecoration(
                 labelText: "Time in Force",
@@ -459,7 +470,10 @@ class _TradeForexWidgetState extends State<TradeForexWidget> {
                             Text("Buying Power",
                                 style: theme.textTheme.bodyMedium?.copyWith(
                                     color: theme.colorScheme.onSurfaceVariant)),
-                            Text(formatCurrency.format(buyingPower),
+                            Text(
+                                accountStore.showBalances
+                                    ? formatCurrency.format(buyingPower)
+                                    : r'$••••••',
                                 style: theme.textTheme.bodyMedium),
                           ],
                         );
@@ -623,7 +637,10 @@ class _TradeForexWidgetState extends State<TradeForexWidget> {
                           Text("Buying Power",
                               style: theme.textTheme.bodyMedium?.copyWith(
                                   color: theme.colorScheme.onSurfaceVariant)),
-                          Text(formatCurrency.format(buyingPower),
+                          Text(
+                              accountStore.showBalances
+                                  ? formatCurrency.format(buyingPower)
+                                  : r'$••••••',
                               style: theme.textTheme.bodyMedium),
                         ],
                       );
@@ -856,44 +873,121 @@ class _TradeForexWidgetState extends State<TradeForexWidget> {
   }
 
   void _showTemplatesDialog() {
+    final currentSymbol = widget.holding.currencyCode.toUpperCase();
     showModalBottomSheet(
       context: context,
-      builder: (context) {
+      showDragHandle: true,
+      builder: (sheetContext) {
         return Consumer<OrderTemplateStore>(
           builder: (context, store, child) {
+            final sorted = List<OrderTemplate>.from(store.templates)
+              ..sort((a, b) {
+                final aMatch = a.symbol?.toUpperCase() == currentSymbol ? 0 : 1;
+                final bMatch = b.symbol?.toUpperCase() == currentSymbol ? 0 : 1;
+                if (aMatch != bMatch) return aMatch.compareTo(bMatch);
+                return b.updatedAt.compareTo(a.updatedAt);
+              });
+
             return Column(
               children: [
                 ListTile(
                   leading: const Icon(Icons.add),
                   title: const Text('Save current as template'),
+                  subtitle: Text(
+                    'Saves $currentSymbol $orderType setup (${timeInForce.toUpperCase()})',
+                  ),
                   onTap: () {
-                    Navigator.pop(context);
+                    Navigator.pop(sheetContext);
                     _showSaveTemplateDialog();
                   },
                 ),
-                const Divider(),
+                const Divider(height: 1),
                 Expanded(
-                  child: ListView.builder(
-                    itemCount: store.templates.length,
-                    itemBuilder: (context, index) {
-                      final template = store.templates[index];
-                      return ListTile(
-                        title: Text(template.name),
-                        subtitle: Text(
-                            '${template.symbol != null ? "${template.symbol} " : ""}${template.positionType} ${template.orderType} ${template.quantity != null ? "${template.quantity} units" : ""}'),
-                        trailing: IconButton(
-                          icon: const Icon(Icons.delete),
-                          onPressed: () {
-                            store.deleteTemplate(template.id);
+                  child: sorted.isEmpty
+                      ? const Center(
+                          child: Padding(
+                            padding: EdgeInsets.all(24),
+                            child: Text(
+                              'No saved order templates yet.\nSave your current setup to reuse it quickly.',
+                              textAlign: TextAlign.center,
+                            ),
+                          ),
+                        )
+                      : ListView.builder(
+                          itemCount: sorted.length,
+                          itemBuilder: (context, index) {
+                            final template = sorted[index];
+                            final matchesSymbol =
+                                template.symbol?.toUpperCase() == currentSymbol;
+                            final qtyText = template.quantity != null
+                                ? ' · ${template.quantity} units'
+                                : '';
+                            return ListTile(
+                              title: Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      template.name,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                  if (matchesSymbol)
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 6,
+                                        vertical: 2,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .primaryContainer
+                                            .withValues(alpha: 0.45),
+                                        borderRadius: BorderRadius.circular(6),
+                                      ),
+                                      child: Text(
+                                        'Current',
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .labelSmall,
+                                      ),
+                                    ),
+                                ],
+                              ),
+                              subtitle: Text(
+                                '${template.symbol != null ? "${template.symbol} · " : ""}${template.positionType} ${template.orderType} · ${template.timeInForce.toUpperCase()}$qtyText',
+                              ),
+                              trailing: IconButton(
+                                icon: const Icon(Icons.delete_outline),
+                                tooltip: 'Delete template',
+                                onPressed: () {
+                                  Navigator.pop(sheetContext);
+                                  store.deleteTemplate(template.id);
+                                  ScaffoldMessenger.of(this.context)
+                                    ..hideCurrentSnackBar()
+                                    ..showSnackBar(
+                                      SnackBar(
+                                        behavior: SnackBarBehavior.floating,
+                                        content: Text(
+                                          'Deleted "${template.name}".',
+                                        ),
+                                        action: SnackBarAction(
+                                          label: 'Undo',
+                                          onPressed: () {
+                                            store.addTemplate(template);
+                                          },
+                                        ),
+                                      ),
+                                    );
+                                },
+                              ),
+                              onTap: () {
+                                Navigator.pop(sheetContext);
+                                _applyTemplate(template);
+                              },
+                            );
                           },
                         ),
-                        onTap: () {
-                          _applyTemplate(template);
-                          Navigator.pop(context);
-                        },
-                      );
-                    },
-                  ),
                 ),
               ],
             );
@@ -903,41 +997,37 @@ class _TradeForexWidgetState extends State<TradeForexWidget> {
     );
   }
 
+  User? _currentAuthUser() {
+    try {
+      return FirebaseAuth.instance.currentUser;
+    } catch (_) {
+      return null;
+    }
+  }
+
   void _showSaveTemplateDialog() {
-    final nameCtl = TextEditingController();
-    showDialog(
+    final currentSymbol = widget.holding.currencyCode.toUpperCase();
+    showDialog<void>(
       context: context,
-      builder: (context) {
-        return AlertDialog(
-          title: const Text('Save Template'),
-          content: TextField(
-            controller: nameCtl,
-            decoration: const InputDecoration(labelText: 'Template Name'),
-            autofocus: true,
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Cancel'),
-            ),
-            TextButton(
-              onPressed: () {
-                if (nameCtl.text.isNotEmpty) {
-                  _saveTemplate(nameCtl.text);
-                  Navigator.pop(context);
-                }
-              },
-              child: const Text('Save'),
-            ),
-          ],
-        );
-      },
+      builder: (_) => _SaveTemplateDialog(
+        currentSymbol: currentSymbol,
+        onSave: (name, applyToAnySymbol) {
+          _saveTemplate(name, applyToAnySymbol: applyToAnySymbol);
+        },
+      ),
     );
   }
 
-  void _saveTemplate(String name) {
-    final user = FirebaseAuth.instance.currentUser;
-    if (user == null) return;
+  void _saveTemplate(String name, {bool applyToAnySymbol = false}) {
+    final user = _currentAuthUser();
+    if (user == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Sign in to save order templates.'),
+        ),
+      );
+      return;
+    }
 
     final store = context.read<OrderTemplateStore>();
     final existing = store.getTemplateByName(name);
@@ -945,19 +1035,23 @@ class _TradeForexWidgetState extends State<TradeForexWidget> {
     if (existing != null) {
       showDialog(
         context: context,
-        builder: (context) => AlertDialog(
+        builder: (dialogContext) => AlertDialog(
           title: const Text('Overwrite Template?'),
           content: Text(
               'A template named "$name" already exists. Do you want to overwrite it?'),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(context),
+              onPressed: () => Navigator.pop(dialogContext),
               child: const Text('Cancel'),
             ),
             TextButton(
               onPressed: () {
-                Navigator.pop(context);
-                _performSave(name, existing.id);
+                Navigator.pop(dialogContext);
+                _performSave(
+                  name,
+                  existing.id,
+                  applyToAnySymbol: applyToAnySymbol,
+                );
               },
               child: const Text('Overwrite'),
             ),
@@ -965,25 +1059,41 @@ class _TradeForexWidgetState extends State<TradeForexWidget> {
         ),
       );
     } else {
-      _performSave(name, DateTime.now().millisecondsSinceEpoch.toString());
+      _performSave(
+        name,
+        DateTime.now().millisecondsSinceEpoch.toString(),
+        applyToAnySymbol: applyToAnySymbol,
+      );
     }
   }
 
-  void _performSave(String name, String id) {
-    final user = FirebaseAuth.instance.currentUser;
-    if (user == null) return;
+  void _performSave(
+    String name,
+    String id, {
+    bool applyToAnySymbol = false,
+  }) {
+    final user = _currentAuthUser();
+    if (user == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Sign in to save order templates.'),
+        ),
+      );
+      return;
+    }
 
     final template = OrderTemplate(
       id: id,
       userId: user.uid,
       name: name,
-      symbol: widget.holding.currencyCode,
+      symbol: applyToAnySymbol ? null : widget.holding.currencyCode,
       positionType: positionType ?? 'Buy',
       orderType: orderType,
       timeInForce: timeInForce,
       quantity: double.tryParse(quantityCtl.text),
-      price: double.tryParse(priceCtl.text),
-      stopPrice: double.tryParse(stopPriceCtl.text),
+      price: orderType == 'Limit' ? double.tryParse(priceCtl.text) : null,
+      stopPrice:
+          orderType == 'Stop' ? double.tryParse(stopPriceCtl.text) : null,
       createdAt: DateTime.now(),
       updatedAt: DateTime.now(),
     );
@@ -994,20 +1104,141 @@ class _TradeForexWidgetState extends State<TradeForexWidget> {
   }
 
   void _applyTemplate(OrderTemplate template) {
-    setState(() {
-      positionType = template.positionType;
-      orderType = template.orderType;
-      timeInForce = template.timeInForce;
+    final allowedOrderTypes = const {'Market', 'Limit', 'Stop'};
+    final allowedTifs = const {'gtc', 'gfd', 'ioc', 'opg'};
+    final currentSymbol = widget.holding.currencyCode.toUpperCase();
+    final sameSymbol = template.symbol == null ||
+        template.symbol!.toUpperCase() == currentSymbol;
+    final livePrice = widget.holding.quoteObj?.markPrice ?? 0.0;
 
-      if (template.quantity != null) {
+    final nextOrderType = allowedOrderTypes.contains(template.orderType)
+        ? template.orderType
+        : 'Market';
+    final nextTif = allowedTifs.contains(template.timeInForce.toLowerCase())
+        ? template.timeInForce.toLowerCase()
+        : 'gtc';
+
+    var resetToLive = false;
+    setState(() {
+      positionType = template.positionType == 'Sell' ? 'Sell' : 'Buy';
+      orderType = nextOrderType;
+      timeInForce = nextTif;
+      _riskGuardWarning = null;
+
+      if (template.quantity != null &&
+          template.quantity!.isFinite &&
+          template.quantity! > 0) {
         quantityCtl.text = template.quantity.toString();
       }
-      if (template.price != null) priceCtl.text = template.price.toString();
-      if (template.stopPrice != null) {
-        stopPriceCtl.text = template.stopPrice.toString();
+
+      if (nextOrderType != 'Market' && sameSymbol) {
+        if (template.price != null &&
+            template.price!.isFinite &&
+            template.price! > 0) {
+          priceCtl.text = template.price.toString();
+        } else {
+          priceCtl.text = livePrice.toString();
+          resetToLive = true;
+        }
+        if (template.stopPrice != null &&
+            template.stopPrice!.isFinite &&
+            template.stopPrice! > 0) {
+          stopPriceCtl.text = template.stopPrice.toString();
+        } else {
+          stopPriceCtl.text = livePrice.toString();
+        }
+      } else {
+        // Never carry stale prices from another symbol or into Market orders.
+        priceCtl.text = livePrice.toString();
+        stopPriceCtl.text = livePrice.toString();
+        resetToLive = nextOrderType != 'Market' && !sameSymbol;
       }
 
       _updateEstimates();
     });
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          resetToLive
+              ? 'Applied "${template.name}" — price reset to live quote for $currentSymbol.'
+              : 'Applied template "${template.name}".',
+        ),
+      ),
+    );
+  }
+}
+
+class _SaveTemplateDialog extends StatefulWidget {
+  const _SaveTemplateDialog({
+    required this.currentSymbol,
+    required this.onSave,
+  });
+
+  final String currentSymbol;
+  final void Function(String name, bool applyToAnySymbol) onSave;
+
+  @override
+  State<_SaveTemplateDialog> createState() => _SaveTemplateDialogState();
+}
+
+class _SaveTemplateDialogState extends State<_SaveTemplateDialog> {
+  final TextEditingController _nameCtl = TextEditingController();
+  bool _applyToAnySymbol = false;
+
+  @override
+  void dispose() {
+    _nameCtl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Save Template'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextField(
+            controller: _nameCtl,
+            decoration: const InputDecoration(labelText: 'Template Name'),
+            autofocus: true,
+            textInputAction: TextInputAction.done,
+          ),
+          const SizedBox(height: 8),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Any symbol'),
+            subtitle: Text(
+              _applyToAnySymbol
+                  ? 'Applies to any crypto or forex pair'
+                  : 'Pinned to ${widget.currentSymbol}',
+            ),
+            value: _applyToAnySymbol,
+            onChanged: (value) {
+              setState(() {
+                _applyToAnySymbol = value;
+              });
+            },
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        TextButton(
+          onPressed: () {
+            final trimmed = _nameCtl.text.trim();
+            if (trimmed.isNotEmpty) {
+              Navigator.pop(context);
+              widget.onSave(trimmed, _applyToAnySymbol);
+            }
+          },
+          child: const Text('Save'),
+        ),
+      ],
+    );
   }
 }
