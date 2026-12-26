@@ -12,12 +12,14 @@ import 'package:robinhood_options_mobile/model/brokerage_user.dart';
 import 'package:robinhood_options_mobile/model/futures_position_store.dart';
 import 'package:robinhood_options_mobile/model/live_activity_models.dart';
 import 'package:robinhood_options_mobile/model/user.dart';
+import 'package:robinhood_options_mobile/services/futures_margin_risk_service.dart';
 import 'package:robinhood_options_mobile/services/generative_service.dart';
 import 'package:robinhood_options_mobile/services/ibrokerage_service.dart';
 import 'package:robinhood_options_mobile/services/live_activity_service.dart';
 import 'package:robinhood_options_mobile/widgets/chart_bar_widget.dart';
 import 'package:robinhood_options_mobile/widgets/future_instrument_widget.dart';
 import 'package:robinhood_options_mobile/widgets/futures_live_activity_sheet.dart';
+import 'package:robinhood_options_mobile/widgets/futures_margin_risk_card.dart';
 import 'package:robinhood_options_mobile/widgets/futures_order_entry_sheet.dart';
 import 'package:robinhood_options_mobile/widgets/futures_positions_page_widget.dart';
 import 'package:robinhood_options_mobile/widgets/chart_pie_widget.dart' as pie;
@@ -607,6 +609,21 @@ class _FuturesPositionsWidgetState extends State<FuturesPositionsWidget> {
                         ),
                       ),
                     ),
+                    if (localStore.items.isNotEmpty)
+                      FuturesMarginRiskCard(
+                        risk: FuturesMarginRiskService.calculatePortfolioRisk(
+                          localStore.items,
+                          availableEquity: context
+                                  .read<AccountStore?>()
+                                  ?.selectedAccount
+                                  ?.buyingPower ??
+                              context
+                                  .read<AccountStore?>()
+                                  ?.selectedAccount
+                                  ?.portfolioCash,
+                        ),
+                        showBalancesOverride: showBalances,
+                      ),
                     if (chartData.isNotEmpty)
                       Column(
                         crossAxisAlignment: CrossAxisAlignment.end,
