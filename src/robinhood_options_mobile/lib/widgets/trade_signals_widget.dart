@@ -825,7 +825,7 @@ class TradeSignalsWidgetState extends State<TradeSignalsWidget> {
               ),
             ],
             Padding(
-              padding: const EdgeInsets.fromLTRB(16.0, 0.0, 16.0, 12.0),
+              padding: const EdgeInsets.fromLTRB(16.0, 8.0, 16.0, 12.0),
               child: SizedBox(
                 height: 44,
                 child: TextField(
@@ -856,6 +856,12 @@ class TradeSignalsWidgetState extends State<TradeSignalsWidget> {
                             )
                           : null,
                       border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide.none),
+                      enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide.none),
+                      focusedBorder: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(12),
                           borderSide: BorderSide.none),
                       filled: true,
