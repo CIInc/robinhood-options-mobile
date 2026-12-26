@@ -217,7 +217,7 @@ class _RiskCopilotWidgetState extends State<RiskCopilotWidget>
                           Expanded(
                             child: _buildMetricPill(
                               context,
-                              label: 'Earnings Hazard',
+                              label: 'Earnings',
                               value: '${_report.earningsHazards.length} Held',
                               color: _report.hasImminentEarnings
                                   ? theme.colorScheme.error
@@ -228,7 +228,7 @@ class _RiskCopilotWidgetState extends State<RiskCopilotWidget>
                           Expanded(
                             child: _buildMetricPill(
                               context,
-                              label: 'Portfolio Delta',
+                              label: 'Net Delta',
                               value:
                                   '${_report.portfolioNetDelta >= 0 ? '+' : ''}${_report.portfolioNetDelta.toStringAsFixed(1)} Δ',
                               color: _report.portfolioNetDelta.abs() > 50
@@ -328,7 +328,7 @@ class _RiskCopilotWidgetState extends State<RiskCopilotWidget>
   }) {
     final theme = Theme.of(context);
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
       decoration: BoxDecoration(
         color: theme.colorScheme.surface,
         borderRadius: BorderRadius.circular(10),
@@ -339,13 +339,15 @@ class _RiskCopilotWidgetState extends State<RiskCopilotWidget>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Text(
-            label,
-            style: theme.textTheme.labelSmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              label,
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+              maxLines: 1,
             ),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
           ),
           const SizedBox(height: 2),
           Text(
