@@ -374,6 +374,21 @@ class MyApp extends StatelessWidget {
         navigationBarTheme: const NavigationBarThemeData(
           labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
         ),
+        appBarTheme: const AppBarTheme(
+          scrolledUnderElevation: 0.5,
+        ),
+        bottomSheetTheme: const BottomSheetThemeData(
+          showDragHandle: true,
+          clipBehavior: Clip.antiAlias,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+          ),
+        ),
+        dialogTheme: DialogThemeData(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(24),
+          ),
+        ),
       );
       ThemeData darkTheme = ThemeData(
         colorScheme: ColorScheme.fromSeed(
@@ -394,6 +409,21 @@ class MyApp extends StatelessWidget {
         // ),
         navigationBarTheme: const NavigationBarThemeData(
           labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+        ),
+        appBarTheme: const AppBarTheme(
+          scrolledUnderElevation: 0.5,
+        ),
+        bottomSheetTheme: const BottomSheetThemeData(
+          showDragHandle: true,
+          clipBehavior: Clip.antiAlias,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+          ),
+        ),
+        dialogTheme: DialogThemeData(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(24),
+          ),
         ),
       );
       return MultiProvider(
