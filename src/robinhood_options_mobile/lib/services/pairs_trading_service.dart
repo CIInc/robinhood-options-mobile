@@ -207,6 +207,37 @@ class PairsExecutionGuardResult {
   });
 }
 
+/// Outcome of a deterministic historical StatArb pairs backtest simulation.
+class PairsBacktestResult {
+  final String symbolA;
+  final String symbolB;
+  final int windowSize;
+  final int barsEvaluated;
+  final int tradeCount;
+  final int winCount;
+  final double winRate;
+  final double totalReturnPercent;
+  final double maxDrawdownPercent;
+  final double sharpeRatio;
+  final List<double> equityCurve;
+
+  const PairsBacktestResult({
+    required this.symbolA,
+    required this.symbolB,
+    required this.windowSize,
+    required this.barsEvaluated,
+    required this.tradeCount,
+    required this.winCount,
+    required this.winRate,
+    required this.totalReturnPercent,
+    required this.maxDrawdownPercent,
+    required this.sharpeRatio,
+    this.equityCurve = const [],
+  });
+
+  String get pairId => '$symbolA/$symbolB';
+}
+
 /// Result of an atomic dual-leg pairs execution attempt.
 class PairsExecutionOutcome {
   final bool succeeded;
@@ -576,6 +607,233 @@ class PairsTradingService {
     return (legAShares * hedgeRatio.abs()).round();
   }
 
+  /// Prioritizes [results] containing any ticker in [heldSymbols] first while
+  /// preserving relative order within held and non-held groups.
+  static List<PairsCointegrationResult> prioritizeForHoldings(
+    List<PairsCointegrationResult> results,
+    Set<String> heldSymbols,
+  ) {
+    if (heldSymbols.isEmpty || results.length <= 1) return results;
+    final normalized = heldSymbols.map((s) => s.trim().toUpperCase()).toSet();
+    final matched = <PairsCointegrationResult>[];
+    final rest = <PairsCointegrationResult>[];
+    for (final r in results) {
+      if (normalized.contains(r.symbolA) || normalized.contains(r.symbolB)) {
+        matched.add(r);
+      } else {
+        rest.add(r);
+      }
+    }
+    return [...matched, ...rest];
+  }
+
+  /// Finds the best matching pairs evaluation for [symbol] (preferring
+  /// cointegrated pairs and larger |Z| divergence).
+  static PairsCointegrationResult? findPeerResult(
+    String symbol,
+    List<PairsCointegrationResult> results,
+  ) {
+    final target = symbol.trim().toUpperCase();
+    if (target.isEmpty) return null;
+    PairsCointegrationResult? best;
+    for (final r in results) {
+      if (r.symbolA != target && r.symbolB != target) continue;
+      if (best == null) {
+        best = r;
+        continue;
+      }
+      if (r.isCointegrated && !best.isCointegrated) {
+        best = r;
+      } else if (r.isCointegrated == best.isCointegrated &&
+          r.zScore.abs() > best.zScore.abs()) {
+        best = r;
+      }
+    }
+    return best;
+  }
+
+  /// Runs a deterministic on-device rolling StatArb backtest across [pricesA]
+  /// and [pricesB], net of annualized [borrowFeeAprPercent] and per-leg
+  /// [slippageBps]. Uses bounded loops and scalar trade state.
+  static PairsBacktestResult? runPairsBacktest(
+    List<double> pricesA,
+    List<double> pricesB, {
+    String symbolA = 'A',
+    String symbolB = 'B',
+    int windowSize = 30,
+    double entryZScore = defaultEntryZScore,
+    double unwindZScore = defaultUnwindZScore,
+    double stopLossZScore = defaultStopLossZScore,
+    double borrowFeeAprPercent = 0.5,
+    double slippageBps = 5.0,
+  }) {
+    final minLen = math.min(pricesA.length, pricesB.length);
+    if (minLen < windowSize + 5 || windowSize < 20) return null;
+
+    double equity = 1.0;
+    double peak = 1.0;
+    double maxDd = 0.0;
+    int positionDir = 0; // +1 long spread, -1 short spread, 0 flat
+    double entrySpreadReturnBase = 1.0;
+    double entryA = 0.0;
+    double entryB = 0.0;
+    double entryBeta = 1.0;
+    int entryBar = 0;
+    int tradeCount = 0;
+    int winCount = 0;
+
+    final curve = <double>[1.0];
+    final barReturns = <double>[];
+    final slipFraction = math.max(0.0, slippageBps) / 10000.0;
+    final dailyBorrow = math.max(0.0, borrowFeeAprPercent) / 100.0 / 252.0;
+
+    for (var end = windowSize; end < minLen; end++) {
+      final aNow = pricesA[end];
+      final bNow = pricesB[end];
+      if (!aNow.isFinite || !bNow.isFinite || aNow <= 0 || bNow <= 0) continue;
+
+      final eval = computeCointegration(
+        pricesA.sublist(end - windowSize + 1, end + 1),
+        pricesB.sublist(end - windowSize + 1, end + 1),
+        symbolA: symbolA,
+        symbolB: symbolB,
+        windowSize: windowSize,
+        entryZScore: entryZScore,
+        unwindZScore: unwindZScore,
+        stopLossZScore: stopLossZScore,
+        includeZScoreSeries: false,
+      );
+      if (eval == null) continue;
+
+      final prevEq = equity;
+      if (positionDir == 0) {
+        if (eval.isCointegrated &&
+            (eval.signal == PairsSignal.longSpread ||
+                eval.signal == PairsSignal.shortSpread)) {
+          positionDir = eval.signal == PairsSignal.longSpread ? 1 : -1;
+          entryA = aNow;
+          entryB = bNow;
+          entryBeta = eval.hedgeRatio.abs().clamp(0.1, 10.0);
+          entrySpreadReturnBase = math.max(1e-6, entryA + entryBeta * entryB);
+          entryBar = end;
+          equity *= (1.0 - slipFraction);
+        }
+      } else {
+        final shouldExit = eval.signal == PairsSignal.unwindMeanReversion ||
+            eval.signal == PairsSignal.stopLossDivergence ||
+            !eval.isCointegrated ||
+            (positionDir == 1 && eval.signal == PairsSignal.shortSpread) ||
+            (positionDir == -1 && eval.signal == PairsSignal.longSpread) ||
+            end == minLen - 1;
+
+        if (shouldExit) {
+          final pnlA = (aNow - entryA) * positionDir;
+          final pnlB = (bNow - entryB) * (-positionDir * entryBeta);
+          final heldDays = math.max(1, end - entryBar);
+          final borrowCost = entrySpreadReturnBase * dailyBorrow * heldDays;
+          final rawRet = (pnlA + pnlB - borrowCost) / entrySpreadReturnBase;
+          final clampedRet = rawRet.isFinite ? rawRet.clamp(-0.95, 2.0) : 0.0;
+          equity *= (1.0 + clampedRet - slipFraction);
+          if (clampedRet - slipFraction > 0) winCount++;
+          tradeCount++;
+          positionDir = 0;
+        }
+      }
+
+      if (!equity.isFinite || equity <= 0.01) equity = 0.01;
+      if (equity > peak) peak = equity;
+      final dd = peak > 0 ? (peak - equity) / peak : 0.0;
+      if (dd > maxDd) maxDd = dd;
+      barReturns.add(prevEq > 0 ? (equity - prevEq) / prevEq : 0.0);
+      curve.add(equity);
+    }
+
+    double sharpe = 0.0;
+    if (barReturns.length >= 2) {
+      double sumR = 0.0;
+      for (final r in barReturns) {
+        sumR += r;
+      }
+      final meanR = sumR / barReturns.length;
+      double varSum = 0.0;
+      for (final r in barReturns) {
+        final d = r - meanR;
+        varSum += d * d;
+      }
+      final stdR = math.sqrt(varSum / barReturns.length);
+      if (stdR > 1e-12) {
+        sharpe = (meanR / stdR) * math.sqrt(252.0);
+      }
+    }
+
+    return PairsBacktestResult(
+      symbolA: symbolA.trim().toUpperCase(),
+      symbolB: symbolB.trim().toUpperCase(),
+      windowSize: windowSize,
+      barsEvaluated: minLen - windowSize,
+      tradeCount: tradeCount,
+      winCount: winCount,
+      winRate: tradeCount > 0 ? winCount / tradeCount : 0.0,
+      totalReturnPercent: (equity - 1.0) * 100.0,
+      maxDrawdownPercent: maxDd * 100.0,
+      sharpeRatio: sharpe.isFinite ? sharpe : 0.0,
+      equityCurve: curve,
+    );
+  }
+
+  /// Generates a deterministic Demo backtest result for [pairId].
+  static PairsBacktestResult? runDemoBacktest(
+    String symbolA,
+    String symbolB, {
+    int windowSize = 30,
+  }) {
+    final normA = symbolA.trim().toUpperCase();
+    final normB = symbolB.trim().toUpperCase();
+    final presetIdx = defaultPairs.indexWhere(
+      (p) => p.symbolA == normA && p.symbolB == normB,
+    );
+    final phase = presetIdx >= 0 ? presetIdx * 0.7 : 0.35;
+    final beta = presetIdx == 1
+        ? 0.78
+        : presetIdx == 2
+            ? 0.30
+            : presetIdx == 3
+                ? 2.45
+                : presetIdx == 4
+                    ? 1.82
+                    : presetIdx == 5
+                        ? 5.10
+                        : 0.86;
+    final baseB = presetIdx == 2 ? 580.0 : (presetIdx == 5 ? 45.0 : 160.0);
+    final borrowApr =
+        presetIdx >= 0 ? defaultPairs[presetIdx].typicalBorrowFeeApr : 0.5;
+
+    final bars = math.max(90, windowSize + 60);
+    final a = <double>[];
+    final b = <double>[];
+    var priceB = baseB;
+    var spread = 0.0;
+    for (var i = 0; i < bars; i++) {
+      final u1 = math.sin(i * 12.9898 + phase * 78.233) * 43758.5453;
+      final u2 = math.cos(i * 4.1414 + phase * 19.71) * 19341.1234;
+      final n1 = (u1 - u1.floorToDouble()) - 0.5;
+      final n2 = (u2 - u2.floorToDouble()) - 0.5;
+      priceB = math.max(1.0, priceB + (n1 + n2) * (baseB * 0.015));
+      spread = 0.10 * spread + (n1 - n2) * (baseB * 0.025);
+      b.add(priceB);
+      a.add(6.0 + beta * priceB + spread);
+    }
+
+    return runPairsBacktest(
+      a,
+      b,
+      symbolA: normA,
+      symbolB: normB,
+      windowSize: math.min(windowSize, 60),
+      borrowFeeAprPercent: borrowApr,
+    );
+  }
+
   /// Generates deterministic Demo Mode cointegration evaluations for all
   /// curated sector pairs so the monitor renders realistic offline analytics.
   static List<PairsCointegrationResult> evaluateDemoPairs({
@@ -651,12 +909,24 @@ class PairsTradingService {
       final a = <double>[];
       final b = <double>[];
       var priceB = spec.baseB;
+      var spread = 0.0;
       for (var i = 0; i < windowSize; i++) {
-        priceB += math.sin(i * 0.42 + spec.phase) * (spec.baseB * 0.012) +
-            math.cos(i * 0.19 + spec.phase) * (spec.baseB * 0.006);
-        var spread = math.sin(i * 1.25 + spec.phase) * spec.spreadAmp;
+        // Deterministic pseudo-random normal-like shock (Box-Muller free).
+        final u1 = math.sin(i * 12.9898 + spec.phase * 78.233) * 43758.5453;
+        final u2 = math.cos(i * 4.1414 + spec.phase * 19.71) * 19341.1234;
+        final n1 = (u1 - u1.floorToDouble()) - 0.5;
+        final n2 = (u2 - u2.floorToDouble()) - 0.5;
+        final drift = (n1 + n2) * (spec.baseB * 0.018);
+        priceB = math.max(1.0, priceB + drift);
+
+        // Mean-reverting OU/AR(1) spread (phi ~ 0.10 keeps chart organic
+        // while staying statistically cointegrated at p <= 0.05 on 60d window).
+        final eps = (n1 - n2) * spec.spreadAmp * 1.5;
+        spread = 0.10 * spread + eps;
         if (i >= windowSize - 2) {
-          spread = spec.terminalShock;
+          spread = i == windowSize - 1
+              ? spec.terminalShock
+              : spec.terminalShock * 0.75;
         }
         b.add(priceB);
         a.add(spec.alpha + spec.beta * priceB + spread);

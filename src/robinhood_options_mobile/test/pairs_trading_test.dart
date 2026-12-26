@@ -9,6 +9,8 @@ import 'package:robinhood_options_mobile/model/account_store.dart';
 import 'package:robinhood_options_mobile/model/agentic_trading_config.dart';
 import 'package:robinhood_options_mobile/model/agentic_trading_provider.dart';
 import 'package:robinhood_options_mobile/services/pairs_trading_service.dart';
+import 'package:robinhood_options_mobile/services/portfolio_alert_service.dart';
+import 'package:robinhood_options_mobile/services/smart_order_router_service.dart';
 import 'package:robinhood_options_mobile/widgets/shared/pairs_cointegration_monitor_widget.dart';
 
 class _MaskedAccountStore extends AccountStore {
@@ -334,6 +336,134 @@ void main() {
       expect(find.text('Live'), findsOneWidget);
       expect(
           find.textContaining('Updated NVDA/AMD (60d live)'), findsOneWidget);
+    });
+
+    testWidgets(
+        'fails closed on balance masking, uses neutral Ratio on STOP-LOSS, '
+        'and persists chart tap inspection', (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              padding: EdgeInsets.all(8),
+              child: PairsCointegrationMonitorWidget(
+                legNotionalUsd: 2500,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Fail-closed masking when AccountStore is absent from widget tree.
+      expect(find.text('\$••••/leg'), findsOneWidget);
+      expect(find.text('\$2500/leg'), findsNothing);
+
+      // Select STOP-LOSS pair: sizing text should not say Long/Short entry.
+      await tester.tap(find.text('JPM/BAC'));
+      await tester.pumpAndSettle();
+      expect(find.text('STOP-LOSS'), findsOneWidget);
+      expect(find.textContaining('Ratio: 50 JPM'), findsOneWidget);
+      expect(find.textContaining('Long 50 JPM'), findsNothing);
+
+      // Tap chart to inspect a bar — stays visible until tapped again.
+      final chartFinder = find.descendant(
+        of: find.byType(LayoutBuilder),
+        matching: find.byType(GestureDetector),
+      );
+      final center = tester.getCenter(chartFinder.first);
+      await tester.tapAt(center);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('tap bar again to clear'), findsOneWidget);
+
+      await tester.tapAt(center);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('tap bar again to clear'), findsNothing);
+    });
+
+    test('prioritizes held symbols and finds best peer result', () {
+      final results = PairsTradingService.evaluateDemoPairs(windowSize: 60);
+      final prioritized = PairsTradingService.prioritizeForHoldings(
+        results,
+        {'JPM'},
+      );
+      expect(prioritized.first.pairId, 'JPM/BAC');
+
+      final peer = PairsTradingService.findPeerResult('AMD', results);
+      expect(peer, isNotNull);
+      expect(peer!.pairId, 'NVDA/AMD');
+    });
+
+    test('runs deterministic rolling pairs backtest and demo backtest', () {
+      final bt = PairsTradingService.runDemoBacktest('NVDA', 'AMD');
+      expect(bt, isNotNull);
+      expect(bt!.barsEvaluated, greaterThan(0));
+      expect(bt.equityCurve.length, greaterThan(1));
+      expect(bt.sharpeRatio.isFinite, isTrue);
+      expect(bt.maxDrawdownPercent, greaterThanOrEqualTo(0.0));
+    });
+
+    test('generates pairs dislocation alerts prioritizing held symbols', () {
+      final results = PairsTradingService.evaluateDemoPairs(windowSize: 60);
+      final alerts = PortfolioAlertService.evaluatePairsDislocationAlerts(
+        results: results,
+        heldSymbols: {'JPM'},
+      );
+      expect(alerts, isNotEmpty);
+      expect(alerts.first.title, contains('JPM/BAC'));
+      expect(alerts.first.detail, contains('Matches your holdings'));
+    });
+
+    test('SmartOrderRouterService recommends lowest borrow fee short venue',
+        () {
+      final decision = SmartOrderRouterService.recommendShortLegBroker(
+        symbol: 'AMD',
+        notionalValue: 2500,
+        brokers: const [
+          BrokerRoutingProfile(
+            brokerId: 'broker_a',
+            brokerLabel: 'Broker A',
+            availableCash: 10000,
+            marginBuyingPower: 20000,
+            borrowFeeAprPercent: 2.5,
+          ),
+          BrokerRoutingProfile(
+            brokerId: 'broker_b',
+            brokerLabel: 'Broker B',
+            availableCash: 10000,
+            marginBuyingPower: 20000,
+            borrowFeeAprPercent: 0.35,
+          ),
+        ],
+      );
+      expect(decision.recommended, isNotNull);
+      expect(decision.recommended!.profile.brokerId, 'broker_b');
+    });
+
+    testWidgets('opens Backtest summary and Stage Pair sheet', (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              padding: EdgeInsets.all(8),
+              child: PairsCointegrationMonitorWidget(
+                legNotionalUsd: 2500,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Backtest'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('StatArb Backtest'), findsOneWidget);
+      expect(find.text('Sharpe'), findsOneWidget);
+
+      await tester.tap(find.text('Stage Pair'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Stage Dual-Leg Pair'), findsOneWidget);
+      expect(find.textContaining('\$••••/leg'), findsWidgets);
     });
   });
 }

@@ -1238,11 +1238,16 @@ class BacktestRunTabState extends State<BacktestRunTab> {
                     initiallyExpanded: false,
                     children: [
                       PairsCointegrationMonitorWidget(
-                        isPaperMode:
-                            Provider.of<AgenticTradingProvider?>(context)
-                                    ?.config
-                                    .paperTradingMode ??
-                                true,
+                        isPaperMode: (() {
+                          try {
+                            return Provider.of<AgenticTradingProvider>(
+                              context,
+                              listen: false,
+                            ).config.paperTradingMode;
+                          } catch (_) {
+                            return true;
+                          }
+                        })(),
                       ),
                     ],
                   ),

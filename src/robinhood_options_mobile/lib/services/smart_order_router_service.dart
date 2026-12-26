@@ -122,6 +122,29 @@ class SorRoutingDecision {
 class SmartOrderRouterService {
   const SmartOrderRouterService._();
 
+  /// Convenience wrapper selecting the lowest-cost authenticated venue for
+  /// a statistical-arbitrage **short leg** based on borrow fee APR, margin APR,
+  /// and shorting support.
+  static SorRoutingDecision recommendShortLegBroker({
+    required String symbol,
+    required double notionalValue,
+    required List<BrokerRoutingProfile> brokers,
+    int holdingDays = 10,
+    String? pinnedBrokerId,
+  }) {
+    return route(
+      request: SorOrderRequest(
+        symbol: symbol,
+        side: SorOrderSide.shortSell,
+        notionalValue: notionalValue,
+        holdingDays: holdingDays,
+        requiresMargin: true,
+        pinnedBrokerId: pinnedBrokerId,
+      ),
+      brokers: brokers,
+    );
+  }
+
   static SorRoutingDecision route({
     required SorOrderRequest request,
     required List<BrokerRoutingProfile> brokers,

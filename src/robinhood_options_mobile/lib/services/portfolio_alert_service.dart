@@ -27,6 +27,7 @@ import 'package:robinhood_options_mobile/enums.dart';
 import 'package:robinhood_options_mobile/services/feature_access_service.dart';
 import 'package:robinhood_options_mobile/services/futures_margin_risk_service.dart';
 import 'package:robinhood_options_mobile/services/macro_event_blackout_service.dart';
+import 'package:robinhood_options_mobile/services/pairs_trading_service.dart';
 import 'package:robinhood_options_mobile/services/pin_cliff_simulator_service.dart';
 import 'package:robinhood_options_mobile/services/risk_copilot_service.dart';
 import 'package:robinhood_options_mobile/services/smart_money_convergence_service.dart';
@@ -3005,6 +3006,62 @@ class PortfolioAlertService {
         'availableBuyingPower': availableBuyingPower,
       },
     );
+  }
+
+  /// Evaluates cointegrated sector pairs for actionable Z-score dislocations
+  /// (`±2.0σ` entry, `±0.25σ` mean-reversion unwind, or `±3.5σ` stop-loss).
+  static List<PortfolioAlert> evaluatePairsDislocationAlerts({
+    required List<PairsCointegrationResult> results,
+    Set<String> heldSymbols = const {},
+    int maxAlerts = 3,
+  }) {
+    if (results.isEmpty || maxAlerts <= 0) return const [];
+    final prioritized =
+        PairsTradingService.prioritizeForHoldings(results, heldSymbols);
+    final normalizedHeld =
+        heldSymbols.map((s) => s.trim().toUpperCase()).toSet();
+    final alerts = <PortfolioAlert>[];
+
+    for (final r in prioritized) {
+      if (alerts.length >= maxAlerts) break;
+      final isStop = r.signal == PairsSignal.stopLossDivergence;
+      final isEntry = r.signal == PairsSignal.longSpread ||
+          r.signal == PairsSignal.shortSpread;
+      if (!isStop && (!isEntry || !r.isCointegrated)) continue;
+
+      final holdsEither = normalizedHeld.contains(r.symbolA) ||
+          normalizedHeld.contains(r.symbolB);
+      final zStr = '${r.zScore >= 0 ? "+" : ""}${r.zScore.toStringAsFixed(2)}σ';
+
+      alerts.add(
+        PortfolioAlert(
+          id: 'pairs-dislocation-${r.symbolA}-${r.symbolB}-${r.signal.wireValue}',
+          severity: isStop
+              ? PortfolioAlertSeverity.critical
+              : (holdsEither
+                  ? PortfolioAlertSeverity.warning
+                  : PortfolioAlertSeverity.info),
+          icon: isStop ? Icons.warning_amber_rounded : Icons.compare_arrows,
+          title: '${r.pairId} ${r.signal.label} ($zStr)',
+          detail: '${r.legInstruction} · ADF ${r.adfTStat.toStringAsFixed(2)} '
+              '(${r.significanceLabel}) · β = ${r.hedgeRatio.toStringAsFixed(2)}'
+              '${holdsEither ? " · Matches your holdings." : ""}',
+          metric: 'Z $zStr',
+          target: PortfolioAlertTarget.strategies,
+          symbol: r.symbolA,
+          category: 'Signals',
+          actionLabel: isStop ? 'Review Stop-Loss' : 'Open Pairs Monitor',
+          payload: {
+            'symbolA': r.symbolA,
+            'symbolB': r.symbolB,
+            'pairId': r.pairId,
+            'zScore': r.zScore,
+            'signal': r.signal.wireValue,
+          },
+        ),
+      );
+    }
+    return alerts;
   }
 
   /// Evaluates multi-leg options (verticals, iron condors, butterflies,

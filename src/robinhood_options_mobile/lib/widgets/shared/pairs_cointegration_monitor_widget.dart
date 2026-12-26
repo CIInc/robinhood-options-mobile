@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:robinhood_options_mobile/model/account_store.dart';
 import 'package:robinhood_options_mobile/services/pairs_trading_service.dart';
+import 'package:robinhood_options_mobile/services/smart_order_router_service.dart';
 
 /// Interactive monitor for cointegrated sector pairs and market-neutral
 /// statistical arbitrage Z-score spread signals.
@@ -13,6 +14,16 @@ class PairsCointegrationMonitorWidget extends StatefulWidget {
   final bool isPaperMode;
   final bool isMarginAccount;
   final double? legNotionalUsd;
+
+  /// Portfolio tickers held by the user; matching pairs are prioritized first.
+  final Set<String> heldSymbols;
+
+  /// Optional symbol to auto-select its best matching peer pair on mount.
+  final String? initialSymbolFilter;
+
+  /// Connected brokerage routing profiles used by SmartOrderRouterService to
+  /// recommend the lowest-cost venue for the short leg.
+  final List<BrokerRoutingProfile> brokerProfiles;
 
   /// Optional override for fetching live cointegration metrics (used in tests).
   final Future<PairsCointegrationResult?> Function(
@@ -27,6 +38,9 @@ class PairsCointegrationMonitorWidget extends StatefulWidget {
     this.isPaperMode = true,
     this.isMarginAccount = false,
     this.legNotionalUsd,
+    this.heldSymbols = const {},
+    this.initialSymbolFilter,
+    this.brokerProfiles = const [],
     this.liveFetcher,
   });
 
@@ -47,13 +61,32 @@ class _PairsCointegrationMonitorWidgetState
   int? _inspectedIndex;
   bool _isRefreshing = false;
   bool _isLiveData = false;
+  bool _showBacktest = false;
   String? _statusMessage;
+
+  List<PairsCointegrationResult> _prepareResults(
+      List<PairsCointegrationResult> raw) {
+    return PairsTradingService.prioritizeForHoldings(raw, widget.heldSymbols);
+  }
 
   @override
   void initState() {
     super.initState();
-    _results = widget.initialResults ??
-        PairsTradingService.evaluateDemoPairs(windowSize: _windowSize);
+    _results = _prepareResults(
+      widget.initialResults ??
+          PairsTradingService.evaluateDemoPairs(windowSize: _windowSize),
+    );
+    if (widget.initialSymbolFilter != null &&
+        widget.initialSymbolFilter!.trim().isNotEmpty) {
+      final peer = PairsTradingService.findPeerResult(
+        widget.initialSymbolFilter!,
+        _results,
+      );
+      if (peer != null) {
+        final idx = _results.indexWhere((r) => r.pairId == peer.pairId);
+        if (idx >= 0) _selectedIndex = idx;
+      }
+    }
   }
 
   @override
@@ -246,6 +279,149 @@ class _PairsCointegrationMonitorWidgetState
     }
   }
 
+  void _showStagePairSheet(
+    BuildContext context,
+    PairsCointegrationResult active,
+    PairsExecutionGuardResult guard,
+    int legBShares,
+    double borrowFeeApr,
+  ) {
+    final isShortA = active.signal == PairsSignal.shortSpread;
+    final legASide = isShortA ? 'Short' : 'Long';
+    final legBSide = isShortA ? 'Long' : 'Short';
+    final shortSymbol = isShortA ? active.symbolA : active.symbolB;
+    final notional = widget.legNotionalUsd ?? 2500.0;
+    final sorDecision = widget.brokerProfiles.isNotEmpty
+        ? SmartOrderRouterService.recommendShortLegBroker(
+            symbol: shortSymbol,
+            notionalValue: notional,
+            brokers: widget.brokerProfiles,
+          )
+        : null;
+
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) {
+        final theme = Theme.of(ctx);
+        final scheme = theme.colorScheme;
+        bool showBalances = false;
+        try {
+          showBalances = Provider.of<AccountStore>(ctx).showBalances;
+        } catch (_) {
+          showBalances = false;
+        }
+        final notionalLabel = showBalances
+            ? '\$${notional.toStringAsFixed(0)}/leg'
+            : '\$••••/leg';
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Stage Dual-Leg Pair: ${active.pairId}',
+                  style: theme.textTheme.titleMedium
+                      ?.copyWith(fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  '${active.signal.label} · Z = '
+                  '${active.zScore >= 0 ? "+" : ""}'
+                  '${active.zScore.toStringAsFixed(2)}σ · $notionalLabel',
+                  style: theme.textTheme.bodySmall
+                      ?.copyWith(color: scheme.onSurfaceVariant),
+                ),
+                const SizedBox(height: 12),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color:
+                        scheme.surfaceContainerHighest.withValues(alpha: 0.5),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Leg A: $legASide $_legAShares ${active.symbolA}',
+                        style: theme.textTheme.bodyMedium
+                            ?.copyWith(fontWeight: FontWeight.w600),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Leg B: $legBSide $legBShares ${active.symbolB} '
+                        '(β = ${active.hedgeRatio.toStringAsFixed(2)})',
+                        style: theme.textTheme.bodyMedium
+                            ?.copyWith(fontWeight: FontWeight.w600),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        'Est. short borrow ($shortSymbol): '
+                        '${borrowFeeApr.toStringAsFixed(2)}% APR'
+                        '${sorDecision?.recommended != null ? " · Best venue: ${sorDecision!.recommended!.profile.brokerLabel}" : ""}',
+                        style: theme.textTheme.bodySmall
+                            ?.copyWith(color: scheme.onSurfaceVariant),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  guard.reason,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: guard.allowed
+                        ? Colors.green.shade700
+                        : scheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () => Navigator.of(ctx).pop(),
+                        child: const Text('Close'),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: FilledButton(
+                        onPressed: guard.allowed
+                            ? () {
+                                Navigator.of(ctx).pop();
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                      widget.isPaperMode
+                                          ? 'Staged ${active.pairId} in Paper '
+                                              'simulation (atomic dual-leg).'
+                                          : 'Pre-flight check passed for '
+                                              '${active.pairId}. Review in '
+                                              'Automated Trading.',
+                                    ),
+                                  ),
+                                );
+                              }
+                            : null,
+                        child: Text(
+                          widget.isPaperMode ? 'Stage Paper' : 'Queue Review',
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   void _showInfoDialog(BuildContext context) {
     showDialog<void>(
       context: context,
@@ -286,7 +462,12 @@ class _PairsCointegrationMonitorWidgetState
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
-    final showBalances = context.watch<AccountStore?>()?.showBalances ?? true;
+    bool showBalances = false;
+    try {
+      showBalances = Provider.of<AccountStore>(context).showBalances;
+    } catch (_) {
+      showBalances = false;
+    }
 
     if (_results.isEmpty) {
       return Card(
@@ -323,8 +504,17 @@ class _PairsCointegrationMonitorWidgetState
       _legAShares,
       active.hedgeRatio,
     );
+    final isActionableEntry = active.signal == PairsSignal.longSpread ||
+        active.signal == PairsSignal.shortSpread;
     final legADir = active.signal == PairsSignal.shortSpread ? 'Short' : 'Long';
     final legBDir = legADir == 'Long' ? 'Short' : 'Long';
+    final sizingText = isActionableEntry
+        ? '$legADir $_legAShares ${active.symbolA}  /  '
+            '$legBDir $legBShares ${active.symbolB} '
+            '(β = ${active.hedgeRatio.toStringAsFixed(2)})'
+        : 'Ratio: $_legAShares ${active.symbolA} : '
+            '$legBShares ${active.symbolB} '
+            '(β = ${active.hedgeRatio.toStringAsFixed(2)})';
     final inspectedZ = (_inspectedIndex != null &&
             _inspectedIndex! < active.zScoreSeries.length)
         ? active.zScoreSeries[_inspectedIndex!]
@@ -427,12 +617,13 @@ class _PairsCointegrationMonitorWidgetState
                     final dotColor = _signalColor(context, item.signal);
                     return ChoiceChip(
                       selected: selected,
+                      showCheckmark: false,
                       onSelected: (_) => setState(() {
                         _selectedIndex = i;
                         _inspectedIndex = null;
                       }),
                       visualDensity: VisualDensity.compact,
-                      labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+                      labelPadding: const EdgeInsets.symmetric(horizontal: 5),
                       label: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
@@ -573,7 +764,7 @@ class _PairsCointegrationMonitorWidgetState
                 inspectedZ != null
                     ? 'Bar ${_inspectedIndex! + 1}/${active.zScoreSeries.length}: '
                         'Z = ${inspectedZ >= 0 ? "+" : ""}'
-                        '${inspectedZ.toStringAsFixed(2)}σ (tap chart to clear)'
+                        '${inspectedZ.toStringAsFixed(2)}σ (tap bar again to clear)'
                     : active.legInstruction,
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: scheme.onSurfaceVariant,
@@ -583,21 +774,26 @@ class _PairsCointegrationMonitorWidgetState
               if (active.zScoreSeries.length >= 2)
                 LayoutBuilder(
                   builder: (ctx, constraints) => GestureDetector(
-                    onTapDown: (d) => _updateInspection(
-                      d.localPosition,
-                      constraints.maxWidth,
-                      active.zScoreSeries.length,
-                    ),
+                    onTapUp: (d) {
+                      final len = active.zScoreSeries.length;
+                      if (len < 2 || constraints.maxWidth <= 0) return;
+                      final plotWidth = math.max(
+                        1.0,
+                        constraints.maxWidth - _ZScoreSpreadPainter.labelPad,
+                      );
+                      final fraction =
+                          (d.localPosition.dx / plotWidth).clamp(0.0, 1.0);
+                      final idx =
+                          (fraction * (len - 1)).round().clamp(0, len - 1);
+                      setState(() {
+                        _inspectedIndex = _inspectedIndex == idx ? null : idx;
+                      });
+                    },
                     onHorizontalDragUpdate: (d) => _updateInspection(
                       d.localPosition,
                       constraints.maxWidth,
                       active.zScoreSeries.length,
                     ),
-                    onTap: () {
-                      if (_inspectedIndex != null) {
-                        setState(() => _inspectedIndex = null);
-                      }
-                    },
                     child: SizedBox(
                       height: 92,
                       width: double.infinity,
@@ -693,9 +889,7 @@ class _PairsCointegrationMonitorWidgetState
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      '$legADir $_legAShares ${active.symbolA}  /  '
-                      '$legBDir $legBShares ${active.symbolB} '
-                      '(β = ${active.hedgeRatio.toStringAsFixed(2)})',
+                      sizingText,
                       style: theme.textTheme.bodySmall?.copyWith(
                         fontWeight: FontWeight.w600,
                       ),
@@ -703,6 +897,51 @@ class _PairsCointegrationMonitorWidgetState
                   ],
                 ),
               ),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: () =>
+                        setState(() => _showBacktest = !_showBacktest),
+                    icon: Icon(
+                      _showBacktest
+                          ? Icons.show_chart_rounded
+                          : Icons.history_rounded,
+                      size: 16,
+                    ),
+                    label: Text(_showBacktest ? 'Hide Backtest' : 'Backtest'),
+                    style: OutlinedButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                    ),
+                  ),
+                  FilledButton.tonalIcon(
+                    onPressed: () => _showStagePairSheet(
+                      context,
+                      active,
+                      guard,
+                      legBShares,
+                      borrowFeeApr,
+                    ),
+                    icon: const Icon(Icons.layers_outlined, size: 16),
+                    label: const Text('Stage Pair'),
+                    style: FilledButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                    ),
+                  ),
+                ],
+              ),
+              if (_showBacktest) ...[
+                const SizedBox(height: 10),
+                _PairsBacktestSummary(
+                  result: PairsTradingService.runDemoBacktest(
+                    active.symbolA,
+                    active.symbolB,
+                    windowSize: _windowSize,
+                  ),
+                ),
+              ],
               const SizedBox(height: 10),
               Container(
                 width: double.infinity,
@@ -747,6 +986,77 @@ class _PairsCointegrationMonitorWidgetState
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _PairsBacktestSummary extends StatelessWidget {
+  final PairsBacktestResult? result;
+
+  const _PairsBacktestSummary({required this.result});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final r = result;
+    if (r == null) {
+      return Text(
+        'Insufficient history for rolling backtest.',
+        style: theme.textTheme.bodySmall,
+      );
+    }
+    final retColor =
+        r.totalReturnPercent >= 0 ? Colors.green.shade700 : scheme.error;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerHighest.withValues(alpha: 0.35),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: scheme.outlineVariant),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Rolling ${r.windowSize}d StatArb Backtest (Demo)',
+            style: theme.textTheme.labelSmall?.copyWith(
+              fontWeight: FontWeight.w700,
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 14,
+            runSpacing: 6,
+            children: [
+              _MetricChip(
+                label: 'Return',
+                value: '${r.totalReturnPercent >= 0 ? "+" : ""}'
+                    '${r.totalReturnPercent.toStringAsFixed(1)}%',
+                valueColor: retColor,
+              ),
+              _MetricChip(
+                label: 'Win Rate',
+                value: '${(r.winRate * 100).toStringAsFixed(0)}%',
+              ),
+              _MetricChip(
+                label: 'Trades',
+                value: '${r.tradeCount}',
+              ),
+              _MetricChip(
+                label: 'Max DD',
+                value: '${r.maxDrawdownPercent.toStringAsFixed(1)}%',
+              ),
+              _MetricChip(
+                label: 'Sharpe',
+                value: r.sharpeRatio.toStringAsFixed(2),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
