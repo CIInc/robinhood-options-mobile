@@ -676,7 +676,9 @@ jobs:
           api-key-id: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
           api-private-key: ${{ secrets.APP_STORE_CONNECT_API_PRIVATE_KEY }}
           release-notes: ${{ steps.testflight_notes.outputs.notes }}
-          groups-file: .github/testflight-groups.txt
+          # Only submit to external TestFlight beta review on manual workflow_dispatch
+          # to avoid Apple's 422 ENTITY_UNPROCESSABLE.SUBMISSION_LIMIT_REACHED rate limit.
+          groups-file: ${{ github.event_name == 'workflow_dispatch' && '.github/testflight-groups.txt' || '' }}
 
       - name: Upload to App Store (Legacy Username/Password fallback)
         if: env.APP_STORE_CONNECT_API_KEY_ID == '' || env.APP_STORE_CONNECT_API_ISSUER_ID == ''
