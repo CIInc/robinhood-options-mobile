@@ -40,6 +40,7 @@ on:
       - "src/robinhood_options_mobile/firebase/**"
       - "src/robinhood_options_mobile/functions/**"
   pull_request:
+    types: [opened, synchronize, reopened, closed]
     # branches: [ main ]
 
 concurrency:
@@ -53,6 +54,7 @@ permissions:
 jobs:
   changes:
     name: Detect Changed Components
+    if: github.event_name != 'pull_request' || github.event.action != 'closed' || github.event.pull_request.merged == true
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -245,7 +247,7 @@ jobs:
   plan_release:
     name: Plan & Cut TestFlight Release Cohort
     needs: [analyze_and_test]
-    if: always() && needs.analyze_and_test.result == 'success' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: always() && needs.analyze_and_test.result == 'success' && ((github.event_name != 'pull_request' && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request' && github.event.action == 'closed' && github.event.pull_request.merged == true && github.event.pull_request.base.ref == 'main'))
     runs-on: ubuntu-latest
     outputs:
       new_version: ${{ steps.plan.outputs.new_version }}
@@ -320,7 +322,7 @@ jobs:
   build_android:
     name: Build Android
     needs: [analyze_and_test, plan_release]
-    if: always() && needs.analyze_and_test.result == 'success' && needs.plan_release.result == 'success' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.plan_release.outputs.new_version == 'true'
+    if: always() && needs.analyze_and_test.result == 'success' && needs.plan_release.result == 'success' && ((github.event_name != 'pull_request' && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request' && github.event.action == 'closed' && github.event.pull_request.merged == true && github.event.pull_request.base.ref == 'main')) && needs.plan_release.outputs.new_version == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     defaults:
@@ -458,7 +460,7 @@ jobs:
   build_ios:
     name: Build iOS
     needs: [analyze_and_test, plan_release]
-    if: always() && needs.analyze_and_test.result == 'success' && needs.plan_release.result == 'success' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.plan_release.outputs.new_version == 'true'
+    if: always() && needs.analyze_and_test.result == 'success' && needs.plan_release.result == 'success' && ((github.event_name != 'pull_request' && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request' && github.event.action == 'closed' && github.event.pull_request.merged == true && github.event.pull_request.base.ref == 'main')) && needs.plan_release.outputs.new_version == 'true'
     runs-on: xcode-27 # Uses Xcode 27+ runner with iOS 27 SDK for App Store submission (ITMS-90725)
     timeout-minutes: 60
     env:
@@ -686,7 +688,7 @@ jobs:
   deploy_firebase:
     name: Deploy Firebase
     needs: [changes, analyze_and_test]
-    if: always() && needs.analyze_and_test.result == 'success' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && (needs.changes.outputs.flutter == 'true' || needs.changes.outputs.functions == 'true' || needs.changes.outputs.firebase == 'true')
+    if: always() && needs.analyze_and_test.result == 'success' && ((github.event_name != 'pull_request' && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request' && github.event.action == 'closed' && github.event.pull_request.merged == true && github.event.pull_request.base.ref == 'main')) && (needs.changes.outputs.flutter == 'true' || needs.changes.outputs.functions == 'true' || needs.changes.outputs.firebase == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     defaults:
@@ -756,7 +758,7 @@ jobs:
   create_release:
     name: Create GitHub Release
     needs: [plan_release, build_android, build_ios]
-    if: always() && needs.plan_release.result == 'success' && needs.build_android.result == 'success' && needs.build_ios.result == 'success' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.plan_release.outputs.new_version == 'true'
+    if: always() && needs.plan_release.result == 'success' && needs.build_android.result == 'success' && needs.build_ios.result == 'success' && ((github.event_name != 'pull_request' && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request' && github.event.action == 'closed' && github.event.pull_request.merged == true && github.event.pull_request.base.ref == 'main')) && needs.plan_release.outputs.new_version == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write
