@@ -413,18 +413,18 @@ class _RiskCopilotWidgetState extends State<RiskCopilotWidget>
                   ),
                   const SizedBox(height: 4),
                   Align(
-                    alignment: Alignment.centerRight,
+                    alignment: Alignment.centerLeft,
                     child: TextButton(
                       onPressed: () => _handleMitigationAction(mitigation),
                       style: TextButton.styleFrom(
                         foregroundColor: color,
                         visualDensity: VisualDensity.compact,
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        padding: EdgeInsets.zero,
                       ),
                       child: Text(
                         mitigation.actionLabel,
                         maxLines: 2,
-                        textAlign: TextAlign.end,
+                        textAlign: TextAlign.start,
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
