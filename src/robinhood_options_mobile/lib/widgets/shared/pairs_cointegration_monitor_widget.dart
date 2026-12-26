@@ -25,6 +25,10 @@ class PairsCointegrationMonitorWidget extends StatefulWidget {
   /// recommend the lowest-cost venue for the short leg.
   final List<BrokerRoutingProfile> brokerProfiles;
 
+  /// Optional map of `pairId -> entryBeta` for open pairs to surface
+  /// rolling β-drift rebalance warnings (`>= 15%` shift).
+  final Map<String, double> entryHedgeRatioByPair;
+
   /// Optional override for fetching live cointegration metrics (used in tests).
   final Future<PairsCointegrationResult?> Function(
     String symbolA,
@@ -41,6 +45,7 @@ class PairsCointegrationMonitorWidget extends StatefulWidget {
     this.heldSymbols = const {},
     this.initialSymbolFilter,
     this.brokerProfiles = const [],
+    this.entryHedgeRatioByPair = const {},
     this.liveFetcher,
   });
 
@@ -62,7 +67,36 @@ class _PairsCointegrationMonitorWidgetState
   bool _isRefreshing = false;
   bool _isLiveData = false;
   bool _showBacktest = false;
+  List<SectorPairPreset> _customPairs = const [];
   String? _statusMessage;
+
+  Future<void> _loadSavedCustomPairs() async {
+    try {
+      final saved = await PairsTradingService.loadCustomPairs();
+      if (!mounted || saved.isEmpty) return;
+      setState(() => _customPairs = saved);
+    } catch (_) {
+      // Ignore storage errors in restricted environments.
+    }
+  }
+
+  Future<void> _persistCustomPair(String symbolA, String symbolB) async {
+    final normA = symbolA.trim().toUpperCase();
+    final normB = symbolB.trim().toUpperCase();
+    final preset = SectorPairPreset(
+      symbolA: normA,
+      symbolB: normB,
+      sectorLabel: 'Custom',
+    );
+    final updated = [
+      ..._customPairs.where((p) => p.pairId != preset.pairId),
+      preset,
+    ];
+    setState(() => _customPairs = updated);
+    try {
+      await PairsTradingService.saveCustomPairs(updated);
+    } catch (_) {}
+  }
 
   List<PairsCointegrationResult> _prepareResults(
       List<PairsCointegrationResult> raw) {
@@ -87,6 +121,7 @@ class _PairsCointegrationMonitorWidgetState
         if (idx >= 0) _selectedIndex = idx;
       }
     }
+    _loadSavedCustomPairs();
   }
 
   @override
@@ -253,6 +288,7 @@ class _PairsCointegrationMonitorWidgetState
     );
 
     if (submitted == true && mounted) {
+      await _persistCustomPair(controllerA.text, controllerB.text);
       await _refreshActivePair(
         customA: controllerA.text,
         customB: controllerB.text,
@@ -494,6 +530,15 @@ class _PairsCointegrationMonitorWidgetState
       shortLegBorrowAvailable: true,
       borrowFeeAprPercent: borrowFeeApr,
     );
+    final entryBeta = widget.entryHedgeRatioByPair[active.pairId];
+    final betaDrift = entryBeta != null
+        ? PairsTradingService.evaluateBetaDrift(
+            pairId: active.pairId,
+            entryBeta: entryBeta,
+            currentBeta: active.hedgeRatio,
+            legAShares: _legAShares,
+          )
+        : null;
     final sigColor = _signalColor(context, active.signal);
     final notionalText = widget.legNotionalUsd == null
         ? null
@@ -939,6 +984,32 @@ class _PairsCointegrationMonitorWidgetState
                     active.symbolA,
                     active.symbolB,
                     windowSize: _windowSize,
+                  ),
+                ),
+              ],
+              if (betaDrift != null && betaDrift.requiresRebalance) ...[
+                const SizedBox(height: 8),
+                Container(
+                  width: double.infinity,
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                  decoration: BoxDecoration(
+                    color: Colors.orange.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    'β Drift Alert: ${betaDrift.driftPercent >= 0 ? "+" : ""}'
+                    '${betaDrift.driftPercent.toStringAsFixed(1)}% '
+                    '(${betaDrift.entryBeta.toStringAsFixed(2)} → '
+                    '${betaDrift.currentBeta.toStringAsFixed(2)}). '
+                    'Resize Leg B: ${betaDrift.entryLegBShares} → '
+                    '${betaDrift.currentLegBShares} sh.',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: isDark
+                          ? Colors.orange.shade200
+                          : Colors.orange.shade900,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
               ],

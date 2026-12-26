@@ -34,6 +34,9 @@ The **Cointegrated Sector Pairs & Statistical Arbitrage (StatArb)** engine adds 
    - **Action Center Alerts (`PortfolioAlertService`):** `evaluatePairsDislocationAlerts` surfaces `±2.0σ` entry and `±3.5σ` stop-loss alerts prioritized by held symbols.
    - **Rolling StatArb Backtest (`PairsTradingService.runPairsBacktest`):** Inline **`Backtest`** toggle computing return %, win rate, trade count, max drawdown %, and annualized Sharpe ratio net of borrow fee APR and slippage.
    - **Stage Pair Ticket & Smart Order Routing (`SmartOrderRouterService.recommendShortLegBroker`):** 1-tap **`Stage Pair`** bottom sheet displaying Leg A / Leg B β-ratio sizing, short borrow fee APR, lowest-cost short-leg venue recommendation, fail-closed `AccountStore.showBalances` masking (`$••••/leg`), and pre-flight guard enforcement (disables staging when not cointegrated).
+   - **Sector Pair Discovery Scanner (`discoverCointegratedPairs`):** Authenticated Cloud Function (`functions/src/alpha-factor-discovery.ts`, `invoker: "public"`, `512MiB` memory) scanning 8 liquid sector pairs in rate-limited chunks and ranking cointegrated candidates by strongest ADF $t$-stat (`rankDiscoveredPairs`).
+   - **Custom Pair Watchlist Persistence (`loadCustomPairs` / `saveCustomPairs`):** Saves custom pairs added via `+ Custom` in `SharedPreferences` across sessions.
+   - **Beta-Drift & Hedge-Ratio Rebalance Alerts (`evaluateBetaDrift` / `evaluatePairsBetaDriftAlert`):** Detects rolling β drift $\ge 15\%$ relative to entry β, surfaces an inline `β Drift Alert` banner with Leg B share resize guidance, and emits Action Center warnings.
    - **UI Hardening:** Persistent `onTapUp` bar inspection (tap same bar again to clear), neutral `Ratio:` sizing text on `STOP-LOSS`/`UNWIND`/`NEUTRAL` signals, stable `showCheckmark: false` chip rows, deterministic OU/AR(1) Demo sparklines, consolidated `Semantics`, and `320px`-safe layouts.
 
 ---
@@ -48,10 +51,14 @@ The **Cointegrated Sector Pairs & Statistical Arbitrage (StatArb)** engine adds 
 
 *`Stage Dual-Leg Pair` preview sheet showing β-ratio Leg A / Leg B sizing, estimated short borrow APR, and guard enforcement disabling `Stage Paper` when the pair is not statistically cointegrated (`ADF p > 0.05`).*
 
+![Pairs Screener Page — Demo Mode](images/pairs-trading/pairs-screener.png)
+
+*Dedicated `PairsScreenerPage` launched from the **Search** tab (`Pairs Screener` tile) or Stock Detail (`Peer Spread` card), automatically prioritizing pairs matching the user's holdings.*
+
 ---
 
 ## Verification
 
-- **Cloud Functions Jest:** `npm test -- tests/pairs-cointegration.test.ts` (5/5 passed)
+- **Cloud Functions Jest:** `npm test -- tests/pairs-cointegration.test.ts` (6/6 passed)
 - **Cloud Functions Lint & Build:** `npm run lint` (0 errors), `npm run build` (`tsc` clean)
-- **Flutter Unit & Widget Tests:** `flutter test test/pairs_trading_test.dart` (17/17 passed), `flutter test test/smart_order_router_test.dart` (8/8 passed)
+- **Flutter Unit & Widget Tests:** `flutter test test/pairs_trading_test.dart` (20/20 passed), `flutter test test/smart_order_router_test.dart` (8/8 passed)

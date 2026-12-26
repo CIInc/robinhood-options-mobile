@@ -3008,6 +3008,56 @@ class PortfolioAlertService {
     );
   }
 
+  /// Evaluates rolling hedge-ratio (β) drift relative to an active pair's entry
+  /// β and emits a rebalance warning when drift exceeds [thresholdPercent].
+  static PortfolioAlert? evaluatePairsBetaDriftAlert({
+    required String pairId,
+    required double entryBeta,
+    required double currentBeta,
+    int legAShares = 50,
+    double thresholdPercent =
+        PairsTradingService.defaultBetaDriftThresholdPercent,
+  }) {
+    final assessment = PairsTradingService.evaluateBetaDrift(
+      pairId: pairId,
+      entryBeta: entryBeta,
+      currentBeta: currentBeta,
+      legAShares: legAShares,
+      thresholdPercent: thresholdPercent,
+    );
+    if (assessment == null || !assessment.requiresRebalance) return null;
+
+    final sign = assessment.driftPercent >= 0 ? '+' : '';
+    final delta = assessment.rebalanceShareDelta;
+    final actionVerb = delta >= 0 ? 'Add $delta' : 'Trim ${delta.abs()}';
+
+    return PortfolioAlert(
+      id: 'pairs-beta-drift-$pairId',
+      severity: assessment.driftPercent.abs() >= 30.0
+          ? PortfolioAlertSeverity.critical
+          : PortfolioAlertSeverity.warning,
+      icon: Icons.balance_outlined,
+      title: '$pairId Hedge β Drift '
+          '($sign${assessment.driftPercent.toStringAsFixed(1)}%)',
+      detail: 'Rolling β moved from ${entryBeta.toStringAsFixed(2)} to '
+          '${currentBeta.toStringAsFixed(2)}. '
+          '$actionVerb Leg B shares (${assessment.entryLegBShares} → '
+          '${assessment.currentLegBShares}) to stay market-neutral.',
+      metric: 'β ${currentBeta.toStringAsFixed(2)}',
+      target: PortfolioAlertTarget.strategies,
+      symbol: pairId.split('/').first,
+      category: 'Risk',
+      actionLabel: 'Rebalance Hedge',
+      payload: {
+        'pairId': pairId,
+        'entryBeta': entryBeta,
+        'currentBeta': currentBeta,
+        'driftPercent': assessment.driftPercent,
+        'rebalanceShareDelta': delta,
+      },
+    );
+  }
+
   /// Evaluates cointegrated sector pairs for actionable Z-score dislocations
   /// (`±2.0σ` entry, `±0.25σ` mean-reversion unwind, or `±3.5σ` stop-loss).
   static List<PortfolioAlert> evaluatePairsDislocationAlerts({

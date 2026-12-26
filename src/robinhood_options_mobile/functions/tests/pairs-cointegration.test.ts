@@ -2,6 +2,7 @@ import {
   alignClosesByTimestamp,
   classifyPairsSignal,
   computePairsCointegration,
+  rankDiscoveredPairs,
 } from "../src/alpha-factor-discovery";
 
 describe("Pairs Cointegration & StatArb Engine", () => {
@@ -86,5 +87,30 @@ describe("Pairs Cointegration & StatArb Engine", () => {
     );
     expect(alignedA).toEqual([10, 30, 40]);
     expect(alignedB).toEqual([100, 300, 400]);
+  });
+
+  it("ranks cointegrated pairs first by strongest ADF t-stat", () => {
+    const base = {
+      symbolA: "A",
+      symbolB: "B",
+      sampleSize: 60,
+      hedgeRatio: 1,
+      intercept: 0,
+      spreadMean: 0,
+      spreadStdDev: 1,
+      currentSpread: 0,
+      zScore: 0,
+      adfPValueApprox: 0.05,
+      halfLifeDays: 2,
+      correlation: 0.9,
+      signal: "NEUTRAL" as const,
+      zScoreSeries: [],
+    };
+    const ranked = rankDiscoveredPairs([
+      { ...base, symbolA: "WEAK", isCointegrated: false, adfTStat: -1.5 },
+      { ...base, symbolA: "MID", isCointegrated: true, adfTStat: -3.5 },
+      { ...base, symbolA: "TOP", isCointegrated: true, adfTStat: -4.8 },
+    ]);
+    expect(ranked.map((r) => r.symbolA)).toEqual(["TOP", "MID", "WEAK"]);
   });
 });

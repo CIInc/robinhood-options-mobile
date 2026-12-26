@@ -1,4 +1,7 @@
+import 'dart:convert';
 import 'dart:math' as math;
+
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// Actionable signal derived from the normalized spread Z-score.
 enum PairsSignal {
@@ -253,6 +256,31 @@ class PairsExecutionOutcome {
     this.legAOrderId,
     this.legBOrderId,
   });
+}
+
+/// Result of comparing a pair's current rolling hedge ratio against entry β.
+class BetaDriftAssessment {
+  final String pairId;
+  final double entryBeta;
+  final double currentBeta;
+  final double driftPercent;
+  final bool requiresRebalance;
+  final int legAShares;
+  final int entryLegBShares;
+  final int currentLegBShares;
+
+  const BetaDriftAssessment({
+    required this.pairId,
+    required this.entryBeta,
+    required this.currentBeta,
+    required this.driftPercent,
+    required this.requiresRebalance,
+    required this.legAShares,
+    required this.entryLegBShares,
+    required this.currentLegBShares,
+  });
+
+  int get rebalanceShareDelta => currentLegBShares - entryLegBShares;
 }
 
 /// Deterministic on-device Engle-Granger cointegration, ADF stationarity,
@@ -605,6 +633,88 @@ class PairsTradingService {
   static int computeHedgeLegBShares(int legAShares, double hedgeRatio) {
     if (legAShares <= 0 || !hedgeRatio.isFinite) return 0;
     return (legAShares * hedgeRatio.abs()).round();
+  }
+
+  static const String _customPairsPrefsKey = 'pairs_custom_watchlist_v1';
+  static const double defaultBetaDriftThresholdPercent = 15.0;
+
+  /// Loads user-saved custom sector pairs from [SharedPreferences].
+  static Future<List<SectorPairPreset>> loadCustomPairs({
+    SharedPreferences? prefs,
+  }) async {
+    final store = prefs ?? await SharedPreferences.getInstance();
+    final raw = store.getString(_customPairsPrefsKey);
+    if (raw == null || raw.isEmpty) return const [];
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return const [];
+      final out = <SectorPairPreset>[];
+      for (final item in decoded) {
+        if (item is! Map) continue;
+        final a = (item['symbolA'] ?? '').toString().trim().toUpperCase();
+        final b = (item['symbolB'] ?? '').toString().trim().toUpperCase();
+        if (a.isEmpty || b.isEmpty || a == b) continue;
+        out.add(SectorPairPreset(
+          symbolA: a,
+          symbolB: b,
+          sectorLabel: (item['sectorLabel'] ?? 'Custom').toString(),
+          typicalBorrowFeeApr: (item['typicalBorrowFeeApr'] is num &&
+                  (item['typicalBorrowFeeApr'] as num).isFinite)
+              ? (item['typicalBorrowFeeApr'] as num).toDouble()
+              : 0.5,
+        ));
+      }
+      return out;
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  /// Persists [pairs] to [SharedPreferences] for custom pair alerts/watchlist.
+  static Future<void> saveCustomPairs(
+    List<SectorPairPreset> pairs, {
+    SharedPreferences? prefs,
+  }) async {
+    final store = prefs ?? await SharedPreferences.getInstance();
+    final payload = pairs
+        .map((p) => {
+              'symbolA': p.symbolA.trim().toUpperCase(),
+              'symbolB': p.symbolB.trim().toUpperCase(),
+              'sectorLabel': p.sectorLabel,
+              'typicalBorrowFeeApr': p.typicalBorrowFeeApr,
+            })
+        .toList(growable: false);
+    await store.setString(_customPairsPrefsKey, jsonEncode(payload));
+  }
+
+  /// Evaluates whether a pair's rolling hedge ratio β has drifted materially
+  /// from [entryBeta] (default threshold: `>= 15%`), returning Leg B resize
+  /// guidance to preserve market neutrality.
+  static BetaDriftAssessment? evaluateBetaDrift({
+    required String pairId,
+    required double entryBeta,
+    required double currentBeta,
+    int legAShares = 50,
+    double thresholdPercent = defaultBetaDriftThresholdPercent,
+  }) {
+    if (!entryBeta.isFinite ||
+        !currentBeta.isFinite ||
+        entryBeta.abs() <= 1e-6 ||
+        legAShares <= 0) {
+      return null;
+    }
+    final driftPct = ((currentBeta - entryBeta) / entryBeta.abs()) * 100.0;
+    final requiresRebalance = driftPct.abs() >= thresholdPercent;
+    return BetaDriftAssessment(
+      pairId: pairId,
+      entryBeta: entryBeta,
+      currentBeta: currentBeta,
+      driftPercent: driftPct,
+      requiresRebalance: requiresRebalance,
+      legAShares: legAShares,
+      entryLegBShares: computeHedgeLegBShares(legAShares, entryBeta),
+      currentLegBShares: computeHedgeLegBShares(legAShares, currentBeta),
+    );
   }
 
   /// Prioritizes [results] containing any ticker in [heldSymbols] first while

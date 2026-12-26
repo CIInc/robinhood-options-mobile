@@ -5,6 +5,7 @@ import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:robinhood_options_mobile/model/account_store.dart';
 import 'package:robinhood_options_mobile/model/agentic_trading_config.dart';
 import 'package:robinhood_options_mobile/model/agentic_trading_provider.dart';
@@ -464,6 +465,62 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining('Stage Dual-Leg Pair'), findsOneWidget);
       expect(find.textContaining('\$••••/leg'), findsWidgets);
+    });
+
+    test('persists and restores custom pairs via SharedPreferences', () async {
+      SharedPreferences.setMockInitialValues({});
+      await PairsTradingService.saveCustomPairs(const [
+        SectorPairPreset(
+          symbolA: 'QQQ',
+          symbolB: 'SPY',
+          sectorLabel: 'Custom',
+        ),
+      ]);
+      final loaded = await PairsTradingService.loadCustomPairs();
+      expect(loaded.length, 1);
+      expect(loaded.first.pairId, 'QQQ/SPY');
+    });
+
+    test('evaluates beta drift and emits rebalance alert above 15%', () {
+      final drift = PairsTradingService.evaluateBetaDrift(
+        pairId: 'NVDA/AMD',
+        entryBeta: 1.0,
+        currentBeta: 1.25,
+        legAShares: 40,
+      );
+      expect(drift, isNotNull);
+      expect(drift!.requiresRebalance, isTrue);
+      expect(drift.rebalanceShareDelta, 10);
+
+      final alert = PortfolioAlertService.evaluatePairsBetaDriftAlert(
+        pairId: 'NVDA/AMD',
+        entryBeta: 1.0,
+        currentBeta: 1.25,
+        legAShares: 40,
+      );
+      expect(alert, isNotNull);
+      expect(alert!.title, contains('Hedge β Drift'));
+      expect(alert.detail, contains('Add 10 Leg B shares'));
+    });
+
+    testWidgets('shows beta drift alert banner when entry beta drifts >= 15%',
+        (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              padding: EdgeInsets.all(8),
+              child: PairsCointegrationMonitorWidget(
+                entryHedgeRatioByPair: {'NVDA/AMD': 0.5},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('β Drift Alert:'), findsOneWidget);
+      expect(find.textContaining('Resize Leg B:'), findsOneWidget);
     });
   });
 }

@@ -1283,3 +1283,144 @@ export const analyzePairsCointegration = onCall(
     return result;
   }
 );
+
+/**
+ * Default liquid sector pairs evaluated by the discovery scanner.
+ */
+export const DEFAULT_SECTOR_PAIRS: ReadonlyArray<{
+  symbolA: string;
+  symbolB: string;
+  sectorLabel: string;
+}> = [
+  { symbolA: "NVDA", symbolB: "AMD", sectorLabel: "Semiconductors" },
+  { symbolA: "XOM", symbolB: "CVX", sectorLabel: "Energy" },
+  { symbolA: "GOOGL", symbolB: "META", sectorLabel: "Communication" },
+  { symbolA: "SPY", symbolB: "IWM", sectorLabel: "Index ETFs" },
+  { symbolA: "MSFT", symbolB: "AAPL", sectorLabel: "Mega-Cap Tech" },
+  { symbolA: "JPM", symbolB: "BAC", sectorLabel: "Financials" },
+  { symbolA: "KO", symbolB: "PEP", sectorLabel: "Consumer Staples" },
+  { symbolA: "HD", symbolB: "LOW", sectorLabel: "Home Improvement" },
+];
+
+/**
+ * Ranks pre-computed pair results with cointegrated pairs first, ordered by
+ * strongest (most negative) ADF t-statistic.
+ * @param {Array<Object>} results Evaluated pair results.
+ * @return {Array<Object>} Sorted array.
+ */
+export function rankDiscoveredPairs(
+  results: PairsCointegrationResult[]
+): PairsCointegrationResult[] {
+  return [...results].sort((a, b) => {
+    if (a.isCointegrated !== b.isCointegrated) {
+      return a.isCointegrated ? -1 : 1;
+    }
+    return a.adfTStat - b.adfTStat;
+  });
+}
+
+/**
+ * Authenticated callable Cloud Function scanning sector pairs for
+ * cointegration and returning ranked StatArb candidates.
+ */
+export const discoverCointegratedPairs = onCall(
+  {
+    invoker: "public",
+    cors: true,
+    timeoutSeconds: 120,
+    memory: "512MiB",
+  },
+  async (request) => {
+    if (!request.auth) {
+      throw new HttpsError(
+        "unauthenticated",
+        "Authentication is required to scan cointegrated pairs."
+      );
+    }
+
+    const data = request.data as Record<string, unknown> | undefined;
+    const rawWindow = data?.windowSize;
+    let windowSize = 60;
+    if (rawWindow !== undefined) {
+      if (
+        typeof rawWindow !== "number" ||
+        !Number.isFinite(rawWindow) ||
+        rawWindow < 20 ||
+        rawWindow > 252
+      ) {
+        throw new HttpsError(
+          "invalid-argument",
+          "windowSize must be a finite number between 20 and 252."
+        );
+      }
+      windowSize = Math.floor(rawWindow);
+    }
+
+    const range = windowSize <= 90 ? "6mo" : "1y";
+    const uniqueSymbols = Array.from(
+      new Set(DEFAULT_SECTOR_PAIRS.flatMap((p) => [p.symbolA, p.symbolB]))
+    );
+    const marketMap = new Map<
+      string,
+      { closes: number[]; timestamps?: number[] }
+    >();
+
+    // Bounded sequential chunks of 4 symbols to respect provider rate limits.
+    for (let i = 0; i < uniqueSymbols.length; i += 4) {
+      const chunk = uniqueSymbols.slice(i, i + 4);
+      const fetched = await Promise.all(
+        chunk.map(async (sym) => {
+          try {
+            const d = await getMarketData(sym, 50, 200, "1d", range);
+            return { sym, d };
+          } catch (err) {
+            logger.warn(`Pairs scan skipped ${sym}`, err);
+            return { sym, d: null };
+          }
+        })
+      );
+      for (const { sym, d } of fetched) {
+        if (d?.closes && d.closes.length >= 20) {
+          marketMap.set(sym, {
+            closes: d.closes,
+            timestamps: Array.isArray(d.timestamps) ? d.timestamps : undefined,
+          });
+        }
+      }
+    }
+
+    const evaluated: PairsCointegrationResult[] = [];
+    for (const pair of DEFAULT_SECTOR_PAIRS) {
+      const a = marketMap.get(pair.symbolA);
+      const b = marketMap.get(pair.symbolB);
+      if (!a || !b) continue;
+
+      let seriesA = a.closes;
+      let seriesB = b.closes;
+      if (a.timestamps?.length && b.timestamps?.length) {
+        const aligned = alignClosesByTimestamp(
+          a.timestamps,
+          a.closes,
+          b.timestamps,
+          b.closes
+        );
+        seriesA = aligned.alignedA;
+        seriesB = aligned.alignedB;
+      }
+      if (seriesA.length < 20 || seriesB.length < 20) continue;
+
+      const res = computePairsCointegration(seriesA, seriesB, {
+        symbolA: pair.symbolA,
+        symbolB: pair.symbolB,
+        windowSize,
+      });
+      if (res) evaluated.push(res);
+    }
+
+    return {
+      windowSize,
+      scannedAt: Date.now(),
+      results: rankDiscoveredPairs(evaluated),
+    };
+  }
+);
