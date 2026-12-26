@@ -9,6 +9,9 @@ import 'package:robinhood_options_mobile/model/user.dart';
 import 'package:robinhood_options_mobile/services/firestore_service.dart';
 import 'package:robinhood_options_mobile/services/generative_service.dart';
 import 'package:robinhood_options_mobile/services/ibrokerage_service.dart';
+import 'package:robinhood_options_mobile/enums.dart';
+import 'package:robinhood_options_mobile/services/feature_access_service.dart';
+import 'package:robinhood_options_mobile/widgets/agentic_trading_settings_widget.dart';
 import 'package:robinhood_options_mobile/widgets/auto_trade_status_badge_widget.dart';
 import 'package:robinhood_options_mobile/widgets/instrument_positions_widget.dart';
 import 'package:robinhood_options_mobile/widgets/more_menu_widget.dart';
@@ -70,6 +73,28 @@ class _InstrumentPositionsPageWidgetState
         // pinned: false,
         pinned: true,
         actions: [
+          if (widget.user != null &&
+              widget.userDocRef != null &&
+              FeatureAccessService.instance.isFeatureEnabled(
+                FeatureBundle.automatedTrading,
+                userRole: userRole,
+              ))
+            IconButton(
+              icon: const Icon(Icons.smart_toy_outlined),
+              tooltip: 'Auto-Trading',
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => AgenticTradingSettingsWidget(
+                      user: widget.user!,
+                      userDocRef: widget.userDocRef!,
+                      service: widget.service,
+                    ),
+                  ),
+                );
+              },
+            ),
           IconButton(
               icon: const Icon(Icons.more_vert),
               onPressed: () async {

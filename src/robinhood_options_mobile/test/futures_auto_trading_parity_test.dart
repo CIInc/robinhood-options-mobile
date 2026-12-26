@@ -1,0 +1,144 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:robinhood_options_mobile/model/agentic_trading_config.dart';
+import 'package:robinhood_options_mobile/model/futures_strategy_config.dart';
+import 'package:robinhood_options_mobile/services/futures_readiness_service.dart';
+import 'package:robinhood_options_mobile/widgets/shared/futures_parity_settings_section.dart';
+
+void main() {
+  group('FuturesTradingConfig & FuturesStrategyConfig parity serialization',
+      () {
+    test('defaults match safe values and round-trip JSON cleanly', () {
+      final initial = FuturesTradingConfig(
+        strategyConfig: FuturesStrategyConfig(contractIds: const ['1OZJ27']),
+      );
+      expect(initial.paperQuoteSource, PaperQuoteSource.selectedBrokerage);
+      expect(initial.autoDemoteToPaperOnDrift, isTrue);
+      expect(initial.uiMode, AgenticTradingUiMode.simplified);
+      expect(
+        initial.strategyConfig.macroRiskOffPolicy,
+        MacroRiskOffPolicy.reduceSize,
+      );
+      expect(initial.strategyConfig.macroEventBlackoutEnabled, isTrue);
+      expect(initial.strategyConfig.dynamicAtrStopsEnabled, isFalse);
+      expect(initial.strategyConfig.enablePartialExits, isFalse);
+
+      final updated = initial.copyWith(
+        paperTradingMode: true,
+        paperQuoteSource: PaperQuoteSource.robinhood,
+        liveAccountPin: 'RH-5QR24141',
+        autoDemoteToPaperOnDrift: false,
+        uiMode: AgenticTradingUiMode.quantPro,
+        strategyConfig: initial.strategyConfig.copyWith(
+          macroRiskOffPolicy: MacroRiskOffPolicy.blockEntries,
+          riskOffSizeReduction: 0.7,
+          macroEventBlackoutEnabled: false,
+          dynamicAtrStopsEnabled: true,
+          atrStopMultiplier: 2.0,
+          atrProfitMultiplier: 4.0,
+          enablePartialExits: true,
+          exitStages: [
+            ExitStage(profitTargetPercent: 2.0, quantityPercent: 50),
+            ExitStage(profitTargetPercent: 4.0, quantityPercent: 50),
+          ],
+        ),
+      );
+
+      final parsed = FuturesTradingConfig.fromJson(updated.toJson());
+      expect(parsed.paperQuoteSource, PaperQuoteSource.robinhood);
+      expect(parsed.liveAccountPin, 'RH-5QR24141');
+      expect(parsed.autoDemoteToPaperOnDrift, isFalse);
+      expect(parsed.uiMode, AgenticTradingUiMode.quantPro);
+      expect(
+        parsed.strategyConfig.macroRiskOffPolicy,
+        MacroRiskOffPolicy.blockEntries,
+      );
+      expect(parsed.strategyConfig.macroEventBlackoutEnabled, isFalse);
+      expect(parsed.strategyConfig.dynamicAtrStopsEnabled, isTrue);
+      expect(parsed.strategyConfig.exitStages, hasLength(2));
+    });
+  });
+
+  group('FuturesReadinessService', () {
+    test('reports ready when contracts, paper mode, caps & guards are valid',
+        () {
+      final config = FuturesTradingConfig(
+        paperTradingMode: true,
+        strategyConfig: FuturesStrategyConfig(
+          contractIds: const ['1OZJ27'],
+          maxDailyLoss: 500,
+          maxNotional: 10000,
+          skipRiskGuard: false,
+          macroEventBlackoutEnabled: true,
+        ),
+      );
+      expect(FuturesReadinessService.isReady(config), isTrue);
+      expect(
+        FuturesReadinessService.evaluate(config).every((c) => c.passed),
+        isTrue,
+      );
+    });
+
+    test('flags missing live account pin and disabled RiskGuard', () {
+      final config = FuturesTradingConfig(
+        paperTradingMode: false,
+        strategyConfig: FuturesStrategyConfig(
+          contractIds: const [],
+          skipRiskGuard: true,
+        ),
+      );
+      final checks = FuturesReadinessService.evaluate(config);
+      expect(FuturesReadinessService.isReady(config), isFalse);
+      expect(checks.firstWhere((c) => c.id == 'contracts').passed, isFalse);
+      expect(checks.firstWhere((c) => c.id == 'account_mode').passed, isFalse);
+      expect(checks.firstWhere((c) => c.id == 'risk_guard').passed, isFalse);
+    });
+  });
+
+  group('FuturesParitySettingsSection widget tests', () {
+    testWidgets('switches Simplified -> Quant Pro and toggles exits on 320px',
+        (tester) async {
+      var config = FuturesTradingConfig(
+        paperTradingMode: true,
+        strategyConfig: FuturesStrategyConfig(contractIds: const ['1OZJ27']),
+      );
+      tester.view.physicalSize = const Size(320, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.dark(useMaterial3: true),
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: StatefulBuilder(
+                builder: (context, setState) => FuturesParitySettingsSection(
+                  config: config,
+                  onChanged: (next) => setState(() => config = next),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      expect(find.text('Safe Start Readiness'), findsOneWidget);
+      expect(find.text('5/5 ready'), findsOneWidget);
+      expect(find.text('Dynamic ATR TP/SL'), findsNothing);
+
+      await tester.tap(find.text('Switch to Quant Pro'));
+      await tester.pumpAndSettle();
+
+      expect(config.uiMode, AgenticTradingUiMode.quantPro);
+      expect(find.text('Quant Pro Mode Active'), findsOneWidget);
+      expect(find.text('Dynamic ATR TP/SL'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('Dynamic ATR TP/SL'));
+      await tester.tap(find.text('Dynamic ATR TP/SL'));
+      await tester.pumpAndSettle();
+      expect(config.strategyConfig.dynamicAtrStopsEnabled, isTrue);
+      expect(tester.takeException(), isNull);
+    });
+  });
+}

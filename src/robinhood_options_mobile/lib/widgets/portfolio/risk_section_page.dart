@@ -5,6 +5,7 @@ import 'package:robinhood_options_mobile/model/futures_position_store.dart';
 import 'package:robinhood_options_mobile/model/instrument_position_store.dart';
 import 'package:robinhood_options_mobile/model/option_position_store.dart';
 import 'package:robinhood_options_mobile/widgets/analytics_style_card.dart';
+import 'package:robinhood_options_mobile/widgets/portfolio_gex_dashboard_widget.dart';
 import 'package:robinhood_options_mobile/widgets/correlation_matrix_widget.dart';
 import 'package:robinhood_options_mobile/widgets/portfolio/analytics/analytics_filter_bar.dart';
 import 'package:robinhood_options_mobile/widgets/portfolio/analytics/metric_presentation.dart';
@@ -167,6 +168,52 @@ class _RiskSectionPageState extends State<RiskSectionPage> {
                     },
                   ),
                 if (isAdvancedResearchEnabled) ...[
+                  AnalyticsStyleCard(
+                    padding: EdgeInsets.zero,
+                    child: ListTile(
+                      contentPadding: const EdgeInsets.all(16),
+                      leading: Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color:
+                              Theme.of(context).colorScheme.secondaryContainer,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Icon(
+                          Icons.analytics_outlined,
+                          size: 24,
+                          color: Theme.of(context)
+                              .colorScheme
+                              .onSecondaryContainer,
+                        ),
+                      ),
+                      title: const Text(
+                        'Portfolio GEX Dashboard',
+                        style: TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                      subtitle: const Padding(
+                        padding: EdgeInsets.only(top: 4.0),
+                        child: Text(
+                          'Monitor aggregate dealer gamma across your holdings',
+                        ),
+                      ),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => PortfolioGexDashboardWidget(
+                            brokerageUser: ctx.brokerageUser,
+                            service: ctx.service,
+                            user: ctx.appUser,
+                            userDocRef: ctx.userDocRef,
+                            analytics: ctx.analytics,
+                            observer: ctx.observer,
+                            generativeService: ctx.generativeService,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
                   PortfolioStressTestCard(positions: store.items),
                   MonteCarloRiskCard(
                     positions: store.items,

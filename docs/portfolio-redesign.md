@@ -22,13 +22,12 @@ Portfolio (nav tab)
 │   ├── Action Center ranked alerts — "what should I do today?"
 │   ├── Movers        today's largest contributors and detractors
 │   ├── Holdings      one summary card per asset class → its own full ledger
-│   └── Browse grid   six tiles, each with a live summary value
+│   └── Browse grid   five tiles, each with a live summary value
 ├── Positions         movers · heatmap · allocation
 ├── Performance       analytics suite · benchmarks · monthly returns · income
-├── Risk              concentration score · heatmap · correlation matrix
-├── Insights          market assistant · AI trading coach
-├── Taxes             loss harvesting (TaxOptimizationWidget)
-└── Strategies        agentic · futures auto · options flow · portfolio GEX · rebalance · paper
+├── Risk              concentration score · heatmap · correlation matrix · portfolio GEX
+├── Insights          market assistant · AI trading coach · options flow
+└── Taxes             loss harvesting (TaxOptimizationWidget)
 ```
 
 ## Progressive disclosure
@@ -217,7 +216,7 @@ low-risk by omission.
 | `model/portfolio_analytics_controller.dart` | Metric computation, shared |
 | `services/portfolio_alert_service.dart` | Alert rules engine |
 | `services/portfolio_benchmark_service.dart` | Lightweight vs-benchmark return |
-| `widgets/portfolio/portfolio_section.dart` | The six sections and their metadata |
+| `widgets/portfolio/portfolio_section.dart` | The five sections and their metadata |
 | `widgets/portfolio/portfolio_section_context.dart` | Shared dependency bundle |
 | `widgets/portfolio/portfolio_section_scaffold.dart` | Common page shell |
 | `widgets/portfolio/portfolio_navigator.dart` | Single routing table |
@@ -228,7 +227,7 @@ low-risk by omission.
 | `widgets/portfolio/portfolio_section_grid_widget.dart` | Browse grid |
 | `widgets/portfolio_gex_dashboard_widget.dart` | Holdings-only aggregate GEX, regime breadth, concentration, and symbol drill-downs |
 | `widgets/portfolio/portfolio_risk_summary_widget.dart` | Concentration score |
-| `widgets/portfolio/*_section_page.dart` | The six section pages |
+| `widgets/portfolio/*_section_page.dart` | The five section pages |
 | `widgets/portfolio/analytics/metric_presentation.dart` | Stat tiles, definitions, explainer dialogs |
 | `widgets/portfolio/analytics/risk_analytics_card.dart` | Risk score + the eighteen metrics |
 | `widgets/portfolio/analytics/performance_overview_card.dart` | Cumulative return, benchmark bars, excess curve |
@@ -250,11 +249,9 @@ Simulated accounts do not generate taxable events or need redundant simulator la
   - `PortfolioNavigator.openSection` guards against programmatic routing to Taxes for paper accounts.
   - `PortfolioAlertService` omits tax-loss harvesting alerts from the Action Center.
   - `TaxOptimizationService.calculateTaxHarvestingOpportunities` is bypassed on the Overview summary calculation.
-- **Paper Trading Simulator in Strategies**:
-  - Inside `StrategiesSectionPage`, the Paper Trading Simulator tile is disabled with subtitle `'Already active (currently in paper trading mode)'` and a block icon, providing SnackBar feedback when tapped.
-- **Auto-Trading Cards in Strategies (`AgenticTradingCardWidget`, `FuturesAutoTradingCardWidget`)**:
-  - Inside `StrategiesSectionPage`, the Stocks Auto-Trading and Futures Auto-Trading cards are visually disabled with dimmed borders, muted icons, trailing `Icons.block` indicators, and subtitle `'Not applicable to paper trading'`.
-  - Tapping either card (or settings / backtesting actions) presents an informative SnackBar explaining the feature is not applicable to paper trading rather than navigating.
+- **Auto-Trading Entry Points**:
+  - `StrategiesSectionPage` has been removed. Stocks Auto-Trading and Futures Auto-Trading are accessed directly from the `Stock Positions` and `Futures Positions` page app bars and from **User Settings** (gated behind `FeatureBundle.automatedTrading`).
+  - **Options Flow** (`OptionsFlowCardWidget`) now lives in `InsightsSectionPage`, and **Portfolio GEX Dashboard** lives in `RiskSectionPage` (both gated behind `FeatureBundle.advancedResearch`).
 
 ## Gotcha: date alignment
 

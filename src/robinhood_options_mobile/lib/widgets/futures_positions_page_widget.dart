@@ -11,6 +11,8 @@ import 'package:robinhood_options_mobile/services/firestore_service.dart';
 import 'package:robinhood_options_mobile/services/generative_service.dart';
 import 'package:robinhood_options_mobile/services/ibrokerage_service.dart';
 import 'package:robinhood_options_mobile/services/live_activity_service.dart';
+import 'package:robinhood_options_mobile/services/feature_access_service.dart';
+import 'package:robinhood_options_mobile/widgets/futures_trading_settings_widget.dart';
 import 'package:robinhood_options_mobile/widgets/auto_trade_status_badge_widget.dart';
 import 'package:robinhood_options_mobile/widgets/disclaimer_widget.dart';
 import 'package:robinhood_options_mobile/widgets/futures_positions_widget.dart';
@@ -144,6 +146,28 @@ class _FuturesPositionsPageWidgetState
               floating: true,
               snap: true,
               actions: [
+                if (widget.user != null &&
+                    widget.userDocRef != null &&
+                    FeatureAccessService.instance.isFeatureEnabled(
+                      FeatureBundle.automatedTrading,
+                      userRole: userRole,
+                    ))
+                  IconButton(
+                    icon: const Icon(Icons.smart_toy_outlined),
+                    tooltip: 'Futures Auto-Trading',
+                    onPressed: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => FuturesTradingSettingsWidget(
+                            user: widget.user!,
+                            userDocRef: widget.userDocRef!,
+                            service: widget.service,
+                          ),
+                        ),
+                      );
+                    },
+                  ),
                 IconButton(
                   icon: const Icon(Icons.more_vert),
                   tooltip: 'Display settings',

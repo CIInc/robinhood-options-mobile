@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-/// The six drill-down destinations reachable from the Portfolio overview.
+/// The five drill-down destinations reachable from the Portfolio overview.
 ///
 /// Each one owns a coherent question ("why did it happen?", "how much risk am I
 /// taking?") rather than mirroring the shape of the underlying data model.
@@ -10,7 +10,6 @@ enum PortfolioSection {
   risk,
   insights,
   taxes,
-  strategies,
 }
 
 extension PortfolioSectionDisplay on PortfolioSection {
@@ -26,8 +25,6 @@ extension PortfolioSectionDisplay on PortfolioSection {
         return 'Insights';
       case PortfolioSection.taxes:
         return 'Taxes';
-      case PortfolioSection.strategies:
-        return 'Strategies';
     }
   }
 
@@ -40,11 +37,9 @@ extension PortfolioSectionDisplay on PortfolioSection {
       case PortfolioSection.risk:
         return 'Risk score, drawdown & correlation';
       case PortfolioSection.insights:
-        return 'AI brief, coaching & market assistant';
+        return 'AI brief, coaching & options flow';
       case PortfolioSection.taxes:
         return 'Loss harvesting & ESG scoring';
-      case PortfolioSection.strategies:
-        return 'Automation, options flow & GEX';
     }
   }
 
@@ -60,8 +55,6 @@ extension PortfolioSectionDisplay on PortfolioSection {
         return Icons.auto_awesome;
       case PortfolioSection.taxes:
         return Icons.savings_outlined;
-      case PortfolioSection.strategies:
-        return Icons.smart_toy_outlined;
     }
   }
 }
