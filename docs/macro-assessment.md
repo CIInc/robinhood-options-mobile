@@ -111,3 +111,12 @@ Recent refinements modularize the dashboard under `lib/widgets/macro/` (`MacroSc
 | Collapsible Pillar Groups & Ticker Subtitles | Collapsible AI Analysis Preview |
 | :---: | :---: |
 | ![Collapsible Pillar Groups](images/macro-assessment/pillar-groups-collapsed.png) | ![Collapsible AI Analysis](images/macro-assessment/ai-analysis-collapsed.png) |
+
+### Indicator Detail Sheet
+Tapping any pillar indicator card opens a detailed bottom sheet (`lib/widgets/macro/indicator_detail_extras.dart`) showing:
+- **Weight & Signal Context:** Pillar weight badge, current reading, signal, trend, and momentum.
+- **3-Zone Threshold Bar (`IndicatorThresholdBar`):** Visual constructive / elevated / stress range bar with live marker for `VIX`, `^MOVE`, `TNX`, `CURV`, and `PCCR`.
+- **Recent Trend Sparkline (`IndicatorSparkline`):** Compact 30-point trend line painted directly from cached `macroHistory` with no extra network calls.
+- **Quick Chart Jump:** `View <TICKER> Chart` link for tradable ETF proxies (`GOLD`→`GLD`, `OIL`→`USO`, `COP`→`CPER`, `SPY`, `QQQ`, `HYG`, `LQD`, `TIP`, `KRE`, `EEM`, `FXI`, `IWM`, `BTC`).
+
+![Indicator Detail Bottom Sheet with Threshold Bar and 30D Sparkline](images/macro-assessment/indicator-detail-sheet.png)
