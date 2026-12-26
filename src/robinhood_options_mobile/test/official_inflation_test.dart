@@ -158,10 +158,22 @@ void main() {
       await tester.pumpAndSettle();
 
       await tester.scrollUntilVisible(
+        find.text('Rates & Inflation'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.ensureVisible(find.text('Rates & Inflation'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Rates & Inflation'));
+      await tester.pumpAndSettle();
+
+      await tester.scrollUntilVisible(
         find.text('Official Government Inflation'),
         200,
         scrollable: find.byType(Scrollable).first,
       );
+      await tester.ensureVisible(find.text('Official Government Inflation'));
+      await tester.pumpAndSettle();
 
       expect(find.text('Official Government Inflation'), findsOneWidget);
       expect(find.text('Cooling ↓'), findsOneWidget);

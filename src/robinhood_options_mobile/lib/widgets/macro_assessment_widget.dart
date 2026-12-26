@@ -674,7 +674,7 @@ class _MacroAssessmentWidgetState extends State<MacroAssessmentWidget> {
       case 'RISK_OFF':
         return "High risk environment. Prioritize capital preservation. Increase cash levels, use tighter stop losses, and consider hedging with puts or inverse ETFs.";
       default:
-        return "Neutral regime. Expect range-bound action. Focus on high-quality setups and income-generating strategies like covered calls or iron condors.";
+        return "Neutral regime. Expect range-bound action. Focus on high-quality setups and defined-risk strategies like iron condors, calendar spreads, or butterflies.";
     }
   }
 

@@ -55,7 +55,7 @@ class MacroCatalystEvent {
     required this.type,
     required this.label,
     required this.scheduledAtUtc,
-    this.source = 'Deterministic US Macro Calendar',
+    this.source = 'Scheduled US Releases',
     this.fetchedAtUtc,
     this.isStale = false,
   });
@@ -156,7 +156,7 @@ class MacroBlackoutResult {
     this.windowStartUtc,
     this.windowEndUtc,
     this.rejectionReason,
-    this.provenanceLabel = 'Deterministic US Macro Calendar',
+    this.provenanceLabel = 'Scheduled US Releases',
     this.isStaleFallback = false,
   });
 
@@ -382,7 +382,7 @@ class MacroEventBlackoutService {
       events: fallback,
       provenanceLabel: hasCached
           ? 'Deterministic Calendar (Stale Cache Fallback)'
-          : 'Deterministic US Macro Calendar',
+          : 'Scheduled US Releases',
       isFromCache: false,
       isStaleFallback: hasCached,
       updatedAtUtc: currentUtc,

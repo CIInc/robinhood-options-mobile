@@ -2,11 +2,47 @@ import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/foundation.dart';
 import '../model/congress_trade.dart';
 
+class _CachedCongressEntry {
+  final CongressTradingSnapshot snapshot;
+  final DateTime expiresAt;
+  const _CachedCongressEntry(this.snapshot, this.expiresAt);
+}
+
 class CongressTradingService {
+  static const Duration _cacheTtl = Duration(minutes: 5);
+  static const Duration _errorCooldown = Duration(minutes: 2);
+
+  static final Map<String, _CachedCongressEntry> _sharedCache = {};
+  static final Map<String, Future<CongressTradingSnapshot>> _sharedInFlight =
+      {};
+  static DateTime? _sharedErrorCooldownUntil;
+
   final FirebaseFunctions? _functions;
+  final Map<String, _CachedCongressEntry> _localCache = {};
+  final Map<String, Future<CongressTradingSnapshot>> _localInFlight = {};
+  DateTime? _localErrorCooldownUntil;
 
   CongressTradingService({FirebaseFunctions? functions})
       : _functions = functions;
+
+  bool get _useSharedState => _functions == null;
+
+  Map<String, _CachedCongressEntry> get _cache =>
+      _useSharedState ? _sharedCache : _localCache;
+
+  Map<String, Future<CongressTradingSnapshot>> get _inFlight =>
+      _useSharedState ? _sharedInFlight : _localInFlight;
+
+  DateTime? get _errorCooldownUntil =>
+      _useSharedState ? _sharedErrorCooldownUntil : _localErrorCooldownUntil;
+
+  set _errorCooldownUntil(DateTime? value) {
+    if (_useSharedState) {
+      _sharedErrorCooldownUntil = value;
+    } else {
+      _localErrorCooldownUntil = value;
+    }
+  }
 
   Future<CongressTradingSnapshot> getTrades({
     String? symbol,
@@ -15,33 +51,111 @@ class CongressTradingService {
     String? transactionType,
     double? minAmount,
     List<String>? userPortfolioSymbols,
+    bool forceRefresh = false,
   }) async {
-    try {
-      final payload = <String, dynamic>{};
-      if (symbol != null && symbol.trim().isNotEmpty) {
-        payload['symbol'] = symbol.trim().toUpperCase();
-      }
-      if (chamber != null && chamber.trim().isNotEmpty) {
-        payload['chamber'] = chamber.trim();
-      }
-      if (party != null && party.trim().isNotEmpty) {
-        payload['party'] = party.trim();
-      }
-      if (transactionType != null && transactionType.trim().isNotEmpty) {
-        payload['transactionType'] = transactionType.trim();
-      }
-      if (minAmount != null && minAmount > 0) {
-        payload['minAmount'] = minAmount;
+    final normalizedSymbol = symbol?.trim().toUpperCase();
+    final normalizedChamber = chamber?.trim();
+    final normalizedParty = party?.trim();
+    final normalizedTxType = transactionType?.trim();
+    final cacheKey = [
+      normalizedSymbol ?? '',
+      normalizedChamber ?? '',
+      normalizedParty ?? '',
+      normalizedTxType ?? '',
+      (minAmount != null && minAmount > 0) ? minAmount.toString() : '',
+    ].join('|');
+
+    final now = DateTime.now();
+    if (!forceRefresh) {
+      final cached = _cache[cacheKey];
+      if (cached != null && now.isBefore(cached.expiresAt)) {
+        return cached.snapshot;
       }
 
+      final cooldownUntil = _errorCooldownUntil;
+      if (cooldownUntil != null && now.isBefore(cooldownUntil)) {
+        return _getFallbackSnapshot(
+          symbol: normalizedSymbol,
+          chamber: normalizedChamber,
+          party: normalizedParty,
+          transactionType: normalizedTxType,
+          minAmount: minAmount,
+          userPortfolioSymbols: userPortfolioSymbols,
+        );
+      }
+
+      final pending = _inFlight[cacheKey];
+      if (pending != null) {
+        return pending;
+      }
+    }
+
+    final payload = <String, dynamic>{};
+    if (normalizedSymbol != null && normalizedSymbol.isNotEmpty) {
+      payload['symbol'] = normalizedSymbol;
+    }
+    if (normalizedChamber != null && normalizedChamber.isNotEmpty) {
+      payload['chamber'] = normalizedChamber;
+    }
+    if (normalizedParty != null && normalizedParty.isNotEmpty) {
+      payload['party'] = normalizedParty;
+    }
+    if (normalizedTxType != null && normalizedTxType.isNotEmpty) {
+      payload['transactionType'] = normalizedTxType;
+    }
+    if (minAmount != null && minAmount > 0) {
+      payload['minAmount'] = minAmount;
+    }
+
+    final request = _fetchTrades(
+      cacheKey: cacheKey,
+      payload: payload,
+      symbol: normalizedSymbol,
+      chamber: normalizedChamber,
+      party: normalizedParty,
+      transactionType: normalizedTxType,
+      minAmount: minAmount,
+      userPortfolioSymbols: userPortfolioSymbols,
+    );
+    _inFlight[cacheKey] = request;
+    try {
+      return await request;
+    } finally {
+      if (identical(_inFlight[cacheKey], request)) {
+        _inFlight.remove(cacheKey);
+      }
+    }
+  }
+
+  Future<CongressTradingSnapshot> _fetchTrades({
+    required String cacheKey,
+    required Map<String, dynamic> payload,
+    String? symbol,
+    String? chamber,
+    String? party,
+    String? transactionType,
+    double? minAmount,
+    List<String>? userPortfolioSymbols,
+  }) async {
+    try {
       final functions = _functions ?? FirebaseFunctions.instance;
       final response =
           await functions.httpsCallable('getCongressTrades').call(payload);
-      return CongressTradingSnapshot.fromJson(
+      final snapshot = CongressTradingSnapshot.fromJson(
         Map<String, dynamic>.from(response.data as Map),
       );
+      _errorCooldownUntil = null;
+      _cache[cacheKey] = _CachedCongressEntry(
+        snapshot,
+        DateTime.now().add(_cacheTtl),
+      );
+      return snapshot;
     } catch (e) {
-      debugPrint('CongressTradingService error, using fallback: $e');
+      _errorCooldownUntil = DateTime.now().add(_errorCooldown);
+      debugPrint(
+        'CongressTradingService error, using fallback for '
+        '${_errorCooldown.inMinutes}m: $e',
+      );
       return _getFallbackSnapshot(
         symbol: symbol,
         chamber: chamber,

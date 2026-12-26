@@ -695,7 +695,7 @@ export const refreshCongressTrades = onSchedule(
  * Callable Firebase Function to query Congress trading disclosures.
  */
 export const getCongressTrades = onCall(
-  { cors: true, timeoutSeconds: 60, memory: "256MiB" },
+  { invoker: "public", cors: true, timeoutSeconds: 60, memory: "512MiB" },
   async (request) => {
     if (!request.auth) {
       throw new HttpsError(

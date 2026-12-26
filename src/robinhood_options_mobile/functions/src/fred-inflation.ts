@@ -12,6 +12,7 @@ export const FRED_SERIES_IDS = {
   coreCpi: "CPILFESL",
   corePce: "PCEPILFE",
   fedFunds: "FEDFUNDS",
+  tipsBreakeven10Y: "T10YIE",
 } as const;
 
 export interface FredObservation {
@@ -48,6 +49,8 @@ export interface OfficialInflationData {
   fedFundsRate?: number | null;
   fedFundsReleaseDate?: string | null;
   realPolicyRate?: number | null;
+  tipsBreakeven10Y?: number | null;
+  tipsBreakevenReleaseDate?: string | null;
   cpiReleaseDate: string | null;
   coreCpiReleaseDate: string | null;
   corePceReleaseDate: string | null;
@@ -384,12 +387,13 @@ export async function getOfficialInflationData(
   }
 
   try {
-    const [cpiRes, coreCpiRes, corePceRes, fedFundsRes] =
+    const [cpiRes, coreCpiRes, corePceRes, fedFundsRes, breakevenRes] =
       await Promise.allSettled([
         fetchFredSeriesYoY(FRED_SERIES_IDS.cpi, deps),
         fetchFredSeriesYoY(FRED_SERIES_IDS.coreCpi, deps),
         fetchFredSeriesYoY(FRED_SERIES_IDS.corePce, deps),
         fetchFredLatestValue(FRED_SERIES_IDS.fedFunds, deps),
+        fetchFredLatestValue(FRED_SERIES_IDS.tipsBreakeven10Y, deps),
       ]);
 
     const cpi = cpiRes.status === "fulfilled" ? cpiRes.value : null;
@@ -399,6 +403,8 @@ export async function getOfficialInflationData(
       corePceRes.status === "fulfilled" ? corePceRes.value : null;
     const fedFunds =
       fedFundsRes.status === "fulfilled" ? fedFundsRes.value : null;
+    const breakeven =
+      breakevenRes.status === "fulfilled" ? breakevenRes.value : null;
 
     if (!cpi && !coreCpi && !corePce) {
       throw new Error("All FRED inflation series failed or returned empty");
@@ -410,6 +416,8 @@ export async function getOfficialInflationData(
       fedFundsRate !== null && corePceYoY !== null ?
         round2(fedFundsRate - corePceYoY) :
         null;
+    const tipsBreakeven10Y =
+      breakeven?.value ?? cachedData?.tipsBreakeven10Y ?? null;
 
     const fresh: OfficialInflationData = {
       cpiYoY: cpi?.yoyPercent ?? cachedData?.cpiYoY ?? null,
@@ -427,6 +435,11 @@ export async function getOfficialInflationData(
       fedFundsReleaseDate:
         fedFunds?.releaseDate ?? cachedData?.fedFundsReleaseDate ?? null,
       realPolicyRate,
+      tipsBreakeven10Y,
+      tipsBreakevenReleaseDate:
+        breakeven?.releaseDate ??
+        cachedData?.tipsBreakevenReleaseDate ??
+        null,
       cpiReleaseDate: cpi?.releaseDate ?? cachedData?.cpiReleaseDate ?? null,
       coreCpiReleaseDate:
         coreCpi?.releaseDate ?? cachedData?.coreCpiReleaseDate ?? null,
