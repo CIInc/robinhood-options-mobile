@@ -2,6 +2,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:robinhood_options_mobile/model/account_store.dart';
+import 'package:robinhood_options_mobile/model/forex_holding.dart';
+import 'package:robinhood_options_mobile/model/forex_quote.dart';
 import 'package:robinhood_options_mobile/model/instrument.dart';
 import 'package:robinhood_options_mobile/model/instrument_position.dart';
 import 'package:robinhood_options_mobile/model/option_aggregate_position.dart';
@@ -162,11 +164,55 @@ OptionAggregatePosition _makeOption({
     ..optionInstrument = optionInstrument;
 }
 
+ForexHolding _makeForex({
+  required String code,
+  required double qty,
+  required double? openPrice,
+  required double? markPrice,
+  String type = 'cryptocurrency',
+}) {
+  final holding = ForexHolding.fromJson({
+    'account_id': 'acct-1',
+    'cost_bases': const [],
+    'created_at': '2026-12-26T00:00:00Z',
+    'currency': {
+      'brand_color': '#F7931A',
+      'code': code,
+      'id': 'curr-$code',
+      'increment': '0.00000001',
+      'name': code,
+      'type': type,
+    },
+    'currency_pair_id': 'pair-$code',
+    'id': 'hold-$code',
+    'quantity': qty.toString(),
+    'quantity_available': qty.toString(),
+    'quantity_held_for_buy': '0',
+    'quantity_held_for_sell': '0',
+    'updated_at': '2026-12-26T00:00:00Z',
+  });
+  if (markPrice != null || openPrice != null) {
+    holding.quoteObj = ForexQuote.fromJson({
+      'ask_price': (markPrice ?? 0).toString(),
+      'bid_price': (markPrice ?? 0).toString(),
+      'mark_price': markPrice?.toString(),
+      'high_price': (markPrice ?? 0).toString(),
+      'low_price': (markPrice ?? 0).toString(),
+      'open_price': openPrice?.toString(),
+      'symbol': '$code-USD',
+      'id': 'pair-$code',
+      'volume': '0',
+    });
+  }
+  return holding;
+}
+
 void main() {
   Widget buildSubject({
     required List<InstrumentPosition> stocks,
     List<OptionAggregatePosition> options = const [],
     List<dynamic> futures = const [],
+    List<ForexHolding> forexHoldings = const [],
     bool showBalances = true,
     void Function(PortfolioMover)? onMoverTap,
   }) {
@@ -179,6 +225,7 @@ void main() {
               positions: stocks,
               optionPositions: options,
               futuresPositions: futures,
+              forexHoldings: forexHoldings,
               onMoverTap: onMoverTap,
             ),
           ),
@@ -187,7 +234,7 @@ void main() {
     );
   }
 
-  testWidgets('includes short stocks, options, and futures with badges',
+  testWidgets('includes short stocks, options, futures, and crypto with badges',
       (tester) async {
     PortfolioMover? tapped;
     final shortStock =
@@ -208,12 +255,25 @@ void main() {
       'multiplier': 50,
       'dayPnlCalc': -500,
     };
+    final winningCrypto = _makeForex(
+      code: 'BTC',
+      qty: 0.1,
+      openPrice: 90000,
+      markPrice: 95000,
+    );
+    final unquotedCrypto = _makeForex(
+      code: 'DOGE',
+      qty: 100,
+      openPrice: null,
+      markPrice: null,
+    );
 
     await tester.pumpWidget(
       buildSubject(
         stocks: [shortStock],
         options: [shortOption],
         futures: [losingFuture],
+        forexHoldings: [winningCrypto, unquotedCrypto],
         onMoverTap: (mover) => tapped = mover,
       ),
     );
@@ -221,8 +281,15 @@ void main() {
     expect(find.text('TSLA'), findsOneWidget);
     expect(find.text('NVDA'), findsOneWidget);
     expect(find.text('ESZ26'), findsOneWidget);
+    expect(find.text('BTC'), findsOneWidget);
+    expect(find.text('DOGE'), findsNothing);
     expect(find.text('OPT'), findsOneWidget);
     expect(find.text('FUT'), findsOneWidget);
+    expect(find.text('CRYPTO'), findsOneWidget);
+
+    await tester.tap(find.text('BTC'));
+    expect(tapped?.assetType, PortfolioMoverAssetType.crypto);
+    expect(tapped?.forexHolding?.currencyCode, 'BTC');
 
     await tester.tap(find.text('ESZ26'));
     expect(tapped?.assetType, PortfolioMoverAssetType.future);
