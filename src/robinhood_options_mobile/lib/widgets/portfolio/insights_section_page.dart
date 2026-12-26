@@ -1,6 +1,10 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:robinhood_options_mobile/enums.dart';
+import 'package:robinhood_options_mobile/main.dart' as app_main;
+import 'package:robinhood_options_mobile/services/feature_access_service.dart';
 import 'package:robinhood_options_mobile/widgets/analytics_style_card.dart';
 import 'package:robinhood_options_mobile/widgets/chat_widget.dart';
+import 'package:robinhood_options_mobile/widgets/home/options_flow_card_widget.dart';
 import 'package:robinhood_options_mobile/widgets/personalized_coaching_widget.dart';
 import 'package:robinhood_options_mobile/widgets/portfolio/analytics/ai_insights_card.dart';
 import 'package:robinhood_options_mobile/widgets/portfolio/portfolio_section_context.dart';
@@ -29,12 +33,21 @@ class _InsightsSectionPageState extends State<InsightsSectionPage> {
   Widget build(BuildContext context) {
     final ctx = widget.sectionContext;
     final controller = ctx.analyticsController;
+    UserRole? currentUserRole;
+    try {
+      currentUserRole = app_main.userRole;
+    } catch (_) {}
+    final isAdvancedResearchEnabled =
+        FeatureAccessService.instance.isFeatureEnabled(
+      FeatureBundle.advancedResearch,
+      userRole: currentUserRole,
+    );
 
     return ListenableBuilder(
       listenable: controller,
       builder: (context, child) => PortfolioSectionScaffold(
         title: 'Insights',
-        subtitle: 'AI brief, coaching & market assistant',
+        subtitle: 'AI brief, coaching & options flow',
         cards: [
           if (controller.hasMetrics)
             AiInsightsCard(
@@ -42,6 +55,18 @@ class _InsightsSectionPageState extends State<InsightsSectionPage> {
               generativeService: ctx.generativeService,
               appUser: ctx.appUser,
               benchmarkSymbol: controller.selectedBenchmark,
+            ),
+          if (isAdvancedResearchEnabled)
+            OptionsFlowCardWidget(
+              brokerageUser: ctx.brokerageUser,
+              service: ctx.service,
+              analytics: ctx.analytics,
+              observer: ctx.observer,
+              generativeService: ctx.generativeService,
+              user: ctx.appUser,
+              userDocRef: ctx.userDocRef,
+              includePortfolioSymbols: true,
+              outerPadding: EdgeInsets.zero,
             ),
           _entry(
             context,

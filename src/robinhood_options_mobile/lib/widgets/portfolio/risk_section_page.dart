@@ -5,7 +5,6 @@ import 'package:robinhood_options_mobile/model/futures_position_store.dart';
 import 'package:robinhood_options_mobile/model/instrument_position_store.dart';
 import 'package:robinhood_options_mobile/model/option_position_store.dart';
 import 'package:robinhood_options_mobile/widgets/analytics_style_card.dart';
-import 'package:robinhood_options_mobile/widgets/home/options_flow_card_widget.dart';
 import 'package:robinhood_options_mobile/widgets/portfolio_gex_dashboard_widget.dart';
 import 'package:robinhood_options_mobile/widgets/correlation_matrix_widget.dart';
 import 'package:robinhood_options_mobile/widgets/portfolio/analytics/analytics_filter_bar.dart';
@@ -169,17 +168,6 @@ class _RiskSectionPageState extends State<RiskSectionPage> {
                     },
                   ),
                 if (isAdvancedResearchEnabled) ...[
-                  OptionsFlowCardWidget(
-                    brokerageUser: ctx.brokerageUser,
-                    service: ctx.service,
-                    analytics: ctx.analytics,
-                    observer: ctx.observer,
-                    generativeService: ctx.generativeService,
-                    user: ctx.appUser,
-                    userDocRef: ctx.userDocRef,
-                    includePortfolioSymbols: true,
-                    outerPadding: EdgeInsets.zero,
-                  ),
                   AnalyticsStyleCard(
                     padding: EdgeInsets.zero,
                     child: ListTile(

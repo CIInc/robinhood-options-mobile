@@ -37,7 +37,7 @@ extension PortfolioSectionDisplay on PortfolioSection {
       case PortfolioSection.risk:
         return 'Risk score, drawdown & correlation';
       case PortfolioSection.insights:
-        return 'AI brief, coaching & market assistant';
+        return 'AI brief, coaching & options flow';
       case PortfolioSection.taxes:
         return 'Loss harvesting & ESG scoring';
     }
