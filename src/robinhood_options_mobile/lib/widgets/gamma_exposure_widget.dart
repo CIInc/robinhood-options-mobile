@@ -40,6 +40,7 @@ class _GammaExposureWidgetState extends State<GammaExposureWidget> {
   String? _aiCommentary;
   bool _isClientFallback = false;
   GexStrikeLevel? _selectedStrike;
+  final GlobalKey _strikeSectionKey = GlobalKey();
 
   @override
   void initState() {
@@ -761,51 +762,80 @@ class _GammaExposureWidgetState extends State<GammaExposureWidget> {
               final matchingStrike = gex.gexByStrike
                   .where((strike) => (strike.strike - level.value).abs() < 0.01)
                   .firstOrNull;
+              final isSelected = matchingStrike != null &&
+                  _selectedStrike != null &&
+                  (_selectedStrike!.strike - matchingStrike.strike).abs() <
+                      0.01;
 
-              return InkWell(
-                borderRadius: BorderRadius.circular(6),
-                onTap: matchingStrike == null
-                    ? null
-                    : () => setState(() => _selectedStrike = matchingStrike),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: Row(
-                    children: [
-                      Icon(level.icon, size: 16, color: level.color),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              level.label,
-                              style: theme.textTheme.bodyMedium?.copyWith(
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            Text(
-                              '${level.role} · ${distancePct.abs().toStringAsFixed(1)}% ${isAbove ? 'above' : 'below'} spot',
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                color: theme.colorScheme.outline,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      Text(
-                        '\$${level.value.toStringAsFixed(2)}',
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          color: level.color,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      if (matchingStrike != null) ...[
+              return Material(
+                color: isSelected
+                    ? level.color.withValues(alpha: 0.12)
+                    : Colors.transparent,
+                borderRadius: BorderRadius.circular(8),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(8),
+                  onTap: matchingStrike == null
+                      ? null
+                      : () {
+                          setState(() => _selectedStrike = matchingStrike);
+                          WidgetsBinding.instance.addPostFrameCallback((_) {
+                            final ctx = _strikeSectionKey.currentContext;
+                            if (ctx != null) {
+                              Scrollable.ensureVisible(
+                                ctx,
+                                duration: const Duration(milliseconds: 350),
+                                curve: Curves.easeOutCubic,
+                                alignment: 0.15,
+                              );
+                            }
+                          });
+                        },
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 8,
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(level.icon, size: 16, color: level.color),
                         const SizedBox(width: 8),
-                        Icon(Icons.chevron_right,
-                            size: 16, color: theme.colorScheme.outline),
-                      ] else
-                        const SizedBox(width: 24),
-                    ],
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                level.label,
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              Text(
+                                '${level.role} · ${distancePct.abs().toStringAsFixed(1)}% ${isAbove ? 'above' : 'below'} spot',
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: theme.colorScheme.outline,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Text(
+                          '\$${level.value.toStringAsFixed(2)}',
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            color: level.color,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        if (matchingStrike != null) ...[
+                          const SizedBox(width: 8),
+                          Icon(Icons.arrow_downward_rounded,
+                              size: 16,
+                              color: isSelected
+                                  ? level.color
+                                  : theme.colorScheme.outline),
+                        ] else
+                          const SizedBox(width: 24),
+                      ],
+                    ),
                   ),
                 ),
               );
@@ -834,6 +864,7 @@ class _GammaExposureWidgetState extends State<GammaExposureWidget> {
         : 8.0;
 
     return Stack(
+      key: _strikeSectionKey,
       clipBehavior: Clip.none,
       children: [
         _showChart
