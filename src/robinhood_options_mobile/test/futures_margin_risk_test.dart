@@ -69,6 +69,13 @@ void main() {
       expect(result.totalMaintenanceMargin, closeTo(24750, 0.01));
       expect(result.excessLiquidity, closeTo(75250, 0.01));
       expect(result.utilizationRatio, closeTo(0.275, 0.001));
+      expect(result.effectiveLeverage, closeTo(5.0, 0.01));
+      expect(result.portfolioVar95, greaterThan(0));
+      expect(result.portfolioExpectedShortfall95,
+          greaterThan(result.portfolioVar95));
+      expect(result.positions.first.estimatedLiquidationPrice,
+          closeTo(4972.5, 0.01));
+      expect(result.positions.first.seasonality, isNotNull);
       expect(result.totalDelta, closeTo(100, 0.01));
       expect(result.totalGamma, 0.0);
       expect(result.totalVega, 0.0);
@@ -144,6 +151,30 @@ void main() {
       expect(result.totalInitialMargin.isFinite, isTrue);
       expect(result.utilizationRatio.isFinite, isTrue);
       expect(result.liquidationDistancePercent.isFinite, isTrue);
+      expect(result.effectiveLeverage.isFinite, isTrue);
+      expect(result.portfolioVar95.isFinite, isTrue);
+      expect(result.portfolioExpectedShortfall95.isFinite, isTrue);
+    });
+
+    test('computes short liquidation price above mark and seasonality profile',
+        () {
+      final result = FuturesMarginRiskService.calculatePortfolioRisk(
+        [
+          samplePosition(
+            contractId: 'ESZ26',
+            rootSymbol: 'ES',
+            quantity: -1,
+            multiplier: 50,
+            markPrice: 5000,
+          ),
+        ],
+        availableEquity: 100000,
+        asOfDate: DateTime(2026, 9, 15),
+      );
+      final pos = result.positions.single;
+      expect(pos.estimatedLiquidationPrice, closeTo(5027.5, 0.01));
+      expect(pos.seasonality?.bias, FuturesSeasonalityBias.bearish);
+      expect(pos.seasonality?.volatilityTier, 'Elevated');
     });
   });
 
@@ -158,11 +189,13 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
-            body: SizedBox(
-              width: 320,
-              child: FuturesMarginRiskCard(
-                risk: risk,
-                showBalancesOverride: false,
+            body: SingleChildScrollView(
+              child: SizedBox(
+                width: 320,
+                child: FuturesMarginRiskCard(
+                  risk: risk,
+                  showBalancesOverride: false,
+                ),
               ),
             ),
           ),
@@ -171,7 +204,16 @@ void main() {
 
       expect(find.text('SPAN Margin & Risk'), findsOneWidget);
       expect(find.text('Caution'), findsOneWidget);
-      expect(find.text(FuturesMarginRiskCard.maskedDollar), findsNWidgets(3));
+      // Initial, Maint., Excess Liq., 95% VaR, 95% CVaR = 5 masked dollar pills
+      expect(find.text(FuturesMarginRiskCard.maskedDollar), findsNWidgets(5));
+      expect(find.text('Leverage'), findsOneWidget);
+      expect(find.text('95% VaR'), findsOneWidget);
+      expect(find.text('95% CVaR'), findsOneWidget);
+      expect(find.text('Contracts & Seasonality'), findsOneWidget);
+      expect(
+        find.text('Est. Liq. ${FuturesMarginRiskCard.maskedDollar}'),
+        findsOneWidget,
+      );
       expect(find.text('Elevated Margin Utilization'), findsOneWidget);
       expect(find.text('Δ 50.0'), findsOneWidget);
       expect(tester.takeException(), isNull);

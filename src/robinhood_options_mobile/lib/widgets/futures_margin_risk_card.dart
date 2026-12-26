@@ -6,7 +6,7 @@ import 'package:robinhood_options_mobile/services/futures_margin_risk_service.da
 
 /// Displays SPAN-style futures margin health, utilization, liquidation buffer,
 /// risk alerts, and portfolio-level Greeks while honoring balance masking.
-class FuturesMarginRiskCard extends StatelessWidget {
+class FuturesMarginRiskCard extends StatefulWidget {
   static const String maskedDollar = r'$••••••';
 
   final FuturesPortfolioMarginRisk risk;
@@ -19,21 +19,32 @@ class FuturesMarginRiskCard extends StatelessWidget {
   });
 
   @override
+  State<FuturesMarginRiskCard> createState() => _FuturesMarginRiskCardState();
+}
+
+class _FuturesMarginRiskCardState extends State<FuturesMarginRiskCard> {
+  bool _showAllContracts = false;
+
+  @override
   Widget build(BuildContext context) {
+    final risk = widget.risk;
     if (risk.isEmpty) {
       return const SizedBox.shrink();
     }
 
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    final showBalances = showBalancesOverride ??
+    final showBalances = widget.showBalancesOverride ??
         context.select<AccountStore?, bool>(
           (store) => store?.showBalances ?? true,
         );
 
     final currency = NumberFormat.simpleCurrency();
-    String fmtDollar(double value) =>
-        showBalances ? currency.format(value) : maskedDollar;
+    final deltaFmt = NumberFormat('#,##0.0');
+    final greekFmt = NumberFormat('#,##0.00');
+    String fmtDollar(double value) => showBalances
+        ? currency.format(value)
+        : FuturesMarginRiskCard.maskedDollar;
 
     final statusColor = risk.hasAvailableEquity
         ? _statusColor(risk.status, colorScheme)
@@ -47,12 +58,18 @@ class FuturesMarginRiskCard extends StatelessWidget {
     final utilLabel =
         risk.hasAvailableEquity ? '${utilPct.toStringAsFixed(1)}%' : '—';
     final statusLabel = risk.hasAvailableEquity ? risk.status.label : 'Margin';
+    final leverageLabel = risk.hasAvailableEquity && risk.effectiveLeverage > 0
+        ? '${risk.effectiveLeverage.toStringAsFixed(1)}×'
+        : '—';
 
     final semanticsLabel = 'Futures SPAN Margin & Risk. '
         'Health status: $statusLabel. '
         'Initial margin: ${showBalances ? currency.format(risk.totalInitialMargin) : "hidden"}. '
         'Maintenance margin: ${showBalances ? currency.format(risk.totalMaintenanceMargin) : "hidden"}. '
         'Margin utilization: $utilLabel. '
+        'Effective leverage: $leverageLabel. '
+        '95% 1-day VaR: ${showBalances ? currency.format(risk.portfolioVar95) : "hidden"}. '
+        '95% Expected Shortfall: ${showBalances ? currency.format(risk.portfolioExpectedShortfall95) : "hidden"}. '
         'Estimated buffer to maintenance breach: $liqPct. '
         'Portfolio delta: ${risk.totalDelta.toStringAsFixed(1)}.';
 
@@ -106,6 +123,14 @@ class FuturesMarginRiskCard extends StatelessWidget {
                         fontWeight: FontWeight.w700,
                       ),
                     ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.info_outline, size: 18),
+                    tooltip: 'About SPAN Margin & Risk',
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.only(left: 4),
+                    constraints: const BoxConstraints(),
+                    onPressed: () => _showInfoDialog(context),
                   ),
                 ],
               ),
@@ -167,6 +192,18 @@ class FuturesMarginRiskCard extends StatelessWidget {
                     label: 'Liq. Buffer',
                     value: liqPct,
                   ),
+                  _MetricPill(
+                    label: 'Leverage',
+                    value: leverageLabel,
+                  ),
+                  _MetricPill(
+                    label: '95% VaR',
+                    value: fmtDollar(risk.portfolioVar95),
+                  ),
+                  _MetricPill(
+                    label: '95% CVaR',
+                    value: fmtDollar(risk.portfolioExpectedShortfall95),
+                  ),
                 ],
               ),
               const SizedBox(height: 10),
@@ -177,15 +214,85 @@ class FuturesMarginRiskCard extends StatelessWidget {
                 runSpacing: 6,
                 children: [
                   _GreekChip(
-                      label: 'Δ', value: risk.totalDelta.toStringAsFixed(1)),
+                      label: 'Δ', value: deltaFmt.format(risk.totalDelta)),
                   _GreekChip(
-                      label: 'Γ', value: risk.totalGamma.toStringAsFixed(2)),
+                      label: 'Γ', value: greekFmt.format(risk.totalGamma)),
                   _GreekChip(
-                      label: 'ν', value: risk.totalVega.toStringAsFixed(2)),
+                      label: 'ν', value: greekFmt.format(risk.totalVega)),
                   _GreekChip(
-                      label: 'Θ', value: risk.totalTheta.toStringAsFixed(2)),
+                      label: 'Θ', value: greekFmt.format(risk.totalTheta)),
                 ],
               ),
+
+              if (risk.positions.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                Text(
+                  'Contracts & Seasonality',
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: colorScheme.onSurfaceVariant,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                for (final pos in (_showAllContracts
+                    ? risk.positions
+                    : risk.positions.take(3)))
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          '${pos.contractId} (${pos.signedQuantity > 0 ? '+' : ''}${pos.signedQuantity.toStringAsFixed(0)})',
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        if (pos.estimatedLiquidationPrice != null)
+                          Text(
+                            'Est. Liq. ${showBalances ? currency.format(pos.estimatedLiquidationPrice!) : FuturesMarginRiskCard.maskedDollar}',
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        if (pos.seasonality != null)
+                          Text(
+                            '${pos.seasonality!.bias.label} · ${pos.seasonality!.volatilityTier} vol',
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: colorScheme.primary,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                if (risk.positions.length > 3)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton(
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 4, vertical: 2),
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      onPressed: () {
+                        setState(() => _showAllContracts = !_showAllContracts);
+                      },
+                      child: Text(
+                        _showAllContracts
+                            ? 'Show less'
+                            : 'Show all ${risk.positions.length}',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: colorScheme.primary,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
 
               // Alerts banner when caution / margin call risk
               if (risk.alerts.isNotEmpty) ...[
@@ -238,6 +345,27 @@ class FuturesMarginRiskCard extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  static void _showInfoDialog(BuildContext context) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('SPAN Margin & Risk'),
+        content: const Text(
+          '• Initial / Maintenance Margin: Uses broker requirements when available, or CME/ICE scan-range approximations.\n\n'
+          '• Effective Leverage: Total notional exposure divided by available equity.\n\n'
+          '• 95% VaR / CVaR: Conservative 1-day parametric Value at Risk and Expected Shortfall derived from scan-range 3σ shocks.\n\n'
+          '• Est. Liq.: Approximate per-contract price move exhausting that position\'s initial-to-maintenance buffer.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Close'),
+          ),
+        ],
       ),
     );
   }

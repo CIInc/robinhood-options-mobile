@@ -261,8 +261,8 @@ RealizeAlpha follows **Semantic Versioning (`MAJOR.MINOR.PATCH`)** for planned w
 
 - [ ] **Futures Contract Roll Assistant, Term Structure & Contango/Backwardation Analyzer** ([#103](https://github.com/CIInc/robinhood-options-mobile/issues/103), [#104](https://github.com/CIInc/robinhood-options-mobile/issues/104), [#105](https://github.com/CIInc/robinhood-options-mobile/issues/105)):
   - Expiration and First Notice countdown alerts, front-to-back contract term-structure curve (contango/backwardation roll yield), contract specifications, and guided calendar roll assistant.
-- [ ] **Futures SPAN Margin Health, Liquidation Distance & Intraday Seasonality Analytics** ([#67](https://github.com/CIInc/robinhood-options-mobile/issues/67), [#106](https://github.com/CIInc/robinhood-options-mobile/issues/106), [#111](https://github.com/CIInc/robinhood-options-mobile/issues/111)):
-  - Per-contract and aggregate futures Initial/Maintenance Margin utilization, effective notional leverage, estimated liquidation price / ATR shock cushion, and Action Center low-buffer alerts.
+- [x] **Futures SPAN Margin Health, Liquidation Distance & Intraday Seasonality Analytics** ([#67](https://github.com/CIInc/robinhood-options-mobile/issues/67), [#106](https://github.com/CIInc/robinhood-options-mobile/issues/106), [#111](https://github.com/CIInc/robinhood-options-mobile/issues/111), [docs](docs/futures.md)):
+  - Enhanced `FuturesMarginRiskService` and `FuturesMarginRiskCard` with effective notional leverage, per-contract estimated liquidation price (long/short), conservative 1-day 95% parametric VaR & Expected Shortfall (CVaR), deterministic monthly seasonality/volatility/session profiles, fail-closed `AccountStore.showBalances` masking across all dollar fields, enriched `Semantics`, `320px`-safe `Wrap` layout, and unit/widget tests (`test/futures_margin_risk_test.dart`).
 - [ ] **Reusable Crypto & Forex Order Templates** ([#116](https://github.com/CIInc/robinhood-options-mobile/issues/116)): Save and reuse instrument-specific order configurations while preserving live price and risk validation.
 
 ---
