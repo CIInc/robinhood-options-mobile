@@ -140,6 +140,12 @@ The **Backtesting Engine** has been upgraded to support GEX exit simulation, ena
 ### Shared Firestore Cache Contribution (`contributeGammaExposureCache`)
 - After a successful local brokerage fetch, `PortfolioGexDashboardWidget` fires a non-blocking call to the `contributeGammaExposureCache` Cloud Function (`functions/src/gamma-exposure.ts`, `onCall({ invoker: "public" })`).
 - **Security guarantees:** Requires `req.auth`, accepts zero user/account identifiers, strictly validates `symbol` regex, positive finite `spotPrice` (`< 1e7`), and non-empty `gexByStrike` (`<= 500` non-negative finite strikes), recomputes all aggregates server-side, and skips overwriting fresh caches (`< 30m`). No client Firestore write rules are weakened.
+- **Deployment / IAM requirement (`invoker: "public"`):** Newly created 2nd Gen Cloud Functions (`onCall`) can reject Firebase client calls with Cloud Run **`401 The request was not authorized to invoke this service`** unless Cloud Run allows public HTTP invocation. Declare `invoker: "public"` directly in `onCall({ invoker: "public" }, ...)` (while keeping `if (!req.auth)` inside the handler). If an existing function was deployed without it, grant invoker access once via:
+  ```bash
+  gcloud run services add-iam-policy-binding contributegammaexposurecache \
+    --region=us-central1 --project=realizealpha \
+    --member=allUsers --role=roles/run.invoker
+  ```
 
 ### Related Tests
 *   **Backend Function Test**: [gamma-exposure.test.ts](../src/robinhood_options_mobile/functions/tests/gamma-exposure.test.ts)
