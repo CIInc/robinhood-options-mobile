@@ -1,17 +1,12 @@
 import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:provider/provider.dart';
 import 'package:robinhood_options_mobile/enums.dart';
-import 'package:robinhood_options_mobile/main.dart' as app_main;
 import 'package:robinhood_options_mobile/model/account.dart';
-import 'package:robinhood_options_mobile/model/agentic_trading_provider.dart';
 import 'package:robinhood_options_mobile/model/brokerage_user.dart';
-import 'package:robinhood_options_mobile/model/futures_auto_trading_provider.dart';
 import 'package:robinhood_options_mobile/model/portfolio_alert.dart';
 import 'package:robinhood_options_mobile/model/portfolio_analytics_controller.dart';
 import 'package:robinhood_options_mobile/model/wash_sale_record.dart';
-import 'package:robinhood_options_mobile/services/feature_access_service.dart';
 import 'package:robinhood_options_mobile/services/generative_service.dart';
 import 'package:robinhood_options_mobile/services/ibrokerage_service.dart';
 import 'package:robinhood_options_mobile/services/portfolio_alert_service.dart';
@@ -19,7 +14,6 @@ import 'package:robinhood_options_mobile/widgets/portfolio/portfolio_navigator.d
 import 'package:robinhood_options_mobile/widgets/portfolio/portfolio_section.dart';
 import 'package:robinhood_options_mobile/widgets/portfolio/portfolio_section_context.dart';
 import 'package:robinhood_options_mobile/widgets/portfolio/portfolio_section_grid_widget.dart';
-import 'package:robinhood_options_mobile/widgets/portfolio/strategies_section_page.dart';
 
 import 'firebase_mocks.dart';
 import 'portfolio_alert_service_test.dart' show buildPosition;
@@ -125,107 +119,6 @@ void main() {
         find.text('Tax optimization does not apply to paper trading accounts.'),
         findsOneWidget,
       );
-    });
-
-    testWidgets(
-        'StrategiesSectionPage disables Auto-Trading cards in paper mode',
-        (tester) async {
-      tester.view.physicalSize = const Size(1080, 2400);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(() async {
-        tester.view.resetPhysicalSize();
-        app_main.userRole = UserRole.user;
-        await FeatureAccessService.instance.setUserOptIn(
-          FeatureBundle.automatedTrading,
-          false,
-        );
-      });
-      app_main.userRole = UserRole.admin;
-      await FeatureAccessService.instance.setUserOptIn(
-        FeatureBundle.automatedTrading,
-        true,
-      );
-
-      final paperUser = BrokerageUser(
-        BrokerageSource.paper,
-        'paper_user',
-        null,
-        null,
-      );
-      final paperAccount = Account(
-        'paper_account',
-        100000,
-        'paper_account',
-        'Paper Account',
-        100000,
-        '3',
-        0,
-        0,
-        0,
-      );
-
-      final controller = PortfolioAnalyticsController();
-      final sectionContext = PortfolioSectionContext(
-        brokerageUser: paperUser,
-        service: FakeBrokerageService(),
-        analytics: FakeFirebaseAnalytics(),
-        observer: FakeObserver(),
-        generativeService: FakeGenerativeService(),
-        appUser: null,
-        userDocRef: null,
-        analyticsController: controller,
-        account: paperAccount,
-      );
-
-      await tester.pumpWidget(
-        MultiProvider(
-          providers: [
-            ChangeNotifierProvider(
-                create: (_) =>
-                    AgenticTradingProvider(analytics: FakeFirebaseAnalytics())),
-            ChangeNotifierProvider(
-                create: (_) => FuturesAutoTradingProvider(
-                    analytics: FakeFirebaseAnalytics())),
-          ],
-          child: MaterialApp(
-            home: StrategiesSectionPage(
-              sectionContext: sectionContext,
-            ),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      // Check Stocks Auto-Trading
-      expect(find.text('Stocks Auto-Trading'), findsOneWidget);
-      // Check Futures Auto-Trading
-      expect(find.text('Futures Auto-Trading'), findsOneWidget);
-      // Both auto trading cards show 'Not applicable to paper trading'
-      expect(find.text('Not applicable to paper trading'), findsNWidgets(2));
-
-      // 2 block icons on Stocks and Futures Auto-Trading cards
-      // Note: Stocks Auto-Trading also has Backtesting button with Icons.block when disabled
-      expect(find.byIcon(Icons.block), findsWidgets);
-
-      // Tap Stocks Auto-Trading and verify SnackBar
-      await tester.tap(find.text('Stocks Auto-Trading'));
-      await tester.pump();
-      expect(find.text('Not applicable to paper trading'), findsWidgets);
-
-      // Dismiss SnackBar
-      ScaffoldMessenger.of(tester.element(find.text('Stocks Auto-Trading')))
-          .hideCurrentSnackBar();
-      await tester.pump();
-
-      // Tap Futures Auto-Trading and verify SnackBar
-      await tester.tap(find.text('Futures Auto-Trading'));
-      await tester.pump();
-      expect(find.text('Not applicable to paper trading'), findsWidgets);
-
-      // Dismiss SnackBar
-      ScaffoldMessenger.of(tester.element(find.text('Futures Auto-Trading')))
-          .hideCurrentSnackBar();
-      await tester.pump();
     });
 
     test('PortfolioAlertService skips tax alerts for paper accounts', () {

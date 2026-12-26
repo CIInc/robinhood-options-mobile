@@ -7,7 +7,9 @@ import 'package:robinhood_options_mobile/model/futures_strategies.dart';
 import 'package:robinhood_options_mobile/model/futures_strategy_config.dart';
 import 'package:robinhood_options_mobile/model/user.dart';
 import 'package:robinhood_options_mobile/services/ibrokerage_service.dart';
+import 'package:robinhood_options_mobile/model/agentic_trading_config.dart';
 import 'package:robinhood_options_mobile/widgets/futures_trading_performance_widget.dart';
+import 'package:robinhood_options_mobile/widgets/shared/futures_parity_settings_section.dart';
 import 'package:robinhood_options_mobile/widgets/shared/entry_strategies_widget.dart';
 
 class FuturesTradingSettingsWidget extends StatefulWidget {
@@ -71,6 +73,20 @@ class _FuturesTradingSettingsWidgetState
   bool _skipRiskGuard = false;
   bool _multiIntervalAnalysis = false;
   bool _requireAllIndicatorsGreen = false;
+  MacroRiskOffPolicy _macroRiskOffPolicy = MacroRiskOffPolicy.reduceSize;
+  double _riskOffSizeReduction = 0.5;
+  bool _macroEventBlackoutEnabled = true;
+  int _macroPreEventMinutes = 60;
+  int _macroPostEventMinutes = 30;
+  bool _dynamicAtrStopsEnabled = false;
+  double _atrStopMultiplier = 1.5;
+  double _atrProfitMultiplier = 3.0;
+  bool _enablePartialExits = false;
+  List<ExitStage> _exitStages = const [];
+  PaperQuoteSource _paperQuoteSource = PaperQuoteSource.selectedBrokerage;
+  String? _liveAccountPin;
+  bool _autoDemoteToPaperOnDrift = true;
+  AgenticTradingUiMode _uiMode = AgenticTradingUiMode.simplified;
   String _windowStart = '09:30';
   String _windowEnd = '11:30';
   String _interval = '1h';
@@ -168,6 +184,21 @@ class _FuturesTradingSettingsWidgetState
     _multiIntervalAnalysis = config.strategyConfig.multiIntervalAnalysis;
     _requireAllIndicatorsGreen =
         config.strategyConfig.requireAllIndicatorsGreen;
+    _macroRiskOffPolicy = config.strategyConfig.macroRiskOffPolicy;
+    _riskOffSizeReduction = config.strategyConfig.riskOffSizeReduction;
+    _macroEventBlackoutEnabled =
+        config.strategyConfig.macroEventBlackoutEnabled;
+    _macroPreEventMinutes = config.strategyConfig.macroPreEventMinutes;
+    _macroPostEventMinutes = config.strategyConfig.macroPostEventMinutes;
+    _dynamicAtrStopsEnabled = config.strategyConfig.dynamicAtrStopsEnabled;
+    _atrStopMultiplier = config.strategyConfig.atrStopMultiplier;
+    _atrProfitMultiplier = config.strategyConfig.atrProfitMultiplier;
+    _enablePartialExits = config.strategyConfig.enablePartialExits;
+    _exitStages = List<ExitStage>.from(config.strategyConfig.exitStages);
+    _paperQuoteSource = config.paperQuoteSource;
+    _liveAccountPin = config.liveAccountPin;
+    _autoDemoteToPaperOnDrift = config.autoDemoteToPaperOnDrift;
+    _uiMode = config.uiMode;
 
     // Add listeners for auto-save and dirty-state refresh
     _contractsController.addListener(_refreshDirtyState);
@@ -475,6 +506,16 @@ class _FuturesTradingSettingsWidgetState
         allowContractRollover: _allowContractRollover,
         skipRiskGuard: _skipRiskGuard,
         multiIntervalAnalysis: _multiIntervalAnalysis,
+        macroRiskOffPolicy: _macroRiskOffPolicy,
+        riskOffSizeReduction: _riskOffSizeReduction,
+        macroEventBlackoutEnabled: _macroEventBlackoutEnabled,
+        macroPreEventMinutes: _macroPreEventMinutes,
+        macroPostEventMinutes: _macroPostEventMinutes,
+        dynamicAtrStopsEnabled: _dynamicAtrStopsEnabled,
+        atrStopMultiplier: _atrStopMultiplier,
+        atrProfitMultiplier: _atrProfitMultiplier,
+        enablePartialExits: _enablePartialExits,
+        exitStages: _exitStages,
       ),
       autoTradeEnabled: _autoTradeEnabled,
       paperTradingMode: _paperTradingMode,
@@ -482,6 +523,10 @@ class _FuturesTradingSettingsWidgetState
       checkIntervalMinutes: int.tryParse(_checkIntervalController.text) ?? 5,
       autoTradeCooldownMinutes: int.tryParse(_cooldownController.text) ?? 30,
       strategyTemplateId: _selectedTemplateId,
+      paperQuoteSource: _paperQuoteSource,
+      liveAccountPin: _liveAccountPin,
+      autoDemoteToPaperOnDrift: _autoDemoteToPaperOnDrift,
+      uiMode: _uiMode,
     );
   }
 
@@ -576,27 +621,16 @@ class _FuturesTradingSettingsWidgetState
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
               children: [
                 _buildStatusHeader(provider),
+                const SizedBox(height: 12),
+                FuturesUiModeBar(
+                  mode: _uiMode,
+                  onChanged: (next) {
+                    setState(() => _uiMode = next);
+                    _refreshDirtyState();
+                  },
+                ),
                 const SizedBox(height: 16),
                 _buildTemplateList(),
-                const SizedBox(height: 16),
-                EntryStrategiesWidget(
-                  requireAllIndicatorsGreen: _requireAllIndicatorsGreen,
-                  onRequireStrictEntryChanged: (v) =>
-                      setState(() => _requireAllIndicatorsGreen = v),
-                  minSignalStrengthController: _minSignalStrengthController,
-                  enabledIndicators: _enabledIndicators,
-                  indicatorReasons: _indicatorReasons,
-                  onToggleIndicator: _onToggleIndicator,
-                  onToggleAllIndicators: _onToggleAllIndicators,
-                  rsiPeriodController: _rsiPeriodController,
-                  rocPeriodController: _rocPeriodController,
-                  smaFastController: _smaFastController,
-                  smaSlowController: _smaSlowController,
-                  marketIndexController: _marketIndexController,
-                  onAddCustomIndicator: () {},
-                  onEditCustomIndicator: (_) {},
-                  onRemoveCustomIndicator: (_) {},
-                ),
                 const SizedBox(height: 16),
                 _buildInstrumentsSection(provider),
                 const SizedBox(height: 16),
@@ -604,14 +638,33 @@ class _FuturesTradingSettingsWidgetState
                 const SizedBox(height: 16),
                 _buildRiskManagement(),
                 const SizedBox(height: 16),
+                if (_uiMode == AgenticTradingUiMode.quantPro) ...[
+                  EntryStrategiesWidget(
+                    requireAllIndicatorsGreen: _requireAllIndicatorsGreen,
+                    onRequireStrictEntryChanged: (v) =>
+                        setState(() => _requireAllIndicatorsGreen = v),
+                    minSignalStrengthController: _minSignalStrengthController,
+                    enabledIndicators: _enabledIndicators,
+                    indicatorReasons: _indicatorReasons,
+                    onToggleIndicator: _onToggleIndicator,
+                    onToggleAllIndicators: _onToggleAllIndicators,
+                    rsiPeriodController: _rsiPeriodController,
+                    rocPeriodController: _rocPeriodController,
+                    smaFastController: _smaFastController,
+                    smaSlowController: _smaSlowController,
+                    marketIndexController: _marketIndexController,
+                    onAddCustomIndicator: () {},
+                    onEditCustomIndicator: (_) {},
+                    onRemoveCustomIndicator: (_) {},
+                  ),
+                  const SizedBox(height: 16),
+                ],
                 _buildSessionRules(),
                 const SizedBox(height: 16),
                 if (provider.pendingOrders.isNotEmpty) ...[
                   _buildPendingOrders(provider),
                   const SizedBox(height: 16),
                 ],
-                _buildActivitySection(provider),
-                const SizedBox(height: 16),
                 ElevatedButton.icon(
                   onPressed: _saveConfig,
                   icon: const Icon(Icons.save),
@@ -673,308 +726,553 @@ class _FuturesTradingSettingsWidgetState
       }
     }
 
-    return Card(
-      elevation: 0,
-      color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.3),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
-        side: BorderSide(
-          color: _autoTradeEnabled
-              ? Colors.green.withValues(alpha: 0.5)
-              : colorScheme.outline.withValues(alpha: 0.2),
-        ),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          children: [
-            Row(
-              children: [
-                Stack(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Card(
+          elevation: 0,
+          margin: EdgeInsets.zero,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+            side: BorderSide(
+              color: _autoTradeEnabled
+                  ? colorScheme.primary.withValues(alpha: 0.5)
+                  : colorScheme.outline.withValues(alpha: 0.2),
+              width: _autoTradeEnabled ? 2 : 1,
+            ),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            children: [
+              SwitchListTile(
+                key: const ValueKey('futures-auto-trading-toggle'),
+                value: _autoTradeEnabled,
+                onChanged: (value) async {
+                  if (value && !_paperTradingMode) {
+                    final confirmed = await showDialog<bool>(
+                      context: context,
+                      builder: (context) => AlertDialog(
+                        title: const Text('Enable Real Trading?'),
+                        content: const Text(
+                            'You are about to enable automated trading with REAL MONEY. Please ensure your risk settings are correct.'),
+                        actions: [
+                          TextButton(
+                            onPressed: () => Navigator.pop(context, false),
+                            child: const Text('Cancel'),
+                          ),
+                          FilledButton(
+                            onPressed: () => Navigator.pop(context, true),
+                            child: const Text('Enable'),
+                          ),
+                        ],
+                      ),
+                    );
+                    if (confirmed != true) return;
+                  }
+                  setState(() => _autoTradeEnabled = value);
+                  _refreshDirtyState();
+                },
+                title: Text(
+                  'Futures Auto-Trading',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    color: colorScheme.onSurface,
+                  ),
+                ),
+                subtitle: Text(
+                  _autoTradeEnabled
+                      ? (provider.nextAutoTradeTime != null
+                          ? 'Active • Next check in ${_formatDuration(provider.nextAutoTradeTime!.difference(DateTime.now()))}'
+                          : 'Active • Monitoring contracts')
+                      : 'Paused • ${_paperTradingMode ? 'Paper Mode' : 'Live Mode'}',
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: _autoTradeEnabled
+                        ? colorScheme.primary
+                        : colorScheme.onSurfaceVariant,
+                    fontWeight: FontWeight.w500,
+                  ),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                secondary: Stack(
                   alignment: Alignment.topRight,
                   children: [
                     Container(
-                      padding: const EdgeInsets.all(12),
+                      padding: const EdgeInsets.all(10),
                       decoration: BoxDecoration(
-                        color: (_autoTradeEnabled ? Colors.green : Colors.grey)
-                            .withValues(alpha: 0.1),
+                        color: _autoTradeEnabled
+                            ? colorScheme.primary
+                            : colorScheme.onSurface.withValues(alpha: 0.1),
                         shape: BoxShape.circle,
                       ),
                       child: Icon(
                         _autoTradeEnabled ? Icons.sensors : Icons.sensors_off,
-                        color: _autoTradeEnabled ? Colors.green : Colors.grey,
-                        size: 28,
+                        color: _autoTradeEnabled
+                            ? colorScheme.onPrimary
+                            : colorScheme.onSurfaceVariant,
+                        size: 24,
                       ),
                     ),
                     if (provider.isAutoTrading)
                       const Positioned(
-                        top: 4,
-                        right: 4,
+                        top: 2,
+                        right: 2,
                         child: _TradingDot(),
                       ),
                   ],
                 ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        _autoTradeEnabled
-                            ? 'Auto-Trading Active'
-                            : 'Auto-Trading Paused',
-                        style: theme.textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      if (_autoTradeEnabled &&
-                          provider.nextAutoTradeTime != null)
-                        Text(
-                          'Next check in ${_formatDuration(provider.nextAutoTradeTime!.difference(DateTime.now()))}',
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-                Switch(
-                  value: _autoTradeEnabled,
-                  onChanged: (value) async {
-                    if (value && !_paperTradingMode) {
-                      final confirmed = await showDialog<bool>(
-                        context: context,
-                        builder: (context) => AlertDialog(
-                          title: const Text('Enable Real Trading?'),
-                          content: const Text(
-                              'You are about to enable automated trading with REAL MONEY. Please ensure your risk settings are correct.'),
-                          actions: [
-                            TextButton(
-                              onPressed: () => Navigator.pop(context, false),
-                              child: const Text('Cancel'),
-                            ),
-                            FilledButton(
-                              onPressed: () => Navigator.pop(context, true),
-                              child: const Text('Enable'),
-                            ),
-                          ],
-                        ),
-                      );
-                      if (confirmed != true) return;
-                    }
-                    setState(() => _autoTradeEnabled = value);
-                    _refreshDirtyState();
-                  },
-                ),
-              ],
-            ),
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 16),
-              child: Divider(),
-            ),
-            Row(
-              children: [
-                Expanded(
-                  child: _buildSummaryItem(
-                    'Last Trade',
-                    lastTradeStr,
-                    Icons.history,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: _buildSummaryItem(
-                    'Today',
-                    '${todayHistory.length} ${todayHistory.length == 1 ? 'trade' : 'trades'}',
-                    Icons.today,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: _buildSummaryItem(
-                    'Performance',
-                    '${totalPnl > 0 ? '+' : ''}${NumberFormat.simpleCurrency().format(totalPnl)}',
-                    Icons.analytics,
-                    color: totalPnl == 0
-                        ? Theme.of(context).colorScheme.onSurfaceVariant
-                        : totalPnl > 0
-                            ? Colors.green
-                            : Colors.red,
-                  ),
-                ),
-              ],
-            ),
-            if (_autoTradeEnabled) ...[
-              const SizedBox(height: 20),
-              if (provider.emergencyStopActivated)
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                tileColor: _autoTradeEnabled
+                    ? colorScheme.primaryContainer.withValues(alpha: 0.15)
+                    : colorScheme.surfaceContainerHighest
+                        .withValues(alpha: 0.3),
+                contentPadding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              ),
+              const Divider(height: 1),
+              SwitchListTile(
+                key: const ValueKey('futures-paper-trading-mode-toggle'),
+                value: _paperTradingMode,
+                onChanged: (value) {
+                  setState(() => _paperTradingMode = value);
+                  _refreshDirtyState();
+                },
+                activeThumbColor: Colors.blue,
+                title: Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  runSpacing: 4,
                   children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 16, vertical: 12),
-                      decoration: BoxDecoration(
-                        color: colorScheme.errorContainer,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: colorScheme.error.withValues(alpha: 0.3),
-                        ),
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(Icons.warning_amber_rounded,
-                              color: colorScheme.error, size: 24),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'Emergency Stop Active',
-                                  style: TextStyle(
-                                    color: colorScheme.onErrorContainer,
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 14,
-                                  ),
-                                ),
-                                Text(
-                                  'Trading halted manually.',
-                                  style: TextStyle(
-                                    color: colorScheme.onErrorContainer
-                                        .withValues(alpha: 0.8),
-                                    fontSize: 12,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
+                    Text(
+                      'Paper Trading Mode',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 15,
+                        color: colorScheme.onSurface,
                       ),
                     ),
-                    const SizedBox(height: 12),
-                    SizedBox(
-                      width: double.infinity,
-                      child: FilledButton.icon(
-                        onPressed: () {
-                          provider.deactivateEmergencyStop();
-                        },
-                        icon: const Icon(Icons.play_arrow),
-                        label: const Text('Resume Trading'),
-                        style: FilledButton.styleFrom(
-                          backgroundColor: colorScheme.error,
-                          foregroundColor: colorScheme.onError,
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: _paperTradingMode ? Colors.blue : Colors.green,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(
+                        _paperTradingMode ? 'PAPER' : 'LIVE',
+                        style: const TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.white,
                         ),
                       ),
                     ),
                   ],
-                )
-              else
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                ),
+                subtitle: Text(
+                  _paperTradingMode
+                      ? 'Simulate orders with fake margin — zero real money is used.'
+                      : 'Live futures orders route through your connected brokerage.',
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: colorScheme.onSurfaceVariant.withValues(alpha: 0.8),
+                  ),
+                ),
+                contentPadding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+              ),
+              const Divider(height: 1),
+              SwitchListTile(
+                key: const ValueKey('futures-require-approval-toggle'),
+                value: _requireApproval,
+                onChanged: (value) {
+                  setState(() => _requireApproval = value);
+                  _refreshDirtyState();
+                },
+                title: Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  runSpacing: 4,
                   children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          'Next Run In',
+                    Text(
+                      'Require Approval',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 15,
+                        color: colorScheme.onSurface,
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color:
+                            _requireApproval ? Colors.amber[800] : Colors.teal,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(
+                        _requireApproval ? 'REVIEW' : 'AUTO',
+                        style: const TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                subtitle: Text(
+                  _requireApproval
+                      ? 'Orders wait for your review in the app and will not execute unattended.'
+                      : 'Orders execute automatically without manual confirmation.',
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: colorScheme.onSurfaceVariant.withValues(alpha: 0.8),
+                  ),
+                ),
+                contentPadding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+              ),
+              const Divider(height: 1),
+              InkWell(
+                key: const ValueKey('futures-safe-start-health-check-button'),
+                onTap: () {
+                  final current = _buildConfig();
+                  showModalBottomSheet<void>(
+                    context: context,
+                    showDragHandle: true,
+                    isScrollControlled: true,
+                    builder: (sheetCtx) => SafeArea(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+                        child: FuturesSafeStartCard(config: current),
+                      ),
+                    ),
+                  );
+                },
+                child: Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.health_and_safety_outlined,
+                        size: 18,
+                        color: colorScheme.primary,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          'Run Pre-Flight Health Check',
                           style: TextStyle(
-                            fontSize: 12,
-                            color: colorScheme.onSurfaceVariant,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: colorScheme.primary,
                           ),
                         ),
-                        Row(
-                          textBaseline: TextBaseline.alphabetic,
-                          crossAxisAlignment: CrossAxisAlignment.baseline,
-                          children: [
-                            Text(
-                              '${provider.autoTradeCountdownSeconds ~/ 60}',
-                              style: TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.bold,
-                                color: colorScheme.primary,
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures()
-                                ],
-                              ),
+                      ),
+                      Icon(
+                        Icons.chevron_right,
+                        size: 18,
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        Card(
+          elevation: 0,
+          margin: EdgeInsets.zero,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+            side: BorderSide(
+              color: colorScheme.outline.withValues(alpha: 0.15),
+            ),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.all(16.0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.monitor_heart_outlined,
+                          size: 18,
+                          color: colorScheme.primary,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Trading Monitoring',
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.bold,
+                              color: colorScheme.onSurface,
                             ),
-                            Text(
-                              'm ',
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: colorScheme.primary,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                            Text(
-                              '${(provider.autoTradeCountdownSeconds % 60).toString().padLeft(2, '0')}s',
-                              style: TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w600,
-                                color:
-                                    colorScheme.primary.withValues(alpha: 0.8),
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures()
-                                ],
-                              ),
-                            ),
-                          ],
+                          ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 8),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(4),
-                      child: LinearProgressIndicator(
-                        value: 1.0 -
-                            (provider.autoTradeCountdownSeconds /
-                                (provider.config.checkIntervalMinutes * 60)),
-                        minHeight: 6,
-                        backgroundColor: colorScheme.surfaceContainerHighest
-                            .withValues(alpha: 0.5),
-                        valueColor:
-                            AlwaysStoppedAnimation<Color>(colorScheme.primary),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 14),
                     Row(
                       children: [
                         Expanded(
-                          child: FilledButton.icon(
-                            onPressed: () {
-                              provider.updateAutoTradeCountdown(
-                                  DateTime.now(), 0);
-                            },
-                            icon: const Icon(Icons.play_arrow, size: 16),
-                            label: const Text('Run Now'),
-                            style: FilledButton.styleFrom(
-                              visualDensity: VisualDensity.compact,
-                            ),
+                          child: _buildSummaryItem(
+                            'Last Trade',
+                            lastTradeStr,
+                            Icons.history,
                           ),
                         ),
                         const SizedBox(width: 8),
                         Expanded(
-                          child: FilledButton.icon(
-                            onPressed: () {
-                              provider.activateEmergencyStop(
-                                  userDocRef: widget.userDocRef);
-                            },
-                            icon: const Icon(Icons.stop, size: 16),
-                            label: const Text('Stop'),
-                            style: FilledButton.styleFrom(
-                              backgroundColor: colorScheme.error,
-                              foregroundColor: colorScheme.onError,
-                              visualDensity: VisualDensity.compact,
-                            ),
+                          child: _buildSummaryItem(
+                            'Today',
+                            '${todayHistory.length} ${todayHistory.length == 1 ? 'trade' : 'trades'}',
+                            Icons.today,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: _buildSummaryItem(
+                            'P&L',
+                            '${totalPnl > 0 ? '+' : ''}${NumberFormat.simpleCurrency().format(totalPnl)}',
+                            Icons.analytics,
+                            color: totalPnl == 0
+                                ? Theme.of(context).colorScheme.onSurfaceVariant
+                                : totalPnl > 0
+                                    ? Colors.green
+                                    : Colors.red,
                           ),
                         ),
                       ],
                     ),
+                    if (_autoTradeEnabled) ...[
+                      const SizedBox(height: 14),
+                      if (provider.emergencyStopActivated)
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 16, vertical: 12),
+                              decoration: BoxDecoration(
+                                color: colorScheme.errorContainer,
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                  color:
+                                      colorScheme.error.withValues(alpha: 0.3),
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  Icon(Icons.warning_amber_rounded,
+                                      color: colorScheme.error, size: 24),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          'Emergency Stop Active',
+                                          style: TextStyle(
+                                            color: colorScheme.onErrorContainer,
+                                            fontWeight: FontWeight.bold,
+                                            fontSize: 14,
+                                          ),
+                                        ),
+                                        Text(
+                                          'Trading halted manually.',
+                                          style: TextStyle(
+                                            color: colorScheme.onErrorContainer
+                                                .withValues(alpha: 0.8),
+                                            fontSize: 12,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            SizedBox(
+                              width: double.infinity,
+                              child: FilledButton.icon(
+                                onPressed: () {
+                                  provider.deactivateEmergencyStop();
+                                },
+                                icon: const Icon(Icons.play_arrow),
+                                label: const Text('Resume Trading'),
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: colorScheme.error,
+                                  foregroundColor: colorScheme.onError,
+                                ),
+                              ),
+                            ),
+                          ],
+                        )
+                      else
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Text(
+                                  'Next Run In',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: colorScheme.onSurfaceVariant,
+                                  ),
+                                ),
+                                Row(
+                                  textBaseline: TextBaseline.alphabetic,
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.baseline,
+                                  children: [
+                                    Text(
+                                      '${provider.autoTradeCountdownSeconds ~/ 60}',
+                                      style: TextStyle(
+                                        fontSize: 16,
+                                        fontWeight: FontWeight.bold,
+                                        color: colorScheme.primary,
+                                        fontFeatures: const [
+                                          FontFeature.tabularFigures()
+                                        ],
+                                      ),
+                                    ),
+                                    Text(
+                                      'm ',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: colorScheme.primary,
+                                        fontWeight: FontWeight.w500,
+                                      ),
+                                    ),
+                                    Text(
+                                      '${(provider.autoTradeCountdownSeconds % 60).toString().padLeft(2, '0')}s',
+                                      style: TextStyle(
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w600,
+                                        color: colorScheme.primary
+                                            .withValues(alpha: 0.8),
+                                        fontFeatures: const [
+                                          FontFeature.tabularFigures()
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(4),
+                              child: LinearProgressIndicator(
+                                value: 1.0 -
+                                    (provider.autoTradeCountdownSeconds /
+                                        (provider.config.checkIntervalMinutes *
+                                            60)),
+                                minHeight: 6,
+                                backgroundColor: colorScheme
+                                    .surfaceContainerHighest
+                                    .withValues(alpha: 0.5),
+                                valueColor: AlwaysStoppedAnimation<Color>(
+                                    colorScheme.primary),
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: FilledButton.icon(
+                                    onPressed: () {
+                                      provider.updateAutoTradeCountdown(
+                                          DateTime.now(), 0);
+                                    },
+                                    icon:
+                                        const Icon(Icons.play_arrow, size: 16),
+                                    label: const Text('Run Now'),
+                                    style: FilledButton.styleFrom(
+                                      visualDensity: VisualDensity.compact,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: FilledButton.icon(
+                                    onPressed: () {
+                                      provider.activateEmergencyStop(
+                                          userDocRef: widget.userDocRef);
+                                    },
+                                    icon: const Icon(Icons.stop, size: 16),
+                                    label: const Text('Stop'),
+                                    style: FilledButton.styleFrom(
+                                      backgroundColor: colorScheme.error,
+                                      foregroundColor: colorScheme.onError,
+                                      visualDensity: VisualDensity.compact,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                    ],
                   ],
                 ),
+              ),
+              const Divider(height: 1),
+              ExpansionTile(
+                tilePadding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 0),
+                childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+                initiallyExpanded: false,
+                leading: Icon(
+                  Icons.list_alt,
+                  size: 18,
+                  color: colorScheme.onSurfaceVariant,
+                ),
+                title: Text(
+                  'Recent Activity',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: colorScheme.onSurface,
+                  ),
+                ),
+                trailing: Text(
+                  provider.activityLog.isEmpty
+                      ? 'Empty'
+                      : '${provider.activityLog.length} logs',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                children: [
+                  _buildActivityLogBody(provider),
+                ],
+              ),
             ],
-          ],
+          ),
         ),
-      ),
+      ],
     );
   }
 
@@ -1011,52 +1309,44 @@ class _FuturesTradingSettingsWidgetState
     );
   }
 
-  Widget _buildActivitySection(FuturesAutoTradingProvider provider) {
+  Widget _buildActivityLogBody(FuturesAutoTradingProvider provider) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    return _buildSection(
-      title: 'Recent Activity',
-      icon: Icons.list_alt,
-      children: [
-        Container(
-          height: 200,
-          decoration: BoxDecoration(
-            color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.1),
-            borderRadius: BorderRadius.circular(12),
-            border:
-                Border.all(color: colorScheme.outline.withValues(alpha: 0.1)),
-          ),
-          child: provider.activityLog.isEmpty
-              ? Center(
+    return Container(
+      height: 180,
+      decoration: BoxDecoration(
+        color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: colorScheme.outline.withValues(alpha: 0.1)),
+      ),
+      child: provider.activityLog.isEmpty
+          ? Center(
+              child: Text(
+                'No activity yet. Enable auto-trading or save settings to see log entries.',
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+            )
+          : ListView.separated(
+              padding: const EdgeInsets.all(12),
+              itemCount: provider.activityLog.length,
+              separatorBuilder: (context, index) => const Divider(height: 1),
+              itemBuilder: (context, index) {
+                final log = provider.activityLog[index];
+                return Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
                   child: Text(
-                    'No activity yet. Enable auto-trading or save settings to see log entries.',
-                    textAlign: TextAlign.center,
+                    log,
                     style: theme.textTheme.bodySmall?.copyWith(
+                      fontFamily: 'monospace',
                       color: colorScheme.onSurfaceVariant,
                     ),
                   ),
-                )
-              : ListView.separated(
-                  padding: const EdgeInsets.all(12),
-                  itemCount: provider.activityLog.length,
-                  separatorBuilder: (context, index) =>
-                      const Divider(height: 1),
-                  itemBuilder: (context, index) {
-                    final log = provider.activityLog[index];
-                    return Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 4),
-                      child: Text(
-                        log,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          fontFamily: 'monospace',
-                          color: colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    );
-                  },
-                ),
-        ),
-      ],
+                );
+              },
+            ),
     );
   }
 
@@ -1973,19 +2263,49 @@ class _FuturesTradingSettingsWidgetState
           ],
         ),
         const SizedBox(height: 16),
-        _buildSwitchListTile(
-          'Paper Trading Mode',
-          'Simulate trades with fake margin - zero risk',
-          _paperTradingMode,
-          (value) => setState(() => _paperTradingMode = value),
-          icon: Icons.biotech,
+        DropdownButtonFormField<PaperQuoteSource>(
+          initialValue: _paperQuoteSource,
+          isExpanded: true,
+          decoration: const InputDecoration(
+            labelText: 'Paper Quote Source',
+            isDense: true,
+            border: OutlineInputBorder(),
+          ),
+          items: const [
+            DropdownMenuItem(
+              value: PaperQuoteSource.selectedBrokerage,
+              child: Text('Active Account (Auto)'),
+            ),
+            DropdownMenuItem(
+              value: PaperQuoteSource.robinhood,
+              child: Text('Robinhood'),
+            ),
+            DropdownMenuItem(
+              value: PaperQuoteSource.schwab,
+              child: Text('Schwab'),
+            ),
+            DropdownMenuItem(
+              value: PaperQuoteSource.public,
+              child: Text('Public.com'),
+            ),
+          ],
+          onChanged: (v) {
+            if (v != null) {
+              setState(() => _paperQuoteSource = v);
+              _refreshDirtyState();
+            }
+          },
         ),
+        const SizedBox(height: 8),
         _buildSwitchListTile(
-          'Require Approval',
-          'Review every trade signal before it executes',
-          _requireApproval,
-          (value) => setState(() => _requireApproval = value),
-          icon: Icons.approval,
+          'Auto-Demote to Paper on Drift',
+          'Revert live trading to Paper if drawdown breaches 2σ',
+          _autoDemoteToPaperOnDrift,
+          (value) {
+            setState(() => _autoDemoteToPaperOnDrift = value);
+            _refreshDirtyState();
+          },
+          icon: Icons.health_and_safety_outlined,
         ),
         _buildSwitchListTile(
           'Skip RiskGuard (Expert)',
@@ -2078,6 +2398,148 @@ class _FuturesTradingSettingsWidgetState
           icon: Icons.trending_down,
           helperText: 'Auto-disable when daily realized/unrealized loss hit',
         ),
+        const SizedBox(height: 16),
+        const Divider(height: 1),
+        const SizedBox(height: 12),
+        Text(
+          'Macro & Event Protection',
+          style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          children: [
+            for (final policy in MacroRiskOffPolicy.values)
+              ChoiceChip(
+                label: Text(policy.label),
+                selected: _macroRiskOffPolicy == policy,
+                showCheckmark: false,
+                visualDensity: VisualDensity.compact,
+                onSelected: (_) {
+                  setState(() => _macroRiskOffPolicy = policy);
+                  _refreshDirtyState();
+                },
+              ),
+          ],
+        ),
+        if (_macroRiskOffPolicy == MacroRiskOffPolicy.reduceSize) ...[
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              const Expanded(child: Text('Risk-Off Size Reduction')),
+              Text('${(_riskOffSizeReduction * 100).round()}%'),
+            ],
+          ),
+          Slider(
+            value: _riskOffSizeReduction.clamp(0.1, 0.9),
+            min: 0.1,
+            max: 0.9,
+            divisions: 8,
+            onChanged: (v) {
+              setState(() => _riskOffSizeReduction = v);
+              _refreshDirtyState();
+            },
+          ),
+        ],
+        _buildSwitchListTile(
+          'Macro Event Blackout',
+          'Pause entries -${_macroPreEventMinutes}m / +${_macroPostEventMinutes}m around CPI, FOMC, NFP',
+          _macroEventBlackoutEnabled,
+          (value) {
+            setState(() => _macroEventBlackoutEnabled = value);
+            _refreshDirtyState();
+          },
+          icon: Icons.event_busy_outlined,
+        ),
+        if (_uiMode == AgenticTradingUiMode.quantPro) ...[
+          const SizedBox(height: 8),
+          const Divider(height: 1),
+          const SizedBox(height: 12),
+          Text(
+            'Dynamic ATR Stops & Partial Exits',
+            style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+          ),
+          const SizedBox(height: 8),
+          _buildSwitchListTile(
+            'Dynamic ATR TP/SL',
+            'SL ${_atrStopMultiplier.toStringAsFixed(1)}× ATR · TP ${_atrProfitMultiplier.toStringAsFixed(1)}× ATR',
+            _dynamicAtrStopsEnabled,
+            (value) {
+              setState(() => _dynamicAtrStopsEnabled = value);
+              _refreshDirtyState();
+            },
+            icon: Icons.auto_graph_outlined,
+          ),
+          if (_dynamicAtrStopsEnabled) ...[
+            Row(
+              children: [
+                Expanded(
+                  child:
+                      Text('Stop: ${_atrStopMultiplier.toStringAsFixed(1)}×'),
+                ),
+                Expanded(
+                  flex: 2,
+                  child: Slider(
+                    value: _atrStopMultiplier.clamp(0.5, 5.0),
+                    min: 0.5,
+                    max: 5.0,
+                    divisions: 9,
+                    onChanged: (v) {
+                      setState(() => _atrStopMultiplier = v);
+                      _refreshDirtyState();
+                    },
+                  ),
+                ),
+              ],
+            ),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                      'Target: ${_atrProfitMultiplier.toStringAsFixed(1)}×'),
+                ),
+                Expanded(
+                  flex: 2,
+                  child: Slider(
+                    value: _atrProfitMultiplier.clamp(0.5, 10.0),
+                    min: 0.5,
+                    max: 10.0,
+                    divisions: 19,
+                    onChanged: (v) {
+                      setState(() => _atrProfitMultiplier = v);
+                      _refreshDirtyState();
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ],
+          _buildSwitchListTile(
+            'Partial Exits (Scale-Out)',
+            _exitStages.isEmpty
+                ? 'Adds default 50% / 50% exit stages'
+                : '${_exitStages.length} staged exit(s) active',
+            _enablePartialExits,
+            (value) {
+              setState(() {
+                _enablePartialExits = value;
+                if (value && _exitStages.isEmpty) {
+                  _exitStages = [
+                    ExitStage(profitTargetPercent: 2.0, quantityPercent: 50),
+                    ExitStage(profitTargetPercent: 4.0, quantityPercent: 50),
+                  ];
+                }
+              });
+              _refreshDirtyState();
+            },
+            icon: Icons.call_split_outlined,
+          ),
+        ],
       ],
     );
   }

@@ -96,64 +96,8 @@ void main() {
 
       // Disabled/removed sections (including Positions) are completely absent from the card grid
       expect(find.text('Positions'), findsNothing);
-      expect(find.text('Strategies'), findsNothing);
       expect(find.text('Insights'), findsNothing);
       expect(find.text('Taxes'), findsNothing);
-    });
-
-    testWidgets(
-        'PortfolioNavigator blocks Strategies when disabled and shows snackbar',
-        (WidgetTester tester) async {
-      // Ensure automated trading and advanced research are disabled
-      FeatureAccessService.instance.overrideRolloutForTesting(
-        FeatureBundle.automatedTrading,
-        FeatureRolloutMode.disabled,
-      );
-      FeatureAccessService.instance.overrideRolloutForTesting(
-        FeatureBundle.advancedResearch,
-        FeatureRolloutMode.disabled,
-      );
-
-      final dummyUser = BrokerageUser(
-        BrokerageSource.robinhood,
-        'test_user',
-        null,
-        null,
-      );
-      final sectionContext = PortfolioSectionContext(
-        brokerageUser: dummyUser,
-        service: FakeBrokerageService(),
-        analytics: FakeFirebaseAnalytics(),
-        observer: FakeObserver(),
-        generativeService: FakeGenerativeService(),
-        appUser: null,
-        userDocRef: null,
-        analyticsController: PortfolioAnalyticsController(),
-        account: Account('123', 1000, '123', 'Account', 1000, '3', 0, 0, 0),
-      );
-
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: Builder(
-              builder: (context) => ElevatedButton(
-                onPressed: () => PortfolioNavigator.openSection(
-                  context,
-                  PortfolioSection.strategies,
-                  sectionContext,
-                ),
-                child: const Text('Open Strategies'),
-              ),
-            ),
-          ),
-        ),
-      );
-
-      await tester.tap(find.text('Open Strategies'));
-      await tester.pump();
-
-      expect(find.text('Strategy features are not currently enabled.'),
-          findsOneWidget);
     });
 
     testWidgets(

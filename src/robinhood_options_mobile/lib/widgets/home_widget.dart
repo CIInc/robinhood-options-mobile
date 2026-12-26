@@ -2854,9 +2854,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
       currentUserRole = userRole;
     } catch (_) {}
 
-    final isPaper = widget.brokerageUser?.source == BrokerageSource.paper ||
-        account?.accountNumber == 'paper_account';
-
     final sections = <PortfolioSection>[
       PortfolioSection.performance,
       PortfolioSection.risk,
@@ -2881,19 +2878,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
     }
 
     // Strategies: Remove if all Strategies features (Automated Trading and Advanced Research) are disabled
-    final hasStrategies = (FeatureAccessService.instance.isFeatureEnabled(
-              FeatureBundle.automatedTrading,
-              userRole: currentUserRole,
-            ) &&
-            !isPaper) ||
-        FeatureAccessService.instance.isFeatureEnabled(
-          FeatureBundle.advancedResearch,
-          userRole: currentUserRole,
-        );
-    if (hasStrategies) {
-      sections.add(PortfolioSection.strategies);
-    }
-
     return sections;
   }
 
@@ -3087,7 +3071,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
         case PortfolioAlertTarget.dripSettings:
         case PortfolioAlertTarget.strategies:
         case PortfolioAlertTarget.rebalance:
-          flagged.add(PortfolioSection.strategies);
+          flagged.add(PortfolioSection.risk);
         case PortfolioAlertTarget.search:
         case PortfolioAlertTarget.none:
           break;

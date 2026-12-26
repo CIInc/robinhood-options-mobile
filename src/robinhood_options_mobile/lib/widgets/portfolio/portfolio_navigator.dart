@@ -31,7 +31,6 @@ import 'package:robinhood_options_mobile/widgets/portfolio/portfolio_section.dar
 import 'package:robinhood_options_mobile/widgets/portfolio/portfolio_section_context.dart';
 import 'package:robinhood_options_mobile/widgets/portfolio/positions_section_page.dart';
 import 'package:robinhood_options_mobile/widgets/portfolio/risk_section_page.dart';
-import 'package:robinhood_options_mobile/widgets/portfolio/strategies_section_page.dart';
 import 'package:robinhood_options_mobile/widgets/rebalancing_widget.dart';
 import 'package:robinhood_options_mobile/widgets/risk_copilot_widget.dart';
 import 'package:robinhood_options_mobile/model/risk_copilot_model.dart';
@@ -99,26 +98,6 @@ class PortfolioNavigator {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text('AI Insights features are not currently enabled.'),
-            duration: Duration(seconds: 3),
-          ),
-        );
-        return Future.value();
-      }
-    }
-
-    if (section == PortfolioSection.strategies) {
-      final hasStrategies = FeatureAccessService.instance.isFeatureEnabled(
-            FeatureBundle.automatedTrading,
-            userRole: currentUserRole,
-          ) ||
-          FeatureAccessService.instance.isFeatureEnabled(
-            FeatureBundle.advancedResearch,
-            userRole: currentUserRole,
-          );
-      if (!hasStrategies) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Strategy features are not currently enabled.'),
             duration: Duration(seconds: 3),
           ),
         );
@@ -228,8 +207,7 @@ class PortfolioNavigator {
         if (alert.id.startsWith('drip-') || alert.category == 'DRIP') {
           return _openDripSettings(context, sectionContext);
         }
-        return openSection(
-            context, PortfolioSection.strategies, sectionContext);
+        return openSection(context, PortfolioSection.risk, sectionContext);
       case PortfolioAlertTarget.search:
         return _openSearch(context, sectionContext);
       case PortfolioAlertTarget.none:
@@ -673,8 +651,6 @@ class PortfolioNavigator {
           userDocRef: sectionContext.userDocRef,
           analyticsController: sectionContext.analyticsController,
         );
-      case PortfolioSection.strategies:
-        return StrategiesSectionPage(sectionContext: sectionContext);
     }
   }
 

@@ -223,6 +223,15 @@ void main() {
             'Choose at least one entry indicator to enable Systematic mode.'),
         findsOneWidget,
       );
+      final switchToPro =
+          find.byKey(const ValueKey('switch-to-quant-pro-button'));
+      await tester.ensureVisible(switchToPro);
+      await tester.pumpAndSettle();
+      await tester.tap(switchToPro);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Execution Settings'));
+      await tester.tap(find.text('Execution Settings'));
+      await tester.pumpAndSettle();
       expect(
         find.textContaining('Automatically uses Robinhood for Paper quotes'),
         findsOneWidget,
@@ -283,17 +292,29 @@ void main() {
         isNotNull,
       );
       expect(
-        find.textContaining('Follows the active Robinhood account'),
-        findsOneWidget,
-      );
-      expect(
         find.textContaining('Paper cash, positions and fills stay separate'),
         findsOneWidget,
       );
-      expect(find.byKey(const ValueKey('paperQuoteSource')), findsOneWidget);
       expect(find.text('Automated Paper Tests'), findsNothing);
       expect(find.text('PAPER'), findsOneWidget);
       expect(find.text('LIVE'), findsNothing);
+
+      // Paper quote source now lives inside Quant Pro -> Execution Settings
+      final switchToPro =
+          find.byKey(const ValueKey('switch-to-quant-pro-button'));
+      await tester.ensureVisible(switchToPro);
+      await tester.pumpAndSettle();
+      await tester.tap(switchToPro);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Execution Settings'));
+      await tester.tap(find.text('Execution Settings'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.textContaining('Follows the active Robinhood account'),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('paperQuoteSource')), findsOneWidget);
 
       final paperQuoteSource = find.byKey(const ValueKey('paperQuoteSource'));
       await tester.ensureVisible(paperQuoteSource);
@@ -997,13 +1018,20 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Next Run In'), findsOneWidget);
-      // Tap the info button next to Next Run In
+      // Tap the info button next to Next Run In inside Trading Monitoring
       final infoIconFinder = find.descendant(
-        of: find.byType(Row),
+        of: find
+            .ancestor(
+              of: find.text('Next Run In'),
+              matching: find.byType(Row),
+            )
+            .first,
         matching: find.byIcon(Icons.info_outline),
       );
-      expect(infoIconFinder, findsWidgets);
-      await tester.tap(infoIconFinder.first);
+      expect(infoIconFinder, findsOneWidget);
+      await tester.ensureVisible(infoIconFinder);
+      await tester.pumpAndSettle();
+      await tester.tap(infoIconFinder);
       await tester.pumpAndSettle();
 
       expect(find.text('Execution Timing'), findsOneWidget);

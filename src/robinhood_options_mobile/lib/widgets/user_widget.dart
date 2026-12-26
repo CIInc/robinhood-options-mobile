@@ -34,6 +34,7 @@ import 'package:robinhood_options_mobile/services/firestore_service.dart';
 import 'package:robinhood_options_mobile/utils/auth.dart';
 import 'package:robinhood_options_mobile/widgets/beta_labs_widget.dart';
 import 'package:robinhood_options_mobile/widgets/agentic_trading_settings_widget.dart';
+import 'package:robinhood_options_mobile/widgets/futures_trading_settings_widget.dart';
 import 'package:robinhood_options_mobile/widgets/more_menu_widget.dart';
 import 'package:robinhood_options_mobile/widgets/shared/live_brokerage_switch_confirmation.dart';
 import 'package:robinhood_options_mobile/widgets/trade_signal_notification_settings_widget.dart';
@@ -1610,6 +1611,40 @@ class _UserWidgetState extends State<UserWidget> {
                                                 MaterialPageRoute(
                                                   builder: (context) =>
                                                       AgenticTradingSettingsWidget(
+                                                    user: user!,
+                                                    userDocRef:
+                                                        userDocumentReference!,
+                                                    service: widget.service,
+                                                  ),
+                                                ),
+                                              );
+                                            },
+                                          ),
+                                          _buildFeatureTile(
+                                            context,
+                                            icon: Icons.candlestick_chart,
+                                            title: 'Futures Auto-Trading',
+                                            subtitle: const Text(
+                                                'Configure futures automated trading settings'),
+                                            requiresLogin: true,
+                                            requiresUserDoc: true,
+                                            requiresBrokerage: true,
+                                            featureBundle:
+                                                FeatureBundle.automatedTrading,
+                                            userRole: userRole,
+                                            supportedSources: const {
+                                              BrokerageSource.robinhood,
+                                              BrokerageSource.schwab,
+                                              BrokerageSource.demo,
+                                              BrokerageSource.paper,
+                                            },
+                                            user: user,
+                                            onTap: () async {
+                                              Navigator.push(
+                                                context,
+                                                MaterialPageRoute(
+                                                  builder: (context) =>
+                                                      FuturesTradingSettingsWidget(
                                                     user: user!,
                                                     userDocRef:
                                                         userDocumentReference!,

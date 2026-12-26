@@ -1,3 +1,5 @@
+import 'agentic_trading_config.dart';
+
 class FuturesSessionRules {
   final bool enforceTradingWindow;
   final String? tradingWindowStart; // HH:mm
@@ -94,6 +96,20 @@ class FuturesStrategyConfig {
   final bool skipRiskGuard;
   final bool multiIntervalAnalysis;
 
+  // Macro & Event Gates (parity with Stocks Auto-Trading)
+  final MacroRiskOffPolicy macroRiskOffPolicy;
+  final double riskOffSizeReduction;
+  final bool macroEventBlackoutEnabled;
+  final int macroPreEventMinutes;
+  final int macroPostEventMinutes;
+
+  // Dynamic ATR TP/SL & Partial Exits (parity with Stocks Auto-Trading)
+  final bool dynamicAtrStopsEnabled;
+  final double atrStopMultiplier;
+  final double atrProfitMultiplier;
+  final bool enablePartialExits;
+  final List<ExitStage> exitStages;
+
   FuturesStrategyConfig({
     this.interval = '1h',
     this.tradeQuantity = 1,
@@ -124,6 +140,16 @@ class FuturesStrategyConfig {
     this.allowContractRollover = false,
     this.skipRiskGuard = false,
     this.multiIntervalAnalysis = false,
+    this.macroRiskOffPolicy = MacroRiskOffPolicy.reduceSize,
+    this.riskOffSizeReduction = 0.5,
+    this.macroEventBlackoutEnabled = true,
+    this.macroPreEventMinutes = 60,
+    this.macroPostEventMinutes = 30,
+    this.dynamicAtrStopsEnabled = false,
+    this.atrStopMultiplier = 1.5,
+    this.atrProfitMultiplier = 3.0,
+    this.enablePartialExits = false,
+    this.exitStages = const [],
   })  : enabledIndicators = {
           'priceMovement': true,
           'momentum': true,
@@ -178,6 +204,16 @@ class FuturesStrategyConfig {
     bool? allowContractRollover,
     bool? skipRiskGuard,
     bool? multiIntervalAnalysis,
+    MacroRiskOffPolicy? macroRiskOffPolicy,
+    double? riskOffSizeReduction,
+    bool? macroEventBlackoutEnabled,
+    int? macroPreEventMinutes,
+    int? macroPostEventMinutes,
+    bool? dynamicAtrStopsEnabled,
+    double? atrStopMultiplier,
+    double? atrProfitMultiplier,
+    bool? enablePartialExits,
+    List<ExitStage>? exitStages,
   }) {
     return FuturesStrategyConfig(
       interval: interval ?? this.interval,
@@ -218,6 +254,19 @@ class FuturesStrategyConfig {
       skipRiskGuard: skipRiskGuard ?? this.skipRiskGuard,
       multiIntervalAnalysis:
           multiIntervalAnalysis ?? this.multiIntervalAnalysis,
+      macroRiskOffPolicy: macroRiskOffPolicy ?? this.macroRiskOffPolicy,
+      riskOffSizeReduction: riskOffSizeReduction ?? this.riskOffSizeReduction,
+      macroEventBlackoutEnabled:
+          macroEventBlackoutEnabled ?? this.macroEventBlackoutEnabled,
+      macroPreEventMinutes: macroPreEventMinutes ?? this.macroPreEventMinutes,
+      macroPostEventMinutes:
+          macroPostEventMinutes ?? this.macroPostEventMinutes,
+      dynamicAtrStopsEnabled:
+          dynamicAtrStopsEnabled ?? this.dynamicAtrStopsEnabled,
+      atrStopMultiplier: atrStopMultiplier ?? this.atrStopMultiplier,
+      atrProfitMultiplier: atrProfitMultiplier ?? this.atrProfitMultiplier,
+      enablePartialExits: enablePartialExits ?? this.enablePartialExits,
+      exitStages: exitStages ?? List<ExitStage>.from(this.exitStages),
     );
   }
 
@@ -268,6 +317,30 @@ class FuturesStrategyConfig {
       allowContractRollover: json['allowContractRollover'] as bool? ?? false,
       skipRiskGuard: json['skipRiskGuard'] as bool? ?? false,
       multiIntervalAnalysis: json['multiIntervalAnalysis'] as bool? ?? false,
+      macroRiskOffPolicy: _parseMacroPolicy(json['macroRiskOffPolicy']),
+      riskOffSizeReduction:
+          ((json['riskOffSizeReduction'] as num?)?.toDouble() ?? 0.5)
+              .clamp(0.1, 0.9),
+      macroEventBlackoutEnabled:
+          json['macroEventBlackoutEnabled'] as bool? ?? true,
+      macroPreEventMinutes:
+          ((json['macroPreEventMinutes'] as num?)?.toInt() ?? 60).clamp(5, 240),
+      macroPostEventMinutes:
+          ((json['macroPostEventMinutes'] as num?)?.toInt() ?? 30)
+              .clamp(5, 240),
+      dynamicAtrStopsEnabled: json['dynamicAtrStopsEnabled'] as bool? ?? false,
+      atrStopMultiplier:
+          ((json['atrStopMultiplier'] as num?)?.toDouble() ?? 1.5)
+              .clamp(0.5, 5.0),
+      atrProfitMultiplier:
+          ((json['atrProfitMultiplier'] as num?)?.toDouble() ?? 3.0)
+              .clamp(0.5, 10.0),
+      enablePartialExits: json['enablePartialExits'] as bool? ?? false,
+      exitStages: (json['exitStages'] as List<dynamic>?)
+              ?.map((e) =>
+                  ExitStage.fromJson(Map<String, dynamic>.from(e as Map)))
+              .toList() ??
+          const [],
     );
   }
 
@@ -302,6 +375,16 @@ class FuturesStrategyConfig {
       'allowContractRollover': allowContractRollover,
       'skipRiskGuard': skipRiskGuard,
       'multiIntervalAnalysis': multiIntervalAnalysis,
+      'macroRiskOffPolicy': macroRiskOffPolicy.name,
+      'riskOffSizeReduction': riskOffSizeReduction,
+      'macroEventBlackoutEnabled': macroEventBlackoutEnabled,
+      'macroPreEventMinutes': macroPreEventMinutes,
+      'macroPostEventMinutes': macroPostEventMinutes,
+      'dynamicAtrStopsEnabled': dynamicAtrStopsEnabled,
+      'atrStopMultiplier': atrStopMultiplier,
+      'atrProfitMultiplier': atrProfitMultiplier,
+      'enablePartialExits': enablePartialExits,
+      'exitStages': exitStages.map((s) => s.toJson()).toList(),
     };
   }
 }
@@ -318,6 +401,10 @@ class FuturesTradingConfig {
   final bool notifyOnStopLoss;
   final bool notifyDailySummary;
   final String? strategyTemplateId;
+  final PaperQuoteSource paperQuoteSource;
+  final String? liveAccountPin;
+  final bool autoDemoteToPaperOnDrift;
+  final AgenticTradingUiMode uiMode;
 
   FuturesTradingConfig({
     required this.strategyConfig,
@@ -331,6 +418,10 @@ class FuturesTradingConfig {
     this.notifyOnStopLoss = true,
     this.notifyDailySummary = false,
     this.strategyTemplateId,
+    this.paperQuoteSource = PaperQuoteSource.selectedBrokerage,
+    this.liveAccountPin,
+    this.autoDemoteToPaperOnDrift = true,
+    this.uiMode = AgenticTradingUiMode.simplified,
   });
 
   FuturesTradingConfig copyWith({
@@ -345,6 +436,11 @@ class FuturesTradingConfig {
     bool? notifyOnStopLoss,
     bool? notifyDailySummary,
     String? strategyTemplateId,
+    PaperQuoteSource? paperQuoteSource,
+    String? liveAccountPin,
+    bool clearLiveAccountPin = false,
+    bool? autoDemoteToPaperOnDrift,
+    AgenticTradingUiMode? uiMode,
   }) {
     return FuturesTradingConfig(
       strategyConfig: strategyConfig ?? this.strategyConfig,
@@ -359,6 +455,12 @@ class FuturesTradingConfig {
       notifyOnStopLoss: notifyOnStopLoss ?? this.notifyOnStopLoss,
       notifyDailySummary: notifyDailySummary ?? this.notifyDailySummary,
       strategyTemplateId: strategyTemplateId ?? this.strategyTemplateId,
+      paperQuoteSource: paperQuoteSource ?? this.paperQuoteSource,
+      liveAccountPin:
+          clearLiveAccountPin ? null : (liveAccountPin ?? this.liveAccountPin),
+      autoDemoteToPaperOnDrift:
+          autoDemoteToPaperOnDrift ?? this.autoDemoteToPaperOnDrift,
+      uiMode: uiMode ?? this.uiMode,
     );
   }
 
@@ -379,6 +481,11 @@ class FuturesTradingConfig {
       notifyOnStopLoss: json['notifyOnStopLoss'] as bool? ?? true,
       notifyDailySummary: json['notifyDailySummary'] as bool? ?? false,
       strategyTemplateId: json['strategyTemplateId'] as String?,
+      paperQuoteSource: _parsePaperQuoteSource(json['paperQuoteSource']),
+      liveAccountPin: json['liveAccountPin'] as String?,
+      autoDemoteToPaperOnDrift:
+          json['autoDemoteToPaperOnDrift'] as bool? ?? true,
+      uiMode: _parseUiMode(json['uiMode']),
     );
   }
 
@@ -395,6 +502,37 @@ class FuturesTradingConfig {
       'notifyOnStopLoss': notifyOnStopLoss,
       'notifyDailySummary': notifyDailySummary,
       'strategyTemplateId': strategyTemplateId,
+      'paperQuoteSource': paperQuoteSource.name,
+      'liveAccountPin': liveAccountPin,
+      'autoDemoteToPaperOnDrift': autoDemoteToPaperOnDrift,
+      'uiMode': uiMode.name,
     };
   }
+}
+
+MacroRiskOffPolicy _parseMacroPolicy(dynamic raw) {
+  if (raw is String) {
+    for (final v in MacroRiskOffPolicy.values) {
+      if (v.name == raw) return v;
+    }
+  }
+  return MacroRiskOffPolicy.reduceSize;
+}
+
+PaperQuoteSource _parsePaperQuoteSource(dynamic raw) {
+  if (raw is String) {
+    for (final v in PaperQuoteSource.values) {
+      if (v.name == raw) return v;
+    }
+  }
+  return PaperQuoteSource.selectedBrokerage;
+}
+
+AgenticTradingUiMode _parseUiMode(dynamic raw) {
+  if (raw is String) {
+    for (final v in AgenticTradingUiMode.values) {
+      if (v.name == raw) return v;
+    }
+  }
+  return AgenticTradingUiMode.simplified;
 }

@@ -1734,7 +1734,13 @@ class _AgenticTradingSettingsWidgetState
                           context,
                           agenticTradingProvider,
                         ),
-                        masterControlCard: statusHeader,
+                        masterControlCard: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            statusHeader,
+                            monitoringCard,
+                          ],
+                        ),
                         onApplyArchetype: _applyArchetype,
                         onInspectArchetype: (archetype) {
                           final isSelected = _selectedTemplateId ==
@@ -1774,7 +1780,6 @@ class _AgenticTradingSettingsWidgetState
                         },
                       ),
                       const SizedBox(height: 16),
-                      monitoringCard,
                       entryReadiness,
                     ] else ...[
                       statusHeader,
@@ -3548,222 +3553,8 @@ class _AgenticTradingSettingsWidgetState
                   ),
                 ),
               ] else if (isEnabled) ...[
-                const Divider(height: 1),
-                Padding(
-                  padding: const EdgeInsets.all(16.0),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (agenticTradingProvider.isAutoTrading)
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 16, vertical: 12),
-                          decoration: BoxDecoration(
-                            color: colorScheme.primaryContainer
-                                .withValues(alpha: 0.1),
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(
-                              color: colorScheme.primary.withValues(alpha: 0.2),
-                            ),
-                          ),
-                          child: Row(
-                            children: [
-                              SizedBox(
-                                width: 24,
-                                height: 24,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2.5,
-                                  color: colorScheme.primary,
-                                ),
-                              ),
-                              const SizedBox(width: 16),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      'Analyzing Market...',
-                                      style: TextStyle(
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.bold,
-                                        color: colorScheme.onSurface,
-                                      ),
-                                    ),
-                                    Text(
-                                      'Checking 15+ indicators strategy...',
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        color: colorScheme.onSurfaceVariant,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        )
-                      else
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Row(
-                                  children: [
-                                    Text(
-                                      'Next Run In',
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        color: colorScheme.onSurfaceVariant,
-                                        fontWeight: FontWeight.w500,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 4),
-                                    InkWell(
-                                      borderRadius: BorderRadius.circular(12),
-                                      onTap: () {
-                                        showDialog(
-                                          context: context,
-                                          builder: (context) => AlertDialog(
-                                            title: const Row(
-                                              children: [
-                                                Icon(Icons.info_outline,
-                                                    size: 20),
-                                                SizedBox(width: 8),
-                                                Text('Execution Timing',
-                                                    style: TextStyle(
-                                                        fontSize: 16)),
-                                              ],
-                                            ),
-                                            content: Text(
-                                              'Foreground checks use the configured ${agenticTradingProvider.config.checkIntervalMinutes}-minute interval.\n\n'
-                                              'Background checks are best-effort: Android requests about 15 minutes, while iOS timing is opportunistic.\n\n'
-                                              'Force-quit, network loss, or stale quotes can prevent execution. Market-close exits are not guaranteed; manage open positions manually.',
-                                              style: const TextStyle(
-                                                  fontSize: 13, height: 1.4),
-                                            ),
-                                            actions: [
-                                              TextButton(
-                                                onPressed: () =>
-                                                    Navigator.pop(context),
-                                                child: const Text('Got it'),
-                                              ),
-                                            ],
-                                          ),
-                                        );
-                                      },
-                                      child: Padding(
-                                        padding: const EdgeInsets.all(2.0),
-                                        child: Icon(
-                                          Icons.info_outline,
-                                          size: 15,
-                                          color: colorScheme.onSurfaceVariant
-                                              .withValues(alpha: 0.7),
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                Row(
-                                  textBaseline: TextBaseline.alphabetic,
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.baseline,
-                                  children: [
-                                    Text(
-                                      '${agenticTradingProvider.autoTradeCountdownSeconds ~/ 60}',
-                                      style: TextStyle(
-                                        fontSize: 16,
-                                        fontWeight: FontWeight.bold,
-                                        color: colorScheme.primary,
-                                        fontFeatures: const [
-                                          FontFeature.tabularFigures()
-                                        ],
-                                      ),
-                                    ),
-                                    Text(
-                                      'm ',
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        color: colorScheme.primary,
-                                        fontWeight: FontWeight.w500,
-                                      ),
-                                    ),
-                                    Text(
-                                      '${(agenticTradingProvider.autoTradeCountdownSeconds % 60).toString().padLeft(2, '0')}s',
-                                      style: TextStyle(
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.w600,
-                                        color: colorScheme.primary
-                                            .withValues(alpha: 0.8),
-                                        fontFeatures: const [
-                                          FontFeature.tabularFigures()
-                                        ],
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 8),
-                            ClipRRect(
-                              borderRadius: BorderRadius.circular(4),
-                              child: LinearProgressIndicator(
-                                value: 1.0 -
-                                    (agenticTradingProvider
-                                            .autoTradeCountdownSeconds /
-                                        (agenticTradingProvider
-                                                .config.checkIntervalMinutes *
-                                            60)),
-                                minHeight: 6,
-                                backgroundColor: colorScheme
-                                    .surfaceContainerHighest
-                                    .withValues(alpha: 0.5),
-                                valueColor: AlwaysStoppedAnimation<Color>(
-                                    colorScheme.primary),
-                              ),
-                            ),
-                          ],
-                        ),
-                      const SizedBox(height: 12),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: FilledButton.icon(
-                              onPressed: () {
-                                agenticTradingProvider.updateAutoTradeCountdown(
-                                    DateTime.now(), 0);
-                              },
-                              icon: const Icon(Icons.play_arrow, size: 16),
-                              label: const Text('Run Now'),
-                              style: FilledButton.styleFrom(
-                                visualDensity: VisualDensity.compact,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: FilledButton.icon(
-                              onPressed: () async {
-                                await agenticTradingProvider
-                                    .activateEmergencyStop(
-                                  userDocRef: widget.userDocRef,
-                                );
-                              },
-                              icon: const Icon(Icons.stop, size: 16),
-                              label: const Text('Stop'),
-                              style: FilledButton.styleFrom(
-                                backgroundColor: colorScheme.error,
-                                foregroundColor: colorScheme.onError,
-                                visualDensity: VisualDensity.compact,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
+                // Next Run countdown & Run Now / Stop controls live in
+                // _buildMonitoringCard (matching Futures Auto-Trading layout).
               ],
             ],
           ),
@@ -3986,6 +3777,210 @@ class _AgenticTradingSettingsWidgetState
                 ),
               ],
             ),
+
+            if (agenticTradingProvider.config.autoTradeEnabled &&
+                !agenticTradingProvider.emergencyStopActivated) ...[
+              const SizedBox(height: 14),
+              if (agenticTradingProvider.isAutoTrading)
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                  decoration: BoxDecoration(
+                    color: colorScheme.primaryContainer.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: colorScheme.primary.withValues(alpha: 0.2),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      SizedBox(
+                        width: 24,
+                        height: 24,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.5,
+                          color: colorScheme.primary,
+                        ),
+                      ),
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Analyzing Market...',
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.bold,
+                                color: colorScheme.onSurface,
+                              ),
+                            ),
+                            Text(
+                              'Checking 15+ indicators strategy...',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                )
+              else
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Row(
+                          children: [
+                            Text(
+                              'Next Run In',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: colorScheme.onSurfaceVariant,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            InkWell(
+                              borderRadius: BorderRadius.circular(12),
+                              onTap: () {
+                                showDialog(
+                                  context: context,
+                                  builder: (context) => AlertDialog(
+                                    title: const Row(
+                                      children: [
+                                        Icon(Icons.info_outline, size: 20),
+                                        SizedBox(width: 8),
+                                        Text('Execution Timing',
+                                            style: TextStyle(fontSize: 16)),
+                                      ],
+                                    ),
+                                    content: Text(
+                                      'Foreground checks use the configured ${agenticTradingProvider.config.checkIntervalMinutes}-minute interval.\n\n'
+                                      'Background checks are best-effort: Android requests about 15 minutes, while iOS timing is opportunistic.\n\n'
+                                      'Force-quit, network loss, or stale quotes can prevent execution. Market-close exits are not guaranteed; manage open positions manually.',
+                                      style: const TextStyle(
+                                          fontSize: 13, height: 1.4),
+                                    ),
+                                    actions: [
+                                      TextButton(
+                                        onPressed: () => Navigator.pop(context),
+                                        child: const Text('Got it'),
+                                      ),
+                                    ],
+                                  ),
+                                );
+                              },
+                              child: Padding(
+                                padding: const EdgeInsets.all(2.0),
+                                child: Icon(
+                                  Icons.info_outline,
+                                  size: 15,
+                                  color: colorScheme.onSurfaceVariant
+                                      .withValues(alpha: 0.7),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        Row(
+                          textBaseline: TextBaseline.alphabetic,
+                          crossAxisAlignment: CrossAxisAlignment.baseline,
+                          children: [
+                            Text(
+                              '${agenticTradingProvider.autoTradeCountdownSeconds ~/ 60}',
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.bold,
+                                color: colorScheme.primary,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures()
+                                ],
+                              ),
+                            ),
+                            Text(
+                              'm ',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: colorScheme.primary,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                            Text(
+                              '${(agenticTradingProvider.autoTradeCountdownSeconds % 60).toString().padLeft(2, '0')}s',
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                                color:
+                                    colorScheme.primary.withValues(alpha: 0.8),
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures()
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(4),
+                      child: LinearProgressIndicator(
+                        value: 1.0 -
+                            (agenticTradingProvider.autoTradeCountdownSeconds /
+                                (agenticTradingProvider
+                                        .config.checkIntervalMinutes *
+                                    60)),
+                        minHeight: 6,
+                        backgroundColor: colorScheme.surfaceContainerHighest
+                            .withValues(alpha: 0.5),
+                        valueColor:
+                            AlwaysStoppedAnimation<Color>(colorScheme.primary),
+                      ),
+                    ),
+                  ],
+                ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: FilledButton.icon(
+                      onPressed: () {
+                        agenticTradingProvider.updateAutoTradeCountdown(
+                            DateTime.now(), 0);
+                      },
+                      icon: const Icon(Icons.play_arrow, size: 16),
+                      label: const Text('Run Now'),
+                      style: FilledButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: FilledButton.icon(
+                      onPressed: () async {
+                        await agenticTradingProvider.activateEmergencyStop(
+                          userDocRef: widget.userDocRef,
+                        );
+                      },
+                      icon: const Icon(Icons.stop, size: 16),
+                      label: const Text('Stop'),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: colorScheme.error,
+                        foregroundColor: colorScheme.onError,
+                        visualDensity: VisualDensity.compact,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
 
             if (exitStatus != null && exitStatusLabel != null) ...[
               const SizedBox(height: 12),
@@ -5362,21 +5357,6 @@ class _AgenticTradingSettingsWidgetState
             contentPadding:
                 const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
           ),
-        if (agenticTradingProvider.config.paperTradingMode)
-          _buildPaperQuoteSourceSelector(
-            context,
-            agenticTradingProvider,
-            linkedQuoteSources,
-            activeSource,
-            automaticPaperQuoteSource,
-          )
-        else
-          _buildLiveAccountPinSelector(
-            context,
-            agenticTradingProvider,
-            linkedQuoteSources,
-            activeSource,
-          ),
         const Divider(height: 1),
         // Require Approval
         SwitchListTile(
@@ -5446,12 +5426,40 @@ class _AgenticTradingSettingsWidgetState
   Widget _buildExecutionSettings(
       BuildContext context, AgenticTradingProvider agenticTradingProvider) {
     final colorScheme = Theme.of(context).colorScheme;
+    final brokerageUserStore =
+        Provider.of<BrokerageUserStore>(context, listen: false);
+    final activeSource = brokerageUserStore.currentUser?.source;
+    final linkedQuoteSources = brokerageUserStore.items
+        .map((user) => user.source)
+        .where(AgenticTradingProvider.supportsAutoTradingBrokerage)
+        .toSet();
+    final automaticPaperQuoteSource =
+        AgenticTradingProvider.resolvePaperQuoteUser(
+      userStore: brokerageUserStore,
+      source: PaperQuoteSource.selectedBrokerage,
+    )?.source;
     return _buildSection(
       context: context,
       title: 'Execution Settings',
       icon: Icons.settings,
       initiallyExpanded: false,
       children: [
+        if (agenticTradingProvider.config.paperTradingMode)
+          _buildPaperQuoteSourceSelector(
+            context,
+            agenticTradingProvider,
+            linkedQuoteSources,
+            activeSource,
+            automaticPaperQuoteSource,
+          )
+        else
+          _buildLiveAccountPinSelector(
+            context,
+            agenticTradingProvider,
+            linkedQuoteSources,
+            activeSource,
+          ),
+        const SizedBox(height: 12),
         _buildSymbolFilterInput(context),
         const SizedBox(height: 16),
         Column(
