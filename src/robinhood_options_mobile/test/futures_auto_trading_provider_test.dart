@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:robinhood_options_mobile/model/futures_auto_trading_provider.dart';
 import 'package:robinhood_options_mobile/model/futures_strategy_config.dart';
+import 'package:robinhood_options_mobile/model/trade_strategy_config.dart';
 import 'firebase_mocks.dart';
 
 void main() {
@@ -120,6 +121,97 @@ void main() {
       // Older ES document should have been cleaned up from Firestore
       final remainingDocs = await ordersCollection.get();
       expect(remainingDocs.docs.length, equals(2));
+    });
+
+    test('isLiveQuoteDeviationBlocked enforces >3% BUY guard', () {
+      expect(
+        FuturesAutoTradingProvider.isLiveQuoteDeviationBlocked(
+          signalPrice: 100.0,
+          livePrice: 102.9,
+        ),
+        isFalse,
+      );
+      expect(
+        FuturesAutoTradingProvider.isLiveQuoteDeviationBlocked(
+          signalPrice: 100.0,
+          livePrice: 103.5,
+        ),
+        isTrue,
+      );
+      expect(
+        FuturesAutoTradingProvider.isLiveQuoteDeviationBlocked(
+          signalPrice: 0,
+          livePrice: 105.0,
+        ),
+        isFalse,
+      );
+    });
+
+    test('applyMacroRiskOffSizing handles ignore, reduceSize, blockEntries',
+        () {
+      expect(
+        FuturesAutoTradingProvider.applyMacroRiskOffSizing(
+          quantity: 4,
+          policy: MacroRiskOffPolicy.ignore,
+          reduction: 0.5,
+          isRiskOff: true,
+        ),
+        equals(4),
+      );
+      expect(
+        FuturesAutoTradingProvider.applyMacroRiskOffSizing(
+          quantity: 4,
+          policy: MacroRiskOffPolicy.reduceSize,
+          reduction: 0.5,
+          isRiskOff: true,
+        ),
+        equals(2),
+      );
+      expect(
+        FuturesAutoTradingProvider.applyMacroRiskOffSizing(
+          quantity: 4,
+          policy: MacroRiskOffPolicy.blockEntries,
+          reduction: 0.5,
+          isRiskOff: true,
+        ),
+        equals(0),
+      );
+    });
+
+    test('evaluateDynamicAtrExit triggers STOP_LOSS and TAKE_PROFIT', () {
+      expect(
+        FuturesAutoTradingProvider.evaluateDynamicAtrExit(
+          quantity: 1,
+          entryPrice: 3000,
+          lastPrice: 2965,
+          atrValue: 20,
+          atrStopMultiplier: 1.5,
+          atrProfitMultiplier: 3.0,
+        ),
+        equals('STOP_LOSS'),
+      );
+      expect(
+        FuturesAutoTradingProvider.evaluateDynamicAtrExit(
+          quantity: 1,
+          entryPrice: 3000,
+          lastPrice: 3065,
+          atrValue: 20,
+          atrStopMultiplier: 1.5,
+          atrProfitMultiplier: 3.0,
+        ),
+        equals('TAKE_PROFIT'),
+      );
+      expect(
+        FuturesAutoTradingProvider.evaluateDynamicAtrExit(
+          quantity: 1,
+          entryPrice: 3000,
+          lastPrice: 3010,
+          atrValue: 20,
+          atrStopMultiplier: 1.5,
+          atrProfitMultiplier: 3.0,
+        ),
+        isNull,
+      );
     });
   });
 }
