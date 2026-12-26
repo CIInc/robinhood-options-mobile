@@ -1,6 +1,15 @@
 import 'dart:math' as math;
+import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:robinhood_options_mobile/model/macro_assessment.dart';
+
+/// A single timestamped point for an indicator sparkline.
+class IndicatorHistoryPoint {
+  final DateTime timestamp;
+  final double value;
+
+  const IndicatorHistoryPoint({required this.timestamp, required this.value});
+}
 
 /// Maps a macro indicator symbol to a tradable ETF proxy ticker, or null
 /// if the indicator is a non-tradable index/ratio.
@@ -29,9 +38,9 @@ String? tradableProxySymbol(String symbol) {
   }
 }
 
-/// Extracts historical numeric values for a given macro indicator symbol
+/// Extracts historical timestamped values for a given macro indicator symbol
 /// from already-loaded [history] (chronological order, capped to [maxPoints]).
-List<double> extractIndicatorHistoryValues(
+List<IndicatorHistoryPoint> extractIndicatorHistoryPoints(
   List<MacroAssessment> history,
   String symbol, {
   int maxPoints = 30,
@@ -93,32 +102,59 @@ List<double> extractIndicatorHistoryValues(
     }
   }
 
-  return tail.map((a) => pick(a.indicators)).whereType<double>().toList();
+  final points = <IndicatorHistoryPoint>[];
+  for (final a in tail) {
+    final v = pick(a.indicators);
+    if (v != null) {
+      points.add(IndicatorHistoryPoint(timestamp: a.timestamp, value: v));
+    }
+  }
+  return points;
 }
 
-/// Compact 30D sparkline painted from cached macro assessment history.
-class IndicatorSparkline extends StatelessWidget {
-  final List<double> values;
+/// Interactive 30D sparkline painted from cached macro assessment history.
+/// Tap or drag horizontally to inspect exact date & value.
+class IndicatorSparkline extends StatefulWidget {
+  final List<IndicatorHistoryPoint> points;
   final Color color;
   final String? unit;
 
   const IndicatorSparkline({
     super.key,
-    required this.values,
+    required this.points,
     required this.color,
     this.unit,
   });
 
-  String _fmt(double v) => unit == '\$'
+  @override
+  State<IndicatorSparkline> createState() => _IndicatorSparklineState();
+}
+
+class _IndicatorSparklineState extends State<IndicatorSparkline> {
+  int? _selectedIndex;
+
+  String _fmt(double v) => widget.unit == '\$'
       ? '\$${v.toStringAsFixed(2)}'
-      : '${v.toStringAsFixed(2)}${unit ?? ''}';
+      : '${v.toStringAsFixed(2)}${widget.unit ?? ''}';
+
+  void _updateSelection(Offset localPos, double width) {
+    if (widget.points.length < 2 || width <= 0) return;
+    final norm = (localPos.dx / width).clamp(0.0, 1.0);
+    final idx = (norm * (widget.points.length - 1)).round();
+    if (_selectedIndex != idx) {
+      setState(() => _selectedIndex = idx);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    if (values.length < 2) return const SizedBox.shrink();
+    if (widget.points.length < 2) return const SizedBox.shrink();
     final colorScheme = Theme.of(context).colorScheme;
+    final values = widget.points.map((p) => p.value).toList();
     final minVal = values.reduce(math.min);
     final maxVal = values.reduce(math.max);
+    final selected =
+        _selectedIndex != null ? widget.points[_selectedIndex!] : null;
 
     return Container(
       padding: const EdgeInsets.all(12),
@@ -126,7 +162,7 @@ class IndicatorSparkline extends StatelessWidget {
         color: colorScheme.surfaceContainerLow,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
-          color: colorScheme.outline.withValues(alpha: 0.14),
+          color: colorScheme.outline.withValues(alpha: 0.16),
         ),
       ),
       child: Column(
@@ -136,26 +172,54 @@ class IndicatorSparkline extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                'Recent Trend (${values.length} pts)',
+                selected != null
+                    ? DateFormat.MMMd().format(selected.timestamp)
+                    : 'Recent Trend (${widget.points.length} pts)',
                 style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      color: colorScheme.onSurfaceVariant,
+                      color: selected != null
+                          ? widget.color
+                          : colorScheme.onSurfaceVariant,
                       fontWeight: FontWeight.w600,
                     ),
               ),
               Text(
-                '${_fmt(minVal)} – ${_fmt(maxVal)}',
+                selected != null
+                    ? _fmt(selected.value)
+                    : '${_fmt(minVal)} – ${_fmt(maxVal)}',
                 style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      color: colorScheme.onSurfaceVariant,
+                      color: selected != null
+                          ? colorScheme.onSurface
+                          : colorScheme.onSurfaceVariant,
+                      fontWeight:
+                          selected != null ? FontWeight.w700 : FontWeight.w500,
                     ),
               ),
             ],
           ),
           const SizedBox(height: 8),
-          SizedBox(
-            height: 44,
-            width: double.infinity,
-            child: CustomPaint(
-              painter: _SparklinePainter(values: values, color: color),
+          LayoutBuilder(
+            builder: (context, constraints) => GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTapDown: (d) =>
+                  _updateSelection(d.localPosition, constraints.maxWidth),
+              onHorizontalDragStart: (d) =>
+                  _updateSelection(d.localPosition, constraints.maxWidth),
+              onHorizontalDragUpdate: (d) =>
+                  _updateSelection(d.localPosition, constraints.maxWidth),
+              onHorizontalDragEnd: (_) => setState(() => _selectedIndex = null),
+              onTapUp: (_) => setState(() => _selectedIndex = null),
+              child: SizedBox(
+                height: 46,
+                width: double.infinity,
+                child: CustomPaint(
+                  painter: _SparklinePainter(
+                    values: values,
+                    color: widget.color,
+                    selectedIndex: _selectedIndex,
+                    surfaceColor: colorScheme.surface,
+                  ),
+                ),
+              ),
             ),
           ),
         ],
@@ -167,8 +231,15 @@ class IndicatorSparkline extends StatelessWidget {
 class _SparklinePainter extends CustomPainter {
   final List<double> values;
   final Color color;
+  final int? selectedIndex;
+  final Color surfaceColor;
 
-  const _SparklinePainter({required this.values, required this.color});
+  const _SparklinePainter({
+    required this.values,
+    required this.color,
+    required this.selectedIndex,
+    required this.surfaceColor,
+  });
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -178,19 +249,36 @@ class _SparklinePainter extends CustomPainter {
     final span = (maxVal - minVal).abs() < 1e-9 ? 1.0 : (maxVal - minVal);
 
     final path = Path();
-    Offset lastPt = Offset.zero;
+    final fillPath = Path();
+    final pts = <Offset>[];
     for (var i = 0; i < values.length; i++) {
       final x = (i / (values.length - 1)) * size.width;
       final norm = (values[i] - minVal) / span;
-      final y = size.height - 4 - norm * (size.height - 8);
+      final y = size.height - 5 - norm * (size.height - 10);
       final pt = Offset(x, y);
+      pts.add(pt);
       if (i == 0) {
         path.moveTo(pt.dx, pt.dy);
+        fillPath.moveTo(pt.dx, size.height);
+        fillPath.lineTo(pt.dx, pt.dy);
       } else {
         path.lineTo(pt.dx, pt.dy);
+        fillPath.lineTo(pt.dx, pt.dy);
       }
-      lastPt = pt;
     }
+    fillPath.lineTo(pts.last.dx, size.height);
+    fillPath.close();
+
+    final fillPaint = Paint()
+      ..shader = LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [
+          color.withValues(alpha: 0.22),
+          color.withValues(alpha: 0.0),
+        ],
+      ).createShader(Rect.fromLTWH(0, 0, size.width, size.height));
+    canvas.drawPath(fillPath, fillPaint);
 
     final stroke = Paint()
       ..color = color
@@ -200,13 +288,30 @@ class _SparklinePainter extends CustomPainter {
       ..strokeJoin = StrokeJoin.round;
     canvas.drawPath(path, stroke);
 
-    final dot = Paint()..color = color;
-    canvas.drawCircle(lastPt, 3.5, dot);
+    final activeIdx = selectedIndex ?? (pts.length - 1);
+    final activePt = pts[activeIdx.clamp(0, pts.length - 1)];
+
+    if (selectedIndex != null) {
+      final guide = Paint()
+        ..color = color.withValues(alpha: 0.35)
+        ..strokeWidth = 1.0;
+      canvas.drawLine(
+        Offset(activePt.dx, 0),
+        Offset(activePt.dx, size.height),
+        guide,
+      );
+    }
+
+    canvas.drawCircle(activePt, 4.5, Paint()..color = surfaceColor);
+    canvas.drawCircle(activePt, 3.2, Paint()..color = color);
   }
 
   @override
   bool shouldRepaint(covariant _SparklinePainter oldDelegate) =>
-      oldDelegate.values != values || oldDelegate.color != color;
+      oldDelegate.values != values ||
+      oldDelegate.color != color ||
+      oldDelegate.selectedIndex != selectedIndex ||
+      oldDelegate.surfaceColor != surfaceColor;
 }
 
 class _ThresholdSpec {
@@ -328,8 +433,8 @@ class IndicatorThresholdBar extends StatelessWidget {
       children: [
         LayoutBuilder(
           builder: (context, constraints) {
-            final markerX = (norm * constraints.maxWidth - 5)
-                .clamp(0.0, constraints.maxWidth - 10);
+            final markerX = (norm * constraints.maxWidth - 6)
+                .clamp(0.0, constraints.maxWidth - 12);
             return Stack(
               clipBehavior: Clip.none,
               alignment: Alignment.centerLeft,
@@ -350,13 +455,19 @@ class IndicatorThresholdBar extends StatelessWidget {
                 Positioned(
                   left: markerX,
                   child: Container(
-                    width: 10,
-                    height: 14,
+                    width: 12,
+                    height: 16,
                     decoration: BoxDecoration(
                       color: colorScheme.onSurface,
-                      borderRadius: BorderRadius.circular(3),
-                      border:
-                          Border.all(color: colorScheme.surface, width: 1.5),
+                      borderRadius: BorderRadius.circular(4),
+                      border: Border.all(color: colorScheme.surface, width: 2),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.28),
+                          blurRadius: 3,
+                          offset: const Offset(0, 1),
+                        ),
+                      ],
                     ),
                   ),
                 ),

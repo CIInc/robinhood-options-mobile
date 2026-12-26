@@ -1636,7 +1636,20 @@ class _MacroAssessmentDashboardWidgetState
                     _formatUpdatedAgo(assessment.timestamp),
                     style: Theme.of(context).textTheme.labelSmall?.copyWith(
                           fontSize: 10,
-                          color: colorScheme.onSurfaceVariant,
+                          fontWeight: DateTime.now()
+                                      .difference(assessment.timestamp)
+                                      .inHours >=
+                                  6
+                              ? FontWeight.w600
+                              : FontWeight.normal,
+                          color: DateTime.now()
+                                      .difference(assessment.timestamp)
+                                      .inHours >=
+                                  6
+                              ? (Theme.of(context).brightness == Brightness.dark
+                                  ? Colors.amber.shade300
+                                  : Colors.orange.shade800)
+                              : colorScheme.onSurfaceVariant,
                         ),
                   ),
                 ],
@@ -2022,14 +2035,14 @@ class _MacroAssessmentDashboardWidgetState
     final colorScheme = Theme.of(context).colorScheme;
 
     void showDetails() {
-      List<double> sparklineValues = const [];
+      List<IndicatorHistoryPoint> sparklinePoints = const [];
       try {
         final history =
             Provider.of<AgenticTradingProvider>(context, listen: false)
                 .macroHistory;
-        sparklineValues = extractIndicatorHistoryValues(history, symbol);
+        sparklinePoints = extractIndicatorHistoryPoints(history, symbol);
       } on ProviderNotFoundException {
-        sparklineValues = const [];
+        sparklinePoints = const [];
       }
       final proxyTicker = tradableProxySymbol(symbol);
       final activeUser = brokerageUser;
@@ -2181,10 +2194,10 @@ class _MacroAssessmentDashboardWidgetState
                   value: indicator.value,
                 ),
               ],
-              if (sparklineValues.length >= 2) ...[
+              if (sparklinePoints.length >= 2) ...[
                 const SizedBox(height: 16),
                 IndicatorSparkline(
-                  values: sparklineValues,
+                  points: sparklinePoints,
                   color: color,
                   unit: unit,
                 ),
