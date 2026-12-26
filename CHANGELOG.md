@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- **iOS 26 Liquid Glass Adaptive Chrome — Phase 1 ([docs](docs/liquid-glass-ui.md), [#580](https://github.com/CIInc/robinhood-options-mobile/issues/580)):** Added `LiquidGlassPolicy` and `LiquidGlassSurface` (`lib/widgets/shared/liquid_glass_surface.dart`) enabling restrained `BackdropFilter` translucency on iOS/macOS with automatic opaque high-contrast Material 3 fallbacks on Android and when `MediaQuery.highContrast` is enabled; updated `NavigationStatefulWidget` (`lib/widgets/navigation_widget.dart`) with `extendBody: true` and a floating `62px` concentric Liquid Glass capsule bottom `NavigationBar` (`32px` radius, `0.8px` specular rim); added `LiquidGlassSurface.floatingNavBarClearance` bottom scroll clearance in `home_widget.dart`; configured concentric Light/Dark `bottomSheetTheme` (`28px` top radius, drag handle), `dialogTheme` (`24px`), and `appBarTheme` in `lib/main.dart`; and added unit/widget tests (`test/liquid_glass_surface_test.dart`).
+
 ## [0.71.13] - 2026-12-25
 
 ### Added

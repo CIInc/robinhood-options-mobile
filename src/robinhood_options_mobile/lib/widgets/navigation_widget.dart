@@ -48,6 +48,7 @@ import 'package:robinhood_options_mobile/widgets/history_widget.dart';
 import 'package:robinhood_options_mobile/widgets/home_widget.dart';
 import 'package:robinhood_options_mobile/widgets/login_widget.dart';
 import 'package:robinhood_options_mobile/widgets/search_widget.dart';
+import 'package:robinhood_options_mobile/widgets/shared/liquid_glass_surface.dart';
 import 'package:robinhood_options_mobile/widgets/sliverappbar_widget.dart';
 import 'package:robinhood_options_mobile/widgets/welcome_widget.dart';
 import 'package:robinhood_options_mobile/widgets/trade_signals_page.dart';
@@ -1819,6 +1820,7 @@ class _NavigationStatefulWidgetState extends State<NavigationStatefulWidget>
       ),
       */
       // drawer: userStore.items.isEmpty ? null : _buildDrawer(userStore),
+      extendBody: true,
       body: TabNavigation(
         onPageChanged: _onPageChanged,
         child: message != null
@@ -1859,51 +1861,72 @@ class _NavigationStatefulWidgetState extends State<NavigationStatefulWidget>
                 children: tabPages,
               ),
       ),
-      bottomNavigationBar: NavigationBar(
-        // backgroundColor: Colors.black.withValues(alpha: 0.05),
-        height:
-            56, // Default is 56 for BottomNavigationBar, 80 for NavigationBar
-        destinations: <NavigationDestination>[
-          const NavigationDestination(
-            icon: Icon(Icons.account_balance), //home
-            label: 'Portfolio',
+      bottomNavigationBar: SafeArea(
+        top: false,
+        minimum: const EdgeInsets.only(bottom: 6),
+        child: Container(
+          margin: const EdgeInsets.symmetric(horizontal: 12),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(32),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.28),
+                blurRadius: 24,
+                offset: const Offset(0, 8),
+              ),
+            ],
           ),
-          const NavigationDestination(
-            icon: Icon(Icons.history),
-            label: 'History',
-          ),
-          const NavigationDestination(
-            icon: Icon(Icons.search),
-            label: 'Search',
-          ),
-          const NavigationDestination(
-            icon: Icon(Icons.insights),
-            label: 'Signals', // Trade Signals
-          ),
-          if (FeatureAccessService.instance.isFeatureEnabled(
-            FeatureBundle.investorGroups,
-            userRole: userRole,
-            user: user,
-          ))
-            const NavigationDestination(
-              icon: Icon(Icons.groups),
-              label: 'Investors',
+          child: LiquidGlassSurface(
+            borderRadius: BorderRadius.circular(32),
+            blurSigma: 26,
+            opacity:
+                Theme.of(context).brightness == Brightness.dark ? 0.52 : 0.68,
+            showBorder: true,
+            child: MediaQuery.removePadding(
+              context: context,
+              removeTop: true,
+              removeBottom: true,
+              child: SizedBox(
+                height: 62,
+                child: NavigationBar(
+                  backgroundColor: Colors.transparent,
+                  elevation: 0,
+                  height: 62,
+                  destinations: <NavigationDestination>[
+                    const NavigationDestination(
+                      icon: Icon(Icons.account_balance), //home
+                      label: 'Portfolio',
+                    ),
+                    const NavigationDestination(
+                      icon: Icon(Icons.history),
+                      label: 'History',
+                    ),
+                    const NavigationDestination(
+                      icon: Icon(Icons.search),
+                      label: 'Search',
+                    ),
+                    const NavigationDestination(
+                      icon: Icon(Icons.insights),
+                      label: 'Signals', // Trade Signals
+                    ),
+                    if (FeatureAccessService.instance.isFeatureEnabled(
+                      FeatureBundle.investorGroups,
+                      userRole: userRole,
+                      user: user,
+                    ))
+                      const NavigationDestination(
+                        icon: Icon(Icons.groups),
+                        label: 'Investors',
+                      ),
+                  ],
+                  selectedIndex:
+                      _pageIndex > tabPages.length - 1 ? 0 : _pageIndex,
+                  onDestinationSelected: _onPageChanged,
+                ),
+              ),
             ),
-          // NavigationDestination(
-          //   icon: Icon(Icons.account_circle), // manage_accounts //person
-          //   label: 'Accounts',
-          // ),
-          // if (auth.currentUser != null) ...[
-          //   if (userRole == UserRole.admin) ...[
-          //     const NavigationDestination(
-          //       icon: Icon(Icons.person_search),
-          //       label: 'Users',
-          //     ),
-          //   ]
-          // ]
-        ],
-        selectedIndex: _pageIndex > tabPages.length - 1 ? 0 : _pageIndex,
-        onDestinationSelected: _onPageChanged,
+          ),
+        ),
       ),
       floatingActionButton: message == null &&
               _pageIndex != 4 &&
