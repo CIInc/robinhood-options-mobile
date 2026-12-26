@@ -65,6 +65,8 @@ class MetricPresentation {
         'Monitors Beta-Weighted Net Delta drift against ±25 Δ thresholds and recommends offsetting SPY share trades to reset inside ±5 Δ. Tracks realized scalp P&L vs. theta decay with PDT, round-trip, and circuit-breaker guards.',
     'Batch Rebalance Pad':
         'Converts target weight drift into dry-run Sell-first limit orders with cash reserve and fee protection, on-device HIFO tax-lot hints, per-order checkboxes, and staggered sequential execution that aborts on any rejection.',
+    'Smart Order Router':
+        'Compares connected brokerages on estimated margin interest, short borrow fees, sweep cash yield, and buying power to recommend the lowest-cost venue. Authoritative liveAccountPin always overrides cost optimization.',
     'Kelly Criterion':
         'Optimal position size for max long-term growth. Risk management tool.\n\n✓ >0: Mathematical edge\nUse 1/4 to 1/2 Kelly in practice\n⚠ Full Kelly = risky',
     'Ulcer Index':
@@ -715,6 +717,7 @@ class MetricPresentation {
       'Tail-Risk Armor',
       'Gamma Scalp Ledger',
       'Batch Rebalance Pad',
+      'Smart Order Router',
     ];
 
     showDialog(

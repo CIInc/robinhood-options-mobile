@@ -17,9 +17,11 @@ import 'package:robinhood_options_mobile/widgets/portfolio/analytics/rolling_sta
 import 'package:robinhood_options_mobile/widgets/portfolio/portfolio_risk_summary_widget.dart';
 import 'package:robinhood_options_mobile/services/gamma_scalping_service.dart';
 import 'package:robinhood_options_mobile/services/portfolio_tail_risk_hedger_service.dart';
+import 'package:robinhood_options_mobile/services/smart_order_router_service.dart';
 import 'package:robinhood_options_mobile/utils/analytics_utils.dart';
 import 'package:robinhood_options_mobile/widgets/portfolio/gamma_scalp_ledger_card.dart';
 import 'package:robinhood_options_mobile/widgets/portfolio/portfolio_greeks_card.dart';
+import 'package:robinhood_options_mobile/widgets/portfolio/smart_order_router_card.dart';
 import 'package:robinhood_options_mobile/widgets/portfolio/tail_risk_armor_status_card.dart';
 import 'package:robinhood_options_mobile/widgets/portfolio/macro_shock_replay_card.dart';
 import 'package:robinhood_options_mobile/widgets/portfolio/portfolio_stress_test_card.dart';
@@ -296,6 +298,38 @@ class _RiskSectionPageState extends State<RiskSectionPage> {
                                   ),
                                 );
                             },
+                          ),
+                          const SizedBox(height: 16),
+                          SmartOrderRouterCard(
+                            decision: SmartOrderRouterService.route(
+                              request: SorOrderRequest(
+                                symbol: controller.selectedBenchmark,
+                                side: SorOrderSide.buy,
+                                notionalValue: 10000.0,
+                                holdingDays: 30,
+                                requiresMargin: true,
+                              ),
+                              brokers: const [
+                                BrokerRoutingProfile(
+                                  brokerId: 'robinhood',
+                                  brokerLabel: 'Robinhood',
+                                  availableCash: 5000.0,
+                                  marginBuyingPower: 25000.0,
+                                  marginAprPercent: 5.75,
+                                  cashYieldAprPercent: 4.00,
+                                  borrowFeeAprPercent: 1.50,
+                                ),
+                                BrokerRoutingProfile(
+                                  brokerId: 'schwab',
+                                  brokerLabel: 'Schwab',
+                                  availableCash: 5000.0,
+                                  marginBuyingPower: 25000.0,
+                                  marginAprPercent: 10.50,
+                                  cashYieldAprPercent: 0.45,
+                                  borrowFeeAprPercent: 0.75,
+                                ),
+                              ],
+                            ),
                           ),
                         ],
                       );
