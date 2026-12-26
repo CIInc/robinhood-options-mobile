@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- **Scoped GEX & Options Flow Cards, Local Brokerage GEX & Shared Cache Contribution ([docs](docs/gamma-exposure-analysis.md), [#648](https://github.com/CIInc/robinhood-options-mobile/pull/648), [#649](https://github.com/CIInc/robinhood-options-mobile/pull/649)):** Added rich feature-gated `PositionAnalyticsQuickLinks` cards (`Options GEX` / `Stocks & ETFs GEX` with read-only Firestore cached Net GEX preview & `DAMPENING`/`AMPLIFYING` badge, plus `Options Flow` cached sweep preview) at the end of **Options** and **Stocks & ETFs** position lists with a `GEX & Flow ↓` jump chip below the bar chart. Added on-device `LocalGexService` (live brokerage option chain GEX fallback bypassing Yahoo `429` blocks) and authenticated, server-validated `contributeGammaExposureCache` Cloud Function (`invoker: "public"`) to safely refresh the shared `gamma_exposure` cache without weakening Firestore client write rules.
+
 ## [0.72.4] - 2026-12-26
 
 ### Added

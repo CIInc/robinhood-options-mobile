@@ -125,4 +125,23 @@ The **Backtesting Engine** has been upgraded to support GEX exit simulation, ena
 *   **Portfolio GEX Dashboard**: [portfolio_gex_dashboard_widget.dart](../src/robinhood_options_mobile/lib/widgets/portfolio_gex_dashboard_widget.dart)
 *   **Leaders Board & Search Dashboard**: [gamma_exposure_dashboard_widget.dart](../src/robinhood_options_mobile/lib/widgets/gamma_exposure_dashboard_widget.dart)
 *   **Dart Validation Test**: [gamma_exposure_validation_test.dart](../src/robinhood_options_mobile/test/gamma_exposure_validation_test.dart)
+## Scoped Position Cards, On-Device Brokerage GEX & Cache Contribution
+
+### Options & Stocks/ETFs Entry Points
+- **`PositionAnalyticsQuickLinks`** (`lib/widgets/position_analytics_quick_links.dart`) renders two feature-gated `AnalyticsStyleCard` summary cards at the end of **Options** (`OptionPositionsWidget`) and **Stocks & ETFs** (`InstrumentPositionsWidget`) position lists when `showList == true`, paired with a compact **`PositionAnalyticsJumpChip`** (**`GEX & Flow ↓`**) right below the bar chart for fast scrolling on long lists.
+- **`Options GEX` / `Stocks & ETFs GEX` card:** Performs a lightweight read-only Firestore peek of already-cached `gamma_exposure` docs (up to 10 unique symbols, zero Cloud Function calls on list open) displaying `X/Y cached · Net +$Z` (masked under `AccountStore.showBalances`), a `DAMPENING` / `AMPLIFYING` badge, and held symbol pills (`+N more`). Tapping opens `PortfolioGexDashboardWidget` scoped exclusively to that page's `symbols` and `title`.
+- **`Options Flow` card:** Reads already-cached `OptionsFlowStore` items matching the page's symbols (`C · P` counts and latest matching sweep badge masked under `AccountStore.showBalances`) and opens `OptionsFlowWidget` pre-filtered to those holdings.
+
+### Uncached Symbols & On-Device Brokerage Fallback (`LocalGexService`)
+- Because `getTopGammaExposure` runs in `onlyUseCache: true` mode to avoid bulk `DEADLINE_EXCEEDED` timeouts (and Yahoo Finance may rate-limit Cloud Functions egress IPs with `429`), `PortfolioGexDashboardWidget` surfaces an **`N symbols not cached yet`** card with tappable per-symbol `ActionChip`s.
+- Tapping a symbol calls **`LocalGexService.fetchFromBrokerage`** (`lib/services/local_gex_service.dart`) first when connected to a live brokerage (`IBrokerageService`), computing strike-by-strike Call/Put/Net GEX, Gamma Flip, Call/Put Walls, and `DealerPositioning` strictly on-device from live option chain `gamma` and `openInterest` (falling back to `getGammaExposure` if unavailable).
+- **Robinhood integration details:** Uses `instrument.id` (equity ID) for `getOptionChains`, collects `.last` from the paginated `streamOptionInstruments` stream to capture all strikes across up to 2 near-term expirations, and guards `lastExtendedHoursTradePrice == 0`.
+
+### Shared Firestore Cache Contribution (`contributeGammaExposureCache`)
+- After a successful local brokerage fetch, `PortfolioGexDashboardWidget` fires a non-blocking call to the `contributeGammaExposureCache` Cloud Function (`functions/src/gamma-exposure.ts`, `onCall({ invoker: "public" })`).
+- **Security guarantees:** Requires `req.auth`, accepts zero user/account identifiers, strictly validates `symbol` regex, positive finite `spotPrice` (`< 1e7`), and non-empty `gexByStrike` (`<= 500` non-negative finite strikes), recomputes all aggregates server-side, and skips overwriting fresh caches (`< 30m`). No client Firestore write rules are weakened.
+
+### Related Tests
 *   **Backend Function Test**: [gamma-exposure.test.ts](../src/robinhood_options_mobile/functions/tests/gamma-exposure.test.ts)
+*   **Local GEX Unit Test**: [local_gex_service_test.dart](../src/robinhood_options_mobile/test/local_gex_service_test.dart)
+*   **Scoped Cards Widget Test**: [position_analytics_quick_links_test.dart](../src/robinhood_options_mobile/test/position_analytics_quick_links_test.dart)
