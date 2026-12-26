@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.73.1] - 2026-12-26
+
+### Added
+- feat(portfolio): include Options, Futures, and short positions in Today's Movers ([#651](https://github.com/CIInc/robinhood-options-mobile/pull/651))
+- feat(trading): harden reusable Crypto & Forex order templates (#116) ([#650](https://github.com/CIInc/robinhood-options-mobile/pull/650))
+
 ## [0.73.0] - 2026-12-26
 
 ### Added
