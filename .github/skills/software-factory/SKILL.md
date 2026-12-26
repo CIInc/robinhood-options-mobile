@@ -17,8 +17,12 @@ gate; the next autonomous invocation verifies that pending PRs are merged.
 
 Optional parameters passed as text or key-value pairs:
 - `mode`: `autonomous` (default) or `interactive`
-  - In `autonomous` mode (`run_workflow` via `factory_workflow.py`, which awaits `factory_pipeline.py` natively inside the active event loop), high-confidence ideation items are discovered when needed, scored against the Factory Readiness Rubric, and implemented through Maker-Verifier-Critic loops; verified changes are committed to a feature branch and submitted as pull requests. The run pauses after PR creation. A human reviews and merges the PR; that merge is the sole approval gate. On the next autonomous invocation, the runner verifies pending PRs (`MERGED` fast-forwards `main`, `OPEN` pauses, `CLOSED` unmerged is recorded as a human rejection so runs never deadlock). Issues remain open until merge; use a closing keyword in the PR body.
+  - In `autonomous` mode, high-confidence ideation items are discovered when needed, scored against the Factory Readiness Rubric, and implemented through Maker-Verifier-Critic loops; verified changes are committed to a feature branch and submitted as pull requests. The run pauses after PR creation. A human reviews and merges the PR; that merge is the sole approval gate. On the next autonomous invocation, the runner verifies pending PRs (`MERGED` fast-forwards `main`, `OPEN` pauses, `CLOSED` unmerged is recorded as a human rejection so runs never deadlock). Issues remain open until merge; use a closing keyword in the PR body.
   - In `interactive` mode, run **inline in the main chat conversation** (not via `run_workflow`, which cannot prompt mid-script), pausing for explicit user checkpoints after Ideation, Triage/Spec, Maker + Tests, Critic, and Docs/PR preparation. Commits, branch pushes, PR creation, and issue closures are held unless explicitly requested. The standalone CLI uses stub agents and does not provide an approval UI.
+- `runner`: `"auto"` (default), `"inline"`, or `"workflow"`.
+  - **`inline` (required for scheduled `/automation` runs):** Runs Stages 1–6 directly in the agent conversation using standard tools (`read_file`, `edit_file`, `write_file`, `run_command`) and `invoke_subagent` (for isolated Maker / Adversarial Critic review), **without calling `run_workflow`**. Keeps the same autonomous PR-gated lifecycle (pending PR check via `gh pr view`, self-healing quality gate, 8-field Critic audit, Stage 5 visual docs gate, `ROADMAP.md` reconciliation, branch/PR creation with `Closes #<num>`).
+  - **`workflow`:** Runs `factory_workflow.py` via `run_workflow` (for parallel `max_parallel > 1` or multi-iteration `max_iterations > 1` runs where unsandboxed script execution is interactively approved).
+  - **`auto` (default):** Uses `inline` when `max_iterations=1` and `max_parallel=1` (and as a fallback if `run_workflow` is denied or unavailable); uses `workflow` only for multi-iteration or parallel runs when approved.
 - `stages`: `full`, `ideate`, `implement-batch`, or `single`. `single` limits triage to one task; `implement-batch` uses `max_parallel`. The pipeline defaults to `full`.
 - `max_parallel`: `1..4` concurrent worker items (default: `1`); values outside that range are rejected.
   - **Disjoint Ownership Partitioning Rule**: The coordinator validates the task count and target-file overlap before execution. Parallel workers execute in `workspace="share"` on dedicated local branches (`feature/issue-<num>-<slug>`). Shared repository files (`ROADMAP.md`, `CHANGELOG.md`, `PRODUCT.md`) are reconciled once by the coordinator.
@@ -189,9 +193,13 @@ Release cutting to TestFlight is automated in CD after feature PRs merge:
 
 ---
 
-## Workflow Script Execution (`run_workflow`)
+## Workflow Script Execution (`run_workflow`) vs. Scheduled Automations
 
-For multi-item parallel execution or staged pipeline chaining, run the async `run_workflow` entrypoint script located at:
+> [!IMPORTANT]
+> **Scheduled Antigravity `/automation` runs must use `runner="inline"`.**
+> `run_workflow` prompts for unsandboxed approval of the entire script source text (`factory_workflow.py`), and `sidecar.json` `agent_permissions.access_grants` has no grant type for `run_workflow` — so unattended automations auto-deny it. Pass `runner="inline"` (or rely on `runner="auto"` with `max_iterations=1 max_parallel=1`) and execute Stages 1–6 directly with standard tools and `invoke_subagent`.
+
+For multi-item parallel execution (`max_parallel > 1`) or multi-iteration interactive sessions where `run_workflow` is explicitly approved, run the async `run_workflow` entrypoint script located at:
 ```
 .github/skills/software-factory/scripts/factory_workflow.py
 ```
