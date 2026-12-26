@@ -21,9 +21,21 @@ Adaptive Liquid Glass chrome system for RealizeAlpha with automatic opaque, high
 - **iOS Dark & Tinted App Icon Appearances (`src/robinhood_options_mobile/ios/Runner/Assets.xcassets/AppIcon.appiconset/`):** Generated `Icon-App-1024x1024-dark.png` (deep obsidian `#0A0E17` / `#E8F0FF`) and `Icon-App-1024x1024-tinted.png` (monochrome `#000000` / `#FFFFFF`) and registered both in `Contents.json` with Apple `luminosity` appearance entries (`dark`, `tinted`).
 - **Tab Scroll Clearance:** `Scaffold(extendBody: true, bottomNavigationBar: ...)` automatically propagates `MediaQuery.padding.bottom` to inner `ScrollView`s across `History`, `Search`, `Signals`, and `Investors`, while `home_widget.dart` applies `LiquidGlassSurface.floatingNavBarClearance` (`104.0`) below `DisclaimerWidget`.
 
+## Screenshots
+
+Captured on **iPhone 18 Pro** (iOS 27.2, Dark Mode) in **Demo Mode** (`Demo • 5DM12345`, zero PII):
+
+| Floating Glass Tab Bar & Glass FAB (Signals) | Floating Glass Tab Bar (Portfolio) |
+| :---: | :---: |
+| ![Floating Liquid Glass tab bar and glass Ask Market Assistant FAB over Signals](images/liquid-glass/floating-tab-bar-signals.png) | ![Floating Liquid Glass tab bar blurring Action Center content on Portfolio](images/liquid-glass/floating-tab-bar-portfolio.png) |
+
+| App Icon — Dark (`#0A0E17`) | App Icon — Tinted (Monochrome) |
+| :---: | :---: |
+| ![Dark iOS App Icon variant](../src/robinhood_options_mobile/ios/Runner/Assets.xcassets/AppIcon.appiconset/Icon-App-1024x1024-dark.png) | ![Tinted monochrome iOS App Icon variant](../src/robinhood_options_mobile/ios/Runner/Assets.xcassets/AppIcon.appiconset/Icon-App-1024x1024-tinted.png) |
+
 ## Verification
 
 - `dart format` (0 changed) & `dart analyze`: **No issues found**
 - `flutter test test/liquid_glass_surface_test.dart`: **5/5 passed**
 - Adversarial Critic: **`approved: true`** (all 7 `AGENTS.md` invariants verified; 0 blocking issues)
-- Live simulator (`iPhone 18 Pro`, iOS 27.2): verified the floating `62px` glass capsule and glass FAB live on screen (screenshots withheld from repo to avoid committing real `5QR24141` account data).
+- Live simulator (`iPhone 18 Pro`, iOS 27.2): verified the floating `62px` glass capsule and glass FAB live on screen.
