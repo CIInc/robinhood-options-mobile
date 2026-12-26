@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
+import 'package:robinhood_options_mobile/model/agentic_trading_provider.dart';
 import 'package:robinhood_options_mobile/model/forex_holding_store.dart';
 import 'package:robinhood_options_mobile/model/futures_position_store.dart';
 import 'package:robinhood_options_mobile/model/instrument_position_store.dart';
@@ -46,10 +47,19 @@ class RiskSectionPage extends StatefulWidget {
 }
 
 class _RiskSectionPageState extends State<RiskSectionPage> {
+  List<GammaScalpLedgerEntry> _gammaLedger = const [];
+
   @override
   void initState() {
     super.initState();
     widget.sectionContext.analyticsController.ensureLoaded();
+    _loadGammaLedger();
+  }
+
+  Future<void> _loadGammaLedger() async {
+    final loaded = await GammaScalpingService.loadLedger();
+    if (!mounted || loaded.isEmpty) return;
+    setState(() => _gammaLedger = loaded);
   }
 
   @override
@@ -73,6 +83,20 @@ class _RiskSectionPageState extends State<RiskSectionPage> {
                 Provider.of<FuturesPositionStore?>(context, listen: false);
             final forexStore =
                 Provider.of<ForexHoldingStore?>(context, listen: false);
+            final agenticProvider =
+                Provider.of<AgenticTradingProvider?>(context, listen: false);
+            final macroStatus =
+                agenticProvider?.macroAssessment?.status.toUpperCase() ?? '';
+            final tailRiskRegime = (macroStatus.contains('DEFENSIVE') ||
+                    macroStatus.contains('BEAR') ||
+                    macroStatus.contains('RISK_OFF') ||
+                    macroStatus.contains('HIGH_VOL'))
+                ? TailRiskRegime.bearHighVol
+                : ((macroStatus.contains('RISK_ON') ||
+                        macroStatus.contains('BULL') ||
+                        macroStatus.contains('EXPANSION'))
+                    ? TailRiskRegime.bullLowVol
+                    : TailRiskRegime.neutral);
 
             UserRole? currentUserRole;
             try {
@@ -195,7 +219,7 @@ class _RiskSectionPageState extends State<RiskSectionPage> {
                                   (s, p) => s + p.marketValue.abs(),
                                 ),
                                 netDeltaSpy: betaGreeks.netDeltaShares,
-                                regime: TailRiskRegime.neutral,
+                                regime: tailRiskRegime,
                               ),
                             ),
                           ),
@@ -205,6 +229,11 @@ class _RiskSectionPageState extends State<RiskSectionPage> {
                               symbol: controller.selectedBenchmark,
                               currentNetDelta: betaGreeks.netDeltaShares,
                               spotPrice: betaGreeks.benchmarkPrice,
+                              ledger: _gammaLedger,
+                              roundTripsToday:
+                                  GammaScalpingService.countRoundTripsToday(
+                                _gammaLedger,
+                              ),
                             ),
                           ),
                         ],

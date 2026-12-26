@@ -1,4 +1,7 @@
+import 'dart:convert';
 import 'dart:math' as math;
+
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// Action recommended by [GammaScalpingService.evaluate].
 enum GammaScalpAction {
@@ -78,6 +81,35 @@ class GammaScalpLedgerEntry {
     required this.realizedScalpPnl,
     required this.thetaDecayOffset,
   });
+
+  Map<String, dynamic> toJson() => {
+        'timestamp': timestamp.toIso8601String(),
+        'symbol': symbol,
+        'side': side.name,
+        'shares': shares,
+        'fillPrice': fillPrice,
+        'realizedScalpPnl': realizedScalpPnl,
+        'thetaDecayOffset': thetaDecayOffset,
+      };
+
+  factory GammaScalpLedgerEntry.fromJson(Map<String, dynamic> json) {
+    final sideName =
+        json['side'] as String? ?? GammaScalpAction.sellShares.name;
+    final parsedSide = GammaScalpAction.values.firstWhere(
+      (a) => a.name == sideName,
+      orElse: () => GammaScalpAction.sellShares,
+    );
+    return GammaScalpLedgerEntry(
+      timestamp: DateTime.tryParse(json['timestamp'] as String? ?? '') ??
+          DateTime.now(),
+      symbol: (json['symbol'] as String? ?? 'SPY').trim(),
+      side: parsedSide,
+      shares: (json['shares'] as num?)?.toInt() ?? 0,
+      fillPrice: (json['fillPrice'] as num?)?.toDouble() ?? 0.0,
+      realizedScalpPnl: (json['realizedScalpPnl'] as num?)?.toDouble() ?? 0.0,
+      thetaDecayOffset: (json['thetaDecayOffset'] as num?)?.toDouble() ?? 0.0,
+    );
+  }
 }
 
 /// Deterministic output produced by [GammaScalpingService.evaluate].
@@ -122,6 +154,58 @@ class GammaScalpingService {
   const GammaScalpingService._();
 
   static const int _pdtRollingLimit = 3;
+  static const String _ledgerPrefsKey = 'gamma_scalp_ledger_v1';
+  static const int _maxStoredEntries = 50;
+
+  /// Loads persisted gamma scalp ledger entries from local storage.
+  static Future<List<GammaScalpLedgerEntry>> loadLedger() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_ledgerPrefsKey);
+      if (raw == null || raw.isEmpty) return const [];
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return const [];
+      return decoded
+          .whereType<Map<String, dynamic>>()
+          .map(GammaScalpLedgerEntry.fromJson)
+          .toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  /// Appends a single scalp fill to local storage (bounded to 50 entries).
+  static Future<List<GammaScalpLedgerEntry>> appendLedgerEntry(
+    GammaScalpLedgerEntry entry,
+  ) async {
+    final existing = List<GammaScalpLedgerEntry>.of(await loadLedger())
+      ..add(entry);
+    final bounded = existing.length <= _maxStoredEntries
+        ? existing
+        : existing.sublist(existing.length - _maxStoredEntries);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        _ledgerPrefsKey,
+        jsonEncode(bounded.map((e) => e.toJson()).toList()),
+      );
+    } catch (_) {
+      // Ignore storage write errors in restricted environments.
+    }
+    return bounded;
+  }
+
+  /// Counts ledger entries logged on the same UTC calendar day as [now].
+  static int countRoundTripsToday(
+    List<GammaScalpLedgerEntry> ledger, {
+    DateTime? now,
+  }) {
+    final ref = (now ?? DateTime.now()).toUtc();
+    return ledger.where((e) {
+      final ts = e.timestamp.toUtc();
+      return ts.year == ref.year && ts.month == ref.month && ts.day == ref.day;
+    }).length;
+  }
 
   static GammaScalpEvaluation evaluate({
     required GammaScalpConfig config,

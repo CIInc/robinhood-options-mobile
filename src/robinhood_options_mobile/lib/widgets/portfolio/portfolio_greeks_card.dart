@@ -1003,24 +1003,39 @@ class _PortfolioGreeksCardState extends State<PortfolioGreeksCard> {
     final String text;
 
     if (_matrixShowPnL) {
-      if (cell.projectedPnL > 0) {
-        bgColor = Colors.green.withValues(alpha: 0.18);
-        textColor = Colors.green;
-        text = showBalances
-            ? '+${cell.projectedPnL >= 1000 ? "${(cell.projectedPnL / 1000).toStringAsFixed(1)}k" : cell.projectedPnL.toStringAsFixed(0)}'
-            : _masked;
-      } else if (cell.projectedPnL < 0) {
-        bgColor = theme.colorScheme.error.withValues(alpha: 0.18);
-        textColor = theme.colorScheme.error;
-        text = showBalances
-            ? (cell.projectedPnL <= -1000
-                ? '${(cell.projectedPnL / 1000).toStringAsFixed(1)}k'
-                : cell.projectedPnL.toStringAsFixed(0))
-            : _masked;
-      } else {
+      if (!showBalances) {
+        bgColor = cell.projectedPnL > 0
+            ? Colors.green.withValues(alpha: 0.18)
+            : (cell.projectedPnL < 0
+                ? theme.colorScheme.error.withValues(alpha: 0.18)
+                : theme.colorScheme.surfaceContainerHighest);
+        textColor = cell.projectedPnL > 0
+            ? Colors.green
+            : (cell.projectedPnL < 0
+                ? theme.colorScheme.error
+                : theme.colorScheme.onSurfaceVariant);
+        text = _masked;
+      } else if (cell.projectedPnL == 0) {
         bgColor = theme.colorScheme.surfaceContainerHighest;
         textColor = theme.colorScheme.onSurfaceVariant;
-        text = showBalances ? '\$0' : _masked;
+        text = '\$0';
+      } else {
+        final isPos = cell.projectedPnL > 0;
+        final absVal = cell.projectedPnL.abs();
+        final sign = isPos ? '+' : '-';
+        bgColor = isPos
+            ? Colors.green.withValues(alpha: 0.18)
+            : theme.colorScheme.error.withValues(alpha: 0.18);
+        textColor = isPos ? Colors.green : theme.colorScheme.error;
+        if (absVal >= 1000000) {
+          text = '$sign${(absVal / 1000000).toStringAsFixed(1)}M';
+        } else if (absVal >= 10000) {
+          text = '$sign${(absVal / 1000).toStringAsFixed(0)}k';
+        } else if (absVal >= 1000) {
+          text = '$sign${(absVal / 1000).toStringAsFixed(1)}k';
+        } else {
+          text = '$sign${absVal.toStringAsFixed(0)}';
+        }
       }
     } else {
       // Net Delta view

@@ -56,11 +56,24 @@ class _MacroShockReplayCardState extends State<MacroShockReplayCard> {
     final showBalances = _getShowBalances(context);
     final scenario =
         MacroShockReplayService.builtInScenarios[_selectedScenarioIndex];
+    final underlyingSpotBySymbol = <String, double>{};
+    for (final p in widget.positions) {
+      final sym = p.instrumentObj?.symbol.toUpperCase();
+      final spot = p.instrumentObj?.quoteObj?.lastTradePrice;
+      if (sym != null &&
+          sym.isNotEmpty &&
+          spot != null &&
+          spot.isFinite &&
+          spot > 0) {
+        underlyingSpotBySymbol[sym] = spot;
+      }
+    }
     final result = MacroShockReplayService.replay(
       scenario: scenario,
       equityPositions: widget.positions,
       optionPositions: widget.optionPositions,
       futuresPositions: widget.futuresPositions,
+      underlyingSpotBySymbol: underlyingSpotBySymbol,
     );
 
     final pnlColor = result.totalShockPnl >= 0

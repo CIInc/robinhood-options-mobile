@@ -124,6 +124,41 @@ void main() {
       expect(eval.netVolatilityCarry, closeTo(150.0, 0.01));
       expect(eval.rebalanceThreshold, 25.0);
     });
+
+    test('serializes ledger entries and counts today round trips', () {
+      final now = DateTime.utc(2026, 12, 25, 16, 0);
+      final entry = GammaScalpLedgerEntry(
+        timestamp: now,
+        symbol: 'SPY',
+        side: GammaScalpAction.sellShares,
+        shares: 25,
+        fillPrice: 540.0,
+        realizedScalpPnl: 95.0,
+        thetaDecayOffset: 30.0,
+      );
+      final roundTrip = GammaScalpLedgerEntry.fromJson(entry.toJson());
+      expect(roundTrip.symbol, 'SPY');
+      expect(roundTrip.side, GammaScalpAction.sellShares);
+      expect(roundTrip.shares, 25);
+      expect(roundTrip.realizedScalpPnl, 95.0);
+
+      final yesterday = GammaScalpLedgerEntry(
+        timestamp: now.subtract(const Duration(days: 1)),
+        symbol: 'SPY',
+        side: GammaScalpAction.buyShares,
+        shares: 25,
+        fillPrice: 538.0,
+        realizedScalpPnl: 50.0,
+        thetaDecayOffset: 20.0,
+      );
+      expect(
+        GammaScalpingService.countRoundTripsToday(
+          [yesterday, roundTrip],
+          now: now,
+        ),
+        1,
+      );
+    });
   });
 
   group('GammaScalpLedgerCard Widget', () {

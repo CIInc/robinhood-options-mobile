@@ -115,20 +115,37 @@ class _RebalancingWidgetState extends State<RebalancingWidget> {
     final maskedAcct = rawAcct.length > 4
         ? '••••${rawAcct.substring(rawAcct.length - 4)}'
         : rawAcct;
+    final totalStockValue = validPositions.fold<double>(
+      0.0,
+      (acc, p) =>
+          acc +
+          ((p.quantity ?? 0.0) * (p.instrumentObj!.quoteObj!.lastTradePrice!)),
+    );
+    final configuredStocksTarget = _assetTargets['Stocks'] ?? 0.0;
+    final useConfiguredWeights =
+        configuredStocksTarget > 0 && totalStockValue > 0;
+    final cbConfig = widget.user.riskCircuitBreakerConfig;
+    final cbLocked = cbConfig != null &&
+        cbConfig.enabled &&
+        (cbConfig.isTripped ||
+            (cbConfig.coolingOffUntil?.isAfter(DateTime.now()) ?? false));
 
     for (final p in validPositions) {
       final sym = p.instrumentObj!.symbol;
       final price = p.instrumentObj!.quoteObj!.lastTradePrice!;
+      final qty = p.quantity ?? 0.0;
       holdings.add(
         RebalanceHoldingInput(
           accountId: rawAcct,
           accountLabel: 'Account $maskedAcct',
           symbol: sym,
-          currentQuantity: p.quantity ?? 0.0,
+          currentQuantity: qty,
           price: price,
         ),
       );
-      targetWeights[sym] = equalWeight;
+      targetWeights[sym] = useConfiguredWeights
+          ? ((qty * price) / totalStockValue) * configuredStocksTarget
+          : equalWeight;
     }
 
     RebalanceExecutionSheet.show(
@@ -137,6 +154,7 @@ class _RebalancingWidgetState extends State<RebalancingWidget> {
       targetWeights: targetWeights,
       availableCash: widget.account.buyingPower ?? 0.0,
       isAuthenticated: rawAcct.isNotEmpty,
+      isCircuitBreakerLocked: cbLocked,
     );
   }
 

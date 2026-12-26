@@ -349,11 +349,15 @@ class MacroShockReplayService {
   }
 
   /// Replays a single [scenario] across equity, option, and futures positions.
+  ///
+  /// When [underlyingSpotBySymbol] is supplied, options use the live underlying
+  /// spot price for `dS = spot * shock` instead of falling back to strike price.
   static MacroShockReplayResult replay({
     required MacroShockScenario scenario,
     required List<InstrumentPosition> equityPositions,
     List<OptionAggregatePosition> optionPositions = const [],
     List<dynamic> futuresPositions = const [],
+    Map<String, double>? underlyingSpotBySymbol,
   }) {
     var equityPnl = 0.0;
     var optionPnl = 0.0;
@@ -418,16 +422,21 @@ class MacroShockReplayService {
       final vega = optMarketData?.vega;
       final strike = pos.optionInstrument?.strikePrice ??
           (pos.legs.isNotEmpty ? pos.legs.first.strikePrice : null);
+      final underlyingSpot = underlyingSpotBySymbol?[pos.symbol.toUpperCase()];
+      final hasLiveSpot = underlyingSpot != null &&
+          underlyingSpot.isFinite &&
+          underlyingSpot > 0;
+      final refPrice = hasLiveSpot ? underlyingSpot : strike;
       final underlyingShock = scenario.equityShockFor(pos.symbol);
 
       double pnl;
       String methodNote;
       if (delta != null &&
           delta.isFinite &&
-          strike != null &&
-          strike.isFinite &&
-          strike > 0) {
-        final dS = strike * underlyingShock;
+          refPrice != null &&
+          refPrice.isFinite &&
+          refPrice > 0) {
+        final dS = refPrice * underlyingShock;
         final rawGammaTerm =
             (gamma != null && gamma.isFinite) ? 0.5 * gamma * dS * dS : 0.0;
         // Bound 2nd-order Taylor convexity for large macro shocks so
@@ -437,9 +446,10 @@ class MacroShockReplayService {
         final vegaTerm =
             (vega != null && vega.isFinite) ? vega * scenario.ivShockPts : 0.0;
         pnl = sign * absQty * 100.0 * ((delta * dS) + gammaTerm + vegaTerm);
+        final spotSource = hasLiveSpot ? 'spot' : 'strike proxy';
         methodNote = isMultiLeg
-            ? 'Spread est. (Δ/Γ/ν, strike proxy)'
-            : 'Greek Taylor (Δ/Γ/ν, strike proxy)';
+            ? 'Spread est. (Δ/Γ/ν, $spotSource)'
+            : 'Greek Taylor (Δ/Γ/ν, $spotSource)';
       } else {
         // Conservative directional/IV fallback when Greeks are unavailable.
         final optionType = pos.optionInstrument?.type.toLowerCase() ??
