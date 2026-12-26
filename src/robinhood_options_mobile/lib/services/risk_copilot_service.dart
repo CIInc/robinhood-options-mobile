@@ -777,7 +777,8 @@ class RiskCopilotService {
             symbol: dh.symbol,
             title:
                 '${dh.symbol} Delta Imbalance ($deltaSign${dh.netDelta.toStringAsFixed(1)} Δ)',
-            description: '$rationale Recommended: $optionRec',
+            description:
+                '$rationale ${rationale.contains('Recommended:') ? 'Alternative' : 'Recommended'}: $optionRec',
             severity: dh.severity,
             actionLabel: 'Hedge Delta',
             targetRoute: 'delta_neutral',
