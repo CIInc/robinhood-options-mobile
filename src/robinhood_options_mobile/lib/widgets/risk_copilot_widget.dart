@@ -393,17 +393,26 @@ class _RiskCopilotWidgetState extends State<RiskCopilotWidget>
                       color: theme.colorScheme.onSurfaceVariant,
                     ),
                   ),
+                  const SizedBox(height: 4),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton(
+                      onPressed: () => _handleMitigationAction(mitigation),
+                      style: TextButton.styleFrom(
+                        foregroundColor: color,
+                        visualDensity: VisualDensity.compact,
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                      ),
+                      child: Text(
+                        mitigation.actionLabel,
+                        maxLines: 2,
+                        textAlign: TextAlign.end,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ),
                 ],
               ),
-            ),
-            const SizedBox(width: 8),
-            TextButton(
-              onPressed: () => _handleMitigationAction(mitigation),
-              style: TextButton.styleFrom(
-                foregroundColor: color,
-                visualDensity: VisualDensity.compact,
-              ),
-              child: Text(mitigation.actionLabel),
             ),
           ],
         ),
