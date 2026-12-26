@@ -32,7 +32,7 @@ void main() {
 
       expect(find.text('Risk Guardian'), findsOneWidget);
       expect(find.text('PROTECTING'), findsOneWidget);
-      expect(find.text('\$1000'), findsOneWidget);
+      expect(find.text('\$1,000'), findsOneWidget);
       expect(find.text('75 bps (0.75%)'), findsOneWidget);
       expect(find.text('Enabled'), findsOneWidget);
       expect(find.text('CIRCUIT TRIPPED'), findsNothing);

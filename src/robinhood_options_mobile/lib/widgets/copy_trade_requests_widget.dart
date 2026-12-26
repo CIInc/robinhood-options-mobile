@@ -277,7 +277,7 @@ class _CopyTradeRequestsWidgetState extends State<CopyTradeRequestsWidget>
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    '${request.side.toUpperCase()} ${request.copiedQuantity.toStringAsFixed(0)} ${request.orderType == 'option' ? 'Contracts' : 'Shares'}',
+                    '${request.side.toUpperCase()} ${request.copiedQuantity.toStringAsFixed(0)} ${request.orderType == 'option' ? (request.copiedQuantity.round() == 1 ? 'Contract' : 'Contracts') : (request.copiedQuantity.round() == 1 ? 'Share' : 'Shares')}',
                     style: const TextStyle(fontSize: 16),
                   ),
                   if (request.orderType == 'option' &&
