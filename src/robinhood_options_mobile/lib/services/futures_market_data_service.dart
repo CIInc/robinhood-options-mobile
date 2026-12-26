@@ -122,11 +122,8 @@ class FuturesMarketDataService {
         );
       }
 
-      // Cache the raw result matching backend logic
-      await _cacheToFirestore(
-        cacheKey: cacheKey,
-        result: result,
-      );
+      // `charts/{doc}` is server-write-only per firestore.rules (populated by
+      // Cloud Functions via Admin SDK), so clients only read from it.
 
       return _parseChartData(result);
     } catch (e) {
@@ -240,32 +237,6 @@ class FuturesMarketDataService {
       return maxPeriod > 26 ? '5d' : '1d';
     }
     return '1y';
-  }
-
-  /// Cache market data to Firestore with full chart structure matching backend
-  Future<void> _cacheToFirestore({
-    required String cacheKey,
-    required Map<String, dynamic> result,
-  }) async {
-    try {
-      // Create a copy to modify
-      final resultToCache = Map<String, dynamic>.from(result);
-
-      // Fix for Firebase which does not support arrays inside arrays
-      // Matching backend logic in market-data.ts
-      if (resultToCache['meta'] != null) {
-        final meta = Map<String, dynamic>.from(resultToCache['meta']);
-        meta.remove('tradingPeriods');
-        resultToCache['meta'] = meta;
-      }
-
-      await _firestore.doc(cacheKey).set({
-        'chart': resultToCache,
-        'updated': DateTime.now().millisecondsSinceEpoch,
-      });
-    } catch (e) {
-      debugPrint('Failed to cache market data: $e');
-    }
   }
 
   /// Prepopulate cache for multiple symbols - useful for warming cache at app startup

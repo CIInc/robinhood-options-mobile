@@ -6,6 +6,17 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 - **Multi-Account Batch Rebalancing Order Pad ([docs](docs/rebalance-order-pad.md), [#302](https://github.com/CIInc/robinhood-options-mobile/issues/302)):** Added `RebalanceOrderPlannerService` (`lib/services/rebalance_order_planner_service.dart`) and `RebalanceExecutionSheet` (`lib/widgets/portfolio/rebalance_execution_sheet.dart`) wired into `RebalancingWidget` (**Stage Orders**). Supports sell-first order planning, cash reserve + fee reservation, min-trade/min-share thresholds, on-device HIFO tax-lot selection, duplicate-safe IDs, staggered `350ms` sequential dispatch with immediate abort on rejection, aggregate/auth/circuit-breaker guards, masked account labels, fail-closed `AccountStore.showBalances` masking, Demo Mode visual polish (stacked segmented controls, `Wrap` Risk Profile header, full-width recommendation tax hints), and unit/widget tests (`test/rebalance_order_planner_test.dart`, `test/rebalancing_widget_test.dart`).
+
+## [0.72.2] - 2026-12-26
+
+### Added
+- **Portfolio-Wide Historical Macro Shock Replay ([docs](docs/macro-shock-replay.md), [#379](https://github.com/CIInc/robinhood-options-mobile/issues/379)):** Added deterministic, on-device `MacroShockReplayService` (`lib/services/macro_shock_replay_service.dart`) and `MacroShockReplayCard` (`lib/widgets/portfolio/macro_shock_replay_card.dart`) inside **Portfolio → Risk** (`RiskSectionPage`, gated by `FeatureBundle.advancedResearch`). Aggregates equity, option (bounded 2nd-order Greek Taylor expansion with strike proxy, spread-width clamping, and `0.0` maintenance margin for paid-in-full long options), and futures (normalized CME roots, signed notional/qty handling, maintenance margin stress multipliers) P&L across 5 historical regimes (`2022 Rates`, `Aug 24 VIX`, `2020 Crash`, `2023 Banks`, `Oil Spike`) with fail-closed `AccountStore.showBalances` masking, consolidated `Semantics`, `320px`-safe layout, Demo Mode screenshots, and unit/widget tests (`test/macro_shock_replay_test.dart`).
+
+### Added
+- feat(risk): add portfolio-wide historical macro shock replay (#379) ([#640](https://github.com/CIInc/robinhood-options-mobile/pull/640))
+
+### Fixed
+- fix(futures): stop client writes to server-only charts/ Firestore cache ([#639](https://github.com/CIInc/robinhood-options-mobile/pull/639))
 ## [0.72.1] - 2026-12-26
 
 ### Fixed

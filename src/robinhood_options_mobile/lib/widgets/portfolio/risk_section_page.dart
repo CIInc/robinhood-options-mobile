@@ -15,6 +15,7 @@ import 'package:robinhood_options_mobile/widgets/portfolio/analytics/risk_analyt
 import 'package:robinhood_options_mobile/widgets/portfolio/analytics/rolling_statistics_dashboard.dart';
 import 'package:robinhood_options_mobile/widgets/portfolio/portfolio_risk_summary_widget.dart';
 import 'package:robinhood_options_mobile/widgets/portfolio/portfolio_greeks_card.dart';
+import 'package:robinhood_options_mobile/widgets/portfolio/macro_shock_replay_card.dart';
 import 'package:robinhood_options_mobile/widgets/portfolio/portfolio_stress_test_card.dart';
 import 'package:robinhood_options_mobile/widgets/portfolio/tail_risk_card.dart';
 import 'package:robinhood_options_mobile/widgets/portfolio/portfolio_section_context.dart';
@@ -215,6 +216,11 @@ class _RiskSectionPageState extends State<RiskSectionPage> {
                     ),
                   ),
                   PortfolioStressTestCard(positions: store.items),
+                  MacroShockReplayCard(
+                    positions: store.items,
+                    optionPositions: optionStore.items,
+                    futuresPositions: futuresStore?.items ?? const [],
+                  ),
                   MonteCarloRiskCard(
                     positions: store.items,
                     optionPositions: optionStore.items,
