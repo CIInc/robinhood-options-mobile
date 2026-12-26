@@ -192,6 +192,7 @@ class _PortfolioGexDashboardWidgetState
           );
           usedLocalBrokerage = data != null;
         } catch (e) {
+          LocalGexService.lastFailureReason = e.toString();
           debugPrint('LocalGexService failed for $upper: $e');
         }
       }
@@ -233,14 +234,22 @@ class _PortfolioGexDashboardWidgetState
           );
         }
       } else if (mounted) {
+        final reason = LocalGexService.lastFailureReason;
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('No GEX data available for $upper.')),
+          SnackBar(
+            duration: const Duration(seconds: 20),
+            content: Text(
+              reason != null
+                  ? 'No GEX for $upper ($reason).'
+                  : 'No GEX data available for $upper.',
+            ),
+          ),
         );
       }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not load GEX for $upper.')),
+          SnackBar(content: Text('Could not load GEX for $upper: $e')),
         );
       }
     } finally {
@@ -661,6 +670,9 @@ class _PortfolioGexDashboardWidgetState
                                                     ),
                                                   )
                                                 : IconButton(
+                                                    key: ValueKey(
+                                                      'refresh_gex_${data.symbol.toUpperCase()}',
+                                                    ),
                                                     icon: const Icon(
                                                       Icons.refresh,
                                                       size: 18,

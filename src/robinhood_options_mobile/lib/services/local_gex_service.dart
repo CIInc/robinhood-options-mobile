@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:intl/intl.dart';
 import 'package:robinhood_options_mobile/model/brokerage_user.dart';
 import 'package:robinhood_options_mobile/model/gamma_exposure_model.dart';
+import 'package:robinhood_options_mobile/model/instrument.dart';
 import 'package:robinhood_options_mobile/model/instrument_store.dart';
 import 'package:robinhood_options_mobile/model/option_instrument.dart';
 import 'package:robinhood_options_mobile/model/option_instrument_store.dart';
@@ -19,6 +20,7 @@ class LocalGexService {
   const LocalGexService._();
 
   static const int defaultMaxExpirations = 2;
+  static String? lastFailureReason;
 
   /// Fetches live spot price and near-term option contracts from [service],
   /// returning a computed [GammaExposureData] snapshot or `null` if the symbol
@@ -30,11 +32,18 @@ class LocalGexService {
     int maxExpirations = defaultMaxExpirations,
   }) async {
     final upper = symbol.trim().toUpperCase();
-    if (upper.isEmpty) return null;
+    lastFailureReason = null;
+    if (upper.isEmpty) {
+      lastFailureReason = 'empty symbol';
+      return null;
+    }
 
     final instrument =
         await service.getInstrumentBySymbol(user, InstrumentStore(), upper);
-    if (instrument == null) return null;
+    if (instrument == null) {
+      lastFailureReason = 'instrument null';
+      return null;
+    }
 
     final quote = await service.getQuote(user, QuoteStore(), upper);
     final spot = (quote.lastExtendedHoursTradePrice != null &&
@@ -43,12 +52,23 @@ class LocalGexService {
         : ((quote.lastTradePrice != null && quote.lastTradePrice! > 0)
             ? quote.lastTradePrice!
             : (quote.previousClose ?? 0.0));
-    if (!spot.isFinite || spot <= 0) return null;
-
-    final chainId = instrument.tradeableChainId;
-    if (chainId == null || chainId.isEmpty) return null;
+    if (!spot.isFinite || spot <= 0) {
+      lastFailureReason = 'bad spot ($spot)';
+      return null;
+    }
 
     final chain = await service.getOptionChains(user, instrument.id);
+    if (chain.id.isEmpty) {
+      lastFailureReason = 'empty chain.id';
+      return null;
+    }
+    final effectiveInstrument = (instrument.tradeableChainId != null &&
+            instrument.tradeableChainId!.isNotEmpty)
+        ? instrument
+        : Instrument.fromJson({
+            ...instrument.toJson(),
+            'tradable_chain_id': chain.id,
+          });
     final now = DateTime.now().toUtc();
     final today = DateTime.utc(now.year, now.month, now.day);
     final upcomingDates =
@@ -62,22 +82,28 @@ class LocalGexService {
     final optionStore = OptionInstrumentStore();
     for (final date in targetDates) {
       final dateStr = dateFmt.format(date);
+      List<OptionInstrument> latestBatch = const [];
       try {
-        final batch = await service
+        final stream = service
             .streamOptionInstruments(
               user,
               optionStore,
-              instrument,
+              effectiveInstrument,
               dateStr,
               null,
               includeMarketData: true,
             )
-            .last
-            .timeout(const Duration(seconds: 15));
-        contracts.addAll(batch);
+            .timeout(const Duration(seconds: 12));
+        await for (final batch in stream) {
+          latestBatch = batch;
+          // Keep at most ~200 contracts per expiration so large chains
+          // (AAPL/SPY/QQQ) stay fast and never discard fetched pages.
+          if (batch.length >= 200) break;
+        }
       } catch (e) {
-        debugPrint('LocalGexService $upper $dateStr error: $e');
+        debugPrint('LocalGexService $upper $dateStr partial/error: $e');
       }
+      contracts.addAll(latestBatch);
     }
 
     final result = computeFromContracts(
@@ -85,6 +111,11 @@ class LocalGexService {
       spotPrice: spot,
       contracts: contracts,
     );
+    if (result == null) {
+      final withMd = contracts.where((c) => c.optionMarketData != null).length;
+      lastFailureReason =
+          'no usable OI/gamma (contracts=${contracts.length}, withMd=$withMd, dates=${targetDates.length})';
+    }
     debugPrint(
       'LocalGexService $upper: spot=$spot, dates=$targetDates, '
       'contracts=${contracts.length}, computed=${result != null}',
