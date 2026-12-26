@@ -3756,16 +3756,22 @@ https://api.robinhood.com/marketdata/futures/quotes/v1/?ids=95a375cb-00a1-4078-a
   @override
   Future<List<OptionMarketData>> getOptionMarketDataByIds(
       BrokerageUser user, List<String> ids) async {
-    var url =
-        "$endpoint/marketdata/options/?ids=${Uri.encodeComponent(ids.join(","))}";
-    var resultJson = await getJson(user, url);
-
-    List<OptionMarketData> list = [];
-    for (var i = 0; i < resultJson['results'].length; i++) {
-      var result = resultJson['results'][i];
-      if (result != null) {
-        var op = OptionMarketData.fromJson(result);
-        list.add(op);
+    const chunkSize = 40;
+    final List<OptionMarketData> list = [];
+    for (var start = 0; start < ids.length; start += chunkSize) {
+      final end =
+          (start + chunkSize < ids.length) ? start + chunkSize : ids.length;
+      final chunk = ids.sublist(start, end);
+      final url =
+          "$endpoint/marketdata/options/?ids=${Uri.encodeComponent(chunk.join(","))}";
+      final resultJson = await getJson(user, url);
+      final results = resultJson['results'];
+      if (results is List) {
+        for (final result in results) {
+          if (result != null) {
+            list.add(OptionMarketData.fromJson(result));
+          }
+        }
       }
     }
     return list;

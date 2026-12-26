@@ -46,13 +46,24 @@ OptionInstrument _makeContract({
 }
 
 void main() {
-  test('computeFromContracts returns null when no usable OI/gamma', () {
+  test('computeFromContracts returns null when no usable OI', () {
     final result = LocalGexService.computeFromContracts(
       symbol: 'SNOW',
       spotPrice: 150,
-      contracts: [_makeContract(type: 'call', strike: 155, gamma: 0, oi: 100)],
+      contracts: [_makeContract(type: 'call', strike: 155, gamma: 0.05, oi: 0)],
     );
     expect(result, isNull);
+  });
+
+  test('computeFromContracts falls back to Black-Scholes gamma when gamma is 0',
+      () {
+    final result = LocalGexService.computeFromContracts(
+      symbol: 'AAPL',
+      spotPrice: 150,
+      contracts: [_makeContract(type: 'call', strike: 155, gamma: 0, oi: 100)],
+    );
+    expect(result, isNotNull);
+    expect(result!.totalCallGEX, greaterThan(0));
   });
 
   test('computeFromContracts computes walls, flip, and positioning', () {

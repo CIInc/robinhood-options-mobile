@@ -93,6 +93,7 @@ class OptionPositionsWidget extends StatefulWidget {
 }
 
 class _OptionPositionsWidgetState extends State<OptionPositionsWidget> {
+  final GlobalKey _analyticsCardsKey = GlobalKey();
   final SynchronizedScrollControllerGroup _scrollGroup =
       SynchronizedScrollControllerGroup();
   final ValueNotifier<dynamic> _selectedOptionDatumNotifier =
@@ -660,6 +661,20 @@ class _OptionPositionsWidgetState extends State<OptionPositionsWidget> {
         ],
         if (widget.showList) ...[
           SliverToBoxAdapter(
+            child: PositionAnalyticsJumpChip(
+              onTap: () {
+                final ctx = _analyticsCardsKey.currentContext;
+                if (ctx != null) {
+                  Scrollable.ensureVisible(
+                    ctx,
+                    duration: const Duration(milliseconds: 350),
+                    curve: Curves.easeOutCubic,
+                  );
+                }
+              },
+            ),
+          ),
+          SliverToBoxAdapter(
             child: _buildPinCliffPortfolioBanner(context),
           ),
           widget.brokerageUser.optionsView == OptionsView.list
@@ -691,6 +706,7 @@ class _OptionPositionsWidgetState extends State<OptionPositionsWidget> {
                 ),
           SliverToBoxAdapter(
             child: PositionAnalyticsQuickLinks(
+              key: _analyticsCardsKey,
               brokerageUser: widget.brokerageUser,
               service: widget.service,
               analytics: widget.analytics,

@@ -192,6 +192,7 @@ class _PortfolioGexDashboardWidgetState
           );
           usedLocalBrokerage = data != null;
         } catch (e) {
+          LocalGexService.lastFailureReason = e.toString();
           debugPrint('LocalGexService failed for $upper: $e');
         }
       }
@@ -225,7 +226,7 @@ class _PortfolioGexDashboardWidgetState
           _portfolioGexData = current;
         });
         if (usedLocalBrokerage) {
-          _contributeLocalGexToCache(resolved);
+          LocalGexService.contributeToCache(resolved);
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text('Loaded $upper GEX from brokerage option chain.'),
@@ -233,46 +234,28 @@ class _PortfolioGexDashboardWidgetState
           );
         }
       } else if (mounted) {
+        final reason = LocalGexService.lastFailureReason;
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('No GEX data available for $upper.')),
+          SnackBar(
+            duration: const Duration(seconds: 20),
+            content: Text(
+              reason != null
+                  ? 'No GEX for $upper ($reason).'
+                  : 'No GEX data available for $upper.',
+            ),
+          ),
         );
       }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not load GEX for $upper.')),
+          SnackBar(content: Text('Could not load GEX for $upper: $e')),
         );
       }
     } finally {
       if (mounted) {
         setState(() => _loadingSymbols.remove(upper));
       }
-    }
-  }
-
-  Future<void> _contributeLocalGexToCache(GammaExposureData data) async {
-    if (FirebaseAuth.instance.currentUser == null || data.gexByStrike.isEmpty) {
-      return;
-    }
-    try {
-      final callable = FirebaseFunctions.instance
-          .httpsCallable('contributeGammaExposureCache');
-      await callable.call<Map<String, dynamic>>({
-        'symbol': data.symbol,
-        'spotPrice': data.spotPrice,
-        'gexByStrike': data.gexByStrike
-            .take(500)
-            .map((s) => {
-                  'strike': s.strike,
-                  'callGamma': s.callGamma,
-                  'putGamma': s.putGamma,
-                  'callOI': s.callOI,
-                  'putOI': s.putOI,
-                })
-            .toList(),
-      });
-    } catch (e) {
-      debugPrint('contributeGammaExposureCache skipped for ${data.symbol}: $e');
     }
   }
 
@@ -388,6 +371,8 @@ class _PortfolioGexDashboardWidgetState
         builder: (context) => GammaExposurePage(
           symbol: symbol,
           generativeService: widget.generativeService,
+          service: widget.service,
+          brokerageUser: widget.brokerageUser,
         ),
       ),
     );
@@ -617,15 +602,16 @@ class _PortfolioGexDashboardWidgetState
                                           CrossAxisAlignment.start,
                                       children: [
                                         Row(
-                                          mainAxisAlignment:
-                                              MainAxisAlignment.spaceBetween,
                                           children: [
-                                            Text(
-                                              data.symbol,
-                                              style: theme.textTheme.titleMedium
-                                                  ?.copyWith(
-                                                      fontWeight:
-                                                          FontWeight.bold),
+                                            Expanded(
+                                              child: Text(
+                                                data.symbol,
+                                                style: theme
+                                                    .textTheme.titleMedium
+                                                    ?.copyWith(
+                                                        fontWeight:
+                                                            FontWeight.bold),
+                                              ),
                                             ),
                                             Container(
                                               padding:
@@ -763,7 +749,52 @@ class _PortfolioGexDashboardWidgetState
                                           ],
                                         ),
                                         const SizedBox(height: 8),
-                                        _buildFreshnessLabel(theme, data),
+                                        Row(
+                                          children: [
+                                            Expanded(
+                                              child: _buildFreshnessLabel(
+                                                theme,
+                                                data,
+                                              ),
+                                            ),
+                                            _loadingSymbols.contains(
+                                                    data.symbol.toUpperCase())
+                                                ? const Padding(
+                                                    padding:
+                                                        EdgeInsets.all(4.0),
+                                                    child: SizedBox(
+                                                      width: 16,
+                                                      height: 16,
+                                                      child:
+                                                          CircularProgressIndicator(
+                                                        strokeWidth: 2,
+                                                      ),
+                                                    ),
+                                                  )
+                                                : IconButton(
+                                                    key: ValueKey(
+                                                      'refresh_gex_${data.symbol.toUpperCase()}',
+                                                    ),
+                                                    icon: const Icon(
+                                                      Icons.refresh,
+                                                      size: 18,
+                                                    ),
+                                                    tooltip:
+                                                        'Refresh ${data.symbol} GEX',
+                                                    visualDensity:
+                                                        VisualDensity.compact,
+                                                    padding: EdgeInsets.zero,
+                                                    constraints:
+                                                        const BoxConstraints(
+                                                      minWidth: 28,
+                                                      minHeight: 28,
+                                                    ),
+                                                    onPressed: () =>
+                                                        _fetchSingleSymbolGex(
+                                                            data.symbol),
+                                                  ),
+                                          ],
+                                        ),
                                       ],
                                     ),
                                   ),
@@ -1128,9 +1159,9 @@ class _PortfolioGexDashboardWidgetState
                   ),
                   const SizedBox(width: 12),
                   SizedBox(
-                    width: 70,
+                    width: 76,
                     child: Text(
-                      '\$${(data.totalNetGEX / 1e6).toStringAsFixed(1)}M',
+                      '${data.totalNetGEX < 0 ? '-' : ''}\$${(data.totalNetGEX.abs() / 1e6).toStringAsFixed(1)}M',
                       textAlign: TextAlign.right,
                       style: theme.textTheme.labelMedium?.copyWith(
                         fontWeight: FontWeight.bold,

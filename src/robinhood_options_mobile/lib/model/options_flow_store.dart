@@ -403,15 +403,28 @@ class OptionsFlowStore extends ChangeNotifier {
   }
 
   void setFilterSymbol(String? symbol) {
+    final sameFilter =
+        _filterSymbol == symbol && _filterSymbols == null && items.isNotEmpty;
     _filterSymbol = symbol;
     _filterSymbols = null;
-    refresh();
+    if (!sameFilter) {
+      refresh();
+    }
   }
 
   void setFilterSymbols(List<String>? symbols) {
+    final prev = _filterSymbols?.map((s) => s.toUpperCase()).toSet();
+    final next = symbols?.map((s) => s.toUpperCase()).toSet();
+    final sameSet = prev != null &&
+        next != null &&
+        prev.length == next.length &&
+        prev.containsAll(next);
+    final sameFilter = sameSet && _filterSymbol == null && items.isNotEmpty;
     _filterSymbols = symbols;
     _filterSymbol = null;
-    refresh();
+    if (!sameFilter) {
+      refresh();
+    }
   }
 
   void setFilterSentiment(Sentiment? sentiment) {

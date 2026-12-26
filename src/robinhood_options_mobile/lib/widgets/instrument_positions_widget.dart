@@ -71,6 +71,7 @@ class InstrumentPositionsWidget extends StatefulWidget {
 }
 
 class _InstrumentPositionsWidgetState extends State<InstrumentPositionsWidget> {
+  final GlobalKey _analyticsCardsKey = GlobalKey();
   final SynchronizedScrollControllerGroup _scrollGroup =
       SynchronizedScrollControllerGroup();
   final ValueNotifier<dynamic> _selectedPositionDatumNotifier =
@@ -794,6 +795,20 @@ class _InstrumentPositionsWidgetState extends State<InstrumentPositionsWidget> {
       */
 
       if (widget.showList) ...[
+        SliverToBoxAdapter(
+          child: PositionAnalyticsJumpChip(
+            onTap: () {
+              final ctx = _analyticsCardsKey.currentContext;
+              if (ctx != null) {
+                Scrollable.ensureVisible(
+                  ctx,
+                  duration: const Duration(milliseconds: 350),
+                  curve: Curves.easeOutCubic,
+                );
+              }
+            },
+          ),
+        ),
         SliverList(
           // delegate: SliverChildListDelegate(widgets),
           delegate: SliverChildBuilderDelegate(
@@ -806,6 +821,7 @@ class _InstrumentPositionsWidgetState extends State<InstrumentPositionsWidget> {
         ),
         SliverToBoxAdapter(
           child: PositionAnalyticsQuickLinks(
+            key: _analyticsCardsKey,
             brokerageUser: widget.brokerageUser,
             service: widget.service,
             analytics: widget.analytics,

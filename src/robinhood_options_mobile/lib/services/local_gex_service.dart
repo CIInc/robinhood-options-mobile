@@ -1,7 +1,12 @@
+import 'dart:math' as math;
+
+import 'package:cloud_functions/cloud_functions.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:intl/intl.dart';
 import 'package:robinhood_options_mobile/model/brokerage_user.dart';
 import 'package:robinhood_options_mobile/model/gamma_exposure_model.dart';
+import 'package:robinhood_options_mobile/model/instrument.dart';
 import 'package:robinhood_options_mobile/model/instrument_store.dart';
 import 'package:robinhood_options_mobile/model/option_instrument.dart';
 import 'package:robinhood_options_mobile/model/option_instrument_store.dart';
@@ -17,6 +22,7 @@ class LocalGexService {
   const LocalGexService._();
 
   static const int defaultMaxExpirations = 2;
+  static String? lastFailureReason;
 
   /// Fetches live spot price and near-term option contracts from [service],
   /// returning a computed [GammaExposureData] snapshot or `null` if the symbol
@@ -28,11 +34,18 @@ class LocalGexService {
     int maxExpirations = defaultMaxExpirations,
   }) async {
     final upper = symbol.trim().toUpperCase();
-    if (upper.isEmpty) return null;
+    lastFailureReason = null;
+    if (upper.isEmpty) {
+      lastFailureReason = 'empty symbol';
+      return null;
+    }
 
     final instrument =
         await service.getInstrumentBySymbol(user, InstrumentStore(), upper);
-    if (instrument == null) return null;
+    if (instrument == null) {
+      lastFailureReason = 'instrument null';
+      return null;
+    }
 
     final quote = await service.getQuote(user, QuoteStore(), upper);
     final spot = (quote.lastExtendedHoursTradePrice != null &&
@@ -41,12 +54,23 @@ class LocalGexService {
         : ((quote.lastTradePrice != null && quote.lastTradePrice! > 0)
             ? quote.lastTradePrice!
             : (quote.previousClose ?? 0.0));
-    if (!spot.isFinite || spot <= 0) return null;
-
-    final chainId = instrument.tradeableChainId;
-    if (chainId == null || chainId.isEmpty) return null;
+    if (!spot.isFinite || spot <= 0) {
+      lastFailureReason = 'bad spot ($spot)';
+      return null;
+    }
 
     final chain = await service.getOptionChains(user, instrument.id);
+    if (chain.id.isEmpty) {
+      lastFailureReason = 'empty chain.id';
+      return null;
+    }
+    final effectiveInstrument = (instrument.tradeableChainId != null &&
+            instrument.tradeableChainId!.isNotEmpty)
+        ? instrument
+        : Instrument.fromJson({
+            ...instrument.toJson(),
+            'tradable_chain_id': chain.id,
+          });
     final now = DateTime.now().toUtc();
     final today = DateTime.utc(now.year, now.month, now.day);
     final upcomingDates =
@@ -54,27 +78,46 @@ class LocalGexService {
     if (upcomingDates.isEmpty) return null;
 
     final dateFmt = DateFormat('yyyy-MM-dd');
-    final targetDates = upcomingDates.take(maxExpirations.clamp(1, 8)).toList();
+    final candidateDates = upcomingDates.take(6).toList();
 
     final contracts = <OptionInstrument>[];
     final optionStore = OptionInstrumentStore();
-    for (final date in targetDates) {
+    var targetDates = <DateTime>[];
+    var usableDateCount = 0;
+    for (final date in candidateDates) {
       final dateStr = dateFmt.format(date);
+      List<OptionInstrument> latestBatch = const [];
       try {
-        final batch = await service
+        final stream = service
             .streamOptionInstruments(
               user,
               optionStore,
-              instrument,
+              effectiveInstrument,
               dateStr,
               null,
               includeMarketData: true,
             )
-            .last
-            .timeout(const Duration(seconds: 15));
-        contracts.addAll(batch);
+            .timeout(const Duration(seconds: 12));
+        await for (final batch in stream) {
+          latestBatch = batch;
+          if (batch.length >= 200) break;
+        }
       } catch (e) {
-        debugPrint('LocalGexService $upper $dateStr error: $e');
+        debugPrint('LocalGexService $upper $dateStr partial/error: $e');
+      }
+      targetDates.add(date);
+      contracts.addAll(latestBatch);
+      // Check if this expiration contributed usable gamma/OI; keep scanning
+      // up to 6 upcoming expirations until we have at least maxExpirations
+      // usable dates (handles newly-listed / holiday-empty front expirations).
+      if (computeFromContracts(
+            symbol: upper,
+            spotPrice: spot,
+            contracts: latestBatch,
+          ) !=
+          null) {
+        usableDateCount++;
+        if (usableDateCount >= maxExpirations) break;
       }
     }
 
@@ -83,11 +126,44 @@ class LocalGexService {
       spotPrice: spot,
       contracts: contracts,
     );
+    if (result == null) {
+      final withMd = contracts.where((c) => c.optionMarketData != null).length;
+      lastFailureReason =
+          'no usable OI/gamma (contracts=${contracts.length}, withMd=$withMd, dates=${targetDates.length})';
+    }
     debugPrint(
       'LocalGexService $upper: spot=$spot, dates=$targetDates, '
       'contracts=${contracts.length}, computed=${result != null}',
     );
     return result;
+  }
+
+  /// Sends sanitized strike-level GEX numbers (zero user/account fields) to
+  /// `contributeGammaExposureCache` so other users benefit from fresh data.
+  static Future<void> contributeToCache(GammaExposureData data) async {
+    if (FirebaseAuth.instance.currentUser == null || data.gexByStrike.isEmpty) {
+      return;
+    }
+    try {
+      final callable = FirebaseFunctions.instance
+          .httpsCallable('contributeGammaExposureCache');
+      await callable.call<Map<String, dynamic>>({
+        'symbol': data.symbol,
+        'spotPrice': data.spotPrice,
+        'gexByStrike': data.gexByStrike
+            .take(500)
+            .map((s) => {
+                  'strike': s.strike,
+                  'callGamma': s.callGamma,
+                  'putGamma': s.putGamma,
+                  'callOI': s.callOI,
+                  'putOI': s.putOI,
+                })
+            .toList(),
+      });
+    } catch (e) {
+      debugPrint('contributeGammaExposureCache skipped for ${data.symbol}: $e');
+    }
   }
 
   /// Pure deterministic strike-by-strike GEX calculation from option contracts
@@ -113,9 +189,35 @@ class LocalGexService {
         continue;
       }
 
-      final gamma = md.gamma ?? 0.0;
+      var gamma = md.gamma ?? 0.0;
       final oi = md.openInterest.toDouble();
-      if (!gamma.isFinite || !oi.isFinite || gamma <= 0 || oi <= 0) {
+      if (!oi.isFinite || oi <= 0) {
+        continue;
+      }
+      // Fallback to Black-Scholes gamma when brokerage omits/zeroes gamma
+      // (common on deep ITM/OTM strikes or weekend snapshots).
+      if (!gamma.isFinite || gamma <= 0) {
+        final iv = (md.impliedVolatility != null &&
+                md.impliedVolatility!.isFinite &&
+                md.impliedVolatility! > 0)
+            ? md.impliedVolatility!
+            : 0.30;
+        final exp = contract.expirationDate;
+        final days = exp != null
+            ? math.max(
+                1.0,
+                exp.difference(DateTime.now().toUtc()).inHours / 24.0,
+              )
+            : 7.0;
+        gamma = _blackScholesGamma(
+          spot: spotPrice,
+          strike: strike,
+          yearsToExp: days / 365.0,
+          riskFreeRate: 0.05,
+          sigma: iv,
+        );
+      }
+      if (!gamma.isFinite || gamma <= 0) {
         continue;
       }
 
@@ -217,6 +319,25 @@ class LocalGexService {
       putWall: putWall,
       gexRatio: gexRatio,
     );
+  }
+
+  static double _blackScholesGamma({
+    required double spot,
+    required double strike,
+    required double yearsToExp,
+    required double riskFreeRate,
+    required double sigma,
+  }) {
+    if (spot <= 0 || strike <= 0 || yearsToExp <= 0 || sigma <= 0) return 0.0;
+    final sqrtT = math.sqrt(yearsToExp);
+    final denom = sigma * sqrtT;
+    if (denom <= 0) return 0.0;
+    final d1 = (math.log(spot / strike) +
+            (riskFreeRate + 0.5 * sigma * sigma) * yearsToExp) /
+        denom;
+    final pdf = math.exp(-0.5 * d1 * d1) / math.sqrt(2.0 * math.pi);
+    final gamma = pdf / (spot * denom);
+    return gamma.isFinite ? gamma : 0.0;
   }
 
   static double? _findGammaFlip(List<GexStrikeLevel> levels) {
