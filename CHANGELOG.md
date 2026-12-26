@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.72.0] - 2026-12-26
+
 ### Performance
 - **Instrument Research Chip Lazy Loading & Sub-Tabs (`lib/widgets/instrument_widget.dart`, `lib/widgets/shared/research_section_slivers.dart`):** Replaced the 9 eager `SliverToBoxAdapter` widgets inside `_buildResearchSlivers` with a `SliverList` (`addAutomaticKeepAlives: true` + `AutomaticKeepAliveClientMixin`), added compact `320px`-safe sub-tab chips (**AI Summary** | **Smart Money** | **Filings** | **All**, defaulting to **AI Summary**), moved instant Analyst Ratings above async AI cards, deferred **Devil's Advocate** behind an explicit expandable `DeferredResearchCard` (preserving expanded state & active sub-tab across category switches), added a reusable `ResearchCardSkeleton` shimmer placeholder, and added unit/widget tests (`test/research_section_slivers_test.dart`).
 
@@ -21,6 +23,30 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 - **WelcomeWidget Narrow-Viewport Overflow (`lib/widgets/welcome_widget.dart`):** Wrapped badge and section header `Text` inside `Flexible` with ellipsis to prevent `RenderFlex` overflows on narrow viewports / larger font metrics.
+
+### Added
+- feat(auto-trading): align Futures & Stocks UX, add entry points, remove Strategies section ([#634](https://github.com/CIInc/robinhood-options-mobile/pull/634))
+- feat(backtest): add GEX, Smart Money & Earnings Blackout regime gates (#377) ([#631](https://github.com/CIInc/robinhood-options-mobile/pull/631))
+- feat(action-center): surface futures SPAN margin risk alerts on Home ([#630](https://github.com/CIInc/robinhood-options-mobile/pull/630))
+- feat(futures): add SPAN margin & risk metrics service and card (#67) ([#628](https://github.com/CIInc/robinhood-options-mobile/pull/628))
+- test(ui): add accessibility guidelines, golden baselines, and fix WelcomeWidget overflow (#90) ([#626](https://github.com/CIInc/robinhood-options-mobile/pull/626))
+- feat(ux): add adaptive NavigationRail, AppHaptics, and iOS Quick Actions (#117) ([#625](https://github.com/CIInc/robinhood-options-mobile/pull/625))
+- feat(ui): add Liquid Glass FAB and iOS Dark/Tinted app icons (#580) ([#623](https://github.com/CIInc/robinhood-options-mobile/pull/623))
+- feat(ui): add adaptive Liquid Glass floating tab bar and sheet themes (#580) ([#620](https://github.com/CIInc/robinhood-options-mobile/pull/620))
+- feat(futures): add Live Activities, optional trailing stop, and sub-view parity ([#618](https://github.com/CIInc/robinhood-options-mobile/pull/618))
+
+### Changed
+- ci: use AUTO_MERGE_TOKEN for auto-merge and release pushes ([#635](https://github.com/CIInc/robinhood-options-mobile/pull/635))
+- ci(cd): trigger release and deploy on merged PRs (auto-merge workaround) ([#633](https://github.com/CIInc/robinhood-options-mobile/pull/633))
+- perf(instrument): lazy-load Research tab and fix Devil's Advocate layout ([#627](https://github.com/CIInc/robinhood-options-mobile/pull/627))
+- docs(ui): add PII-free Liquid Glass simulator screenshots (#580) ([#624](https://github.com/CIInc/robinhood-options-mobile/pull/624))
+- ci: auto-enable squash auto-merge on new PRs ([#619](https://github.com/CIInc/robinhood-options-mobile/pull/619))
+- refactor(positions): hide redundant top aggregate bar when <= 1 position ([#617](https://github.com/CIInc/robinhood-options-mobile/pull/617))
+
+### Fixed
+- fix(futures): allow UUID contractIds in getFuturesSignals and map 1OZ to GC=F ([#632](https://github.com/CIInc/robinhood-options-mobile/pull/632))
+- fix(futures): show full SPAN margin card on Futures page, alerts-only on Home ([#629](https://github.com/CIInc/robinhood-options-mobile/pull/629))
+- fix(signals): render chip list scroll indicator below chips instead of above search ([#622](https://github.com/CIInc/robinhood-options-mobile/pull/622))
 
 ## [0.71.13] - 2026-12-25
 
