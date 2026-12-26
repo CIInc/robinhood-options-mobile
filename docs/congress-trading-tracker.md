@@ -14,6 +14,7 @@ The Congress & Political Trading Tracker monitors these financial disclosures, m
   - Actively tracks the top trading Members of Congress across both chambers (Nancy Pelosi, Tommy Tuberville, Dan Crenshaw, Michael McCaul, Ro Khanna, Josh Gottheimer, Markwayne Mullin, Cory Booker, Sheldon Whitehouse, Mitch McConnell, John Curtis, Kevin Hern, Victoria Spartz, Marjorie Taylor Greene, Daniel Meuser, Dan Newhouse, Cleo Fields, Gilbert Cisneros, John McGuire, Pete Sessions).
   - Normalizes raw filing records into structured `CongressTrade` objects, extracting politician name, chamber, party, ticker, transaction type, amount brackets, trade date, disclosure date, owner, and official Clerk source PDF links.
 - **Callable Cloud Function (`getCongressTrades`)**:
+  - Deployed with `invoker: "public"` (Cloud Run invoker) and `512MiB` memory to avoid OOM crashes during cold starts and concurrent calls.
   - Serves PTR disclosure listings filtered by `symbol`, `chamber` (`senate`, `house`), `party` (`democrat`, `republican`, `independent`), `transactionType` (`purchase`, `sale`, `exchange`), and `minAmount`.
   - Determines portfolio overlap server-side: when invoked by an authenticated user, it cross-references user positions stored in Firestore (`user/{uid}/instrumentPosition`) and marks `hasPortfolioOverlap` along with `heldSymbol`.
   - Computes statutory compliance metrics:
@@ -27,7 +28,7 @@ The Congress & Political Trading Tracker monitors these financial disclosures, m
   - `CongressTrade`: Structured disclosure model (politician name, chamber, party, district/state, ticker symbol, asset description, transaction type, amount brackets with numerical min/max values, transaction date, disclosure date, owner type, official PTR source URL, filing lag days, and overdue status).
   - `CongressTradingSnapshot`: Summary container containing trade listings, total disclosed volume estimate, net purchase ratio, top traded symbols, and portfolio overlap count.
 - **Service (`lib/services/congress_trading_service.dart`)**:
-  - Queries `getCongressTrades` with client-side caching.
+  - Queries `getCongressTrades` with a 5-minute client-side cache, in-flight request deduplication, and a 2-minute failure cooldown to prevent retry storms.
   - Resilient offline fallback with verified public STOCK Act disclosures if offline, unauthenticated, or in demo mode.
 
 ### 3. Portfolio Alerts & Smart Alerts Integration
