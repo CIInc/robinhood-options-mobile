@@ -208,6 +208,7 @@ class _NavigationStatefulWidgetState extends State<NavigationStatefulWidget>
       // Initialize PaperTradingStore
       if (mounted) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
           Provider.of<PaperTradingStore>(context, listen: false)
               .setUser(authUser);
         });
@@ -909,6 +910,7 @@ class _NavigationStatefulWidgetState extends State<NavigationStatefulWidget>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      if (!mounted) return;
       SchwabStreamerService.resumeAll();
       RobinhoodStreamerService.resumeAll();
       _removeBadge();
@@ -1133,6 +1135,7 @@ class _NavigationStatefulWidgetState extends State<NavigationStatefulWidget>
 
           // Pre-load AgenticTradingProvider config with User (if logged in) after build completes
           WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted) return;
             // Set User ID for TradeSignalNotificationsStore
             Provider.of<TradeSignalNotificationsStore>(context, listen: false)
                 .setUserId(auth.currentUser?.uid);
