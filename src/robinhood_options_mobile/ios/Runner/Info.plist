@@ -300,6 +300,41 @@
 				</array>
 			</dict>
 		</dict>
+		<key>UIApplicationShortcutItems</key>
+		<array>
+			<dict>
+				<key>UIApplicationShortcutItemIconSymbolName</key>
+				<string>chart.line.uptrend.xyaxis</string>
+				<key>UIApplicationShortcutItemTitle</key>
+				<string>Portfolio</string>
+				<key>UIApplicationShortcutItemType</key>
+				<string>com.realizealpha.shortcut.portfolio</string>
+			</dict>
+			<dict>
+				<key>UIApplicationShortcutItemIconSymbolName</key>
+				<string>bolt.fill</string>
+				<key>UIApplicationShortcutItemTitle</key>
+				<string>Trade Signals</string>
+				<key>UIApplicationShortcutItemType</key>
+				<string>com.realizealpha.shortcut.signals</string>
+			</dict>
+			<dict>
+				<key>UIApplicationShortcutItemIconSymbolName</key>
+				<string>magnifyingglass</string>
+				<key>UIApplicationShortcutItemTitle</key>
+				<string>Search</string>
+				<key>UIApplicationShortcutItemType</key>
+				<string>com.realizealpha.shortcut.search</string>
+			</dict>
+			<dict>
+				<key>UIApplicationShortcutItemIconSymbolName</key>
+				<string>checkmark.shield</string>
+				<key>UIApplicationShortcutItemTitle</key>
+				<string>Pending Approvals</string>
+				<key>UIApplicationShortcutItemType</key>
+				<string>com.realizealpha.shortcut.approvals</string>
+			</dict>
+		</array>
 		<key>UIApplicationSupportsIndirectInputEvents</key>
 		<true/>
 		<key>UIBackgroundModes</key>
