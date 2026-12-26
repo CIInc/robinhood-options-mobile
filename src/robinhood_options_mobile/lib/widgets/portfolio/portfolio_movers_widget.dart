@@ -280,15 +280,31 @@ class _PortfolioMoversWidgetState extends State<PortfolioMoversWidget> {
               pos['lastPrice']?.toString() ??
               '') ??
           0.0;
-      final multiplier =
-          double.tryParse(pos['multiplier']?.toString() ?? '') ?? 1.0;
+      final contract = pos['contract'];
+      final product = pos['product'];
+      final multiplier = double.tryParse(
+            (pos['multiplier'] ??
+                        (contract is Map ? contract['multiplier'] : null) ??
+                        (product is Map ? product['multiplier'] : null))
+                    ?.toString() ??
+                '',
+          ) ??
+          1.0;
       final dayPnl = double.tryParse(pos['dayPnlCalc']?.toString() ?? '') ??
           (prevClose != null && lastPrice > 0
               ? (lastPrice - prevClose) * qty * multiplier
               : 0.0);
       if (dayPnl == 0 || !dayPnl.isFinite) continue;
-      final previousNotional =
-          prevClose != null ? (prevClose * qty * multiplier).abs() : 0.0;
+      final rawNotional =
+          (double.tryParse(pos['notionalValue']?.toString() ?? '') ?? 0.0)
+              .abs();
+      final previousNotional = prevClose != null && multiplier > 1.0
+          ? (prevClose * qty * multiplier).abs()
+          : (rawNotional > 0
+              ? rawNotional
+              : (prevClose != null
+                  ? (prevClose * qty * multiplier).abs()
+                  : 0.0));
       final gainLossPercent = previousNotional > 0
           ? dayPnl / previousNotional
           : (prevClose != null && prevClose > 0 && lastPrice > 0
@@ -406,21 +422,21 @@ class _PortfolioMoversWidgetState extends State<PortfolioMoversWidget> {
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 4.0),
         child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(
-              child: Row(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Flexible(
-                    child: Text(
-                      mover.symbol,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleSmall
-                          ?.copyWith(fontWeight: FontWeight.bold),
-                    ),
+                  Text(
+                    mover.symbol,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleSmall
+                        ?.copyWith(fontWeight: FontWeight.bold),
                   ),
                   if (badgeText != null) ...[
-                    const SizedBox(width: 4),
+                    const SizedBox(height: 2),
                     Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 4,

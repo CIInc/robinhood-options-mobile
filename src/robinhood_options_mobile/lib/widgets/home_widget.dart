@@ -2502,15 +2502,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
                         .where((position) =>
                             _matchesAccount(position.account, activeAccount))
                         .toList(),
-                    futuresPositions: activeAccount == null
-                        ? futuresStore.items.toList()
-                        : futuresStore.items.where((position) {
-                            if (position is! Map) return false;
-                            final acct = position['accountId']?.toString() ??
-                                position['account']?.toString();
-                            return acct == null ||
-                                acct == activeAccount.accountNumber;
-                          }).toList(),
+                    futuresPositions: futuresStore.items.toList(),
                     forexHoldings: forexStore.items.toList(),
                     onMoverTap: (mover) {
                       if (widget.brokerageUser == null ||

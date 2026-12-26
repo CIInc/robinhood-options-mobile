@@ -41,14 +41,7 @@ class PositionsSectionPage extends StatelessWidget {
             optionPositions: optionStore.items
                 .where((position) => _matchesAccount(position.account))
                 .toList(),
-            futuresPositions: ctx.isAggregateMode || ctx.account == null
-                ? futuresStore.items.toList()
-                : futuresStore.items.where((position) {
-                    if (position is! Map) return false;
-                    final acct = position['accountId']?.toString() ??
-                        position['account']?.toString();
-                    return acct == null || acct == ctx.account!.accountNumber;
-                  }).toList(),
+            futuresPositions: futuresStore.items.toList(),
             forexHoldings: forexStore.items.toList(),
             rowCount: 5,
           ),
