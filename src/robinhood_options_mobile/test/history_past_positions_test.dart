@@ -320,8 +320,7 @@ void main() {
       expect(find.widgetWithText(Tab, 'Stocks'), findsOneWidget);
       expect(find.widgetWithText(Tab, 'Options'), findsOneWidget);
       expect(find.widgetWithText(Tab, 'Combos'), findsOneWidget);
-      expect(find.widgetWithText(Tab, 'Dividends'), findsOneWidget);
-      expect(find.widgetWithText(Tab, 'Interest'), findsOneWidget);
+      expect(find.widgetWithText(Tab, 'Income'), findsOneWidget);
       expect(find.widgetWithText(Tab, 'Activity'), findsOneWidget);
     });
 
