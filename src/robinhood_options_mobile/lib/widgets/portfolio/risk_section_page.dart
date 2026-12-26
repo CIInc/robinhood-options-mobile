@@ -26,6 +26,7 @@ import 'package:robinhood_options_mobile/widgets/portfolio/portfolio_greeks_card
 import 'package:robinhood_options_mobile/widgets/portfolio/smart_order_router_card.dart';
 import 'package:robinhood_options_mobile/widgets/portfolio/tail_risk_armor_status_card.dart';
 import 'package:robinhood_options_mobile/widgets/portfolio/macro_shock_replay_card.dart';
+import 'package:robinhood_options_mobile/widgets/shared/pairs_cointegration_monitor_widget.dart';
 import 'package:robinhood_options_mobile/widgets/portfolio/portfolio_stress_test_card.dart';
 import 'package:robinhood_options_mobile/widgets/portfolio/tail_risk_card.dart';
 import 'package:robinhood_options_mobile/widgets/portfolio/portfolio_section_context.dart';
@@ -415,6 +416,11 @@ class _RiskSectionPageState extends State<RiskSectionPage> {
                     positions: store.items,
                     optionPositions: optionStore.items,
                     futuresPositions: futuresStore?.items ?? const [],
+                  ),
+                  PairsCointegrationMonitorWidget(
+                    isPaperMode:
+                        agenticProvider?.config.paperTradingMode ?? true,
+                    heldSymbols: symbols.toSet(),
                   ),
                   MonteCarloRiskCard(
                     positions: store.items,

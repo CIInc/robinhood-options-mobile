@@ -11,6 +11,7 @@ import 'package:csv/csv.dart';
 import 'package:community_charts_flutter/community_charts_flutter.dart'
     as charts;
 import 'package:robinhood_options_mobile/model/agentic_trading_config.dart';
+import 'package:robinhood_options_mobile/model/agentic_trading_provider.dart';
 import 'package:robinhood_options_mobile/model/custom_indicator_config.dart';
 import 'package:robinhood_options_mobile/model/backtesting_provider.dart';
 import 'package:robinhood_options_mobile/model/backtesting_models.dart';
@@ -18,6 +19,7 @@ import 'package:robinhood_options_mobile/model/user.dart';
 import 'package:robinhood_options_mobile/widgets/chart_time_series_widget.dart';
 import 'package:robinhood_options_mobile/widgets/custom_indicator_page.dart';
 import 'package:robinhood_options_mobile/widgets/factor_collinearity_heatmap_widget.dart';
+import 'package:robinhood_options_mobile/widgets/shared/pairs_cointegration_monitor_widget.dart';
 import 'package:robinhood_options_mobile/widgets/shared/entry_strategies_widget.dart';
 import 'package:robinhood_options_mobile/widgets/shared/exit_strategies_widget.dart';
 import 'package:robinhood_options_mobile/widgets/shared/strategy_list_widget.dart';
@@ -1227,6 +1229,25 @@ class BacktestRunTabState extends State<BacktestRunTab> {
                             ? 'SPY'
                             : _symbolController.text.trim().toUpperCase(),
                         enabledIndicators: _enabledIndicators,
+                      ),
+                    ],
+                  ),
+                  _BacktestConfigSection(
+                    title: 'Pairs Cointegration & StatArb Monitor',
+                    icon: Icons.compare_arrows_rounded,
+                    initiallyExpanded: false,
+                    children: [
+                      PairsCointegrationMonitorWidget(
+                        isPaperMode: (() {
+                          try {
+                            return Provider.of<AgenticTradingProvider>(
+                              context,
+                              listen: false,
+                            ).config.paperTradingMode;
+                          } catch (_) {
+                            return true;
+                          }
+                        })(),
                       ),
                     ],
                   ),

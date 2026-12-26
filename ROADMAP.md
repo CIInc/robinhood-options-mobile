@@ -288,9 +288,9 @@ RealizeAlpha follows **Semantic Versioning (`MAJOR.MINOR.PATCH`)** for planned w
 
 ### v0.75.0: Quant Platform, StatArb & Security Audit (Target: Q4 2027)
 
-- [ ] **Cointegrated Sector Pairs & Market-Neutral Statistical Arbitrage Engine** ([#342](https://github.com/CIInc/robinhood-options-mobile/issues/342), [Tracking: #305](https://github.com/CIInc/robinhood-options-mobile/issues/305), [#137](https://github.com/CIInc/robinhood-options-mobile/issues/137)):
-  - Compute rolling Engle-Granger cointegration tests and Augmented Dickey-Fuller (ADF) statistics across liquid sector equity and ETF pairs.
-  - Execute atomic dual-leg entry (Long Asset A + Short Asset B) when the normalized spread diverges by $\ge 2.0\sigma$, with automatic mean-reversion unwinds ($Z \to 0.0$) and divergence stop-losses ($Z \ge 3.5\sigma$).
+- [x] **Cointegrated Sector Pairs & Market-Neutral Statistical Arbitrage Engine** ([#342](https://github.com/CIInc/robinhood-options-mobile/issues/342), [Tracking: #305](https://github.com/CIInc/robinhood-options-mobile/issues/305), [#137](https://github.com/CIInc/robinhood-options-mobile/issues/137), [docs](docs/pairs-trading.md)):
+  - Added $O(1)$ auxiliary-space Engle-Granger two-step cointegration, OLS hedge ratio, Augmented Dickey-Fuller (ADF) stationarity test, AR(1) mean-reversion half-life, and Z-score signal engine in both Cloud Functions (`functions/src/alpha-factor-discovery.ts` `analyzePairsCointegration`) and on-device Dart (`lib/services/pairs_trading_service.dart`).
+  - Added `validatePairsEntry` (margin, borrow availability, APR fee cap, slippage guard, Paper mode isolation), atomic dual-leg rollback (`AgenticTradingProvider.evaluateAndExecutePairsEntry`), and responsive `320px`-safe `PairsCointegrationMonitorWidget` wired into `BacktestingWidget` and `AgenticTradingSettingsWidget` with `AccountStore.showBalances` masking (`test/pairs_trading_test.dart`, `functions/tests/pairs-cointegration.test.ts`).
 - [ ] **Developer API & Local OpenAPI Webhook Gateway** ([#137](https://github.com/CIInc/robinhood-options-mobile/issues/137)):
   - Embedded local WebSocket and REST API server in the Flutter client allowing quantitative users to stream live quotes, Greeks, and signals to external Python/Node.js scripts without cloud relay.
 - [ ] **End-to-End Encryption for Sensitive Metadata**:

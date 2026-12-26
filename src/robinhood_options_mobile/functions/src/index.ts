@@ -69,6 +69,10 @@ import { verifySubscription as verifySubscriptionFunc } from "./subscriptions";
 // });
 
 export const discoverAlphaFactors = alphaFactorDiscovery.discoverAlphaFactors;
+export const analyzePairsCointegration =
+  alphaFactorDiscovery.analyzePairsCointegration;
+export const discoverCointegratedPairs =
+  alphaFactorDiscovery.discoverCointegratedPairs;
 export const analyzeEventStudy = eventStudy.analyzeEventStudy;
 export const seedScreenerUniverse =
   screenerUniverse.seedScreenerUniverseCall;

@@ -15,6 +15,7 @@ import 'package:robinhood_options_mobile/widgets/custom_indicator_page.dart';
 import 'package:robinhood_options_mobile/widgets/trading_strategies_page.dart';
 import 'package:robinhood_options_mobile/widgets/shared/entry_strategies_widget.dart';
 import 'package:robinhood_options_mobile/widgets/shared/exit_strategies_widget.dart';
+import 'package:robinhood_options_mobile/widgets/shared/pairs_cointegration_monitor_widget.dart';
 import 'package:robinhood_options_mobile/widgets/shared/strategy_details_bottom_sheet.dart';
 import 'package:robinhood_options_mobile/widgets/trade_signal_notification_settings_widget.dart';
 import 'package:robinhood_options_mobile/services/ibrokerage_service.dart';
@@ -7753,6 +7754,10 @@ class _AgenticTradingSettingsWidgetState
               ),
             ),
           ),
+        ),
+        const SizedBox(height: 16),
+        PairsCointegrationMonitorWidget(
+          isPaperMode: agenticTradingProvider.config.paperTradingMode,
         ),
       ],
     );
