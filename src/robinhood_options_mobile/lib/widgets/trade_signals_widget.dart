@@ -1307,129 +1307,179 @@ class TradeSignalsWidgetState extends State<TradeSignalsWidget> {
       activeFilterCount++;
     }
 
-    return Scrollbar(
-      controller: _filterScrollController,
-      thumbVisibility: true,
-      thickness: 2,
-      child: SingleChildScrollView(
-        controller: _filterScrollController,
-        scrollDirection: Axis.horizontal,
-        child: Row(
-          children: [
-            // Active Filter Badge
-            if (activeFilterCount > 0) ...[
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                decoration: BoxDecoration(
-                  color: Theme.of(context)
-                      .colorScheme
-                      .primaryContainer
-                      .withValues(alpha: 0.3),
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SingleChildScrollView(
+          controller: _filterScrollController,
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              // Active Filter Badge
+              if (activeFilterCount > 0) ...[
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                  decoration: BoxDecoration(
                     color: Theme.of(context)
                         .colorScheme
-                        .primary
-                        .withValues(alpha: 0.5),
-                    width: 1,
-                  ),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.filter_list,
-                      size: 14,
-                      color: Theme.of(context).colorScheme.primary,
+                        .primaryContainer
+                        .withValues(alpha: 0.3),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: Theme.of(context)
+                          .colorScheme
+                          .primary
+                          .withValues(alpha: 0.5),
+                      width: 1,
                     ),
-                    const SizedBox(width: 6),
-                    Text(
-                      '$activeFilterCount active',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.filter_list,
+                        size: 14,
                         color: Theme.of(context).colorScheme.primary,
                       ),
-                    ),
-                  ],
+                      const SizedBox(width: 6),
+                      Text(
+                        '$activeFilterCount active',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: Theme.of(context).colorScheme.primary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+              ],
+              Tooltip(
+                message:
+                    'Show indicators enabled in your strategy on each signal card',
+                child: FilterChip(
+                  label: const Text('My Strategy'),
+                  selected: useTradingSettings,
+                  showCheckmark: false,
+                  onSelected: (bool value) {
+                    setState(() {
+                      useTradingSettings = value;
+                    });
+                  },
+                  avatar: Icon(
+                    Icons.person_outline,
+                    size: 16,
+                    color: useTradingSettings
+                        ? Theme.of(context).colorScheme.primary
+                        : Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                  side: BorderSide(
+                    color: useTradingSettings
+                        ? Theme.of(context).colorScheme.primary
+                        : Theme.of(context).colorScheme.outlineVariant,
+                  ),
                 ),
               ),
               const SizedBox(width: 8),
-            ],
-            Tooltip(
-              message:
-                  'Show indicators enabled in your strategy on each signal card',
-              child: FilterChip(
-                label: const Text('My Strategy'),
-                selected: useTradingSettings,
-                showCheckmark: false,
-                onSelected: (bool value) {
-                  setState(() {
-                    useTradingSettings = value;
-                  });
-                },
-                avatar: Icon(
-                  Icons.person_outline,
-                  size: 16,
-                  color: useTradingSettings
-                      ? Theme.of(context).colorScheme.primary
-                      : Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-                side: BorderSide(
-                  color: useTradingSettings
-                      ? Theme.of(context).colorScheme.primary
-                      : Theme.of(context).colorScheme.outlineVariant,
-                ),
+              Container(
+                height: 24,
+                width: 1,
+                color: Theme.of(context)
+                    .colorScheme
+                    .outlineVariant
+                    .withValues(alpha: 0.5),
               ),
-            ),
-            const SizedBox(width: 8),
-            Container(
-              height: 24,
-              width: 1,
-              color: Theme.of(context)
-                  .colorScheme
-                  .outlineVariant
-                  .withValues(alpha: 0.5),
-            ),
-            const SizedBox(width: 8),
-            _buildStrengthChip('Strong', 'STRONG', Icons.bolt, Colors.green,
-                Constants.signalStrengthStrongMin, null),
-            const SizedBox(width: 8),
-            _buildStrengthChip(
-                'Moderate',
-                'MODERATE',
-                Icons.speed,
-                Colors.orange,
-                Constants.signalStrengthModerateMin,
-                Constants.signalStrengthModerateMax),
-            const SizedBox(width: 8),
-            _buildStrengthChip('Weak', 'WEAK', Icons.thermostat_auto,
-                Colors.red, 0, Constants.signalStrengthWeakMax),
-            const SizedBox(width: 8),
-            Container(
-              height: 24,
-              width: 1,
-              color: Theme.of(context)
-                  .colorScheme
-                  .outlineVariant
-                  .withValues(alpha: 0.5),
-            ),
-            const SizedBox(width: 8),
-            _buildIntervalSelector(),
-            const SizedBox(width: 8),
-            Container(
-              height: 24,
-              width: 1,
-              color: Theme.of(context)
-                  .colorScheme
-                  .outlineVariant
-                  .withValues(alpha: 0.5),
-            ),
-            const SizedBox(width: 8),
-            ..._buildIndicatorChips(),
-          ],
+              const SizedBox(width: 8),
+              _buildStrengthChip('Strong', 'STRONG', Icons.bolt, Colors.green,
+                  Constants.signalStrengthStrongMin, null),
+              const SizedBox(width: 8),
+              _buildStrengthChip(
+                  'Moderate',
+                  'MODERATE',
+                  Icons.speed,
+                  Colors.orange,
+                  Constants.signalStrengthModerateMin,
+                  Constants.signalStrengthModerateMax),
+              const SizedBox(width: 8),
+              _buildStrengthChip('Weak', 'WEAK', Icons.thermostat_auto,
+                  Colors.red, 0, Constants.signalStrengthWeakMax),
+              const SizedBox(width: 8),
+              Container(
+                height: 24,
+                width: 1,
+                color: Theme.of(context)
+                    .colorScheme
+                    .outlineVariant
+                    .withValues(alpha: 0.5),
+              ),
+              const SizedBox(width: 8),
+              _buildIntervalSelector(),
+              const SizedBox(width: 8),
+              Container(
+                height: 24,
+                width: 1,
+                color: Theme.of(context)
+                    .colorScheme
+                    .outlineVariant
+                    .withValues(alpha: 0.5),
+              ),
+              const SizedBox(width: 8),
+              ..._buildIndicatorChips(),
+            ],
+          ),
         ),
-      ),
+        const SizedBox(height: 4),
+        AnimatedBuilder(
+          animation: _filterScrollController,
+          builder: (context, _) {
+            return LayoutBuilder(
+              builder: (context, constraints) {
+                if (!_filterScrollController.hasClients ||
+                    !_filterScrollController.position.hasContentDimensions ||
+                    _filterScrollController.position.maxScrollExtent <= 0) {
+                  return const SizedBox(height: 2);
+                }
+                final position = _filterScrollController.position;
+                final trackWidth = constraints.maxWidth;
+                final totalWidth =
+                    position.maxScrollExtent + position.viewportDimension;
+                final thumbWidth =
+                    (position.viewportDimension / totalWidth * trackWidth)
+                        .clamp(24.0, trackWidth);
+                final scrollFraction =
+                    (position.pixels / position.maxScrollExtent)
+                        .clamp(0.0, 1.0);
+                final thumbOffset = scrollFraction * (trackWidth - thumbWidth);
+                return SizedBox(
+                  height: 2,
+                  width: trackWidth,
+                  child: Stack(
+                    children: [
+                      Positioned(
+                        left: thumbOffset,
+                        top: 0,
+                        bottom: 0,
+                        width: thumbWidth,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onSurface
+                                .withValues(alpha: 0.38),
+                            borderRadius: BorderRadius.circular(1),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            );
+          },
+        ),
+      ],
     );
   }
 

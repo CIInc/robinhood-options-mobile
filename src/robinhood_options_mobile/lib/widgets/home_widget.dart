@@ -80,6 +80,7 @@ import 'package:robinhood_options_mobile/widgets/more_menu_widget.dart';
 import 'package:robinhood_options_mobile/widgets/home/portfolio_chart_widget.dart';
 import 'package:robinhood_options_mobile/services/paper_service.dart';
 import 'package:robinhood_options_mobile/widgets/welcome_widget.dart';
+import 'package:robinhood_options_mobile/widgets/shared/liquid_glass_surface.dart';
 import 'package:robinhood_options_mobile/widgets/sliverappbar_widget.dart';
 import 'package:intl/intl.dart';
 import 'package:robinhood_options_mobile/model/portfolio_alert.dart';
@@ -2657,9 +2658,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
           )),
           const SliverToBoxAdapter(child: DisclaimerWidget()),
           const SliverToBoxAdapter(
-              child: SizedBox(
-            height: 16.0,
-          )),
+            child: SizedBox(height: LiquidGlassSurface.floatingNavBarClearance),
+          ),
         ],
       ),
     );
