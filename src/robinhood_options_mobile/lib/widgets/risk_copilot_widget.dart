@@ -50,6 +50,7 @@ class RiskCopilotWidget extends StatefulWidget {
 class _RiskCopilotWidgetState extends State<RiskCopilotWidget>
     with SingleTickerProviderStateMixin {
   static final _currency = NumberFormat.simpleCurrency(decimalDigits: 0);
+  static final _deltaFormat = NumberFormat('#,##0.0');
   late TabController _tabController;
   late RiskCopilotReport _report;
 
@@ -230,7 +231,7 @@ class _RiskCopilotWidgetState extends State<RiskCopilotWidget>
                               context,
                               label: 'Portfolio Delta',
                               value:
-                                  '${_report.portfolioNetDelta >= 0 ? '+' : ''}${_report.portfolioNetDelta.toStringAsFixed(1)} Δ',
+                                  '${_report.portfolioNetDelta >= 0 ? '+' : ''}${_deltaFormat.format(_report.portfolioNetDelta)} Δ',
                               color: _report.portfolioNetDelta.abs() > 50
                                   ? Colors.orange
                                   : Colors.green,
@@ -804,7 +805,7 @@ class _RiskCopilotWidgetState extends State<RiskCopilotWidget>
                       ),
                     ),
                     Text(
-                      '$deltaSign${dh.netDelta.toStringAsFixed(1)} Δ',
+                      '$deltaSign${_deltaFormat.format(dh.netDelta)} Δ',
                       style: theme.textTheme.titleMedium?.copyWith(
                         color: color,
                         fontWeight: FontWeight.bold,

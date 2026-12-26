@@ -19,6 +19,7 @@ import 'package:robinhood_options_mobile/widgets/risk_copilot_widget.dart';
 /// Embedded directly into the Portfolio Risk section.
 class AgenticRiskCopilotCard extends StatelessWidget {
   static final _currency = NumberFormat.simpleCurrency(decimalDigits: 0);
+  static final _deltaFormat = NumberFormat('#,##0.0');
   static const _maskedValue = '••••';
 
   bool _showBalances(BuildContext context) {
@@ -164,7 +165,7 @@ class AgenticRiskCopilotCard extends StatelessWidget {
                   context,
                   title: 'Net Delta',
                   value:
-                      '${report.portfolioNetDelta >= 0 ? '+' : ''}${report.portfolioNetDelta.toStringAsFixed(1)} Δ',
+                      '${report.portfolioNetDelta >= 0 ? '+' : ''}${_deltaFormat.format(report.portfolioNetDelta)} Δ',
                   color: report.portfolioNetDelta.abs() > 40
                       ? Colors.orange
                       : Colors.green,
