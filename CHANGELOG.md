@@ -4,6 +4,18 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.73.5] - 2026-12-26
+
+### Added
+- feat(macro): fix duplicate drag handle, add sparkline, threshold bar, and chart link ([#672](https://github.com/CIInc/robinhood-options-mobile/pull/672))
+
+### Changed
+- docs(congress): note 512MiB memory, public invoker, and client cooldown ([#674](https://github.com/CIInc/robinhood-options-mobile/pull/674))
+- docs(macro): add Indicator Detail sheet docs and simulator screenshot ([#673](https://github.com/CIInc/robinhood-options-mobile/pull/673))
+
+### Fixed
+- fix(macro): streamline Macro Assessment UX, fix TIP/counts/OOM, add service resilience ([#670](https://github.com/CIInc/robinhood-options-mobile/pull/670))
+
 ## [0.73.4] - 2026-12-26
 
 ### Added
