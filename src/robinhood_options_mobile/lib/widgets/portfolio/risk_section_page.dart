@@ -14,7 +14,9 @@ import 'package:robinhood_options_mobile/widgets/portfolio/analytics/portfolio_h
 import 'package:robinhood_options_mobile/widgets/portfolio/analytics/risk_analytics_card.dart';
 import 'package:robinhood_options_mobile/widgets/portfolio/analytics/rolling_statistics_dashboard.dart';
 import 'package:robinhood_options_mobile/widgets/portfolio/portfolio_risk_summary_widget.dart';
+import 'package:robinhood_options_mobile/services/portfolio_tail_risk_hedger_service.dart';
 import 'package:robinhood_options_mobile/widgets/portfolio/portfolio_greeks_card.dart';
+import 'package:robinhood_options_mobile/widgets/portfolio/tail_risk_armor_status_card.dart';
 import 'package:robinhood_options_mobile/widgets/portfolio/macro_shock_replay_card.dart';
 import 'package:robinhood_options_mobile/widgets/portfolio/portfolio_stress_test_card.dart';
 import 'package:robinhood_options_mobile/widgets/portfolio/tail_risk_card.dart';
@@ -167,6 +169,21 @@ class _RiskSectionPageState extends State<RiskSectionPage> {
                     onBenchmarkChanged: (newBenchmark) {
                       controller.selectBenchmark(newBenchmark);
                     },
+                  ),
+                if (isAdvancedTradingEnabled || isAdvancedResearchEnabled)
+                  AnalyticsStyleCard(
+                    child: TailRiskArmorStatusCard(
+                      proposal: PortfolioTailRiskHedgerService.evaluate(
+                        config: const TailRiskArmorConfig(),
+                        portfolioEquity: store.items.fold<double>(
+                          0.0,
+                          (s, p) => s + p.marketValue.abs(),
+                        ),
+                        netDeltaSpy:
+                            (metrics['beta'] as num?)?.toDouble() ?? 0.0,
+                        regime: TailRiskRegime.neutral,
+                      ),
+                    ),
                   ),
                 if (isAdvancedResearchEnabled) ...[
                   AnalyticsStyleCard(
