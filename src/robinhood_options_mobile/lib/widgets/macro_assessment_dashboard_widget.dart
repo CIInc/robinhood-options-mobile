@@ -58,15 +58,6 @@ class _MacroAssessmentDashboardWidgetState
     final assessment = macroData.assessment;
     final indicatorDetailActions = <MacroIndicator, VoidCallback>{};
 
-    if (assessment != null &&
-        (assessment.aiAnalysis == null || assessment.aiAnalysis!.isEmpty) &&
-        !macroData.isAiAnalysisLoading) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        Provider.of<AgenticTradingProvider>(context, listen: false)
-            .fetchMacroAiAnalysis();
-      });
-    }
-
     if (assessment == null) {
       return Scaffold(
         appBar: AppBar(

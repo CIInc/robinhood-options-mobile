@@ -1033,13 +1033,6 @@ class AgenticTradingProvider with ChangeNotifier {
 
         // Also fetch history
         await fetchMacroHistory();
-
-        // If AI analysis is not yet present, fetch it asynchronously in the background
-        if (_macroAssessment != null &&
-            (_macroAssessment!.aiAnalysis == null ||
-                _macroAssessment!.aiAnalysis!.isEmpty)) {
-          fetchMacroAiAnalysis(forceRefresh: forceRefresh);
-        }
       }
     } catch (e) {
       _log("Error fetching macro assessment: $e");
