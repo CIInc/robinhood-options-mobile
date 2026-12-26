@@ -57,6 +57,14 @@ class MetricPresentation {
     'Avg Daily': 'Average daily percentage return over the selected period.',
     'Payoff Ratio':
         'Avg Win ÷ Avg Loss. Win/loss size comparison.\n\n✓ >2.0: Large winners\n✓ >1.0: Wins bigger than losses\n⚠ <1.0: Losses cut gains',
+    'Macro Shock Replay':
+        'Deterministic on-device replay of historical macro regimes (2022 Rate-Hike, Aug 2024 VIX Unwind, 2020 Liquidity Shock, 2023 Bank Stress, Oil Spike) aggregating equity, bounded option Greek, and futures P&L plus estimated margin impact.',
+    'Tail-Risk Armor':
+        'On-device delta-neutral hedging monitor sizing defined-risk SPY put debit spreads (or SH inverse ETF fallback without Level 3 approval), capped by your max hedging budget %. Naked short options are always blocked by RiskGuard.',
+    'Gamma Scalp Ledger':
+        'Monitors Beta-Weighted Net Delta drift against ±25 Δ thresholds and recommends offsetting SPY share trades to reset inside ±5 Δ. Tracks realized scalp P&L vs. theta decay with PDT, round-trip, and circuit-breaker guards.',
+    'Batch Rebalance Pad':
+        'Converts target weight drift into dry-run Sell-first limit orders with cash reserve and fee protection, on-device HIFO tax-lot hints, per-order checkboxes, and staggered sequential execution that aborts on any rejection.',
     'Kelly Criterion':
         'Optimal position size for max long-term growth. Risk management tool.\n\n✓ >0: Mathematical edge\nUse 1/4 to 1/2 Kelly in practice\n⚠ Full Kelly = risky',
     'Ulcer Index':
@@ -673,6 +681,12 @@ class MetricPresentation {
     ];
     final advanced = ['Kelly Criterion', 'Ulcer Index', 'Tail Ratio'];
     final daily = ['Profit Factor', 'Win Rate', 'Expectancy', 'Payoff Ratio'];
+    final protection = [
+      'Macro Shock Replay',
+      'Tail-Risk Armor',
+      'Gamma Scalp Ledger',
+      'Batch Rebalance Pad',
+    ];
 
     showDialog(
       context: context,
@@ -740,6 +754,12 @@ class MetricPresentation {
                       const SizedBox(height: 16),
                       _definitionCategory(context, 'Daily Return Stats',
                           Icons.calendar_today, daily),
+                      const SizedBox(height: 16),
+                      _definitionCategory(
+                          context,
+                          'Portfolio Protection & Execution',
+                          Icons.health_and_safety_outlined,
+                          protection),
                     ],
                   ),
                 ),
