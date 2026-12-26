@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
+import 'package:provider/provider.dart';
+import 'package:robinhood_options_mobile/model/account_store.dart';
 import 'package:robinhood_options_mobile/model/brokerage_user.dart';
 import 'package:robinhood_options_mobile/model/delta_neutral_model.dart';
 import 'package:robinhood_options_mobile/model/earnings_calendar_event.dart';
@@ -17,6 +19,15 @@ import 'package:robinhood_options_mobile/widgets/risk_copilot_widget.dart';
 /// Embedded directly into the Portfolio Risk section.
 class AgenticRiskCopilotCard extends StatelessWidget {
   static final _currency = NumberFormat.simpleCurrency(decimalDigits: 0);
+  static const _maskedValue = '••••';
+
+  bool _showBalances(BuildContext context) {
+    try {
+      return Provider.of<AccountStore>(context).showBalances;
+    } catch (_) {
+      return true;
+    }
+  }
 
   final List<InstrumentPosition> positions;
   final List<OptionAggregatePosition> optionPositions;
@@ -59,6 +70,7 @@ class AgenticRiskCopilotCard extends StatelessWidget {
 
     final theme = Theme.of(context);
     final severityColor = report.overallSeverity.color(context);
+    final showBalances = _showBalances(context);
 
     return AnalyticsStyleCard(
       onTap: onTap ?? () => _openCopilotDetails(context, report),
@@ -125,9 +137,11 @@ class AgenticRiskCopilotCard extends StatelessWidget {
                 child: _buildTile(
                   context,
                   title: 'Overnight Gap',
-                  value: report.totalOvernightGapExposure > 0
-                      ? '-${_currency.format(report.totalOvernightGapExposure)}'
-                      : '\$0',
+                  value: showBalances
+                      ? (report.totalOvernightGapExposure > 0
+                          ? '-${_currency.format(report.totalOvernightGapExposure)}'
+                          : '\$0')
+                      : _maskedValue,
                   color: report.totalOvernightGapExposure > 1000
                       ? Colors.orange
                       : theme.colorScheme.primary,

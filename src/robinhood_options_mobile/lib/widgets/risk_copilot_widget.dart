@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
+import 'package:provider/provider.dart';
+import 'package:robinhood_options_mobile/model/account_store.dart';
 import 'package:robinhood_options_mobile/model/brokerage_user.dart';
 import 'package:robinhood_options_mobile/model/delta_neutral_model.dart';
 import 'package:robinhood_options_mobile/model/earnings_calendar_event.dart';
@@ -79,10 +81,21 @@ class _RiskCopilotWidgetState extends State<RiskCopilotWidget>
     }
   }
 
+  static const _maskedValue = '••••';
+
+  bool _showBalances(BuildContext context) {
+    try {
+      return Provider.of<AccountStore>(context).showBalances;
+    } catch (_) {
+      return true;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final severityColor = _report.overallSeverity.color(context);
+    final showBalances = _showBalances(context);
 
     return Scaffold(
       appBar: AppBar(
@@ -190,9 +203,11 @@ class _RiskCopilotWidgetState extends State<RiskCopilotWidget>
                             child: _buildMetricPill(
                               context,
                               label: 'Overnight Gap',
-                              value: _report.totalOvernightGapExposure > 0
-                                  ? '-${_currency.format(_report.totalOvernightGapExposure)}'
-                                  : '\$0',
+                              value: showBalances
+                                  ? (_report.totalOvernightGapExposure > 0
+                                      ? '-${_currency.format(_report.totalOvernightGapExposure)}'
+                                      : '\$0')
+                                  : _maskedValue,
                               color: _report.totalOvernightGapExposure > 1000
                                   ? Colors.orange
                                   : theme.colorScheme.primary,
@@ -523,7 +538,9 @@ class _RiskCopilotWidgetState extends State<RiskCopilotWidget>
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        '-${_currency.format(gap.potentialDollarLoss)} (${(gap.estimatedGapPercent * 100).toStringAsFixed(1)}%)',
+                        _showBalances(context)
+                            ? '-${_currency.format(gap.potentialDollarLoss)} (${(gap.estimatedGapPercent * 100).toStringAsFixed(1)}%)'
+                            : '$_maskedValue (${(gap.estimatedGapPercent * 100).toStringAsFixed(1)}%)',
                         textAlign: TextAlign.end,
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: color,
@@ -809,7 +826,9 @@ class _RiskCopilotWidgetState extends State<RiskCopilotWidget>
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        '${dh.dollarDeltaPerOnePercent >= 0 ? '+' : ''}${_currency.format(dh.dollarDeltaPerOnePercent)}',
+                        _showBalances(context)
+                            ? '${dh.dollarDeltaPerOnePercent >= 0 ? '+' : ''}${_currency.format(dh.dollarDeltaPerOnePercent)}'
+                            : _maskedValue,
                         textAlign: TextAlign.end,
                         style: theme.textTheme.bodySmall?.copyWith(
                           fontWeight: FontWeight.bold,
