@@ -27,7 +27,6 @@ import 'package:robinhood_options_mobile/model/option_position_store.dart';
 import 'package:robinhood_options_mobile/model/portfolio_alert.dart';
 import 'package:robinhood_options_mobile/services/portfolio_alert_service.dart';
 import 'package:robinhood_options_mobile/widgets/portfolio/agentic_risk_copilot_card.dart';
-import 'package:robinhood_options_mobile/widgets/income_transactions_widget.dart';
 import 'package:robinhood_options_mobile/widgets/portfolio/performance_section_page.dart';
 import 'package:robinhood_options_mobile/widgets/portfolio/risk_section_page.dart';
 import 'package:robinhood_options_mobile/model/account_store.dart';
@@ -448,7 +447,15 @@ void main() {
         );
         await tester.pump();
 
-        expect(find.byTooltip('Import from Fidelity CSV'), findsNothing);
+        await tester.tap(find.byTooltip('More actions'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(find.text('Import from Fidelity CSV'), findsNothing);
+
+        // Dismiss popup menu before rebuilding
+        await tester.tapAt(Offset.zero);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
 
         // Enabled
         FeatureAccessService.instance.overrideRolloutForTesting(
@@ -472,7 +479,10 @@ void main() {
         );
         await tester.pump();
 
-        expect(find.byTooltip('Import from Fidelity CSV'), findsOneWidget);
+        await tester.tap(find.byTooltip('More actions'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(find.text('Import from Fidelity CSV'), findsOneWidget);
       });
 
       testWidgets(
@@ -508,15 +518,15 @@ void main() {
               ),
             );
 
-        // Real account shows IncomeTransactionsWidget
+        // Real account shows compact Income Summary card (full ledger moved out of Performance)
         await tester.pumpWidget(buildPage(realContext));
         await tester.pump();
-        expect(find.byType(IncomeTransactionsWidget), findsOneWidget);
+        expect(find.text('Income Summary'), findsOneWidget);
 
-        // Paper account suppresses IncomeTransactionsWidget
+        // Paper account suppresses Income Summary
         await tester.pumpWidget(buildPage(paperContext));
         await tester.pump();
-        expect(find.byType(IncomeTransactionsWidget), findsNothing);
+        expect(find.text('Income Summary'), findsNothing);
       });
 
       testWidgets(

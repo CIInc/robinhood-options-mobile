@@ -66,18 +66,25 @@ class SmartOrderRouterCard extends StatelessWidget {
               children: [
                 Icon(
                   Icons.alt_route_outlined,
-                  size: 20,
                   color: theme.colorScheme.primary,
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: 12),
                 Expanded(
-                  child: Text(
-                    'Smart Order Router',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Smart Order Router',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleLarge,
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'Cross-broker margin, borrow & yield',
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ],
                   ),
                 ),
                 IconButton(
@@ -90,6 +97,7 @@ class SmartOrderRouterCard extends StatelessWidget {
                 ),
               ],
             ),
+            const SizedBox(height: 8),
             if (rec != null) ...[
               Wrap(
                 spacing: 8,

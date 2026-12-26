@@ -85,75 +85,88 @@ class _PerformanceSectionPageState extends State<PerformanceSectionPage> {
           ),
           actions: [
             BenchmarkMenuButton(controller: controller),
-            if (FeatureAccessService.instance.isFeatureEnabled(
-              FeatureBundle.extendedBrokerages,
-              userRole: currentUserRole,
-            ))
-              IconButton(
-                icon: const Icon(Icons.upload_file),
-                tooltip: 'Import from Fidelity CSV',
-                onPressed: () => CsvImportService.importFidelityCsv(context),
-              ),
-            Builder(builder: (context) {
-              return IconButton(
-                icon: const Icon(Icons.download),
-                tooltip: 'Export to CSV',
-                onPressed: () {
-                  final box = context.findRenderObject() as RenderBox?;
-                  AnalyticsCsvExport.share(
-                    context,
-                    metrics,
-                    benchmarkSymbol: controller.selectedBenchmark,
-                    brinsonAttribution: _brinsonAttribution,
-                    optionsAttribution: _optionsAttribution,
-                    sharePositionOrigin: box == null
-                        ? null
-                        : box.localToGlobal(Offset.zero) & box.size,
-                  );
+            Builder(builder: (menuContext) {
+              final canImportCsv =
+                  FeatureAccessService.instance.isFeatureEnabled(
+                FeatureBundle.extendedBrokerages,
+                userRole: currentUserRole,
+              );
+              return PopupMenuButton<String>(
+                icon: const Icon(Icons.more_vert),
+                tooltip: 'More actions',
+                onSelected: (value) {
+                  switch (value) {
+                    case 'import_csv':
+                      CsvImportService.importFidelityCsv(menuContext);
+                    case 'export_csv':
+                      final box = menuContext.findRenderObject() as RenderBox?;
+                      AnalyticsCsvExport.share(
+                        menuContext,
+                        metrics,
+                        benchmarkSymbol: controller.selectedBenchmark,
+                        brinsonAttribution: _brinsonAttribution,
+                        optionsAttribution: _optionsAttribution,
+                        sharePositionOrigin: box == null
+                            ? null
+                            : box.localToGlobal(Offset.zero) & box.size,
+                      );
+                    case 'quick_guide':
+                      MetricPresentation.showQuickGuide(menuContext);
+                    case 'definitions':
+                      MetricPresentation.showAllDefinitions(menuContext);
+                    case 'benchmarks':
+                      MetricPresentation.showBenchmarkGuide(
+                        menuContext,
+                        selectedBenchmark: controller.selectedBenchmark,
+                      );
+                  }
                 },
+                itemBuilder: (context) => [
+                  if (canImportCsv)
+                    const PopupMenuItem(
+                      value: 'import_csv',
+                      child: ListTile(
+                        leading: Icon(Icons.upload_file),
+                        title: Text('Import from Fidelity CSV'),
+                        contentPadding: EdgeInsets.zero,
+                      ),
+                    ),
+                  const PopupMenuItem(
+                    value: 'export_csv',
+                    child: ListTile(
+                      leading: Icon(Icons.download),
+                      title: Text('Export to CSV'),
+                      contentPadding: EdgeInsets.zero,
+                    ),
+                  ),
+                  const PopupMenuDivider(),
+                  const PopupMenuItem(
+                    value: 'quick_guide',
+                    child: ListTile(
+                      leading: Icon(Icons.book_outlined),
+                      title: Text('Quick Guide'),
+                      contentPadding: EdgeInsets.zero,
+                    ),
+                  ),
+                  const PopupMenuItem(
+                    value: 'definitions',
+                    child: ListTile(
+                      leading: Icon(Icons.description_outlined),
+                      title: Text('All Definitions'),
+                      contentPadding: EdgeInsets.zero,
+                    ),
+                  ),
+                  const PopupMenuItem(
+                    value: 'benchmarks',
+                    child: ListTile(
+                      leading: Icon(Icons.compare_arrows),
+                      title: Text('Benchmark Guide'),
+                      contentPadding: EdgeInsets.zero,
+                    ),
+                  ),
+                ],
               );
             }),
-            PopupMenuButton<String>(
-              icon: const Icon(Icons.help_outline),
-              tooltip: 'Help & Documentation',
-              onSelected: (value) {
-                switch (value) {
-                  case 'quick_guide':
-                    MetricPresentation.showQuickGuide(context);
-                  case 'definitions':
-                    MetricPresentation.showAllDefinitions(context);
-                  case 'benchmarks':
-                    MetricPresentation.showBenchmarkGuide(context,
-                        selectedBenchmark: controller.selectedBenchmark);
-                }
-              },
-              itemBuilder: (context) => const [
-                PopupMenuItem(
-                  value: 'quick_guide',
-                  child: ListTile(
-                    leading: Icon(Icons.book_outlined),
-                    title: Text('Quick Guide'),
-                    contentPadding: EdgeInsets.zero,
-                  ),
-                ),
-                PopupMenuItem(
-                  value: 'definitions',
-                  child: ListTile(
-                    leading: Icon(Icons.description_outlined),
-                    title: Text('All Definitions'),
-                    contentPadding: EdgeInsets.zero,
-                  ),
-                ),
-                PopupMenuItem(
-                  value: 'benchmarks',
-                  child: ListTile(
-                    leading: Icon(Icons.compare_arrows),
-                    title: Text('Benchmark Guide'),
-                    contentPadding: EdgeInsets.zero,
-                  ),
-                ),
-              ],
-            ),
           ],
           cards: [
             _chartCard(context),
@@ -177,29 +190,83 @@ class _PerformanceSectionPageState extends State<PerformanceSectionPage> {
               MonthlyReturnsCard(data: metrics),
               DailyStatsCard(data: metrics),
             ],
-          ],
-          slivers: [
             if (!isPaper)
               Consumer2<DividendStore, InterestStore>(
                 builder: (context, dividendStore, interestStore, child) {
-                  return IncomeTransactionsWidget(
-                    ctx.brokerageUser,
-                    ctx.service,
-                    dividendStore,
-                    Provider.of<InstrumentPositionStore>(context,
-                        listen: false),
-                    Provider.of<InstrumentOrderStore>(context, listen: false),
-                    Provider.of<ChartSelectionStore>(context, listen: false),
-                    interestStore: interestStore,
-                    showChips: true,
-                    showList: true,
-                    showFooter: true,
-                    analytics: ctx.analytics,
-                    observer: ctx.observer,
+                  final divCount = dividendStore.items.length;
+                  final intCount = interestStore.items.length;
+                  return AnalyticsStyleCard(
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (routeContext) => Scaffold(
+                          appBar: AppBar(
+                            title: const Text('Income Payouts'),
+                          ),
+                          body: CustomScrollView(
+                            slivers: [
+                              IncomeTransactionsWidget(
+                                ctx.brokerageUser,
+                                ctx.service,
+                                dividendStore,
+                                Provider.of<InstrumentPositionStore>(
+                                  routeContext,
+                                  listen: false,
+                                ),
+                                Provider.of<InstrumentOrderStore>(
+                                  routeContext,
+                                  listen: false,
+                                ),
+                                Provider.of<ChartSelectionStore>(
+                                  routeContext,
+                                  listen: false,
+                                ),
+                                interestStore: interestStore,
+                                showChips: true,
+                                showList: true,
+                                showFooter: true,
+                                showHeader: false,
+                                analytics: ctx.analytics,
+                                observer: ctx.observer,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.payments_outlined,
+                          color: Theme.of(context).colorScheme.primary,
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Income Summary',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context).textTheme.titleLarge,
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                '$divCount dividend · $intCount interest payout${(divCount + intCount) == 1 ? '' : 's'}',
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                            ],
+                          ),
+                        ),
+                        const Icon(Icons.chevron_right),
+                      ],
+                    ),
                   );
                 },
               ),
           ],
+          slivers: const [],
         );
       },
     );

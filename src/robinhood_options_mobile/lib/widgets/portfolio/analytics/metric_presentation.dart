@@ -67,6 +67,8 @@ class MetricPresentation {
         'Converts target weight drift into dry-run Sell-first limit orders with cash reserve and fee protection, on-device HIFO tax-lot hints, per-order checkboxes, and staggered sequential execution that aborts on any rejection.',
     'Smart Order Router':
         'Compares connected brokerages on estimated margin interest, short borrow fees, sweep cash yield, and buying power to recommend the lowest-cost venue. Authoritative liveAccountPin always overrides cost optimization.',
+    'Futures Roll Assistant':
+        'Analyzes front-to-back futures contract curves for contango (roll drag) vs. backwardation (positive long roll yield), tracks First Notice and expiration countdowns, and surfaces guided calendar roll instructions.',
     'Kelly Criterion':
         'Optimal position size for max long-term growth. Risk management tool.\n\n✓ >0: Mathematical edge\nUse 1/4 to 1/2 Kelly in practice\n⚠ Full Kelly = risky',
     'Ulcer Index':
@@ -718,6 +720,7 @@ class MetricPresentation {
       'Gamma Scalp Ledger',
       'Batch Rebalance Pad',
       'Smart Order Router',
+      'Futures Roll Assistant',
     ];
 
     showDialog(

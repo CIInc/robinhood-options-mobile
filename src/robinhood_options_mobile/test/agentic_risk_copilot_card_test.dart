@@ -60,7 +60,7 @@ void main() {
         findsOneWidget,
       );
       expect(
-        find.bySemanticsLabel('Earnings Hazard: 0 Held'),
+        find.bySemanticsLabel('Earnings: 0 Held'),
         findsOneWidget,
       );
       expect(

@@ -54,6 +54,7 @@ For detailed file-by-file references, also consult [`.github/copilot-instruction
 
 5. **Backend Security & Algorithmic Efficiency**
    - Every callable Cloud Function (`onCall`) and HTTP cron endpoint in `functions/src/` must verify `request.auth` (and `request.auth.token.role === 'admin'` for admin/diagnostic endpoints) and validate all client inputs (identifiers, symbols, positive finite numbers, date strings) before reading or writing Firestore.
+   - New 2nd Gen `onCall` functions intended for authenticated mobile/web clients should explicitly set `invoker: "public"` in `onCall({ invoker: "public" }, ...)` so Cloud Run does not block requests with `401` before reaching the handler's `if (!request.auth)` check (for existing functions, grant `allUsers` `roles/run.invoker` on the backing Cloud Run service).
    - Technical indicator evaluations in `functions/src/technical-indicators.ts` and backtest loops in `functions/src/backtesting.ts` must preserve $O(1)$ auxiliary space using index-bounded loops (`endIndex`) and scalar state rather than allocating intermediate `.slice()` arrays or transient `Date` objects per bar.
 
 6. **Accessibility & UI Polish**

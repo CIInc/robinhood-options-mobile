@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_analytics/firebase_analytics.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -17,10 +18,51 @@ import 'package:robinhood_options_mobile/widgets/analytics_style_card.dart';
 import 'package:robinhood_options_mobile/widgets/options_flow_widget.dart';
 import 'package:robinhood_options_mobile/widgets/portfolio_gex_dashboard_widget.dart';
 
+/// Compact chip placed right below the bar chart so users on long position
+/// lists can jump straight down to the rich **GEX & Options Flow** cards.
+class PositionAnalyticsJumpChip extends StatelessWidget {
+  final VoidCallback onTap;
+
+  const PositionAnalyticsJumpChip({super.key, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    UserRole? currentUserRole;
+    try {
+      currentUserRole = app_main.userRole;
+    } catch (_) {}
+
+    final fs = FeatureAccessService.instance;
+    final showAny = fs.isFeatureEnabled(
+          FeatureBundle.advancedResearch,
+          userRole: currentUserRole,
+        ) ||
+        fs.isFeatureEnabled(
+          FeatureBundle.advancedTrading,
+          userRole: currentUserRole,
+        );
+    if (!showAny) return const SizedBox.shrink();
+
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+        child: ActionChip(
+          avatar: const Icon(Icons.radar_outlined, size: 16),
+          label: const Text('GEX & Flow ↓'),
+          visualDensity: VisualDensity.compact,
+          onPressed: onTap,
+        ),
+      ),
+    );
+  }
+}
+
 /// Rich summary cards placed at the end of **Options** and **Stocks & ETFs**
 /// position lists giving scoped access to **GEX** and **Options Flow** using
-/// already-loaded holdings and cached flow data (zero extra fetches on open).
-class PositionAnalyticsQuickLinks extends StatelessWidget {
+/// already-loaded holdings, cached Firestore GEX docs, and cached flow data
+/// (zero Cloud Function calls on list open).
+class PositionAnalyticsQuickLinks extends StatefulWidget {
   final BrokerageUser brokerageUser;
   final IBrokerageService service;
   final FirebaseAnalytics analytics;
@@ -48,6 +90,69 @@ class PositionAnalyticsQuickLinks extends StatelessWidget {
   });
 
   @override
+  State<PositionAnalyticsQuickLinks> createState() =>
+      _PositionAnalyticsQuickLinksState();
+}
+
+class _PositionAnalyticsQuickLinksState
+    extends State<PositionAnalyticsQuickLinks> {
+  int _cachedGexCount = 0;
+  double _cachedNetGex = 0.0;
+  bool _loadedGexPreview = false;
+
+  List<String> get _uniqueSymbols => widget.symbols
+      .map((s) => s.trim().toUpperCase())
+      .where((s) => s.isNotEmpty)
+      .toSet()
+      .toList();
+
+  @override
+  void initState() {
+    super.initState();
+    _loadGexCachePreview();
+  }
+
+  @override
+  void didUpdateWidget(covariant PositionAnalyticsQuickLinks oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.symbols.join(',') != widget.symbols.join(',')) {
+      _loadGexCachePreview();
+    }
+  }
+
+  Future<void> _loadGexCachePreview() async {
+    final syms = _uniqueSymbols;
+    if (syms.isEmpty || Firebase.apps.isEmpty) return;
+
+    final batch = syms.take(10).toList();
+    try {
+      final snap = await FirebaseFirestore.instance
+          .collection('gamma_exposure')
+          .where(FieldPath.documentId, whereIn: batch)
+          .get();
+      var count = 0;
+      var netSum = 0.0;
+      for (final doc in snap.docs) {
+        final data = doc.data();
+        final net = (data['totalNetGEX'] as num?)?.toDouble();
+        if (net != null && net.isFinite) {
+          count++;
+          netSum += net;
+        }
+      }
+      if (mounted) {
+        setState(() {
+          _cachedGexCount = count;
+          _cachedNetGex = netSum;
+          _loadedGexPreview = true;
+        });
+      }
+    } catch (_) {
+      // Cache preview is strictly optional; ignore offline/permission issues.
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     UserRole? currentUserRole;
     try {
@@ -68,13 +173,10 @@ class PositionAnalyticsQuickLinks extends StatelessWidget {
       return const SizedBox.shrink();
     }
 
-    final uniqueSymbols = symbols
-        .map((s) => s.trim().toUpperCase())
-        .where((s) => s.isNotEmpty)
-        .toSet()
-        .toList();
-
-    final gexTitle = scopeLabel != null ? '$scopeLabel GEX' : 'Portfolio GEX';
+    final uniqueSymbols = _uniqueSymbols;
+    final gexTitle = widget.scopeLabel != null
+        ? '${widget.scopeLabel} GEX'
+        : 'Portfolio GEX';
     final sampleSymbols = uniqueSymbols.take(4).toList();
     final extraCount = uniqueSymbols.length - sampleSymbols.length;
 
@@ -98,6 +200,12 @@ class PositionAnalyticsQuickLinks extends StatelessWidget {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
 
+    final gexSubtitle = uniqueSymbols.isEmpty
+        ? 'Dealer gamma flip & key walls'
+        : (_loadedGexPreview && _cachedGexCount > 0
+            ? '$_cachedGexCount/${uniqueSymbols.length} cached · Net ${showBalances ? '${_cachedNetGex >= 0 ? '+' : ''}${compact.format(_cachedNetGex)}' : r'$••••'}'
+            : '${uniqueSymbols.length} symbol${uniqueSymbols.length == 1 ? '' : 's'} · Gamma flip & walls');
+
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
       child: Column(
@@ -109,13 +217,13 @@ class PositionAnalyticsQuickLinks extends StatelessWidget {
                   context,
                   MaterialPageRoute(
                     builder: (_) => PortfolioGexDashboardWidget(
-                      user: user,
-                      userDocRef: userDocRef,
-                      brokerageUser: brokerageUser,
-                      service: service,
-                      analytics: analytics,
-                      observer: observer,
-                      generativeService: generativeService,
+                      user: widget.user,
+                      userDocRef: widget.userDocRef,
+                      brokerageUser: widget.brokerageUser,
+                      service: widget.service,
+                      analytics: widget.analytics,
+                      observer: widget.observer,
+                      generativeService: widget.generativeService,
                       symbols: uniqueSymbols.isNotEmpty ? uniqueSymbols : null,
                       title: gexTitle,
                     ),
@@ -141,9 +249,7 @@ class PositionAnalyticsQuickLinks extends StatelessWidget {
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              uniqueSymbols.isEmpty
-                                  ? 'Dealer gamma flip & key walls'
-                                  : '${uniqueSymbols.length} symbol${uniqueSymbols.length == 1 ? '' : 's'} · Gamma flip & walls',
+                              gexSubtitle,
                               style: theme.textTheme.bodySmall,
                             ),
                           ],
@@ -157,7 +263,33 @@ class PositionAnalyticsQuickLinks extends StatelessWidget {
                     Wrap(
                       spacing: 6,
                       runSpacing: 6,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
+                        if (_loadedGexPreview &&
+                            _cachedGexCount > 0 &&
+                            _cachedNetGex != 0)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: (_cachedNetGex >= 0
+                                      ? Colors.green
+                                      : Colors.red)
+                                  .withValues(alpha: 0.14),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(
+                              _cachedNetGex >= 0 ? 'DAMPENING' : 'AMPLIFYING',
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: _cachedNetGex >= 0
+                                    ? Colors.green
+                                    : Colors.red,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
                         for (final sym in sampleSymbols)
                           Container(
                             padding: const EdgeInsets.symmetric(
@@ -211,13 +343,13 @@ class PositionAnalyticsQuickLinks extends StatelessWidget {
                     builder: (_) => OptionsFlowWidget(
                       initialSymbols:
                           uniqueSymbols.isNotEmpty ? uniqueSymbols : null,
-                      brokerageUser: brokerageUser,
-                      service: service,
-                      analytics: analytics,
-                      observer: observer,
-                      generativeService: generativeService,
-                      user: user,
-                      userDocRef: userDocRef,
+                      brokerageUser: widget.brokerageUser,
+                      service: widget.service,
+                      analytics: widget.analytics,
+                      observer: widget.observer,
+                      generativeService: widget.generativeService,
+                      user: widget.user,
+                      userDocRef: widget.userDocRef,
                     ),
                   ),
                 );

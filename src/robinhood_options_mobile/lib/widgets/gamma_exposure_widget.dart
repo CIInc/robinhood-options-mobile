@@ -1,8 +1,12 @@
 import 'dart:math';
 import 'package:material_ui/material_ui.dart';
+import '../enums.dart';
+import '../model/brokerage_user.dart';
 import '../model/gamma_exposure_model.dart';
 import '../services/gamma_exposure_repository.dart';
 import '../services/generative_service.dart';
+import '../services/ibrokerage_service.dart';
+import '../services/local_gex_service.dart';
 import '../services/yahoo_service.dart';
 import 'indicator_documentation_widget.dart';
 import 'zero_dte_gex_radar_widget.dart';
@@ -17,6 +21,8 @@ class GammaExposureWidget extends StatefulWidget {
   final double? spotPrice;
   final GenerativeService? generativeService;
   final ValueChanged<GammaExposureData>? onDataLoaded;
+  final IBrokerageService? service;
+  final BrokerageUser? brokerageUser;
 
   const GammaExposureWidget({
     super.key,
@@ -24,6 +30,8 @@ class GammaExposureWidget extends StatefulWidget {
     this.spotPrice,
     this.generativeService,
     this.onDataLoaded,
+    this.service,
+    this.brokerageUser,
   });
 
   @override
@@ -40,6 +48,7 @@ class _GammaExposureWidgetState extends State<GammaExposureWidget> {
   String? _aiCommentary;
   bool _isClientFallback = false;
   GexStrikeLevel? _selectedStrike;
+  final GlobalKey _strikeSectionKey = GlobalKey();
 
   @override
   void initState() {
@@ -424,22 +433,24 @@ class _GammaExposureWidgetState extends State<GammaExposureWidget> {
     }
   }
 
-  Future<void> _fetchGEX() async {
-    final memCached = GammaExposureRepository.getCachedMemory(
-      widget.symbol,
-      expirationFilter: _selectedFilter,
-    );
-    if (memCached != null) {
-      if (mounted) {
-        setState(() {
-          _data = memCached;
-          _error = null;
-          _isClientFallback = false;
-          _loading = false;
-        });
-        widget.onDataLoaded?.call(memCached);
+  Future<void> _fetchGEX({bool forceRefresh = false}) async {
+    if (!forceRefresh) {
+      final memCached = GammaExposureRepository.getCachedMemory(
+        widget.symbol,
+        expirationFilter: _selectedFilter,
+      );
+      if (memCached != null) {
+        if (mounted) {
+          setState(() {
+            _data = memCached;
+            _error = null;
+            _isClientFallback = false;
+            _loading = false;
+          });
+          widget.onDataLoaded?.call(memCached);
+        }
+        return;
       }
-      return;
     }
 
     setState(() {
@@ -451,17 +462,46 @@ class _GammaExposureWidgetState extends State<GammaExposureWidget> {
       _selectedStrike = null;
     });
 
-    final fsCached = await GammaExposureRepository.readFirestoreSnapshot(
-      widget.symbol,
-      expirationFilter: _selectedFilter,
-    );
-    if (fsCached != null && mounted) {
-      setState(() {
-        _data = fsCached;
-        _loading = false;
-      });
-      widget.onDataLoaded?.call(fsCached);
-      if (!fsCached.isStaleAt(DateTime.now())) return;
+    if (!forceRefresh) {
+      final fsCached = await GammaExposureRepository.readFirestoreSnapshot(
+        widget.symbol,
+        expirationFilter: _selectedFilter,
+      );
+      if (fsCached != null && mounted) {
+        setState(() {
+          _data = fsCached;
+          _loading = false;
+        });
+        widget.onDataLoaded?.call(fsCached);
+        if (!fsCached.isStaleAt(DateTime.now())) return;
+      }
+    }
+
+    if (forceRefresh &&
+        widget.service != null &&
+        widget.brokerageUser != null &&
+        widget.brokerageUser!.source != BrokerageSource.demo &&
+        widget.brokerageUser!.source != BrokerageSource.paper) {
+      try {
+        final local = await LocalGexService.fetchFromBrokerage(
+          service: widget.service!,
+          user: widget.brokerageUser!,
+          symbol: widget.symbol,
+        );
+        if (local != null && mounted) {
+          LocalGexService.contributeToCache(local);
+          setState(() {
+            _data = local;
+            _error = null;
+            _isClientFallback = false;
+            _loading = false;
+          });
+          widget.onDataLoaded?.call(local);
+          return;
+        }
+      } catch (e) {
+        debugPrint('LocalGexService refresh failed for ${widget.symbol}: $e');
+      }
     }
 
     try {
@@ -757,51 +797,80 @@ class _GammaExposureWidgetState extends State<GammaExposureWidget> {
               final matchingStrike = gex.gexByStrike
                   .where((strike) => (strike.strike - level.value).abs() < 0.01)
                   .firstOrNull;
+              final isSelected = matchingStrike != null &&
+                  _selectedStrike != null &&
+                  (_selectedStrike!.strike - matchingStrike.strike).abs() <
+                      0.01;
 
-              return InkWell(
-                borderRadius: BorderRadius.circular(6),
-                onTap: matchingStrike == null
-                    ? null
-                    : () => setState(() => _selectedStrike = matchingStrike),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: Row(
-                    children: [
-                      Icon(level.icon, size: 16, color: level.color),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              level.label,
-                              style: theme.textTheme.bodyMedium?.copyWith(
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            Text(
-                              '${level.role} · ${distancePct.abs().toStringAsFixed(1)}% ${isAbove ? 'above' : 'below'} spot',
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                color: theme.colorScheme.outline,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      Text(
-                        '\$${level.value.toStringAsFixed(2)}',
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          color: level.color,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      if (matchingStrike != null) ...[
+              return Material(
+                color: isSelected
+                    ? level.color.withValues(alpha: 0.12)
+                    : Colors.transparent,
+                borderRadius: BorderRadius.circular(8),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(8),
+                  onTap: matchingStrike == null
+                      ? null
+                      : () {
+                          setState(() => _selectedStrike = matchingStrike);
+                          WidgetsBinding.instance.addPostFrameCallback((_) {
+                            final ctx = _strikeSectionKey.currentContext;
+                            if (ctx != null) {
+                              Scrollable.ensureVisible(
+                                ctx,
+                                duration: const Duration(milliseconds: 350),
+                                curve: Curves.easeOutCubic,
+                                alignment: 0.15,
+                              );
+                            }
+                          });
+                        },
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 8,
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(level.icon, size: 16, color: level.color),
                         const SizedBox(width: 8),
-                        Icon(Icons.chevron_right,
-                            size: 16, color: theme.colorScheme.outline),
-                      ] else
-                        const SizedBox(width: 24),
-                    ],
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                level.label,
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              Text(
+                                '${level.role} · ${distancePct.abs().toStringAsFixed(1)}% ${isAbove ? 'above' : 'below'} spot',
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: theme.colorScheme.outline,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Text(
+                          '\$${level.value.toStringAsFixed(2)}',
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            color: level.color,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        if (matchingStrike != null) ...[
+                          const SizedBox(width: 8),
+                          Icon(Icons.arrow_downward_rounded,
+                              size: 16,
+                              color: isSelected
+                                  ? level.color
+                                  : theme.colorScheme.outline),
+                        ] else
+                          const SizedBox(width: 24),
+                      ],
+                    ),
                   ),
                 ),
               );
@@ -830,6 +899,7 @@ class _GammaExposureWidgetState extends State<GammaExposureWidget> {
         : 8.0;
 
     return Stack(
+      key: _strikeSectionKey,
       clipBehavior: Clip.none,
       children: [
         _showChart
@@ -1631,7 +1701,7 @@ class _GammaExposureWidgetState extends State<GammaExposureWidget> {
                 ),
               ),
             IconButton(
-              onPressed: _fetchGEX,
+              onPressed: () => _fetchGEX(forceRefresh: true),
               icon: const Icon(Icons.refresh, size: 19),
               tooltip: 'Refresh GEX',
               visualDensity: VisualDensity.compact,
@@ -2580,6 +2650,8 @@ class GammaExposurePage extends StatefulWidget {
   final double? spotPrice;
   final GenerativeService? generativeService;
   final bool initialShowZeroDteRadar;
+  final IBrokerageService? service;
+  final BrokerageUser? brokerageUser;
 
   const GammaExposurePage({
     super.key,
@@ -2587,6 +2659,8 @@ class GammaExposurePage extends StatefulWidget {
     this.spotPrice,
     this.generativeService,
     this.initialShowZeroDteRadar = false,
+    this.service,
+    this.brokerageUser,
   });
 
   @override
@@ -2688,6 +2762,8 @@ class _GammaExposurePageState extends State<GammaExposurePage> {
                   spotPrice: widget.spotPrice,
                   generativeService: widget.generativeService,
                   onDataLoaded: _onGexDataLoaded,
+                  service: widget.service,
+                  brokerageUser: widget.brokerageUser,
                 ),
               ),
             if (_visitedSegments.contains(1))
