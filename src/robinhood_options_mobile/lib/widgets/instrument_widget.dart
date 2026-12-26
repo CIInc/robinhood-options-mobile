@@ -75,6 +75,7 @@ import 'package:robinhood_options_mobile/widgets/insider_activity_widget.dart';
 import 'package:robinhood_options_mobile/widgets/hedge_fund_activity_widget.dart';
 import 'package:robinhood_options_mobile/widgets/sec_disclosures_widget.dart';
 import 'package:robinhood_options_mobile/widgets/congress_trading_widget.dart';
+import 'package:robinhood_options_mobile/widgets/shared/research_section_slivers.dart';
 import 'package:robinhood_options_mobile/widgets/trade_signal_notification_settings_widget.dart';
 import 'package:robinhood_options_mobile/widgets/strategy_builder_widget.dart';
 import 'package:robinhood_options_mobile/widgets/trade_instrument_widget.dart';
@@ -439,6 +440,8 @@ class _InstrumentWidgetState extends State<InstrumentWidget> {
   final ScrollController _categoryChipsScrollController = ScrollController();
 
   late String _selectedCategory;
+  ResearchSubTab _selectedResearchTab = ResearchSubTab.aiSummary;
+  final Set<String> _expandedResearchKeys = <String>{};
 
   List<InstrumentCategory> _buildCategories(
     BuildContext context,
@@ -4080,76 +4083,112 @@ class _InstrumentWidgetState extends State<InstrumentWidget> {
   }
 
   List<Widget> _buildResearchSlivers(Instrument instrument) {
+    final isStock = instrument.type == 'stock' || instrument.type.isEmpty;
+    final activeTab = isStock ? _selectedResearchTab : ResearchSubTab.aiSummary;
+    final devilsKey = '${instrument.symbol}_devils_advocate';
+
+    final aiBuilders = <WidgetBuilder>[
+      (_) => UnifiedConvictionWidget(
+            symbol: instrument.symbol,
+            generativeService: widget.generativeService,
+            currentPrice: instrument.quoteObj?.lastTradePrice,
+          ),
+      (_) => PriceTargetsWidget(
+            symbol: instrument.symbol,
+            generativeService: widget.generativeService,
+          ),
+      (_) => DeferredResearchCard(
+            title: "Devil's Advocate",
+            subtitle: 'Load AI bear case, key risks & counter-arguments',
+            icon: Icons.balance_outlined,
+            isExpanded: _expandedResearchKeys.contains(devilsKey),
+            onToggle: () {
+              setState(() {
+                _expandedResearchKeys.add(devilsKey);
+              });
+            },
+            childBuilder: (_) => DevilsAdvocateWidget(
+              symbol: instrument.symbol,
+              generativeService: widget.generativeService,
+              currentPrice: instrument.quoteObj?.lastTradePrice,
+            ),
+          ),
+    ];
+
+    final smartMoneyBuilders = isStock
+        ? <WidgetBuilder>[
+            (_) => ShortInterestWidget(
+                  brokerageUser: widget.brokerageUser,
+                  service: widget.service,
+                  instrument: instrument,
+                ),
+            (_) => RetailOrderFlowWidget(
+                  brokerageUser: widget.brokerageUser,
+                  service: widget.service,
+                  instrument: instrument,
+                ),
+            (_) => InsiderActivityWidget(
+                  brokerageUser: widget.brokerageUser,
+                  service: widget.service,
+                  instrument: instrument,
+                  symbol: instrument.symbol,
+                ),
+            (_) => CongressTradingWidget(
+                  symbol: instrument.symbol,
+                  instrument: instrument,
+                  brokerageUser: widget.brokerageUser,
+                ),
+            (_) => HedgeFundActivityWidget(
+                  brokerageUser: widget.brokerageUser,
+                  service: widget.service,
+                  instrument: instrument,
+                  symbol: instrument.symbol,
+                ),
+          ]
+        : const <WidgetBuilder>[];
+
+    final filingBuilders = isStock
+        ? <WidgetBuilder>[
+            (_) => SecDisclosuresWidget(symbol: instrument.symbol),
+          ]
+        : const <WidgetBuilder>[];
+
+    final showAi = activeTab == ResearchSubTab.aiSummary ||
+        activeTab == ResearchSubTab.all;
+    final showSmartMoney = activeTab == ResearchSubTab.smartMoney ||
+        activeTab == ResearchSubTab.all;
+    final showFilings =
+        activeTab == ResearchSubTab.filings || activeTab == ResearchSubTab.all;
+
+    final lazyBuilders = <WidgetBuilder>[
+      if (showAi) ...aiBuilders,
+      if (showSmartMoney) ...smartMoneyBuilders,
+      if (showFilings) ...filingBuilders,
+    ];
+
     return [
-      SliverToBoxAdapter(
-        child: UnifiedConvictionWidget(
-          symbol: instrument.symbol,
-          generativeService: widget.generativeService,
-          currentPrice: instrument.quoteObj?.lastTradePrice,
+      if (isStock)
+        SliverToBoxAdapter(
+          child: ResearchSubTabChips(
+            selected: activeTab,
+            showStockOnlyTabs: isStock,
+            onSelected: (tab) {
+              if (_selectedResearchTab == tab) return;
+              setState(() {
+                _selectedResearchTab = tab;
+              });
+            },
+          ),
         ),
-      ),
-      SliverToBoxAdapter(
-        child: PriceTargetsWidget(
-          symbol: instrument.symbol,
-          generativeService: widget.generativeService,
-        ),
-      ),
-      SliverToBoxAdapter(
-        child: DevilsAdvocateWidget(
-          symbol: instrument.symbol,
-          generativeService: widget.generativeService,
-          currentPrice: instrument.quoteObj?.lastTradePrice,
-        ),
-      ),
-      if (instrument.ratingsObj != null &&
+      if (showAi &&
+          instrument.ratingsObj != null &&
           instrument.ratingsObj["summary"] != null) ...[
         _buildRatingsWidget(instrument),
       ],
-      if (instrument.ratingsOverviewObj != null) ...[
+      if (showAi && instrument.ratingsOverviewObj != null) ...[
         _buildRatingsOverviewWidget(instrument),
       ],
-      if (instrument.type == 'stock' || instrument.type.isEmpty) ...[
-        SliverToBoxAdapter(
-          child: ShortInterestWidget(
-            brokerageUser: widget.brokerageUser,
-            service: widget.service,
-            instrument: instrument,
-          ),
-        ),
-        SliverToBoxAdapter(
-          child: RetailOrderFlowWidget(
-            brokerageUser: widget.brokerageUser,
-            service: widget.service,
-            instrument: instrument,
-          ),
-        ),
-        SliverToBoxAdapter(
-          child: InsiderActivityWidget(
-            brokerageUser: widget.brokerageUser,
-            service: widget.service,
-            instrument: instrument,
-            symbol: instrument.symbol,
-          ),
-        ),
-        SliverToBoxAdapter(
-          child: SecDisclosuresWidget(symbol: instrument.symbol),
-        ),
-        SliverToBoxAdapter(
-          child: CongressTradingWidget(
-            symbol: instrument.symbol,
-            instrument: instrument,
-            brokerageUser: widget.brokerageUser,
-          ),
-        ),
-        SliverToBoxAdapter(
-          child: HedgeFundActivityWidget(
-            brokerageUser: widget.brokerageUser,
-            service: widget.service,
-            instrument: instrument,
-            symbol: instrument.symbol,
-          ),
-        ),
-      ],
+      if (lazyBuilders.isNotEmpty) buildLazyResearchSliverList(lazyBuilders),
     ];
   }
 

@@ -394,16 +394,22 @@ class _DevilsAdvocateWidgetState extends State<DevilsAdvocateWidget> {
             ],
           ),
           const SizedBox(height: 4),
-          Wrap(
-            spacing: 8,
-            runSpacing: 4,
+          Row(
             children: [
-              _buildDirectionChip(
-                  'Bullish', Icons.trending_up, Colors.green, theme),
-              _buildDirectionChip(
-                  'Bearish', Icons.trending_down, Colors.red, theme),
-              _buildDirectionChip(
-                  'Neutral', Icons.swap_horiz, Colors.blue, theme),
+              Expanded(
+                child: _buildDirectionChip(
+                    'Bullish', Icons.trending_up, Colors.green, theme),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: _buildDirectionChip(
+                    'Bearish', Icons.trending_down, Colors.red, theme),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: _buildDirectionChip(
+                    'Neutral', Icons.swap_horiz, Colors.blue, theme),
+              ),
             ],
           ),
         ],
@@ -420,10 +426,13 @@ class _DevilsAdvocateWidgetState extends State<DevilsAdvocateWidget> {
     final isSelected = _direction.toLowerCase() == label.toLowerCase();
     return FilterChip(
       selected: isSelected,
+      showCheckmark: false,
       visualDensity: VisualDensity.compact,
       materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      labelPadding: const EdgeInsets.symmetric(horizontal: 2),
       label: Row(
-        mainAxisSize: MainAxisSize.min,
+        mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Icon(
             icon,
@@ -431,7 +440,14 @@ class _DevilsAdvocateWidgetState extends State<DevilsAdvocateWidget> {
             color: isSelected ? theme.colorScheme.onSecondaryContainer : color,
           ),
           const SizedBox(width: 4),
-          Text(label),
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 12),
+            ),
+          ),
         ],
       ),
       onSelected: (selected) {
@@ -888,14 +904,16 @@ class _DevilsAdvocateWidgetState extends State<DevilsAdvocateWidget> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    Expanded(
-                      child: Text(
-                        scenario.scenario,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          fontWeight: FontWeight.bold,
-                        ),
+                    Text(
+                      scenario.scenario,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        fontWeight: FontWeight.bold,
                       ),
                     ),
                     Container(
@@ -909,6 +927,7 @@ class _DevilsAdvocateWidgetState extends State<DevilsAdvocateWidget> {
                       ),
                       child: Text(
                         scenario.projectedImpact,
+                        softWrap: true,
                         style: TextStyle(
                           fontWeight: FontWeight.bold,
                           fontSize: 12,
