@@ -1,15 +1,23 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
 import 'package:provider/provider.dart';
 import 'dart:math' as math;
 import 'package:community_charts_flutter/community_charts_flutter.dart'
     as charts;
+import 'package:robinhood_options_mobile/enums.dart';
 import 'package:robinhood_options_mobile/model/agentic_trading_provider.dart';
 import 'package:robinhood_options_mobile/model/brokerage_user.dart';
 import 'package:robinhood_options_mobile/model/macro_assessment.dart';
 import 'package:robinhood_options_mobile/model/user.dart';
+import 'package:robinhood_options_mobile/services/demo_service.dart';
+import 'package:robinhood_options_mobile/services/firestore_service.dart';
+import 'package:robinhood_options_mobile/services/generative_service.dart';
+import 'package:robinhood_options_mobile/services/robinhood_service.dart';
+import 'package:robinhood_options_mobile/widgets/instrument_widget.dart';
 import 'package:robinhood_options_mobile/widgets/macro/expandable_markdown_analysis.dart';
+import 'package:robinhood_options_mobile/widgets/macro/indicator_detail_extras.dart';
 import 'package:robinhood_options_mobile/widgets/macro/macro_score_timeline.dart';
 import 'package:robinhood_options_mobile/widgets/macro/pillar_indicators_section.dart';
 import 'package:robinhood_options_mobile/widgets/macro/official_inflation_card.dart';
@@ -2014,11 +2022,24 @@ class _MacroAssessmentDashboardWidgetState
     final colorScheme = Theme.of(context).colorScheme;
 
     void showDetails() {
+      List<double> sparklineValues = const [];
+      try {
+        final history =
+            Provider.of<AgenticTradingProvider>(context, listen: false)
+                .macroHistory;
+        sparklineValues = extractIndicatorHistoryValues(history, symbol);
+      } on ProviderNotFoundException {
+        sparklineValues = const [];
+      }
+      final proxyTicker = tradableProxySymbol(symbol);
+      final activeUser = brokerageUser;
+
       showModalBottomSheet(
         context: context,
         isScrollControlled: true,
+        showDragHandle: false,
         backgroundColor: Colors.transparent,
-        builder: (context) => Container(
+        builder: (sheetContext) => Container(
           decoration: BoxDecoration(
             color: colorScheme.surface,
             borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
@@ -2152,6 +2173,59 @@ class _MacroAssessmentDashboardWidgetState
                     ),
                 ],
               ),
+              if (const ['VIX', '^MOVE', 'TNX', 'CURV', 'PCCR']
+                  .contains(symbol.toUpperCase())) ...[
+                const SizedBox(height: 20),
+                IndicatorThresholdBar(
+                  symbol: symbol,
+                  value: indicator.value,
+                ),
+              ],
+              if (sparklineValues.length >= 2) ...[
+                const SizedBox(height: 16),
+                IndicatorSparkline(
+                  values: sparklineValues,
+                  color: color,
+                  unit: unit,
+                ),
+              ],
+              if (proxyTicker != null && activeUser != null) ...[
+                const SizedBox(height: 16),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: () async {
+                      Navigator.of(sheetContext).pop();
+                      final instrument = await FirestoreService()
+                          .getInstrument(symbol: proxyTicker);
+                      if (instrument != null && context.mounted) {
+                        final svc = activeUser.source == BrokerageSource.demo
+                            ? DemoService()
+                            : RobinhoodService();
+                        final analytics = FirebaseAnalytics.instance;
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => InstrumentWidget(
+                              activeUser,
+                              svc,
+                              instrument,
+                              analytics: analytics,
+                              observer: FirebaseAnalyticsObserver(
+                                  analytics: analytics),
+                              generativeService: GenerativeService(),
+                              user: user,
+                              userDocRef: userDocRef,
+                            ),
+                          ),
+                        );
+                      }
+                    },
+                    icon: const Icon(Icons.candlestick_chart_rounded, size: 18),
+                    label: Text('View $proxyTicker Chart'),
+                  ),
+                ),
+              ],
               const SizedBox(height: 32),
             ],
           ),
