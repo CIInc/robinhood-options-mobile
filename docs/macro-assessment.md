@@ -82,7 +82,7 @@ The **AgenticTradingProvider** now maintains a history of previous macro assessm
 ## Official Government Inflation Ingestion (FRED)
 
 To complement market-implied **10-Year TIPS Breakeven Expectations** (`TIP`), the backend ingests official monthly US inflation releases from the St. Louis Fed **FRED API** (`functions/src/fred-inflation.ts`):
-*   **Series Tracked:** Headline CPI YoY & MoM (`CPIAUCSL`), Core CPI YoY & MoM (`CPILFESL`), Core PCE YoY & MoM (`PCEPILFE`), and Effective Fed Funds Rate (`FEDFUNDS`), plus derived **YoY Direction** (`Cooling ↓` / `Heating ↑` / `Steady →`), **Real Policy Rate** (`FEDFUNDS - Core PCE YoY`), and **Official CPI vs. 10Y TIPS Breakeven** spread.
+*   **Series Tracked:** Headline CPI YoY & MoM (`CPIAUCSL`), Core CPI YoY & MoM (`CPILFESL`), Core PCE YoY & MoM (`PCEPILFE`), Effective Fed Funds Rate (`FEDFUNDS`), and **10-Year TIPS Breakeven Inflation Rate (`T10YIE`)**, plus derived **YoY Direction** (`Cooling ↓` / `Heating ↑` / `Steady →`), **Real Policy Rate** (`FEDFUNDS - Core PCE YoY`), and **Official CPI vs. 10Y TIPS Breakeven** spread.
 *   **Authentication & Fallback:** Uses the `FRED_API_KEY` Cloud Functions secret against the official FRED JSON API (`api.stlouisfed.org/fred/series/observations`), with automatic fallback to FRED CSV or stale cached data if rate limits or network errors occur.
 *   **Release-Aware 30-Day Firestore Cache:** Parsed releases and release dates are cached in Firestore at `macroAssessment/officialInflation` with a 30-day TTL (`OFFICIAL_INFLATION_TTL_MS`), automatically invalidating early whenever a scheduled 8:30 AM ET `CPI` or `PCE` release occurs after `fetchedAt` (`hasInflationReleaseSince`).
 *   **Callables & UI:** Exposed directly via the authenticated `getOfficialInflation` callable and automatically embedded into `getMacroAssessment` (`MacroAssessment.officialInflation`), surfacing official CPI YoY, Core CPI YoY, Core PCE YoY, and the latest BLS/BEA release date in `MacroAssessmentDashboardWidget` and `MacroAssessmentWidget`.
@@ -95,7 +95,19 @@ To complement market-implied **10-Year TIPS Breakeven Expectations** (`TIP`), th
 
 To prevent stacked, collinear indicators (e.g., `RSI`, `Stochastic %K`, `Williams %R`, `CCI`, `ROC`) from inflating strategy confidence, RealizeAlpha groups all 19 technical indicators into 5 orthogonal clusters (**Trend**, **Momentum**, **Volatility**, **Volume**, **Structure**) and computes a $19 \times 19$ pairwise Pearson correlation matrix and Variance Inflation Factor ($\text{VIF}_i = (R^{-1})_{ii}$):
 *   **Backend (`functions/src/indicator-collinearity.ts`):** Evaluates historical bars using index-bounded `evaluateAllIndicators(..., endIndex)` passes, detects `|r| > 0.80` redundant pairs, exposes `computeVifWeightedSignalScore`, and serves authenticated `getIndicatorCollinearity` calls.
-*   **On-Device & UI (`IndicatorCollinearityService` & `FactorCollinearityHeatmapWidget`):** Provides an interactive $19 \times 19$ heatmap with cluster filters, tap-to-inspect factor diagnostics, **Most Orthogonal Factors** ranking, and live `|r| > 0.80` collinearity warnings in `EntryStrategiesWidget`, `BacktestingWidget`, and `MacroAssessmentDashboardWidget`.
+*   **On-Device & UI (`IndicatorCollinearityService` & `FactorCollinearityHeatmapWidget`):** Provides an interactive $19 \times 19$ heatmap with cluster filters, tap-to-inspect factor diagnostics, **Most Orthogonal Factors** ranking, and live `|r| > 0.80` collinearity warnings in `BacktestingWidget` (removed from `MacroAssessmentDashboardWidget` to keep single-symbol technical diagnostics separate from the macro pillar indicators).
 
 ![Multi-Indicator Signal Collinearity and Alpha Redundancy Heatmap](images/macro-assessment/factor-collinearity-heatmap.png)
 *   **Regime Transition Alerts:** Notifications when the macro score crosses key thresholds (e.g., crossing from Neutral to Risk Off).
+
+## Dashboard Layout & Visual States
+
+Recent refinements modularize the dashboard under `lib/widgets/macro/` (`MacroScoreTimeline`, `OfficialInflationCard`, `PillarIndicatorsSection`, `ExpandableMarkdownAnalysis`), align Score Trend ranges with Portfolio (`1W · 1M · 3M · YTD · 1Y`), add collapsible signal-filtered pillar groups, fix the `TIP` ETF display unit (`$`), surface a tappable **Official Inflation** jump chip, switch uncached **AI Analysis** generation to on-demand, and add a collapsible markdown preview.
+
+| Hero Summary (`Rising`, `5 Bull · 2 Neut · 13 Bear`) | Indicators Pulse, Inflation Chip & Score Trend |
+| :---: | :---: |
+| ![Hero Summary](images/macro-assessment/hero-summary-light.png) | ![Indicators Pulse and Official Inflation Chip](images/macro-assessment/indicators-pulse-inflation-chip.png) |
+
+| Collapsible Pillar Groups & Ticker Subtitles | Collapsible AI Analysis Preview |
+| :---: | :---: |
+| ![Collapsible Pillar Groups](images/macro-assessment/pillar-groups-collapsed.png) | ![Collapsible AI Analysis](images/macro-assessment/ai-analysis-collapsed.png) |
