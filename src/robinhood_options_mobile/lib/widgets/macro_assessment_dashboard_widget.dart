@@ -1035,7 +1035,9 @@ class _MacroAssessmentDashboardWidgetState
         curve: '+2 bps',
         description:
             'Tightening policy, elevated inflation & yield curve flattening.',
-        color: Colors.orange,
+        color: Theme.of(context).brightness == Brightness.light
+            ? Colors.orange.shade900
+            : Colors.amber,
         icon: Icons.speed,
       ),
       (
@@ -1632,53 +1634,25 @@ class _MacroAssessmentDashboardWidgetState
                       );
                     },
                   ),
-                  Builder(
-                    builder: (context) {
-                      final isStale = DateTime.now()
-                              .difference(assessment.timestamp)
-                              .inHours >=
-                          6;
-                      final textWidget = Text(
-                        _formatUpdatedAgo(assessment.timestamp),
-                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                              fontSize: 10,
-                              fontWeight:
-                                  isStale ? FontWeight.w600 : FontWeight.normal,
-                              color: isStale
-                                  ? colorScheme.onSurface
-                                      .withValues(alpha: 0.82)
-                                  : colorScheme.onSurfaceVariant,
-                            ),
-                      );
-                      if (!isStale) return textWidget;
-                      return Container(
-                        margin: const EdgeInsets.only(top: 4),
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 7, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: colorScheme.surface.withValues(alpha: 0.85),
-                          borderRadius: BorderRadius.circular(6),
-                          border: Border.all(
-                            color: colorScheme.outline.withValues(alpha: 0.25),
-                          ),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.schedule_rounded,
-                              size: 11,
-                              color: Theme.of(context).brightness ==
-                                      Brightness.dark
+                  Text(
+                    _formatUpdatedAgo(assessment.timestamp),
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          fontSize: 10,
+                          fontWeight: DateTime.now()
+                                      .difference(assessment.timestamp)
+                                      .inHours >=
+                                  6
+                              ? FontWeight.w600
+                              : FontWeight.normal,
+                          color: DateTime.now()
+                                      .difference(assessment.timestamp)
+                                      .inHours >=
+                                  6
+                              ? (Theme.of(context).brightness == Brightness.dark
                                   ? Colors.amber.shade300
-                                  : Colors.brown.shade700,
-                            ),
-                            const SizedBox(width: 4),
-                            textWidget,
-                          ],
+                                  : Colors.orange.shade800)
+                              : colorScheme.onSurfaceVariant,
                         ),
-                      );
-                    },
                   ),
                 ],
               ),
@@ -2728,19 +2702,28 @@ class _MacroAssessmentDashboardWidgetState
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                 decoration: BoxDecoration(
-                  color: Colors.orange.withValues(alpha: 0.1),
+                  color: Colors.orange.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(4),
                 ),
-                child: const Row(
+                child: Row(
                   children: [
-                    Icon(Icons.compare_arrows, size: 12, color: Colors.orange),
-                    SizedBox(width: 4),
+                    Icon(
+                      Icons.compare_arrows,
+                      size: 12,
+                      color: Theme.of(context).brightness == Brightness.light
+                          ? Colors.orange.shade900
+                          : Colors.amber.shade300,
+                    ),
+                    const SizedBox(width: 4),
                     Text(
                       "DIVERGENCE DETECTED",
                       style: TextStyle(
-                          color: Colors.orange,
-                          fontSize: 8,
-                          fontWeight: FontWeight.bold),
+                        color: Theme.of(context).brightness == Brightness.light
+                            ? Colors.orange.shade900
+                            : Colors.amber.shade300,
+                        fontSize: 8,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                   ],
                 ),
@@ -2793,14 +2776,22 @@ class _MacroAssessmentDashboardWidgetState
             ),
             child: Row(
               children: [
-                const Icon(Icons.warning_rounded,
-                    color: Colors.orange, size: 20),
+                Icon(
+                  Icons.warning_rounded,
+                  color: Theme.of(context).brightness == Brightness.light
+                      ? Colors.orange.shade900
+                      : Colors.amber.shade300,
+                  size: 20,
+                ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
                     "Mixed signals detected. Traditional correlations are decoupling, which often happens at major market turning points or during 'volatility expansion' regimes.",
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: Colors.orange,
+                          color:
+                              Theme.of(context).brightness == Brightness.light
+                                  ? Colors.orange.shade900
+                                  : Colors.amber.shade200,
                           fontWeight: FontWeight.w500,
                         ),
                   ),
@@ -3379,7 +3370,7 @@ class _MacroAssessmentDashboardWidgetState
         status == 'UNDERWEIGHT') {
       return isLight ? Colors.red.shade700 : Colors.red;
     } else {
-      return isLight ? Colors.orange.shade800 : Colors.amber;
+      return isLight ? Colors.orange.shade900 : Colors.amber;
     }
   }
 
