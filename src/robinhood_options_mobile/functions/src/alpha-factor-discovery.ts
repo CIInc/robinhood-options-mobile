@@ -1111,6 +1111,61 @@ export function computePairsCointegration(
 }
 
 /**
+ * Aligns two close-price series by matching Unix timestamp buckets (day-level
+ * normalized to UTC midnight) so missing bars or halts do not shift spreads.
+ * @param {Array<number|null>} tsA Timestamps for asset A (seconds or ms).
+ * @param {Array<number|null>} closesA Close prices for asset A.
+ * @param {Array<number|null>} tsB Timestamps for asset B (seconds or ms).
+ * @param {Array<number|null>} closesB Close prices for asset B.
+ * @return {Object} Chronologically aligned close price arrays.
+ */
+export function alignClosesByTimestamp(
+  tsA: (number | null)[],
+  closesA: (number | null)[],
+  tsB: (number | null)[],
+  closesB: (number | null)[]
+): { alignedA: number[]; alignedB: number[] } {
+  const dayKey = (t: number): number => {
+    const ms = t > 1e12 ? t : t * 1000;
+    return Math.floor(ms / 86400000);
+  };
+
+  const bByDay = new Map<number, number>();
+  const lenB = Math.min(tsB.length, closesB.length);
+  for (let i = 0; i < lenB; i++) {
+    const t = tsB[i];
+    const c = closesB[i];
+    if (
+      typeof t === "number" && Number.isFinite(t) &&
+      typeof c === "number" && Number.isFinite(c)
+    ) {
+      bByDay.set(dayKey(t), c);
+    }
+  }
+
+  const alignedA: number[] = [];
+  const alignedB: number[] = [];
+  const lenA = Math.min(tsA.length, closesA.length);
+  for (let i = 0; i < lenA; i++) {
+    const t = tsA[i];
+    const cA = closesA[i];
+    if (
+      typeof t !== "number" || !Number.isFinite(t) ||
+      typeof cA !== "number" || !Number.isFinite(cA)
+    ) {
+      continue;
+    }
+    const cB = bByDay.get(dayKey(t));
+    if (cB !== undefined) {
+      alignedA.push(cA);
+      alignedB.push(cB);
+    }
+  }
+
+  return { alignedA, alignedB };
+}
+
+/**
  * Callable Cloud Function evaluating Engle-Granger cointegration and ADF
  * stationarity for a requested equity/ETF pair.
  */
@@ -1186,7 +1241,33 @@ export const analyzePairsCointegration = onCall(
       );
     }
 
-    const result = computePairsCointegration(dataA.closes, dataB.closes, {
+    const hasTimestamps =
+      Array.isArray(dataA.timestamps) &&
+      Array.isArray(dataB.timestamps) &&
+      dataA.timestamps.length > 0 &&
+      dataB.timestamps.length > 0;
+
+    let seriesA: number[] = dataA.closes;
+    let seriesB: number[] = dataB.closes;
+    if (hasTimestamps) {
+      const aligned = alignClosesByTimestamp(
+        dataA.timestamps,
+        dataA.closes,
+        dataB.timestamps,
+        dataB.closes
+      );
+      seriesA = aligned.alignedA;
+      seriesB = aligned.alignedB;
+    }
+
+    if (seriesA.length < 20 || seriesB.length < 20) {
+      throw new HttpsError(
+        "not-found",
+        `Insufficient overlapping bars for pair ${symbolA}/${symbolB}.`
+      );
+    }
+
+    const result = computePairsCointegration(seriesA, seriesB, {
       symbolA,
       symbolB,
       windowSize,

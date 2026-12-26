@@ -500,6 +500,7 @@ class PairsTradingService {
     required bool isMarginAccount,
     required bool shortLegBorrowAvailable,
     required double borrowFeeAprPercent,
+    double entryZScore = defaultEntryZScore,
     double maxBorrowFeeAprPercent = defaultMaxBorrowFeeAprPercent,
     double legSlippagePercent = 0.0,
     double maxLegSlippagePercent = defaultMaxLegSlippagePercent,
@@ -513,9 +514,11 @@ class PairsTradingService {
 
     if (result.signal != PairsSignal.longSpread &&
         result.signal != PairsSignal.shortSpread) {
+      final threshold = entryZScore.isFinite ? entryZScore.abs() : 2.0;
       return PairsExecutionGuardResult(
         allowed: false,
-        reason: 'Signal is ${result.signal.label}; requires ±2.0σ entry.',
+        reason: 'Signal is ${result.signal.label}; requires '
+            '±${threshold.toStringAsFixed(1)}σ entry.',
       );
     }
 
@@ -564,6 +567,13 @@ class PairsTradingService {
       allowed: true,
       reason: 'Margin, borrow availability, and fee checks passed.',
     );
+  }
+
+  /// Computes the integer hedge-ratio share count for Leg B given [legAShares]
+  /// and the OLS [hedgeRatio] (β). Always returns a non-negative integer.
+  static int computeHedgeLegBShares(int legAShares, double hedgeRatio) {
+    if (legAShares <= 0 || !hedgeRatio.isFinite) return 0;
+    return (legAShares * hedgeRatio.abs()).round();
   }
 
   /// Generates deterministic Demo Mode cointegration evaluations for all

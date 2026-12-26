@@ -178,6 +178,26 @@ void main() {
       );
       expect(ok.allowed, isTrue);
       expect(ok.simulatedPaperMode, isFalse);
+
+      // Custom entryZScore reflected in rejection message
+      final neutral = buildCointegratedResult(terminalSpread: 0.0);
+      final customMsg = PairsTradingService.validatePairsEntry(
+        result: neutral,
+        isPaperMode: false,
+        isMarginAccount: true,
+        shortLegBorrowAvailable: true,
+        borrowFeeAprPercent: 0.5,
+        entryZScore: 2.5,
+      );
+      expect(customMsg.allowed, isFalse);
+      expect(customMsg.reason, contains('±2.5σ'));
+    });
+
+    test('computeHedgeLegBShares rounds cleanly and guards invalid inputs', () {
+      expect(PairsTradingService.computeHedgeLegBShares(50, 0.89), 45);
+      expect(PairsTradingService.computeHedgeLegBShares(100, -1.52), 152);
+      expect(PairsTradingService.computeHedgeLegBShares(0, 1.5), 0);
+      expect(PairsTradingService.computeHedgeLegBShares(10, double.nan), 0);
     });
   });
 
@@ -268,7 +288,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Cointegrated Pairs Monitor'), findsOneWidget);
+      expect(find.text('Pairs Monitor'), findsOneWidget);
       expect(find.text('NVDA/AMD'), findsOneWidget);
       expect(find.text('\$••••/leg'), findsOneWidget);
       expect(find.text('\$2500/leg'), findsNothing);
@@ -279,6 +299,41 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining('Short XOM / Long CVX'), findsOneWidget);
       expect(tester.takeException(), isNull);
+
+      // Switch rolling window and hedge sizing chips
+      await tester.tap(find.text('90d'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('100 sh'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Short 100 XOM'), findsOneWidget);
+      expect(find.text('Long'), findsOneWidget);
+      expect(find.text('Short'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('refreshes active pair via liveFetcher and switches to Live',
+        (tester) async {
+      final fetched = buildCointegratedResult(terminalSpread: -1.6);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              padding: const EdgeInsets.all(8),
+              child: PairsCointegrationMonitorWidget(
+                liveFetcher: (a, b, w) async => fetched,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Demo'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Refresh Live Cointegration'));
+      await tester.pumpAndSettle();
+      expect(find.text('Live'), findsOneWidget);
+      expect(
+          find.textContaining('Updated NVDA/AMD (60d live)'), findsOneWidget);
     });
   });
 }

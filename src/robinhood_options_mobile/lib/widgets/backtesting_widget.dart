@@ -11,6 +11,7 @@ import 'package:csv/csv.dart';
 import 'package:community_charts_flutter/community_charts_flutter.dart'
     as charts;
 import 'package:robinhood_options_mobile/model/agentic_trading_config.dart';
+import 'package:robinhood_options_mobile/model/agentic_trading_provider.dart';
 import 'package:robinhood_options_mobile/model/custom_indicator_config.dart';
 import 'package:robinhood_options_mobile/model/backtesting_provider.dart';
 import 'package:robinhood_options_mobile/model/backtesting_models.dart';
@@ -1231,12 +1232,18 @@ class BacktestRunTabState extends State<BacktestRunTab> {
                       ),
                     ],
                   ),
-                  const _BacktestConfigSection(
+                  _BacktestConfigSection(
                     title: 'Pairs Cointegration & StatArb Monitor',
                     icon: Icons.compare_arrows_rounded,
                     initiallyExpanded: false,
                     children: [
-                      PairsCointegrationMonitorWidget(),
+                      PairsCointegrationMonitorWidget(
+                        isPaperMode:
+                            Provider.of<AgenticTradingProvider?>(context)
+                                    ?.config
+                                    .paperTradingMode ??
+                                true,
+                      ),
                     ],
                   ),
                   _BacktestConfigSection(

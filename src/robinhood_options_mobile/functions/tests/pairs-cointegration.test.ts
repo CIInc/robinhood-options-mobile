@@ -1,4 +1,5 @@
 import {
+  alignClosesByTimestamp,
   classifyPairsSignal,
   computePairsCointegration,
 } from "../src/alpha-factor-discovery";
@@ -72,5 +73,18 @@ describe("Pairs Cointegration & StatArb Engine", () => {
     expect(classifyPairsSignal(-3.8)).toBe("STOP_LOSS_DIVERGENCE");
     expect(classifyPairsSignal(1.1)).toBe("NEUTRAL");
     expect(classifyPairsSignal(NaN)).toBe("NEUTRAL");
+  });
+
+  it("aligns mismatched timestamps to UTC day buckets", () => {
+    const base = 1700000000;
+    const day = 86400;
+    const { alignedA, alignedB } = alignClosesByTimestamp(
+      [base, base + day, base + 2 * day, base + 3 * day],
+      [10, 20, 30, 40],
+      [base, base + 2 * day, base + 3 * day, base + 4 * day],
+      [100, 300, 400, 500]
+    );
+    expect(alignedA).toEqual([10, 30, 40]);
+    expect(alignedB).toEqual([100, 300, 400]);
   });
 });
