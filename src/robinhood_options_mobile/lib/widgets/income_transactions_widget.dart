@@ -1159,9 +1159,11 @@ class _IncomeTransactionsWidgetState extends State<IncomeTransactionsWidget> {
     if (widget.showChips) {
       dividendYieldsChips = AnimatedSwitcher(
         duration: Durations.short4,
-        child: transactionFilters.contains("dividend")
+        child: transactionFilters.contains("dividend") &&
+                dividendSymbolYields.isNotEmpty
             ? SizedBox(
-                key: ValueKey(transactionFilters.contains("dividend")),
+                key: ValueKey(transactionFilters.contains("dividend") &&
+                    dividendSymbolYields.isNotEmpty),
                 height: 80, // 56
                 child: SingleChildScrollView(
                   scrollDirection: Axis.horizontal,

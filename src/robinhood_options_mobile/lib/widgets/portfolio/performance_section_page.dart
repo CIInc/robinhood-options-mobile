@@ -225,6 +225,7 @@ class _PerformanceSectionPageState extends State<PerformanceSectionPage> {
                                 showChips: true,
                                 showList: true,
                                 showFooter: true,
+                                showHeader: false,
                                 analytics: ctx.analytics,
                                 observer: ctx.observer,
                               ),
