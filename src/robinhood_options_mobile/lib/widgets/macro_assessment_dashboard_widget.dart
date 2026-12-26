@@ -1624,6 +1624,13 @@ class _MacroAssessmentDashboardWidgetState
                       );
                     },
                   ),
+                  Text(
+                    _formatUpdatedAgo(assessment.timestamp),
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          fontSize: 10,
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                  ),
                 ],
               ),
             ],
@@ -1832,6 +1839,15 @@ class _MacroAssessmentDashboardWidgetState
     if (confidence >= 60) return Colors.blue;
     if (confidence >= 40) return Colors.orange;
     return Colors.red;
+  }
+
+  String _formatUpdatedAgo(DateTime timestamp) {
+    final diff = DateTime.now().difference(timestamp);
+    if (diff.inMinutes < 1) return 'Updated just now';
+    if (diff.inHours < 1) return 'Updated ${diff.inMinutes}m ago';
+    if (diff.inHours < 6) return 'Updated ${diff.inHours}h ago';
+    if (diff.inDays < 1) return 'Updated ${diff.inHours}h ago · Stale';
+    return 'Updated ${diff.inDays}d ago · Stale';
   }
 
   String _shortMomentumLabel(String? momentum) {
@@ -2262,6 +2278,7 @@ class _MacroAssessmentDashboardWidgetState
                     ],
                   ),
                 ),
+                const SizedBox(width: 8),
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
