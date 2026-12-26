@@ -9,10 +9,12 @@ import 'package:robinhood_options_mobile/widgets/analytics_style_card.dart';
 /// realized scalp P&L vs. ongoing theta decay.
 class GammaScalpLedgerCard extends StatelessWidget {
   final GammaScalpEvaluation evaluation;
+  final VoidCallback? onRecordScalp;
 
   const GammaScalpLedgerCard({
     super.key,
     required this.evaluation,
+    this.onRecordScalp,
   });
 
   static const String _maskedValue = r'$••••';
@@ -222,6 +224,22 @@ class GammaScalpLedgerCard extends StatelessWidget {
                     ],
                   ),
                 ),
+            ],
+            if (onRecordScalp != null &&
+                (evaluation.action == GammaScalpAction.buyShares ||
+                    evaluation.action == GammaScalpAction.sellShares) &&
+                evaluation.sharesToTrade > 0) ...[
+              const SizedBox(height: 8),
+              Align(
+                alignment: Alignment.centerRight,
+                child: FilledButton.tonalIcon(
+                  onPressed: onRecordScalp,
+                  icon: const Icon(Icons.add_task, size: 16),
+                  label: Text(
+                    'Log ${evaluation.action == GammaScalpAction.buyShares ? 'BUY' : 'SELL'} ${evaluation.sharesToTrade} ${evaluation.symbol}',
+                  ),
+                ),
+              ),
             ],
             const SizedBox(height: 6),
             Text(

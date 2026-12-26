@@ -208,6 +208,21 @@ class _RiskSectionPageState extends State<RiskSectionPage> {
                         forexHoldings: forexStore?.items,
                         benchmarkSymbol: controller.selectedBenchmark,
                       );
+                      final dealerGex =
+                          (metrics['dealerGex'] as num?)?.toDouble() ??
+                              (metrics['netGex'] as num?)?.toDouble() ??
+                              0.0;
+                      final scalpEval = GammaScalpingService.evaluate(
+                        config: const GammaScalpConfig(),
+                        symbol: controller.selectedBenchmark,
+                        currentNetDelta: betaGreeks.netDeltaShares,
+                        spotPrice: betaGreeks.benchmarkPrice,
+                        ledger: _gammaLedger,
+                        roundTripsToday:
+                            GammaScalpingService.countRoundTripsToday(
+                          _gammaLedger,
+                        ),
+                      );
                       return Column(
                         children: [
                           AnalyticsStyleCard(
@@ -220,22 +235,37 @@ class _RiskSectionPageState extends State<RiskSectionPage> {
                                 ),
                                 netDeltaSpy: betaGreeks.netDeltaShares,
                                 regime: tailRiskRegime,
+                                dealerGex: dealerGex,
                               ),
                             ),
                           ),
                           const SizedBox(height: 16),
                           GammaScalpLedgerCard(
-                            evaluation: GammaScalpingService.evaluate(
-                              config: const GammaScalpConfig(),
-                              symbol: controller.selectedBenchmark,
-                              currentNetDelta: betaGreeks.netDeltaShares,
-                              spotPrice: betaGreeks.benchmarkPrice,
-                              ledger: _gammaLedger,
-                              roundTripsToday:
-                                  GammaScalpingService.countRoundTripsToday(
-                                _gammaLedger,
-                              ),
-                            ),
+                            evaluation: scalpEval,
+                            onRecordScalp: () async {
+                              final entry = GammaScalpLedgerEntry(
+                                timestamp: DateTime.now().toUtc(),
+                                symbol: scalpEval.symbol,
+                                side: scalpEval.action,
+                                shares: scalpEval.sharesToTrade,
+                                fillPrice: betaGreeks.benchmarkPrice,
+                                realizedScalpPnl: 0.0,
+                                thetaDecayOffset: 0.0,
+                              );
+                              final updated =
+                                  await GammaScalpingService.appendLedgerEntry(
+                                entry,
+                              );
+                              if (!context.mounted) return;
+                              setState(() => _gammaLedger = updated);
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    'Logged ${entry.side.label} ${entry.shares} ${entry.symbol} to Gamma Scalp Ledger.',
+                                  ),
+                                ),
+                              );
+                            },
                           ),
                         ],
                       );
