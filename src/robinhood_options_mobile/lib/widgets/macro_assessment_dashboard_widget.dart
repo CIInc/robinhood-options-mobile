@@ -164,8 +164,8 @@ class _MacroAssessmentDashboardWidgetState
               _buildInflationSummaryChip(
                 context,
                 assessment.officialInflation!,
-                onTap: () =>
-                    _pillarSectionKey.currentState?.expandAndScrollToInflation(),
+                onTap: () => _pillarSectionKey.currentState
+                    ?.expandAndScrollToInflation(),
               ),
             ],
             const SizedBox(height: 12),
@@ -197,8 +197,8 @@ class _MacroAssessmentDashboardWidgetState
             const SizedBox(height: 12),
             _PillarIndicatorsSection(
               key: _pillarSectionKey,
-              entries:
-                  _buildIndicatorEntries(context, assessment, indicatorDetailActions),
+              entries: _buildIndicatorEntries(
+                  context, assessment, indicatorDetailActions),
             ),
             const SizedBox(height: 24),
 
@@ -869,7 +869,8 @@ class _MacroAssessmentDashboardWidgetState
       if (assessment.hasOfficialInflation)
         _PillarIndicatorEntry(
           group: _PillarGroup.ratesInflation,
-          signal: assessment.indicators.inflationExpectations?.signal ?? 'NEUTRAL',
+          signal:
+              assessment.indicators.inflationExpectations?.signal ?? 'NEUTRAL',
           isInflation: true,
           isInflationAnchor: true,
           child: OfficialInflationCard(
@@ -882,117 +883,131 @@ class _MacroAssessmentDashboardWidgetState
           "PCCR",
           "Put/Call Ratio",
           assessment.indicators.putCallRatio!,
-            "The ratio of put options to call options traded. High ratios (excessive puts) suggest extreme pessimism, while low ratios suggest over-complacency. These extremes often act as powerful contrarian signals for market reversals.",
-            Icons.pie_chart_rounded,
-          ),
-        if (assessment.indicators.btc != null) entry(
-            "BTC",
-            "Risk Appetite",
-            assessment.indicators.btc!,
-            "Bitcoin often acts as a leading indicator for global liquidity and speculative risk appetite. Strength in crypto frequently correlates with increased interest in high-beta tech sectors and speculative growth stocks.",
-            Icons.currency_bitcoin_rounded,
-            unit: '\$',
-          ),
-        if (assessment.indicators.hyg != null) entry(
-            "HYG",
-            "Credit Health",
-            assessment.indicators.hyg!,
-            "Tracks the High-Yield Corporate Bond market. Since 'junk' bonds are sensitive to economic stress, strength here indicates robust credit conditions and corporate solvency, while weakness often precedes broad equity sell-offs.",
-            Icons.credit_card_rounded,
-            unit: '\$',
-          ),
-        if (assessment.indicators.dxy != null) entry(
-            "DXY",
-            "U.S. Dollar Index",
-            assessment.indicators.dxy!,
-            "The U.S. Dollar Index (DXY) measures the greenback against a basket of currencies. A rapidly rising dollar can squeeze global liquidity and hurt international earnings for U.S.-based multinational corporations.",
-            Icons.currency_exchange_rounded,
-          ),
-        if (assessment.indicators.gold != null) entry(
-            "GOLD",
-            "Safe Haven",
-            assessment.indicators.gold!,
-            "Gold serves as a traditional hedge against inflation and geopolitical instability. It often moves inversely to stocks during periods of extreme market fear or when real interest rates are falling.",
-            Icons.monetization_on_rounded,
-            unit: '\$',
-          ),
-        if (assessment.indicators.oil != null) entry(
-            "OIL",
-            "Energy & Inflation",
-            assessment.indicators.oil!,
-            "Tracks Crude Oil prices. While moderate prices support growth, rapid spikes in energy costs can act as an 'inflation tax' on consumers, potentially slowing economic activity and increasing corporate input costs.",
-            Icons.oil_barrel_rounded,
-            unit: '\$',
-          ),
-        if (assessment.indicators.advDecline != null) entry(
-            "NYA",
-            "Market Breadth",
-            assessment.indicators.advDecline!,
-            "The NYSE Advance-Decline line measures the net number of stocks rising versus falling. Healthy uptrends are typically 'broad-based' with many stocks participating, rather than being driven by just a few mega-cap names.",
-            Icons.grid_view_rounded,
-            unit: '\$',
-          ),
-        if (assessment.indicators.riskAppetite != null) entry(
-            "IWM",
-            "Small Caps",
-            assessment.indicators.riskAppetite!,
-            "The Russell 2000 tracks smaller, domestically-focused companies. Outperformance in small caps is a key sign of 'risk-on' behavior, suggesting investors are confident enough to rotate away from defensive large-cap safety.",
-            Icons.rocket_launch_rounded,
-          ),
-        if (assessment.indicators.creditSpreads != null) entry(
-            "LQD",
-            "Credit Spreads",
-            assessment.indicators.creditSpreads!,
-            "Investment Grade Corporate Bonds (LQD). Comparing credit performance against Treasuries reveals corporate borrowing stress; widening spreads often precede economic slowdowns.",
-            Icons.analytics_rounded,
-            unit: '\$',
-          ),
-        if (assessment.indicators.globalRisk != null) entry(
-            "EEM",
-            "Global Risk",
-            assessment.indicators.globalRisk!,
-            "Emerging Markets (EEM) performance. Weakness in global markets while the US remains strong can signal 'divergence' risk and overall declining global liquidity.",
-            Icons.public_rounded,
-            unit: '\$',
-          ),
-        if (assessment.indicators.copper != null) entry(
-            "COP",
-            "Copper",
-            assessment.indicators.copper!,
-            "Tracks copper as a leading indicator of industrial growth (uses HG=F futures with CPER/COPX ETF fallback). Falling copper while equities rise can signal weakening manufacturing demand.",
-            Icons.precision_manufacturing_rounded,
-            unit: '\$',
-          ),
-        if (assessment.indicators.interestRateVol != null) entry(
-            "^MOVE",
-            "Interest Rate Vol",
-            assessment.indicators.interestRateVol!,
-            "The Treasury Volatility Index (^MOVE) is the 'bond market VIX.' Elevated MOVE readings signal instability in the Treasury market, which often forces institutional liquidations and de-risking in equities.",
-            Icons.speed_rounded,
-          ),
-        if (assessment.indicators.bankingHealth != null) entry(
-            "KRE",
-            "Banking Health",
-            assessment.indicators.bankingHealth!,
-            "Regional Banking Index (KRE). Regional banks are the primary transmission mechanism for domestic liquidity and lending. Weakness here often signals credit contraction and hidden economic stress.",
-            Icons.account_balance_rounded,
-            unit: '\$',
-          ),
-        if (assessment.indicators.breadthQuality != null) entry(
-            "RSP/SPY",
-            "Breadth Quality",
-            assessment.indicators.breadthQuality!,
-            "Equal-Weight vs. Cap-Weight S&P 500 ratio. A rising ratio indicates the rally is broad-based across hundreds of stocks. A falling ratio signals high-concentration fragility, where only a few mega-caps are holding up the index.",
-            Icons.layers_rounded,
-          ),
-        if (assessment.indicators.globalLeadership != null) entry(
-            "FXI",
-            "Global Leadership",
-            assessment.indicators.globalLeadership!,
-            "iShares China Large-Cap ETF (FXI). As the world's second-largest economy and a primary driver of commodities and Emerging Markets, China's credit cycle often leads global risk sentiment by several weeks.",
-            Icons.flag_rounded,
-            unit: '\$',
-          ),
+          "The ratio of put options to call options traded. High ratios (excessive puts) suggest extreme pessimism, while low ratios suggest over-complacency. These extremes often act as powerful contrarian signals for market reversals.",
+          Icons.pie_chart_rounded,
+        ),
+      if (assessment.indicators.btc != null)
+        entry(
+          "BTC",
+          "Risk Appetite",
+          assessment.indicators.btc!,
+          "Bitcoin often acts as a leading indicator for global liquidity and speculative risk appetite. Strength in crypto frequently correlates with increased interest in high-beta tech sectors and speculative growth stocks.",
+          Icons.currency_bitcoin_rounded,
+          unit: '\$',
+        ),
+      if (assessment.indicators.hyg != null)
+        entry(
+          "HYG",
+          "Credit Health",
+          assessment.indicators.hyg!,
+          "Tracks the High-Yield Corporate Bond market. Since 'junk' bonds are sensitive to economic stress, strength here indicates robust credit conditions and corporate solvency, while weakness often precedes broad equity sell-offs.",
+          Icons.credit_card_rounded,
+          unit: '\$',
+        ),
+      if (assessment.indicators.dxy != null)
+        entry(
+          "DXY",
+          "U.S. Dollar Index",
+          assessment.indicators.dxy!,
+          "The U.S. Dollar Index (DXY) measures the greenback against a basket of currencies. A rapidly rising dollar can squeeze global liquidity and hurt international earnings for U.S.-based multinational corporations.",
+          Icons.currency_exchange_rounded,
+        ),
+      if (assessment.indicators.gold != null)
+        entry(
+          "GOLD",
+          "Safe Haven",
+          assessment.indicators.gold!,
+          "Gold serves as a traditional hedge against inflation and geopolitical instability. It often moves inversely to stocks during periods of extreme market fear or when real interest rates are falling.",
+          Icons.monetization_on_rounded,
+          unit: '\$',
+        ),
+      if (assessment.indicators.oil != null)
+        entry(
+          "OIL",
+          "Energy & Inflation",
+          assessment.indicators.oil!,
+          "Tracks Crude Oil prices. While moderate prices support growth, rapid spikes in energy costs can act as an 'inflation tax' on consumers, potentially slowing economic activity and increasing corporate input costs.",
+          Icons.oil_barrel_rounded,
+          unit: '\$',
+        ),
+      if (assessment.indicators.advDecline != null)
+        entry(
+          "NYA",
+          "Market Breadth",
+          assessment.indicators.advDecline!,
+          "The NYSE Advance-Decline line measures the net number of stocks rising versus falling. Healthy uptrends are typically 'broad-based' with many stocks participating, rather than being driven by just a few mega-cap names.",
+          Icons.grid_view_rounded,
+          unit: '\$',
+        ),
+      if (assessment.indicators.riskAppetite != null)
+        entry(
+          "IWM",
+          "Small Caps",
+          assessment.indicators.riskAppetite!,
+          "The Russell 2000 tracks smaller, domestically-focused companies. Outperformance in small caps is a key sign of 'risk-on' behavior, suggesting investors are confident enough to rotate away from defensive large-cap safety.",
+          Icons.rocket_launch_rounded,
+        ),
+      if (assessment.indicators.creditSpreads != null)
+        entry(
+          "LQD",
+          "Credit Spreads",
+          assessment.indicators.creditSpreads!,
+          "Investment Grade Corporate Bonds (LQD). Comparing credit performance against Treasuries reveals corporate borrowing stress; widening spreads often precede economic slowdowns.",
+          Icons.analytics_rounded,
+          unit: '\$',
+        ),
+      if (assessment.indicators.globalRisk != null)
+        entry(
+          "EEM",
+          "Global Risk",
+          assessment.indicators.globalRisk!,
+          "Emerging Markets (EEM) performance. Weakness in global markets while the US remains strong can signal 'divergence' risk and overall declining global liquidity.",
+          Icons.public_rounded,
+          unit: '\$',
+        ),
+      if (assessment.indicators.copper != null)
+        entry(
+          "COP",
+          "Copper",
+          assessment.indicators.copper!,
+          "Tracks copper as a leading indicator of industrial growth (uses HG=F futures with CPER/COPX ETF fallback). Falling copper while equities rise can signal weakening manufacturing demand.",
+          Icons.precision_manufacturing_rounded,
+          unit: '\$',
+        ),
+      if (assessment.indicators.interestRateVol != null)
+        entry(
+          "^MOVE",
+          "Interest Rate Vol",
+          assessment.indicators.interestRateVol!,
+          "The Treasury Volatility Index (^MOVE) is the 'bond market VIX.' Elevated MOVE readings signal instability in the Treasury market, which often forces institutional liquidations and de-risking in equities.",
+          Icons.speed_rounded,
+        ),
+      if (assessment.indicators.bankingHealth != null)
+        entry(
+          "KRE",
+          "Banking Health",
+          assessment.indicators.bankingHealth!,
+          "Regional Banking Index (KRE). Regional banks are the primary transmission mechanism for domestic liquidity and lending. Weakness here often signals credit contraction and hidden economic stress.",
+          Icons.account_balance_rounded,
+          unit: '\$',
+        ),
+      if (assessment.indicators.breadthQuality != null)
+        entry(
+          "RSP/SPY",
+          "Breadth Quality",
+          assessment.indicators.breadthQuality!,
+          "Equal-Weight vs. Cap-Weight S&P 500 ratio. A rising ratio indicates the rally is broad-based across hundreds of stocks. A falling ratio signals high-concentration fragility, where only a few mega-caps are holding up the index.",
+          Icons.layers_rounded,
+        ),
+      if (assessment.indicators.globalLeadership != null)
+        entry(
+          "FXI",
+          "Global Leadership",
+          assessment.indicators.globalLeadership!,
+          "iShares China Large-Cap ETF (FXI). As the world's second-largest economy and a primary driver of commodities and Emerging Markets, China's credit cycle often leads global risk sentiment by several weeks.",
+          Icons.flag_rounded,
+          unit: '\$',
+        ),
     ];
     return items;
   }
@@ -3626,51 +3641,51 @@ class _PillarIndicatorsSectionState extends State<_PillarIndicatorsSection> {
         child: Theme(
           data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
           child: ExpansionTile(
-          key: ValueKey(
-              '${group.name}_${_selectedFilter}_$_programmaticExpandTick'),
-          initiallyExpanded: isExpanded,
-          maintainState: true,
-          onExpansionChanged: (expanded) {
-            if (_selectedFilter != 'ALL') return;
-            setState(() {
-              if (expanded) {
-                _expandedGroups.add(group);
-              } else {
-                _expandedGroups.remove(group);
-              }
-            });
-          },
-          leading: Icon(group.icon, size: 20, color: colorScheme.primary),
-          title: Text(
-            group.label,
-            style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.bold,
-                ),
-          ),
-          subtitle: Text(
-            '${countable.length} items · $bull bull · $bear bear',
-            style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  color: colorScheme.onSurfaceVariant,
-                ),
-          ),
-          tilePadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
-          childrenPadding: const EdgeInsets.fromLTRB(10, 0, 10, 12),
-          children: [
-            for (var i = 0; i < items.length; i++) ...[
-              if (i > 0) const SizedBox(height: 12),
-              if (items[i].isInflationAnchor)
-                KeyedSubtree(
-                  key: _inflationAnchorKey,
-                  child: items[i].child,
-                )
-              else
-                items[i].child,
+            key: ValueKey(
+                '${group.name}_${_selectedFilter}_$_programmaticExpandTick'),
+            initiallyExpanded: isExpanded,
+            maintainState: true,
+            onExpansionChanged: (expanded) {
+              if (_selectedFilter != 'ALL') return;
+              setState(() {
+                if (expanded) {
+                  _expandedGroups.add(group);
+                } else {
+                  _expandedGroups.remove(group);
+                }
+              });
+            },
+            leading: Icon(group.icon, size: 20, color: colorScheme.primary),
+            title: Text(
+              group.label,
+              style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
+            ),
+            subtitle: Text(
+              '${countable.length} items · $bull bull · $bear bear',
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+            ),
+            tilePadding:
+                const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+            childrenPadding: const EdgeInsets.fromLTRB(10, 0, 10, 12),
+            children: [
+              for (var i = 0; i < items.length; i++) ...[
+                if (i > 0) const SizedBox(height: 12),
+                if (items[i].isInflationAnchor)
+                  KeyedSubtree(
+                    key: _inflationAnchorKey,
+                    child: items[i].child,
+                  )
+                else
+                  items[i].child,
+              ],
             ],
-          ],
+          ),
         ),
-      ),
       ),
     );
   }
 }
-

@@ -89,7 +89,8 @@ class _MacroScoreTimelineState extends State<MacroScoreTimeline> {
     }
 
     final now = DateTime.now();
-    final ytdDays = math.max(1, now.difference(DateTime(now.year, 1, 1)).inDays);
+    final ytdDays =
+        math.max(1, now.difference(DateTime(now.year, 1, 1)).inDays);
     final (targetLimit, targetDays) = switch (range) {
       _ScoreTimelineRange.sevenDays => (30, 7),
       _ScoreTimelineRange.thirtyDays => (45, 30),
@@ -497,8 +498,7 @@ class _MacroScoreTimelineState extends State<MacroScoreTimeline> {
     // so the bottom axis strip does not merge into a solid overlapping bar.
     final dotEvents = history.length > 45
         ? events
-            .where((e) =>
-                e.assessment.status != e.previousAssessment.status)
+            .where((e) => e.assessment.status != e.previousAssessment.status)
             .toList()
         : events;
 
@@ -991,4 +991,3 @@ class _MacroTimelineEvent {
   final String summary;
   final List<String> indicatorChanges;
 }
-

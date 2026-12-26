@@ -50,7 +50,8 @@ void main() {
         final uri = request.url.toString();
         if (uri.startsWith('https://fc.yahoo.com')) {
           crumbCalls++;
-          return http.Response('', 200, headers: {'set-cookie': 'A1=abc; Path=/'});
+          return http.Response('', 200,
+              headers: {'set-cookie': 'A1=abc; Path=/'});
         }
         if (uri.contains('getcrumb')) {
           return http.Response('test-crumb', 200);
@@ -65,7 +66,8 @@ void main() {
 
       final service = YahooService(httpClient: client);
       await expectLater(
-        service.getJson('https://query2.finance.yahoo.com/v10/finance/quoteSummary/AAPL'),
+        service.getJson(
+            'https://query2.finance.yahoo.com/v10/finance/quoteSummary/AAPL'),
         throwsException,
       );
 
@@ -82,7 +84,8 @@ void main() {
         if (uri.startsWith('https://fc.yahoo.com')) {
           cookieCalls++;
           await cookieCompleter.future;
-          return http.Response('', 200, headers: {'set-cookie': 'A1=abc; Path=/'});
+          return http.Response('', 200,
+              headers: {'set-cookie': 'A1=abc; Path=/'});
         }
         if (uri.contains('getcrumb')) {
           return http.Response('test-crumb', 200);

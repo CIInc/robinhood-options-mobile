@@ -1062,8 +1062,8 @@ class YahooService {
 
     // Retry once if unauthorized (unless feature-access 401 is on cooldown)
     if (response.statusCode == 401) {
-      final isFeatureBlocked = response.body
-          .contains('User is unable to access this feature');
+      final isFeatureBlocked =
+          response.body.contains('User is unable to access this feature');
       final now = DateTime.now();
       final inCooldown = _unauthorizedCooldownUntil != null &&
           now.isBefore(_unauthorizedCooldownUntil!);
