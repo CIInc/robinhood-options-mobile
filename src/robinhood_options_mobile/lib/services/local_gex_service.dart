@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
@@ -76,11 +78,13 @@ class LocalGexService {
     if (upcomingDates.isEmpty) return null;
 
     final dateFmt = DateFormat('yyyy-MM-dd');
-    final targetDates = upcomingDates.take(maxExpirations.clamp(1, 8)).toList();
+    final candidateDates = upcomingDates.take(6).toList();
 
     final contracts = <OptionInstrument>[];
     final optionStore = OptionInstrumentStore();
-    for (final date in targetDates) {
+    var targetDates = <DateTime>[];
+    var usableDateCount = 0;
+    for (final date in candidateDates) {
       final dateStr = dateFmt.format(date);
       List<OptionInstrument> latestBatch = const [];
       try {
@@ -96,14 +100,25 @@ class LocalGexService {
             .timeout(const Duration(seconds: 12));
         await for (final batch in stream) {
           latestBatch = batch;
-          // Keep at most ~200 contracts per expiration so large chains
-          // (AAPL/SPY/QQQ) stay fast and never discard fetched pages.
           if (batch.length >= 200) break;
         }
       } catch (e) {
         debugPrint('LocalGexService $upper $dateStr partial/error: $e');
       }
+      targetDates.add(date);
       contracts.addAll(latestBatch);
+      // Check if this expiration contributed usable gamma/OI; keep scanning
+      // up to 6 upcoming expirations until we have at least maxExpirations
+      // usable dates (handles newly-listed / holiday-empty front expirations).
+      if (computeFromContracts(
+            symbol: upper,
+            spotPrice: spot,
+            contracts: latestBatch,
+          ) !=
+          null) {
+        usableDateCount++;
+        if (usableDateCount >= maxExpirations) break;
+      }
     }
 
     final result = computeFromContracts(
@@ -174,9 +189,35 @@ class LocalGexService {
         continue;
       }
 
-      final gamma = md.gamma ?? 0.0;
+      var gamma = md.gamma ?? 0.0;
       final oi = md.openInterest.toDouble();
-      if (!gamma.isFinite || !oi.isFinite || gamma <= 0 || oi <= 0) {
+      if (!oi.isFinite || oi <= 0) {
+        continue;
+      }
+      // Fallback to Black-Scholes gamma when brokerage omits/zeroes gamma
+      // (common on deep ITM/OTM strikes or weekend snapshots).
+      if (!gamma.isFinite || gamma <= 0) {
+        final iv = (md.impliedVolatility != null &&
+                md.impliedVolatility!.isFinite &&
+                md.impliedVolatility! > 0)
+            ? md.impliedVolatility!
+            : 0.30;
+        final exp = contract.expirationDate;
+        final days = exp != null
+            ? math.max(
+                1.0,
+                exp.difference(DateTime.now().toUtc()).inHours / 24.0,
+              )
+            : 7.0;
+        gamma = _blackScholesGamma(
+          spot: spotPrice,
+          strike: strike,
+          yearsToExp: days / 365.0,
+          riskFreeRate: 0.05,
+          sigma: iv,
+        );
+      }
+      if (!gamma.isFinite || gamma <= 0) {
         continue;
       }
 
@@ -278,6 +319,25 @@ class LocalGexService {
       putWall: putWall,
       gexRatio: gexRatio,
     );
+  }
+
+  static double _blackScholesGamma({
+    required double spot,
+    required double strike,
+    required double yearsToExp,
+    required double riskFreeRate,
+    required double sigma,
+  }) {
+    if (spot <= 0 || strike <= 0 || yearsToExp <= 0 || sigma <= 0) return 0.0;
+    final sqrtT = math.sqrt(yearsToExp);
+    final denom = sigma * sqrtT;
+    if (denom <= 0) return 0.0;
+    final d1 = (math.log(spot / strike) +
+            (riskFreeRate + 0.5 * sigma * sigma) * yearsToExp) /
+        denom;
+    final pdf = math.exp(-0.5 * d1 * d1) / math.sqrt(2.0 * math.pi);
+    final gamma = pdf / (spot * denom);
+    return gamma.isFinite ? gamma : 0.0;
   }
 
   static double? _findGammaFlip(List<GexStrikeLevel> levels) {
