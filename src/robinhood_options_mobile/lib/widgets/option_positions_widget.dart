@@ -38,6 +38,7 @@ import 'package:robinhood_options_mobile/widgets/animated_price_text.dart';
 import 'package:robinhood_options_mobile/services/live_activity_service.dart';
 import 'package:robinhood_options_mobile/widgets/option_live_activity_sheet.dart';
 import 'package:robinhood_options_mobile/widgets/synchronized_scroll_controller.dart';
+import 'package:robinhood_options_mobile/widgets/position_analytics_quick_links.dart';
 import 'package:robinhood_options_mobile/widgets/web_promotion_banner_widget.dart';
 //import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 
@@ -688,6 +689,20 @@ class _OptionPositionsWidgetState extends State<OptionPositionsWidget> {
                             .showGroupHeader); // Disabled this logic as it was not showing the option positions: sortedGroupedOptionAggregatePositions.length == 1
                   }, childCount: sortedGroupedOptionAggregatePositions.length),
                 ),
+          SliverToBoxAdapter(
+            child: PositionAnalyticsQuickLinks(
+              brokerageUser: widget.brokerageUser,
+              service: widget.service,
+              analytics: widget.analytics,
+              observer: widget.observer,
+              generativeService: widget.generativeService,
+              user: widget.user,
+              userDocRef: widget.userDocRef,
+              symbols:
+                  widget.filteredOptionPositions.map((p) => p.symbol).toList(),
+              scopeLabel: 'Options',
+            ),
+          ),
           if (widget.showFooter) ...[
             if (kIsWeb) const WebPromotionBannerSliver(),
             if (!kIsWeb) ...[

@@ -14,6 +14,7 @@ import 'package:robinhood_options_mobile/model/instrument_position_store.dart';
 import 'package:robinhood_options_mobile/model/option_position_store.dart';
 import 'package:robinhood_options_mobile/services/ibrokerage_service.dart';
 import 'package:robinhood_options_mobile/services/generative_service.dart';
+import 'package:robinhood_options_mobile/services/local_gex_service.dart';
 import 'package:robinhood_options_mobile/widgets/gamma_exposure_widget.dart';
 import 'package:robinhood_options_mobile/widgets/indicator_documentation_widget.dart';
 
@@ -28,6 +29,14 @@ class PortfolioGexDashboardWidget extends StatefulWidget {
   final FirebaseAnalyticsObserver? observer;
   final GenerativeService? generativeService;
 
+  /// Optional explicit symbol scope (e.g. only held options or only stocks).
+  /// When omitted or empty, pulls both `InstrumentPositionStore` and
+  /// `OptionPositionStore`.
+  final List<String>? symbols;
+
+  /// Optional AppBar title override when scoped to a subset of holdings.
+  final String? title;
+
   const PortfolioGexDashboardWidget({
     super.key,
     this.user,
@@ -37,6 +46,8 @@ class PortfolioGexDashboardWidget extends StatefulWidget {
     this.analytics,
     this.observer,
     this.generativeService,
+    this.symbols,
+    this.title,
   });
 
   @override
@@ -47,6 +58,8 @@ class PortfolioGexDashboardWidget extends StatefulWidget {
 class _PortfolioGexDashboardWidgetState
     extends State<PortfolioGexDashboardWidget> {
   List<GammaExposureData>? _portfolioGexData;
+  List<String> _requestedSymbols = const [];
+  final Set<String> _loadingSymbols = {};
   bool _isLoading = true;
   bool _amplifyingOnly = false;
   _GexSortMode _sortMode = _GexSortMode.magnitude;
@@ -67,16 +80,20 @@ class _PortfolioGexDashboardWidgetState
     final List<String> symbolsToFetch = [];
     List<String> uniqueSymbols = [];
     try {
-      if (mounted) {
-        final instrumentPositionStore =
-            Provider.of<InstrumentPositionStore>(context, listen: false);
-        symbolsToFetch.addAll(instrumentPositionStore.symbols);
-      }
+      if (widget.symbols != null && widget.symbols!.isNotEmpty) {
+        symbolsToFetch.addAll(widget.symbols!);
+      } else {
+        if (mounted) {
+          final instrumentPositionStore =
+              Provider.of<InstrumentPositionStore>(context, listen: false);
+          symbolsToFetch.addAll(instrumentPositionStore.symbols);
+        }
 
-      if (mounted) {
-        final optionPositionStore =
-            Provider.of<OptionPositionStore>(context, listen: false);
-        symbolsToFetch.addAll(optionPositionStore.symbols);
+        if (mounted) {
+          final optionPositionStore =
+              Provider.of<OptionPositionStore>(context, listen: false);
+          symbolsToFetch.addAll(optionPositionStore.symbols);
+        }
       }
 
       uniqueSymbols = symbolsToFetch
@@ -84,6 +101,7 @@ class _PortfolioGexDashboardWidgetState
           .where((s) => s.isNotEmpty)
           .toSet()
           .toList();
+      _requestedSymbols = uniqueSymbols;
 
       if (uniqueSymbols.isEmpty) {
         setState(() {
@@ -143,6 +161,184 @@ class _PortfolioGexDashboardWidgetState
         });
       }
     }
+  }
+
+  List<String> get _missingSymbols {
+    final loaded = (_portfolioGexData ?? const [])
+        .map((d) => d.symbol.trim().toUpperCase())
+        .toSet();
+    return _requestedSymbols
+        .where((sym) => !loaded.contains(sym.toUpperCase()))
+        .toList();
+  }
+
+  Future<void> _fetchSingleSymbolGex(String symbol) async {
+    final upper = symbol.trim().toUpperCase();
+    if (_loadingSymbols.contains(upper)) return;
+    setState(() => _loadingSymbols.add(upper));
+    try {
+      GammaExposureData? data;
+      var usedLocalBrokerage = false;
+
+      if (widget.service != null &&
+          widget.brokerageUser != null &&
+          widget.brokerageUser!.source != BrokerageSource.demo &&
+          widget.brokerageUser!.source != BrokerageSource.paper) {
+        try {
+          data = await LocalGexService.fetchFromBrokerage(
+            service: widget.service!,
+            user: widget.brokerageUser!,
+            symbol: upper,
+          );
+          usedLocalBrokerage = data != null;
+        } catch (e) {
+          debugPrint('LocalGexService failed for $upper: $e');
+        }
+      }
+
+      if (data == null) {
+        try {
+          final callable =
+              FirebaseFunctions.instance.httpsCallable('getGammaExposure');
+          final result = await callable.call<Map<String, dynamic>>({
+            'symbol': upper,
+            'onlyUseCache': false,
+          });
+          final responseMap = Map<String, dynamic>.from(result.data as Map);
+          if (responseMap['status'] == 'ok' && responseMap['data'] != null) {
+            data = GammaExposureData.fromJson(
+              Map<String, dynamic>.from(responseMap['data'] as Map),
+            );
+          }
+        } catch (_) {
+          // Handled below via SnackBar.
+        }
+      }
+
+      if (data != null && mounted) {
+        final resolved = data;
+        setState(() {
+          final current = List<GammaExposureData>.from(
+            _portfolioGexData ?? const [],
+          )..removeWhere((d) => d.symbol.toUpperCase() == upper);
+          current.add(resolved);
+          _portfolioGexData = current;
+        });
+        if (usedLocalBrokerage) {
+          _contributeLocalGexToCache(resolved);
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Loaded $upper GEX from brokerage option chain.'),
+            ),
+          );
+        }
+      } else if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('No GEX data available for $upper.')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not load GEX for $upper.')),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _loadingSymbols.remove(upper));
+      }
+    }
+  }
+
+  Future<void> _contributeLocalGexToCache(GammaExposureData data) async {
+    if (FirebaseAuth.instance.currentUser == null || data.gexByStrike.isEmpty) {
+      return;
+    }
+    try {
+      final callable = FirebaseFunctions.instance
+          .httpsCallable('contributeGammaExposureCache');
+      await callable.call<Map<String, dynamic>>({
+        'symbol': data.symbol,
+        'spotPrice': data.spotPrice,
+        'gexByStrike': data.gexByStrike
+            .take(500)
+            .map((s) => {
+                  'strike': s.strike,
+                  'callGamma': s.callGamma,
+                  'putGamma': s.putGamma,
+                  'callOI': s.callOI,
+                  'putOI': s.putOI,
+                })
+            .toList(),
+      });
+    } catch (e) {
+      debugPrint('contributeGammaExposureCache skipped for ${data.symbol}: $e');
+    }
+  }
+
+  Widget _buildUncachedSymbolsCard(ThemeData theme) {
+    final missing = _missingSymbols;
+    if (missing.isEmpty) return const SizedBox.shrink();
+    final colorScheme = theme.colorScheme;
+    return Card(
+      margin: const EdgeInsets.only(top: 4, bottom: 12),
+      elevation: 0,
+      color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  Icons.cloud_off_outlined,
+                  size: 18,
+                  color: colorScheme.onSurfaceVariant,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    '${missing.length} symbol${missing.length == 1 ? '' : 's'} not cached yet',
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Tap a symbol to fetch live GEX on demand.',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final sym in missing)
+                  ActionChip(
+                    avatar: _loadingSymbols.contains(sym)
+                        ? const SizedBox(
+                            width: 14,
+                            height: 14,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.download_outlined, size: 16),
+                    label: Text(sym),
+                    onPressed: _loadingSymbols.contains(sym)
+                        ? null
+                        : () => _fetchSingleSymbolGex(sym),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   List<GammaExposureData> _generateMockPortfolioGex(List<String> symbols) {
@@ -262,7 +458,7 @@ class _PortfolioGexDashboardWidgetState
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Portfolio GEX Dashboard'),
+        title: Text(widget.title ?? 'Portfolio GEX Dashboard'),
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh),
@@ -573,6 +769,7 @@ class _PortfolioGexDashboardWidgetState
                                   ),
                                 ),
                               )),
+                          _buildUncachedSymbolsCard(theme),
                         ],
                       ),
                     ),
