@@ -501,5 +501,34 @@ void main() {
 
       expect(copilotAlerts, isEmpty);
     });
+
+    test(
+        'Option-only positions use option strike price instead of hardcoded \$100 and avoid double periods',
+        () {
+      final intcCall = _makeOptionPosition(
+        symbol: 'INTC',
+        strategy: 'long_call',
+        direction: 'debit',
+        quantity: 8.0,
+        averageOpenPrice: 1.50,
+        strikePrice: 23.0,
+        optionType: 'call',
+      );
+
+      final report = RiskCopilotService.evaluateRiskReport(
+        instrumentPositions: const [],
+        optionPositions: [intcCall],
+        totalEquity: 25000.0,
+        now: DateTime(2026, 10, 6),
+      );
+
+      final intcHedge =
+          report.deltaHedges.firstWhere((d) => d.symbol == 'INTC');
+      expect(intcHedge.suggestedOptionHedge, contains('\$23'));
+      expect(intcHedge.suggestedOptionHedge, isNot(contains('\$100')));
+      for (final action in report.topMitigations) {
+        expect(action.description, isNot(contains('..')));
+      }
+    });
   });
 }
