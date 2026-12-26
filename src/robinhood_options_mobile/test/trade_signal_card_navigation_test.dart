@@ -294,7 +294,7 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(find.byType(Scrollbar), findsAtLeastNWidgets(1));
+    expect(find.byType(SingleChildScrollView), findsAtLeastNWidgets(1));
     expect(tester.takeException(), isNull);
   });
 

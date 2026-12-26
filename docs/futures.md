@@ -84,17 +84,26 @@ Multiplier = 50
 NotionalValue = 4527.25 * 3 * 50 = 679,087.50
 ```
 
-### Risk Distribution
-A pie chart visualizes the distribution of Notional Value across different futures products (e.g., /ES, /NQ), highlighting concentration risk.
+### Notional Risk Distribution
+An interactive **Notional Risk** donut card (aligned with `AllocationWidget`) visualizes concentration across futures products using a theme-aware 5-color `ColorScheme` palette (toned down in dark mode), inline cleaned symbol labels (`/` and `:exchange` stripped, `arcWidth: 44`, `labelPosition: auto`), a centered `Total`/selected summary readout (`FittedBox` scaled with `Tooltip` and `'tap to reset'`), and a horizontal row of interactive color-coded legend chips (`symbol + percent%`).
 
 ## UI Integration
-- **Summary Header:** Displays aggregated Total Notional, Total Open P&L, and Total Day P&L.
-- **Risk Chart:** Interactive pie chart showing notional exposure by root symbol.
-- **Position List (`FuturesPositionsWidget`):**
-    - Day P&L and Open P&L with color-coded values.
-    - Notional Value per position.
-    - Contract details and multipliers.
-    - Bounded lazy scrolling via `SliverMainAxisGroup` and `SliverList.builder` to optimize scroll performance on long positions lists.
+- **Futures Positions Page (`FuturesPositionsPageWidget`):**
+  - `SliverAppBar` with `MoreMenuBottomSheet` (`showFuturesSettings: true` → **Position Details** toggle controlling per-row metric badges), Demo-mode avatar guard, pull-to-refresh (`getFuturesQuote` updating local positions and tracked Live Activities), empty state (`showEmptyState: true`), and `DisclaimerWidget` footer.
+- **Summary Header & List (`FuturesPositionsWidget`):**
+  - Displays aggregated Day P&L, Open P&L, Realized P&L, Notional, and Margin Requirement with `AccountStore.showBalances` masking applied across headers, summary badges, bar chart labels/axis, donut center/labels, and position rows.
+  - Sorts position cards by the active chart measure and sort direction.
+  - Displays a live `Icons.sensors` badge (via `ValueListenableBuilder` on `LiveActivityService.instance.activeSessionsNotifier`) when a contract has an active Live Activity.
+  - Long-press action sheet on each position row offering **Trade Futures** (respecting Aggregate View disablement) and **Live Activity & Dynamic Island**.
+  - Bounded lazy scrolling via `SliverMainAxisGroup` and `SliverList.builder` to optimize scroll performance on long positions lists.
+- **Futures Detail View (`FutureInstrumentWidget`):**
+  - Aligned with `OptionInstrumentWidget` using `AssetDetailSliverAppBar`, `CollapsedAssetHeader`, `LONG`/`SHORT` and `0DTE`/`DTE` badges, hero `AnimatedPriceText` + `PriceChangeIndicator`, directional green/red `TimeSeriesChart` with `1D`–`1Y` timeframe selector (`ChartDateSpan`), styled rounded cards for **Position**, **Risk Metrics**, and **Contract Details**, `AccountStore.showBalances` masking, **Live Activity** button (`Icons.sensors`), optional 15-second live quote polling when `brokerageUser.refreshEnabled` is `true` (automatically updating tracked Live Activities), `Trade Futures` button, and `DisclaimerWidget` footer.
+
+## Live Activities & Dynamic Island
+- Futures positions support iOS ActivityKit Live Activities and Dynamic Island tracking via `LiveActivitySessionKind.futuresPosition`, `OptionLiveActivitySession.fromFuturesPosition`, `LiveActivityService.startFuturesPositionActivity` / `updateFuturesPositionActivity`, and `FuturesLiveActivitySheet`.
+- **Monitor-Only Default:** Trailing stop loss configuration is optional and defaults to **`Off`** (`0.0%`) for both futures and option Live Activities. Users can monitor live price and P&L without stop alerts or opt into preset trailing stop percentages (`2%`–`20%` for futures, `5%`–`25%` for options).
+- **Short Position Parity:** Preserves signed market value and P&L for short futures and trails stops above the intraday trough price.
+- **Native Lock Screen / Dynamic Island:** `PortfolioWidgetLiveActivity.swift` renders a `FUTURES` badge and strategy label (`FUTURES LONG` / `FUTURES SHORT`), and displays a clean `"No stop loss"` status bar when `trailingStopPercent <= 0`. (Requires a native iOS rebuild for widget extension changes.)
 
 ## Futures Order Entry
 

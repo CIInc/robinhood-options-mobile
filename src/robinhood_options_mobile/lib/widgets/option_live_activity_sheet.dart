@@ -28,14 +28,14 @@ class _OptionLiveActivitySheetState extends State<OptionLiveActivitySheet> {
   late double _trailingStopPercent;
   bool _isLoading = false;
 
-  final List<double> _presetPercentages = [5.0, 10.0, 15.0, 20.0, 25.0];
+  final List<double> _presetPercentages = [0.0, 5.0, 10.0, 15.0, 20.0, 25.0];
 
   @override
   void initState() {
     super.initState();
     _service = widget.liveActivityService ?? LiveActivityService.instance;
     final existingSession = _service.getSession(widget.position.id);
-    _trailingStopPercent = existingSession?.trailingStopPercent ?? 10.0;
+    _trailingStopPercent = existingSession?.trailingStopPercent ?? 0.0;
   }
 
   OptionLiveActivitySession? get _currentSession =>
@@ -309,19 +309,25 @@ class _OptionLiveActivitySheetState extends State<OptionLiveActivitySheet> {
                   ),
                 ),
                 Text(
-                  '${_trailingStopPercent.toStringAsFixed(0)}%',
+                  _trailingStopPercent <= 0
+                      ? 'Off'
+                      : '${_trailingStopPercent.toStringAsFixed(0)}%',
                   style: theme.textTheme.titleMedium?.copyWith(
                     fontWeight: FontWeight.bold,
-                    color: colorScheme.primary,
+                    color: _trailingStopPercent <= 0
+                        ? colorScheme.onSurfaceVariant
+                        : colorScheme.primary,
                   ),
                 ),
               ],
             ),
             const SizedBox(height: 4),
             Text(
-              isZeroDte
-                  ? 'Crucial for 0DTE: Automatically ratchets up as price climbs, locking in gains and alerting immediately if rapid gamma reversal strikes.'
-                  : 'Ratchets up as option price reaches new intraday highs. Alerts lock screen if price retraces.',
+              _trailingStopPercent <= 0
+                  ? 'No stop loss configured. Tracks live price and P&L on your lock screen and Dynamic Island without stop alerts.'
+                  : (isZeroDte
+                      ? 'Crucial for 0DTE: Automatically ratchets up as price climbs, locking in gains and alerting immediately if rapid gamma reversal strikes.'
+                      : 'Ratchets up as option price reaches new intraday highs. Alerts lock screen if price retraces.'),
               style: theme.textTheme.bodySmall?.copyWith(
                 color: colorScheme.onSurfaceVariant,
               ),
@@ -335,7 +341,7 @@ class _OptionLiveActivitySheetState extends State<OptionLiveActivitySheet> {
               children: _presetPercentages.map((pct) {
                 final isSelected = _trailingStopPercent == pct;
                 return ChoiceChip(
-                  label: Text('${pct.toInt()}%'),
+                  label: Text(pct == 0 ? 'Off' : '${pct.toInt()}%'),
                   selected: isSelected,
                   onSelected: (selected) {
                     if (selected) {
@@ -348,42 +354,44 @@ class _OptionLiveActivitySheetState extends State<OptionLiveActivitySheet> {
               }).toList(),
             ),
 
-            const SizedBox(height: 12),
+            if (_trailingStopPercent > 0) ...[
+              const SizedBox(height: 12),
 
-            // Calculated Stop Metrics Card
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color:
-                    colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: colorScheme.outlineVariant.withValues(alpha: 0.5),
+              // Calculated Stop Metrics Card
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: colorScheme.surfaceContainerHighest
+                      .withValues(alpha: 0.5),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: colorScheme.outlineVariant.withValues(alpha: 0.5),
+                  ),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceAround,
+                  children: [
+                    _buildMetricColumn(
+                      'High Water Mark',
+                      currencyFormat.format(peak),
+                      theme,
+                    ),
+                    _buildMetricColumn(
+                      'Stop Trigger Price',
+                      currencyFormat.format(stopPrice),
+                      theme,
+                      color: Colors.redAccent,
+                    ),
+                    _buildMetricColumn(
+                      'Trailing Distance',
+                      '-${_trailingStopPercent.toStringAsFixed(0)}%',
+                      theme,
+                      color: colorScheme.primary,
+                    ),
+                  ],
                 ),
               ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceAround,
-                children: [
-                  _buildMetricColumn(
-                    'High Water Mark',
-                    currencyFormat.format(peak),
-                    theme,
-                  ),
-                  _buildMetricColumn(
-                    'Stop Trigger Price',
-                    currencyFormat.format(stopPrice),
-                    theme,
-                    color: Colors.redAccent,
-                  ),
-                  _buildMetricColumn(
-                    'Trailing Distance',
-                    '-${_trailingStopPercent.toStringAsFixed(0)}%',
-                    theme,
-                    color: colorScheme.primary,
-                  ),
-                ],
-              ),
-            ),
+            ],
 
             const SizedBox(height: 24),
 
@@ -456,7 +464,9 @@ class _OptionLiveActivitySheetState extends State<OptionLiveActivitySheet> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              'Live Activity started for ${widget.position.symbol} (${_trailingStopPercent.toInt()}% trailing stop)',
+              _trailingStopPercent <= 0
+                  ? 'Live Activity started for ${widget.position.symbol}'
+                  : 'Live Activity started for ${widget.position.symbol} (${_trailingStopPercent.toInt()}% trailing stop)',
             ),
             behavior: SnackBarBehavior.floating,
           ),
@@ -480,7 +490,9 @@ class _OptionLiveActivitySheetState extends State<OptionLiveActivitySheet> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              'Updated trailing stop to ${_trailingStopPercent.toInt()}%',
+              _trailingStopPercent <= 0
+                  ? 'Trailing stop disabled'
+                  : 'Updated trailing stop to ${_trailingStopPercent.toInt()}%',
             ),
             behavior: SnackBarBehavior.floating,
           ),
