@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.73.4] - 2026-12-26
+
+### Added
+- feat(macro): add 90D/1Y score trend ranges, expand retention to 400, remove All ([#669](https://github.com/CIInc/robinhood-options-mobile/pull/669))
+
+### Changed
+- docs(skill): update software-factory skill ([#668](https://github.com/CIInc/robinhood-options-mobile/pull/668))
+
 ## [0.73.3] - 2026-12-26
 
 ### Fixed
