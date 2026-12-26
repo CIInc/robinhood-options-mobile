@@ -654,43 +654,6 @@ class _PortfolioGexDashboardWidgetState
                                                 ),
                                               ),
                                             ),
-                                            const SizedBox(width: 4),
-                                            _loadingSymbols.contains(
-                                                    data.symbol.toUpperCase())
-                                                ? const Padding(
-                                                    padding:
-                                                        EdgeInsets.all(6.0),
-                                                    child: SizedBox(
-                                                      width: 16,
-                                                      height: 16,
-                                                      child:
-                                                          CircularProgressIndicator(
-                                                        strokeWidth: 2,
-                                                      ),
-                                                    ),
-                                                  )
-                                                : IconButton(
-                                                    key: ValueKey(
-                                                      'refresh_gex_${data.symbol.toUpperCase()}',
-                                                    ),
-                                                    icon: const Icon(
-                                                      Icons.refresh,
-                                                      size: 18,
-                                                    ),
-                                                    tooltip:
-                                                        'Refresh ${data.symbol} GEX',
-                                                    visualDensity:
-                                                        VisualDensity.compact,
-                                                    padding: EdgeInsets.zero,
-                                                    constraints:
-                                                        const BoxConstraints(
-                                                      minWidth: 28,
-                                                      minHeight: 28,
-                                                    ),
-                                                    onPressed: () =>
-                                                        _fetchSingleSymbolGex(
-                                                            data.symbol),
-                                                  ),
                                           ],
                                         ),
                                         const SizedBox(height: 8),
@@ -786,7 +749,52 @@ class _PortfolioGexDashboardWidgetState
                                           ],
                                         ),
                                         const SizedBox(height: 8),
-                                        _buildFreshnessLabel(theme, data),
+                                        Row(
+                                          children: [
+                                            Expanded(
+                                              child: _buildFreshnessLabel(
+                                                theme,
+                                                data,
+                                              ),
+                                            ),
+                                            _loadingSymbols.contains(
+                                                    data.symbol.toUpperCase())
+                                                ? const Padding(
+                                                    padding:
+                                                        EdgeInsets.all(4.0),
+                                                    child: SizedBox(
+                                                      width: 16,
+                                                      height: 16,
+                                                      child:
+                                                          CircularProgressIndicator(
+                                                        strokeWidth: 2,
+                                                      ),
+                                                    ),
+                                                  )
+                                                : IconButton(
+                                                    key: ValueKey(
+                                                      'refresh_gex_${data.symbol.toUpperCase()}',
+                                                    ),
+                                                    icon: const Icon(
+                                                      Icons.refresh,
+                                                      size: 18,
+                                                    ),
+                                                    tooltip:
+                                                        'Refresh ${data.symbol} GEX',
+                                                    visualDensity:
+                                                        VisualDensity.compact,
+                                                    padding: EdgeInsets.zero,
+                                                    constraints:
+                                                        const BoxConstraints(
+                                                      minWidth: 28,
+                                                      minHeight: 28,
+                                                    ),
+                                                    onPressed: () =>
+                                                        _fetchSingleSymbolGex(
+                                                            data.symbol),
+                                                  ),
+                                          ],
+                                        ),
                                       ],
                                     ),
                                   ),
