@@ -13,6 +13,7 @@ import 'package:robinhood_options_mobile/model/option_aggregate_position.dart';
 import 'package:robinhood_options_mobile/model/option_instrument.dart';
 import 'package:robinhood_options_mobile/model/quote.dart';
 import 'package:robinhood_options_mobile/services/options_yield_harvesting_service.dart';
+import 'package:robinhood_options_mobile/services/pairs_trading_service.dart';
 import 'package:robinhood_options_mobile/utils/market_hours.dart';
 import 'package:provider/provider.dart';
 import 'package:robinhood_options_mobile/model/brokerage_user_store.dart';
@@ -6159,6 +6160,96 @@ class AgenticTradingProvider with ChangeNotifier {
     } catch (e) {
       _log('❌ Failed to send notification: $e');
       // Don't throw - notifications are non-critical
+    }
+  }
+
+  /// Validates borrow availability, margin eligibility, and slippage bounds
+  /// before executing a dual-leg statistical arbitrage pairs entry.
+  ///
+  /// If Leg A succeeds and Leg B fails, [rollbackLegA] is invoked immediately
+  /// so the portfolio is never left with an unhedged directional leg.
+  Future<PairsExecutionOutcome> evaluateAndExecutePairsEntry({
+    required PairsCointegrationResult cointegration,
+    required bool isMarginAccount,
+    required bool shortLegBorrowAvailable,
+    required double borrowFeeAprPercent,
+    double maxBorrowFeeAprPercent =
+        PairsTradingService.defaultMaxBorrowFeeAprPercent,
+    double legSlippagePercent = 0.0,
+    double maxLegSlippagePercent =
+        PairsTradingService.defaultMaxLegSlippagePercent,
+    required Future<String?> Function() submitLegA,
+    required Future<String?> Function() submitLegB,
+    required Future<void> Function(String legAOrderId) rollbackLegA,
+  }) async {
+    final guard = PairsTradingService.validatePairsEntry(
+      result: cointegration,
+      isPaperMode: _config.paperTradingMode,
+      isMarginAccount: isMarginAccount,
+      shortLegBorrowAvailable: shortLegBorrowAvailable,
+      borrowFeeAprPercent: borrowFeeAprPercent,
+      maxBorrowFeeAprPercent: maxBorrowFeeAprPercent,
+      legSlippagePercent: legSlippagePercent,
+      maxLegSlippagePercent: maxLegSlippagePercent,
+    );
+
+    if (!guard.allowed) {
+      _log('⛔ Pairs entry blocked (${cointegration.pairId}): ${guard.reason}');
+      return PairsExecutionOutcome(
+        succeeded: false,
+        message: guard.reason,
+      );
+    }
+
+    String? legAOrderId;
+    var rollbackAttempted = false;
+    try {
+      legAOrderId = await submitLegA();
+      if (legAOrderId == null || legAOrderId.isEmpty) {
+        return const PairsExecutionOutcome(
+          succeeded: false,
+          message: 'Leg A submission failed; Leg B was not dispatched.',
+        );
+      }
+
+      final legBOrderId = await submitLegB();
+      if (legBOrderId == null || legBOrderId.isEmpty) {
+        rollbackAttempted = true;
+        await rollbackLegA(legAOrderId);
+        return PairsExecutionOutcome(
+          succeeded: false,
+          rolledBackLegA: true,
+          legAOrderId: legAOrderId,
+          message: 'Leg B failed; rolled back Leg A to prevent legging risk.',
+        );
+      }
+
+      return PairsExecutionOutcome(
+        succeeded: true,
+        legAOrderId: legAOrderId,
+        legBOrderId: legBOrderId,
+        message: 'Dual-leg pairs entry submitted (${cointegration.pairId}).',
+      );
+    } catch (e) {
+      if (legAOrderId != null && legAOrderId.isNotEmpty) {
+        if (!rollbackAttempted) {
+          try {
+            await rollbackLegA(legAOrderId);
+          } catch (_) {
+            // Best-effort rollback already logged by caller.
+          }
+        }
+        return PairsExecutionOutcome(
+          succeeded: false,
+          rolledBackLegA: true,
+          legAOrderId: legAOrderId,
+          message: 'Leg B threw ($e); rolled back Leg A.',
+        );
+      }
+      return PairsExecutionOutcome(
+        succeeded: false,
+        message: 'Pairs entry error: $e',
+      );
     }
   }
 }

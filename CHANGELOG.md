@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- **Cointegrated Sector Pairs & Market-Neutral Statistical Arbitrage Engine ([#342](https://github.com/CIInc/robinhood-options-mobile/issues/342), [docs](docs/pairs-trading.md)):** Added $O(1)$ auxiliary-space Engle-Granger two-step cointegration, OLS hedge ratio, Augmented Dickey-Fuller (ADF) stationarity test, half-life estimation, and spread Z-score signal engine in Cloud Functions (`analyzePairsCointegration` callable) and on-device Dart (`PairsTradingService`), plus borrow/margin/slippage entry guards with Paper-mode isolation, atomic dual-leg rollback (`AgenticTradingProvider.evaluateAndExecutePairsEntry`), `PairsCointegrationMonitorWidget` (Backtesting, Agentic Trading Settings, Risk Section, Stock Detail Peer Spread card, Search tab `Pairs Screener`), rolling StatArb backtest summary, `Stage Pair` bottom sheet with `SmartOrderRouterService.recommendShortLegBroker`, and `PortfolioAlertService.evaluatePairsDislocationAlerts`.
+
 ## [0.73.6] - 2026-12-26
 
 ### Added
