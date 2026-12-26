@@ -4195,8 +4195,8 @@ class _MacroScoreTimelineState extends State<_MacroScoreTimeline> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
+          SizedBox(
+            width: double.infinity,
             child: SegmentedButton<_ScoreTimelineRange>(
               showSelectedIcon: false,
               segments: const [
