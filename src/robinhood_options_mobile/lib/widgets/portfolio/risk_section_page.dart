@@ -14,6 +14,8 @@ import 'package:robinhood_options_mobile/widgets/portfolio/analytics/portfolio_h
 import 'package:robinhood_options_mobile/widgets/portfolio/analytics/risk_analytics_card.dart';
 import 'package:robinhood_options_mobile/widgets/portfolio/analytics/rolling_statistics_dashboard.dart';
 import 'package:robinhood_options_mobile/widgets/portfolio/portfolio_risk_summary_widget.dart';
+import 'package:robinhood_options_mobile/services/gamma_scalping_service.dart';
+import 'package:robinhood_options_mobile/widgets/portfolio/gamma_scalp_ledger_card.dart';
 import 'package:robinhood_options_mobile/widgets/portfolio/portfolio_greeks_card.dart';
 import 'package:robinhood_options_mobile/widgets/portfolio/macro_shock_replay_card.dart';
 import 'package:robinhood_options_mobile/widgets/portfolio/portfolio_stress_test_card.dart';
@@ -167,6 +169,15 @@ class _RiskSectionPageState extends State<RiskSectionPage> {
                     onBenchmarkChanged: (newBenchmark) {
                       controller.selectBenchmark(newBenchmark);
                     },
+                  ),
+                if (isAdvancedTradingEnabled || isAdvancedResearchEnabled)
+                  GammaScalpLedgerCard(
+                    evaluation: GammaScalpingService.evaluate(
+                      config: const GammaScalpConfig(),
+                      symbol: controller.selectedBenchmark,
+                      currentNetDelta:
+                          (metrics['beta'] as num?)?.toDouble() ?? 0.0,
+                    ),
                   ),
                 if (isAdvancedResearchEnabled) ...[
                   AnalyticsStyleCard(
