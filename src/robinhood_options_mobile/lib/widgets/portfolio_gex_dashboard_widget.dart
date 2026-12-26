@@ -593,15 +593,16 @@ class _PortfolioGexDashboardWidgetState
                                           CrossAxisAlignment.start,
                                       children: [
                                         Row(
-                                          mainAxisAlignment:
-                                              MainAxisAlignment.spaceBetween,
                                           children: [
-                                            Text(
-                                              data.symbol,
-                                              style: theme.textTheme.titleMedium
-                                                  ?.copyWith(
-                                                      fontWeight:
-                                                          FontWeight.bold),
+                                            Expanded(
+                                              child: Text(
+                                                data.symbol,
+                                                style: theme
+                                                    .textTheme.titleMedium
+                                                    ?.copyWith(
+                                                        fontWeight:
+                                                            FontWeight.bold),
+                                              ),
                                             ),
                                             Container(
                                               padding:
@@ -644,6 +645,40 @@ class _PortfolioGexDashboardWidgetState
                                                 ),
                                               ),
                                             ),
+                                            const SizedBox(width: 4),
+                                            _loadingSymbols.contains(
+                                                    data.symbol.toUpperCase())
+                                                ? const Padding(
+                                                    padding:
+                                                        EdgeInsets.all(6.0),
+                                                    child: SizedBox(
+                                                      width: 16,
+                                                      height: 16,
+                                                      child:
+                                                          CircularProgressIndicator(
+                                                        strokeWidth: 2,
+                                                      ),
+                                                    ),
+                                                  )
+                                                : IconButton(
+                                                    icon: const Icon(
+                                                      Icons.refresh,
+                                                      size: 18,
+                                                    ),
+                                                    tooltip:
+                                                        'Refresh ${data.symbol} GEX',
+                                                    visualDensity:
+                                                        VisualDensity.compact,
+                                                    padding: EdgeInsets.zero,
+                                                    constraints:
+                                                        const BoxConstraints(
+                                                      minWidth: 28,
+                                                      minHeight: 28,
+                                                    ),
+                                                    onPressed: () =>
+                                                        _fetchSingleSymbolGex(
+                                                            data.symbol),
+                                                  ),
                                           ],
                                         ),
                                         const SizedBox(height: 8),
@@ -1104,9 +1139,9 @@ class _PortfolioGexDashboardWidgetState
                   ),
                   const SizedBox(width: 12),
                   SizedBox(
-                    width: 70,
+                    width: 76,
                     child: Text(
-                      '\$${(data.totalNetGEX / 1e6).toStringAsFixed(1)}M',
+                      '${data.totalNetGEX < 0 ? '-' : ''}\$${(data.totalNetGEX.abs() / 1e6).toStringAsFixed(1)}M',
                       textAlign: TextAlign.right,
                       style: theme.textTheme.labelMedium?.copyWith(
                         fontWeight: FontWeight.bold,
