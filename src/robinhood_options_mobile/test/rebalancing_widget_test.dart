@@ -158,9 +158,9 @@ void main() {
 
     // Verify Risk Profile metrics card renders
     expect(find.text('Portfolio Risk Profile'), findsOneWidget);
-    expect(find.text('Realized Volatility'), findsOneWidget);
+    expect(find.text('Volatility'), findsOneWidget);
     expect(find.text('Risk HHI'), findsOneWidget);
-    expect(find.text('Top Risk Driver'), findsOneWidget);
+    expect(find.text('Top Driver'), findsOneWidget);
 
     // 3. Switch into Edit Mode via edit icon button in app bar
     final editButton = find.byIcon(Icons.edit);

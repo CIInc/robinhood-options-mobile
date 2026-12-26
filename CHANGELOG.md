@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- **Multi-Account Batch Rebalancing Order Pad ([docs](docs/rebalance-order-pad.md), [#302](https://github.com/CIInc/robinhood-options-mobile/issues/302)):** Added `RebalanceOrderPlannerService` (`lib/services/rebalance_order_planner_service.dart`) and `RebalanceExecutionSheet` (`lib/widgets/portfolio/rebalance_execution_sheet.dart`) wired into `RebalancingWidget` (**Stage Orders**). Supports sell-first order planning, cash reserve + fee reservation, min-trade/min-share thresholds, on-device HIFO tax-lot selection, duplicate-safe IDs, staggered `350ms` sequential dispatch with immediate abort on rejection, aggregate/auth/circuit-breaker guards, masked account labels, fail-closed `AccountStore.showBalances` masking, Demo Mode visual polish (stacked segmented controls, `Wrap` Risk Profile header, full-width recommendation tax hints), and unit/widget tests (`test/rebalance_order_planner_test.dart`, `test/rebalancing_widget_test.dart`).
+
 ## [0.72.2] - 2026-12-26
 
 ### Added
@@ -14,7 +17,6 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 - fix(futures): stop client writes to server-only charts/ Firestore cache ([#639](https://github.com/CIInc/robinhood-options-mobile/pull/639))
-
 ## [0.72.1] - 2026-12-26
 
 ### Fixed
