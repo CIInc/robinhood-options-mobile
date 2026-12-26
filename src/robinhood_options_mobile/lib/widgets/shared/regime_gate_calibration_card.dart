@@ -69,27 +69,45 @@ class RegimeGateTogglesSection extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 6),
-            SwitchListTile.adaptive(
+            SwitchListTile(
               contentPadding: EdgeInsets.zero,
-              dense: true,
-              title: const Text('GEX Gamma Flip Gate'),
-              subtitle: const Text('Skip BUYs during negative-gamma high-vol'),
+              visualDensity: VisualDensity.compact,
+              title: const Text(
+                'GEX Gamma Flip Gate',
+                style: TextStyle(fontWeight: FontWeight.normal, fontSize: 14),
+              ),
+              subtitle: const Text(
+                'Skip BUYs during negative-gamma high-vol',
+                style: TextStyle(fontSize: 12),
+              ),
               value: enableGexGammaFlipGate,
               onChanged: onGexGammaFlipChanged,
             ),
-            SwitchListTile.adaptive(
+            SwitchListTile(
               contentPadding: EdgeInsets.zero,
-              dense: true,
-              title: const Text('Smart Money Accumulation Gate'),
-              subtitle: const Text('Require CMF / OBV non-selling flow'),
+              visualDensity: VisualDensity.compact,
+              title: const Text(
+                'Smart Money Accumulation Gate',
+                style: TextStyle(fontWeight: FontWeight.normal, fontSize: 14),
+              ),
+              subtitle: const Text(
+                'Require CMF / OBV non-selling flow',
+                style: TextStyle(fontSize: 12),
+              ),
               value: enableSmartMoneyGate,
               onChanged: onSmartMoneyChanged,
             ),
-            SwitchListTile.adaptive(
+            SwitchListTile(
               contentPadding: EdgeInsets.zero,
-              dense: true,
-              title: const Text('Earnings Blackout Gate'),
-              subtitle: const Text('Skip BUYs inside ±3d earnings window'),
+              visualDensity: VisualDensity.compact,
+              title: const Text(
+                'Earnings Blackout Gate',
+                style: TextStyle(fontWeight: FontWeight.normal, fontSize: 14),
+              ),
+              subtitle: const Text(
+                'Skip BUYs inside ±3d earnings window',
+                style: TextStyle(fontSize: 12),
+              ),
               value: enableEarningsBlackoutGate,
               onChanged: onEarningsBlackoutChanged,
             ),
