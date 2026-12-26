@@ -141,7 +141,9 @@ void main() {
       (tester) async {
     SharedPreferences.setMockInitialValues({'show_balances': false});
     final accountStore = AccountStore();
-    await accountStore.loadSelectedAccountNumber('test_selected_account');
+    await tester.runAsync(
+      () => accountStore.loadSelectedAccountNumber('test_selected_account'),
+    );
     _setViewport(tester);
     final positions = [
       _position('ESZ26', 'ES', 'E-mini S&P 500', 2, 5100, 20, 5, 10),
