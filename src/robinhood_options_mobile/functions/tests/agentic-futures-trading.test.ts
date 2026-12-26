@@ -156,4 +156,20 @@ describe("getFuturesSignals callable security", () => {
     expect(mockDoc).toHaveBeenCalledWith("signals/ESM24_1h");
     expect(mockSet).toHaveBeenCalled();
   });
+
+  it("accepts 36-character UUID contractId values", async () => {
+    const uuidRequest = {
+      data: {
+        symbol: "GC=F",
+        contractId: "12345678-1234-1234-1234-1234567890ab",
+        interval: "1h",
+        config: { skipSignalUpdate: true, skipRiskGuard: true },
+      },
+      auth: { uid: "user123", token: { role: "user" } } as any,
+    };
+
+    const result = await (getFuturesSignals as any).run(uuidRequest);
+    expect(result).toBeDefined();
+    expect(result.status).not.toBe("error");
+  });
 });
