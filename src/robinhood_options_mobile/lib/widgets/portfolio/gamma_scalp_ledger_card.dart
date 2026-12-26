@@ -11,11 +11,13 @@ import 'package:robinhood_options_mobile/widgets/portfolio/analytics/metric_pres
 class GammaScalpLedgerCard extends StatelessWidget {
   final GammaScalpEvaluation evaluation;
   final VoidCallback? onRecordScalp;
+  final VoidCallback? onUndoLast;
 
   const GammaScalpLedgerCard({
     super.key,
     required this.evaluation,
     this.onRecordScalp,
+    this.onUndoLast,
   });
 
   static const String _maskedValue = r'$••••';
@@ -244,20 +246,36 @@ class GammaScalpLedgerCard extends StatelessWidget {
                   ),
                 ),
             ],
-            if (onRecordScalp != null &&
-                (evaluation.action == GammaScalpAction.buyShares ||
-                    evaluation.action == GammaScalpAction.sellShares) &&
-                evaluation.sharesToTrade > 0) ...[
+            if ((onRecordScalp != null &&
+                    (evaluation.action == GammaScalpAction.buyShares ||
+                        evaluation.action == GammaScalpAction.sellShares) &&
+                    evaluation.sharesToTrade > 0) ||
+                (onUndoLast != null &&
+                    evaluation.recentEntries.isNotEmpty)) ...[
               const SizedBox(height: 8),
-              Align(
-                alignment: Alignment.centerRight,
-                child: FilledButton.tonalIcon(
-                  onPressed: onRecordScalp,
-                  icon: const Icon(Icons.add_task, size: 16),
-                  label: Text(
-                    'Log ${evaluation.action == GammaScalpAction.buyShares ? 'BUY' : 'SELL'} ${evaluation.sharesToTrade} ${evaluation.symbol}',
-                  ),
-                ),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                alignment: WrapAlignment.end,
+                children: [
+                  if (onUndoLast != null && evaluation.recentEntries.isNotEmpty)
+                    TextButton.icon(
+                      onPressed: onUndoLast,
+                      icon: const Icon(Icons.undo, size: 16),
+                      label: const Text('Undo last'),
+                    ),
+                  if (onRecordScalp != null &&
+                      (evaluation.action == GammaScalpAction.buyShares ||
+                          evaluation.action == GammaScalpAction.sellShares) &&
+                      evaluation.sharesToTrade > 0)
+                    FilledButton.tonalIcon(
+                      onPressed: onRecordScalp,
+                      icon: const Icon(Icons.add_task, size: 16),
+                      label: Text(
+                        'Log ${evaluation.action == GammaScalpAction.buyShares ? 'BUY' : 'SELL'} ${evaluation.sharesToTrade} ${evaluation.symbol}',
+                      ),
+                    ),
+                ],
               ),
             ],
             const SizedBox(height: 6),

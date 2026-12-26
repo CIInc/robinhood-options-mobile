@@ -195,6 +195,33 @@ class GammaScalpingService {
     return bounded;
   }
 
+  /// Removes the most recent scalp entry from local storage (used for Undo).
+  static Future<List<GammaScalpLedgerEntry>> removeLastLedgerEntry() async {
+    final existing = List<GammaScalpLedgerEntry>.of(await loadLedger());
+    if (existing.isEmpty) return const [];
+    existing.removeLast();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        _ledgerPrefsKey,
+        jsonEncode(existing.map((e) => e.toJson()).toList()),
+      );
+    } catch (_) {
+      // Ignore storage write errors in restricted environments.
+    }
+    return existing;
+  }
+
+  /// Clears all locally persisted gamma scalp ledger entries.
+  static Future<void> clearLedger() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_ledgerPrefsKey);
+    } catch (_) {
+      // Ignore storage write errors in restricted environments.
+    }
+  }
+
   /// Counts ledger entries logged on the same UTC calendar day as [now].
   static int countRoundTripsToday(
     List<GammaScalpLedgerEntry> ledger, {

@@ -242,6 +242,19 @@ class _RiskSectionPageState extends State<RiskSectionPage> {
                           const SizedBox(height: 16),
                           GammaScalpLedgerCard(
                             evaluation: scalpEval,
+                            onUndoLast: () async {
+                              final updated = await GammaScalpingService
+                                  .removeLastLedgerEntry();
+                              if (!context.mounted) return;
+                              setState(() => _gammaLedger = updated);
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text(
+                                    'Removed last entry from Gamma Scalp Ledger.',
+                                  ),
+                                ),
+                              );
+                            },
                             onRecordScalp: () async {
                               final entry = GammaScalpLedgerEntry(
                                 timestamp: DateTime.now().toUtc(),
@@ -261,7 +274,17 @@ class _RiskSectionPageState extends State<RiskSectionPage> {
                               ScaffoldMessenger.of(context).showSnackBar(
                                 SnackBar(
                                   content: Text(
-                                    'Logged ${entry.side.label} ${entry.shares} ${entry.symbol} to Gamma Scalp Ledger.',
+                                    'Logged ${entry.side.label} ${entry.shares} ${entry.symbol} locally (no order placed).',
+                                  ),
+                                  action: SnackBarAction(
+                                    label: 'Undo',
+                                    onPressed: () async {
+                                      final reverted =
+                                          await GammaScalpingService
+                                              .removeLastLedgerEntry();
+                                      if (!context.mounted) return;
+                                      setState(() => _gammaLedger = reverted);
+                                    },
                                   ),
                                 ),
                               );
