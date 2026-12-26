@@ -313,9 +313,9 @@ class PortfolioAlertService {
           title: alert.title,
           detail: alert.message,
           severity: alert.severity == FuturesMarginHealthStatus.marginCallRisk
-              ? PortfolioAlertSeverity.urgent
+              ? PortfolioAlertSeverity.critical
               : PortfolioAlertSeverity.warning,
-          category: PortfolioAlertCategory.risk,
+          category: 'Risk',
           target: PortfolioAlertTarget.risk,
           actionLabel: 'View Risk',
           icon: Icons.warning_amber_rounded,
