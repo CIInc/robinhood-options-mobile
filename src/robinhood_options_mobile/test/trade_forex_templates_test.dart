@@ -31,13 +31,27 @@ class _FakeObserver implements FirebaseAnalyticsObserver {
 class _InMemoryTemplateStore extends ChangeNotifier
     implements OrderTemplateStore {
   final List<OrderTemplate> _seed;
-  _InMemoryTemplateStore(this._seed);
+  _InMemoryTemplateStore(List<OrderTemplate> seed)
+      : _seed = List<OrderTemplate>.from(seed);
 
   @override
   List<OrderTemplate> get templates => _seed;
 
   @override
   Future<void> loadTemplates(String userId) async {}
+
+  @override
+  Future<void> addTemplate(OrderTemplate template) async {
+    _seed.removeWhere((t) => t.id == template.id);
+    _seed.add(template);
+    notifyListeners();
+  }
+
+  @override
+  Future<void> deleteTemplate(String id) async {
+    _seed.removeWhere((t) => t.id == id);
+    notifyListeners();
+  }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => null;
@@ -142,5 +156,70 @@ void main() {
       find.textContaining('price reset to live quote for ETH'),
       findsOneWidget,
     );
+  });
+
+  testWidgets('deleting a template shows undo snackbar and restores it',
+      (tester) async {
+    final now = DateTime.now();
+    final store = _InMemoryTemplateStore([
+      OrderTemplate(
+        id: 't-del',
+        userId: 'u1',
+        name: 'Quick BTC Buy',
+        symbol: 'BTC',
+        positionType: 'Buy',
+        orderType: 'Market',
+        timeInForce: 'gtc',
+        quantity: 1,
+        createdAt: now,
+        updatedAt: now,
+      ),
+    ]);
+
+    await tester.pumpWidget(buildSubject(store, _makeHolding('BTC', 90000)));
+    await tester.tap(find.byTooltip('Order Templates'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Delete template'));
+    await tester.pumpAndSettle();
+
+    expect(store.templates, isEmpty);
+    expect(find.text('Undo'), findsOneWidget);
+
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+
+    expect(store.templates.map((t) => t.id), ['t-del']);
+  });
+
+  testWidgets('save dialog exposes Any symbol toggle and warns when signed out',
+      (tester) async {
+    await tester.pumpWidget(
+      buildSubject(_InMemoryTemplateStore(const []), _makeHolding('ETH', 3000)),
+    );
+    await tester.tap(find.byTooltip('Order Templates'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Save current as template'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Any symbol'), findsOneWidget);
+    expect(find.text('Pinned to ETH'), findsOneWidget);
+
+    await tester.tap(find.byType(SwitchListTile));
+    await tester.pumpAndSettle();
+    expect(find.text('Applies to any crypto or forex pair'), findsOneWidget);
+
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(TextField),
+      ),
+      '  Any Market Buy  ',
+    );
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Sign in to save order templates.'), findsOneWidget);
   });
 }

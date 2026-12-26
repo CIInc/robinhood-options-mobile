@@ -961,7 +961,24 @@ class _TradeForexWidgetState extends State<TradeForexWidget> {
                                 icon: const Icon(Icons.delete_outline),
                                 tooltip: 'Delete template',
                                 onPressed: () {
+                                  Navigator.pop(sheetContext);
                                   store.deleteTemplate(template.id);
+                                  ScaffoldMessenger.of(this.context)
+                                    ..hideCurrentSnackBar()
+                                    ..showSnackBar(
+                                      SnackBar(
+                                        behavior: SnackBarBehavior.floating,
+                                        content: Text(
+                                          'Deleted "${template.name}".',
+                                        ),
+                                        action: SnackBarAction(
+                                          label: 'Undo',
+                                          onPressed: () {
+                                            store.addTemplate(template);
+                                          },
+                                        ),
+                                      ),
+                                    );
                                 },
                               ),
                               onTap: () {
@@ -980,41 +997,37 @@ class _TradeForexWidgetState extends State<TradeForexWidget> {
     );
   }
 
+  User? _currentAuthUser() {
+    try {
+      return FirebaseAuth.instance.currentUser;
+    } catch (_) {
+      return null;
+    }
+  }
+
   void _showSaveTemplateDialog() {
-    final nameCtl = TextEditingController();
-    showDialog(
+    final currentSymbol = widget.holding.currencyCode.toUpperCase();
+    showDialog<void>(
       context: context,
-      builder: (context) {
-        return AlertDialog(
-          title: const Text('Save Template'),
-          content: TextField(
-            controller: nameCtl,
-            decoration: const InputDecoration(labelText: 'Template Name'),
-            autofocus: true,
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Cancel'),
-            ),
-            TextButton(
-              onPressed: () {
-                if (nameCtl.text.isNotEmpty) {
-                  _saveTemplate(nameCtl.text);
-                  Navigator.pop(context);
-                }
-              },
-              child: const Text('Save'),
-            ),
-          ],
-        );
-      },
+      builder: (_) => _SaveTemplateDialog(
+        currentSymbol: currentSymbol,
+        onSave: (name, applyToAnySymbol) {
+          _saveTemplate(name, applyToAnySymbol: applyToAnySymbol);
+        },
+      ),
     );
   }
 
-  void _saveTemplate(String name) {
-    final user = FirebaseAuth.instance.currentUser;
-    if (user == null) return;
+  void _saveTemplate(String name, {bool applyToAnySymbol = false}) {
+    final user = _currentAuthUser();
+    if (user == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Sign in to save order templates.'),
+        ),
+      );
+      return;
+    }
 
     final store = context.read<OrderTemplateStore>();
     final existing = store.getTemplateByName(name);
@@ -1022,19 +1035,23 @@ class _TradeForexWidgetState extends State<TradeForexWidget> {
     if (existing != null) {
       showDialog(
         context: context,
-        builder: (context) => AlertDialog(
+        builder: (dialogContext) => AlertDialog(
           title: const Text('Overwrite Template?'),
           content: Text(
               'A template named "$name" already exists. Do you want to overwrite it?'),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(context),
+              onPressed: () => Navigator.pop(dialogContext),
               child: const Text('Cancel'),
             ),
             TextButton(
               onPressed: () {
-                Navigator.pop(context);
-                _performSave(name, existing.id);
+                Navigator.pop(dialogContext);
+                _performSave(
+                  name,
+                  existing.id,
+                  applyToAnySymbol: applyToAnySymbol,
+                );
               },
               child: const Text('Overwrite'),
             ),
@@ -1042,25 +1059,41 @@ class _TradeForexWidgetState extends State<TradeForexWidget> {
         ),
       );
     } else {
-      _performSave(name, DateTime.now().millisecondsSinceEpoch.toString());
+      _performSave(
+        name,
+        DateTime.now().millisecondsSinceEpoch.toString(),
+        applyToAnySymbol: applyToAnySymbol,
+      );
     }
   }
 
-  void _performSave(String name, String id) {
-    final user = FirebaseAuth.instance.currentUser;
-    if (user == null) return;
+  void _performSave(
+    String name,
+    String id, {
+    bool applyToAnySymbol = false,
+  }) {
+    final user = _currentAuthUser();
+    if (user == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Sign in to save order templates.'),
+        ),
+      );
+      return;
+    }
 
     final template = OrderTemplate(
       id: id,
       userId: user.uid,
       name: name,
-      symbol: widget.holding.currencyCode,
+      symbol: applyToAnySymbol ? null : widget.holding.currencyCode,
       positionType: positionType ?? 'Buy',
       orderType: orderType,
       timeInForce: timeInForce,
       quantity: double.tryParse(quantityCtl.text),
-      price: double.tryParse(priceCtl.text),
-      stopPrice: double.tryParse(stopPriceCtl.text),
+      price: orderType == 'Limit' ? double.tryParse(priceCtl.text) : null,
+      stopPrice:
+          orderType == 'Stop' ? double.tryParse(stopPriceCtl.text) : null,
       createdAt: DateTime.now(),
       updatedAt: DateTime.now(),
     );
@@ -1132,6 +1165,80 @@ class _TradeForexWidgetState extends State<TradeForexWidget> {
               : 'Applied template "${template.name}".',
         ),
       ),
+    );
+  }
+}
+
+class _SaveTemplateDialog extends StatefulWidget {
+  const _SaveTemplateDialog({
+    required this.currentSymbol,
+    required this.onSave,
+  });
+
+  final String currentSymbol;
+  final void Function(String name, bool applyToAnySymbol) onSave;
+
+  @override
+  State<_SaveTemplateDialog> createState() => _SaveTemplateDialogState();
+}
+
+class _SaveTemplateDialogState extends State<_SaveTemplateDialog> {
+  final TextEditingController _nameCtl = TextEditingController();
+  bool _applyToAnySymbol = false;
+
+  @override
+  void dispose() {
+    _nameCtl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Save Template'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextField(
+            controller: _nameCtl,
+            decoration: const InputDecoration(labelText: 'Template Name'),
+            autofocus: true,
+            textInputAction: TextInputAction.done,
+          ),
+          const SizedBox(height: 8),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Any symbol'),
+            subtitle: Text(
+              _applyToAnySymbol
+                  ? 'Applies to any crypto or forex pair'
+                  : 'Pinned to ${widget.currentSymbol}',
+            ),
+            value: _applyToAnySymbol,
+            onChanged: (value) {
+              setState(() {
+                _applyToAnySymbol = value;
+              });
+            },
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        TextButton(
+          onPressed: () {
+            final trimmed = _nameCtl.text.trim();
+            if (trimmed.isNotEmpty) {
+              Navigator.pop(context);
+              widget.onSave(trimmed, _applyToAnySymbol);
+            }
+          },
+          child: const Text('Save'),
+        ),
+      ],
     );
   }
 }
