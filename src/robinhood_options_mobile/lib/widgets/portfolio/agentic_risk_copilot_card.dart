@@ -68,60 +68,53 @@ class AgenticRiskCopilotCard extends StatelessWidget {
           // Header
           Row(
             children: [
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: severityColor.withValues(alpha: 0.12),
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(
-                  report.overallSeverity == RiskCopilotSeverity.normal
-                      ? Icons.shield_outlined
-                      : Icons.psychology_alt_outlined,
-                  color: severityColor,
-                  size: 22,
-                ),
+              Icon(
+                report.overallSeverity == RiskCopilotSeverity.normal
+                    ? Icons.shield_outlined
+                    : Icons.psychology_alt_outlined,
+                color: theme.colorScheme.primary,
               ),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Autonomous Risk Copilot',
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.bold,
-                        )),
-                    const SizedBox(height: 1),
                     Text(
-                        'Overnight gap, earnings hazards & delta hedge monitor',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        )),
+                      'Autonomous Risk Copilot',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleLarge,
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Overnight gap, earnings hazards & delta hedge monitor',
+                      style: theme.textTheme.bodySmall,
+                    ),
                   ],
                 ),
               ),
-              Semantics(
-                container: true,
-                excludeSemantics: true,
-                label:
-                    'Risk score: ${report.overallScore.toStringAsFixed(0)} out of 100, ${report.overallSeverity.label}',
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: severityColor.withValues(alpha: 0.15),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(
-                    '${report.overallScore.toStringAsFixed(0)}/100 · ${report.overallSeverity.label}',
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: severityColor,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Semantics(
+            container: true,
+            excludeSemantics: true,
+            label:
+                'Risk score: ${report.overallScore.toStringAsFixed(0)} out of 100, ${report.overallSeverity.label}',
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              decoration: BoxDecoration(
+                color: severityColor.withValues(alpha: 0.15),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Text(
+                '${report.overallScore.toStringAsFixed(0)}/100 · ${report.overallSeverity.label}',
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: severityColor,
+                  fontWeight: FontWeight.bold,
                 ),
               ),
-            ],
+            ),
           ),
           const SizedBox(height: 14),
 
@@ -144,7 +137,7 @@ class AgenticRiskCopilotCard extends StatelessWidget {
               Expanded(
                 child: _buildTile(
                   context,
-                  title: 'Earnings Hazard',
+                  title: 'Earnings',
                   value: '${report.earningsHazards.length} Held',
                   color: report.hasImminentEarnings
                       ? theme.colorScheme.error

@@ -15,10 +15,12 @@ import 'package:robinhood_options_mobile/widgets/portfolio/analytics/portfolio_h
 import 'package:robinhood_options_mobile/widgets/portfolio/analytics/risk_analytics_card.dart';
 import 'package:robinhood_options_mobile/widgets/portfolio/analytics/rolling_statistics_dashboard.dart';
 import 'package:robinhood_options_mobile/widgets/portfolio/portfolio_risk_summary_widget.dart';
+import 'package:robinhood_options_mobile/services/futures_term_structure_service.dart';
 import 'package:robinhood_options_mobile/services/gamma_scalping_service.dart';
 import 'package:robinhood_options_mobile/services/portfolio_tail_risk_hedger_service.dart';
 import 'package:robinhood_options_mobile/services/smart_order_router_service.dart';
 import 'package:robinhood_options_mobile/utils/analytics_utils.dart';
+import 'package:robinhood_options_mobile/widgets/portfolio/futures_term_structure_card.dart';
 import 'package:robinhood_options_mobile/widgets/portfolio/gamma_scalp_ledger_card.dart';
 import 'package:robinhood_options_mobile/widgets/portfolio/portfolio_greeks_card.dart';
 import 'package:robinhood_options_mobile/widgets/portfolio/smart_order_router_card.dart';
@@ -331,6 +333,33 @@ class _RiskSectionPageState extends State<RiskSectionPage> {
                               ],
                             ),
                           ),
+                          const SizedBox(height: 16),
+                          FuturesTermStructureCard(
+                            plan: FuturesTermStructureService.analyzeCurve(
+                              root: '1OZ',
+                              contracts: [
+                                FuturesContractPoint(
+                                  symbol: '1OZG27',
+                                  root: '1OZ',
+                                  expirationDate: DateTime.utc(2027, 2, 24),
+                                  firstNoticeDate: DateTime.utc(2027, 1, 29),
+                                  price: 2700.0,
+                                ),
+                                FuturesContractPoint(
+                                  symbol: '1OZJ27',
+                                  root: '1OZ',
+                                  expirationDate: DateTime.utc(2027, 4, 28),
+                                  price: 2740.0,
+                                ),
+                                FuturesContractPoint(
+                                  symbol: '1OZM27',
+                                  root: '1OZ',
+                                  expirationDate: DateTime.utc(2027, 6, 28),
+                                  price: 2782.0,
+                                ),
+                              ],
+                            ),
+                          ),
                         ],
                       );
                     },
@@ -338,49 +367,47 @@ class _RiskSectionPageState extends State<RiskSectionPage> {
                 ],
                 if (isAdvancedResearchEnabled) ...[
                   AnalyticsStyleCard(
-                    padding: EdgeInsets.zero,
-                    child: ListTile(
-                      contentPadding: const EdgeInsets.all(16),
-                      leading: Container(
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          color:
-                              Theme.of(context).colorScheme.secondaryContainer,
-                          borderRadius: BorderRadius.circular(12),
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => PortfolioGexDashboardWidget(
+                          brokerageUser: ctx.brokerageUser,
+                          service: ctx.service,
+                          user: ctx.appUser,
+                          userDocRef: ctx.userDocRef,
+                          analytics: ctx.analytics,
+                          observer: ctx.observer,
+                          generativeService: ctx.generativeService,
                         ),
-                        child: Icon(
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
                           Icons.analytics_outlined,
-                          size: 24,
-                          color: Theme.of(context)
-                              .colorScheme
-                              .onSecondaryContainer,
+                          color: Theme.of(context).colorScheme.primary,
                         ),
-                      ),
-                      title: const Text(
-                        'Portfolio GEX Dashboard',
-                        style: TextStyle(fontWeight: FontWeight.bold),
-                      ),
-                      subtitle: const Padding(
-                        padding: EdgeInsets.only(top: 4.0),
-                        child: Text(
-                          'Monitor aggregate dealer gamma across your holdings',
-                        ),
-                      ),
-                      trailing: const Icon(Icons.chevron_right),
-                      onTap: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) => PortfolioGexDashboardWidget(
-                            brokerageUser: ctx.brokerageUser,
-                            service: ctx.service,
-                            user: ctx.appUser,
-                            userDocRef: ctx.userDocRef,
-                            analytics: ctx.analytics,
-                            observer: ctx.observer,
-                            generativeService: ctx.generativeService,
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Portfolio GEX Dashboard',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context).textTheme.titleLarge,
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                'Monitor aggregate dealer gamma across your holdings',
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                            ],
                           ),
                         ),
-                      ),
+                        const Icon(Icons.chevron_right),
+                      ],
                     ),
                   ),
                   PortfolioStressTestCard(positions: store.items),
@@ -437,9 +464,12 @@ class _RiskSectionPageState extends State<RiskSectionPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Portfolio Health',
-                    style: theme.textTheme.titleMedium
-                        ?.copyWith(fontWeight: FontWeight.bold)),
+                Text(
+                  'Portfolio Health',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleLarge,
+                ),
                 const SizedBox(height: 2),
                 Text(
                   '${PortfolioHealthCard.label(score)} · '
