@@ -1632,25 +1632,53 @@ class _MacroAssessmentDashboardWidgetState
                       );
                     },
                   ),
-                  Text(
-                    _formatUpdatedAgo(assessment.timestamp),
-                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          fontSize: 10,
-                          fontWeight: DateTime.now()
-                                      .difference(assessment.timestamp)
-                                      .inHours >=
-                                  6
-                              ? FontWeight.w600
-                              : FontWeight.normal,
-                          color: DateTime.now()
-                                      .difference(assessment.timestamp)
-                                      .inHours >=
-                                  6
-                              ? (Theme.of(context).brightness == Brightness.dark
-                                  ? Colors.amber.shade300
-                                  : Colors.orange.shade800)
-                              : colorScheme.onSurfaceVariant,
+                  Builder(
+                    builder: (context) {
+                      final isStale = DateTime.now()
+                              .difference(assessment.timestamp)
+                              .inHours >=
+                          6;
+                      final textWidget = Text(
+                        _formatUpdatedAgo(assessment.timestamp),
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                              fontSize: 10,
+                              fontWeight:
+                                  isStale ? FontWeight.w600 : FontWeight.normal,
+                              color: isStale
+                                  ? colorScheme.onSurface
+                                      .withValues(alpha: 0.82)
+                                  : colorScheme.onSurfaceVariant,
+                            ),
+                      );
+                      if (!isStale) return textWidget;
+                      return Container(
+                        margin: const EdgeInsets.only(top: 4),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 7, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: colorScheme.surface.withValues(alpha: 0.85),
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(
+                            color: colorScheme.outline.withValues(alpha: 0.25),
+                          ),
                         ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.schedule_rounded,
+                              size: 11,
+                              color: Theme.of(context).brightness ==
+                                      Brightness.dark
+                                  ? Colors.amber.shade300
+                                  : Colors.brown.shade700,
+                            ),
+                            const SizedBox(width: 4),
+                            textWidget,
+                          ],
+                        ),
+                      );
+                    },
                   ),
                 ],
               ),
