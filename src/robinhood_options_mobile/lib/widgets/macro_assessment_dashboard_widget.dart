@@ -3649,7 +3649,13 @@ class MacroAssessmentDashboardWidget extends StatelessWidget {
   }
 }
 
-enum _ScoreTimelineRange { sevenDays, fourteenDays, thirtyDays, all }
+enum _ScoreTimelineRange {
+  sevenDays,
+  fourteenDays,
+  thirtyDays,
+  ninetyDays,
+  oneYear,
+}
 
 class _MacroScoreTimeline extends StatefulWidget {
   const _MacroScoreTimeline({required this.history});
@@ -3661,7 +3667,7 @@ class _MacroScoreTimeline extends StatefulWidget {
 }
 
 class _MacroScoreTimelineState extends State<_MacroScoreTimeline> {
-  static const _eventChipWidth = 100.0;
+  static const _eventChipWidth = 118.0;
   static const _eventChipSpacing = 6.0;
 
   final ScrollController _eventScrollController = ScrollController();
@@ -3694,13 +3700,14 @@ class _MacroScoreTimelineState extends State<_MacroScoreTimeline> {
 
   List<MacroAssessment> _historyForRange(_ScoreTimelineRange range) {
     final sorted = _sortedHistory;
-    if (sorted.isEmpty || range == _ScoreTimelineRange.all) return sorted;
+    if (sorted.isEmpty) return sorted;
 
     final days = switch (range) {
       _ScoreTimelineRange.sevenDays => 7,
       _ScoreTimelineRange.fourteenDays => 14,
       _ScoreTimelineRange.thirtyDays => 30,
-      _ScoreTimelineRange.all => 0,
+      _ScoreTimelineRange.ninetyDays => 90,
+      _ScoreTimelineRange.oneYear => 365,
     };
     final cutoff = sorted.last.timestamp.subtract(Duration(days: days));
     return sorted
@@ -3715,6 +3722,29 @@ class _MacroScoreTimelineState extends State<_MacroScoreTimeline> {
       _selectedAssessment = filtered.isEmpty ? null : filtered.last;
       _selectedEvent = null;
     });
+
+    final (targetLimit, targetDays) = switch (range) {
+      _ScoreTimelineRange.sevenDays => (30, 7),
+      _ScoreTimelineRange.fourteenDays => (30, 14),
+      _ScoreTimelineRange.thirtyDays => (45, 30),
+      _ScoreTimelineRange.ninetyDays => (120, 90),
+      _ScoreTimelineRange.oneYear => (400, 365),
+    };
+    if (range == _ScoreTimelineRange.ninetyDays ||
+        range == _ScoreTimelineRange.oneYear) {
+      try {
+        final provider =
+            Provider.of<AgenticTradingProvider>(context, listen: false);
+        if (provider.macroHistoryLoadedLimit < targetLimit) {
+          provider.fetchMacroHistory(
+            limit: targetLimit,
+            days: targetDays,
+          );
+        }
+      } on ProviderNotFoundException {
+        // Ignore when rendered in isolated widget tests without provider.
+      }
+    }
   }
 
   void _onSelectionChanged(charts.SelectionModel<DateTime> model) {
@@ -4127,6 +4157,34 @@ class _MacroScoreTimelineState extends State<_MacroScoreTimeline> {
         )..setAttribute(charts.rendererIdKey, 'selectedEventPoint'),
     ];
 
+    bool isLoadingHistory = false;
+    try {
+      isLoadingHistory =
+          Provider.of<AgenticTradingProvider>(context).isMacroHistoryLoading;
+    } on ProviderNotFoundException {
+      isLoadingHistory = false;
+    }
+    final rangeDelta =
+        history.length >= 2 ? history.last.score - history.first.score : null;
+    final actualSpanDays = history.length >= 2
+        ? history.last.timestamp.difference(history.first.timestamp).inDays
+        : 0;
+    final requestedDays = switch (_range) {
+      _ScoreTimelineRange.sevenDays => 7,
+      _ScoreTimelineRange.fourteenDays => 14,
+      _ScoreTimelineRange.thirtyDays => 30,
+      _ScoreTimelineRange.ninetyDays => 90,
+      _ScoreTimelineRange.oneYear => 365,
+    };
+    final dateFmt =
+        actualSpanDays > 180 ? DateFormat('MMM d, yy') : DateFormat.MMMd();
+    final spanLabel = history.length >= 2
+        ? '${dateFmt.format(history.first.timestamp)} – ${dateFmt.format(history.last.timestamp)} · ${history.length} pts'
+        : '${history.length} pt';
+    final isPartialWindow = requestedDays > 0 &&
+        history.length >= 2 &&
+        actualSpanDays + 2 < requestedDays;
+
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -4150,7 +4208,9 @@ class _MacroScoreTimelineState extends State<_MacroScoreTimeline> {
                 ButtonSegment(
                     value: _ScoreTimelineRange.thirtyDays, label: Text('30D')),
                 ButtonSegment(
-                    value: _ScoreTimelineRange.all, label: Text('All')),
+                    value: _ScoreTimelineRange.ninetyDays, label: Text('90D')),
+                ButtonSegment(
+                    value: _ScoreTimelineRange.oneYear, label: Text('1Y')),
               ],
               selected: {_range},
               onSelectionChanged: (selection) => _selectRange(selection.first),
@@ -4159,14 +4219,53 @@ class _MacroScoreTimelineState extends State<_MacroScoreTimeline> {
               ),
             ),
           ),
-          const SizedBox(height: 14),
-          Row(
+          if (isLoadingHistory) ...[
+            const SizedBox(height: 8),
+            const LinearProgressIndicator(minHeight: 2),
+          ],
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 12,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               _buildLegendDot(Colors.green, 'Risk On'),
-              const SizedBox(width: 12),
               _buildLegendDot(Colors.amber, 'Neutral'),
-              const SizedBox(width: 12),
               _buildLegendDot(Colors.red, 'Risk Off'),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 8,
+            runSpacing: 2,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(
+                spanLabel,
+                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+              ),
+              if (rangeDelta != null)
+                Text(
+                  '${rangeDelta >= 0 ? '+' : ''}${rangeDelta.toStringAsFixed(0)} pts',
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: rangeDelta > 0
+                            ? Colors.green
+                            : (rangeDelta < 0
+                                ? colorScheme.error
+                                : colorScheme.onSurfaceVariant),
+                      ),
+                ),
+              if (isPartialWindow)
+                Text(
+                  '(showing ${actualSpanDays}d available)',
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: colorScheme.onSurfaceVariant
+                            .withValues(alpha: 0.75),
+                      ),
+                ),
             ],
           ),
           const SizedBox(height: 8),

@@ -1923,10 +1923,10 @@ async function saveMacroAssessmentToHistory(assessment: MacroAssessment) {
       }
     }
 
-    // Keep history manageable (e.g., last 100 entries)
+    // Keep history manageable (~1.5+ years of trading-day assessments)
     const historySnapshot = await db.collection("macro_assessments")
       .orderBy("timestamp", "desc")
-      .offset(100)
+      .offset(400)
       .get();
 
     if (!historySnapshot.empty) {
@@ -2127,6 +2127,7 @@ export const getOfficialInflationCall = onCall({
 });
 
 export const getMacroHistoryCall = onCall({
+  invoker: "public",
   secrets: ["TWELVE_DATA_API_KEY"],
 }, async (request) => {
   if (!request.auth || !request.auth.uid) {
@@ -2136,11 +2137,26 @@ export const getMacroHistoryCall = onCall({
     );
   }
 
-  const limit = request.data.limit || 30;
-  const snapshot = await db.collection("macro_assessments")
-    .orderBy("timestamp", "desc")
-    .limit(limit)
-    .get();
+  const rawData = (request.data && typeof request.data === "object") ?
+    request.data as Record<string, unknown> :
+    {};
+  const rawDays = Number(rawData.days);
+  const days = Number.isFinite(rawDays) && rawDays > 0 ?
+    Math.min(Math.floor(rawDays), 3650) :
+    null;
+  const defaultLimit = days !== null ? 400 : 30;
+  const rawLimit = Number(rawData.limit);
+  const limit = Number.isFinite(rawLimit) && rawLimit > 0 ?
+    Math.min(Math.floor(rawLimit), 500) :
+    defaultLimit;
+
+  let query = db.collection("macro_assessments")
+    .orderBy("timestamp", "desc");
+  if (days !== null) {
+    const cutoffMs = Date.now() - days * 24 * 60 * 60 * 1000;
+    query = query.where("timestamp", ">=", cutoffMs);
+  }
+  const snapshot = await query.limit(limit).get();
 
   return snapshot.docs
     .map((doc) => sanitizeNonFiniteNumbers(doc.data()))
