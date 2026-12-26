@@ -4,6 +4,16 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.73.3] - 2026-12-26
+
+### Fixed
+- fix(copy-trading): format max allocation currency and pluralize order qty (#661) ([#667](https://github.com/CIInc/robinhood-options-mobile/pull/667))
+- fix(backtesting): format Start and Final capital with thousand separators (#660) ([#666](https://github.com/CIInc/robinhood-options-mobile/pull/666))
+- fix(risk-copilot): left-align wrapped mitigation action text (#659) ([#665](https://github.com/CIInc/robinhood-options-mobile/pull/665))
+- fix(risk-copilot): avoid duplicate Recommended prefix in delta descriptions (#658) ([#664](https://github.com/CIInc/robinhood-options-mobile/pull/664))
+- fix(risk-copilot): format Net Delta with thousand separators (#657) ([#663](https://github.com/CIInc/robinhood-options-mobile/pull/663))
+- fix(risk-copilot): shorten hero KPI labels to avoid truncation (#656) ([#662](https://github.com/CIInc/robinhood-options-mobile/pull/662))
+
 ## [0.73.2] - 2026-12-26
 
 ### Fixed
