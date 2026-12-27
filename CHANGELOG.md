@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.75.4] - 2026-12-27
+
+### Changed
+- docs(bug-finder): update coverage ledger and default pr_strategy to batched ([#707](https://github.com/CIInc/robinhood-options-mobile/pull/707))
+
+### Fixed
+- fix(beta-labs): format slider dollar thresholds with commas (#700) ([#706](https://github.com/CIInc/robinhood-options-mobile/pull/706))
+
 ## [0.75.3] - 2026-12-27
 
 ### Changed
