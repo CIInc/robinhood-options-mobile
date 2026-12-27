@@ -738,18 +738,23 @@ class FuturesActivityFilterChips extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Wrap(
-      spacing: 6,
-      runSpacing: 4,
-      children: FuturesActivityFilter.values.map((filter) {
-        return ChoiceChip(
-          key: ValueKey('futures-log-filter-${filter.name}'),
-          label: Text(filter.label),
-          selected: selected == filter,
-          visualDensity: VisualDensity.compact,
-          onSelected: (_) => onChanged(filter),
-        );
-      }).toList(),
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          for (var i = 0; i < FuturesActivityFilter.values.length; i++) ...[
+            if (i > 0) const SizedBox(width: 6),
+            ChoiceChip(
+              key: ValueKey(
+                  'futures-log-filter-${FuturesActivityFilter.values[i].name}'),
+              label: Text(FuturesActivityFilter.values[i].label),
+              selected: selected == FuturesActivityFilter.values[i],
+              visualDensity: VisualDensity.compact,
+              onSelected: (_) => onChanged(FuturesActivityFilter.values[i]),
+            ),
+          ],
+        ],
+      ),
     );
   }
 }

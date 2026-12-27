@@ -8,6 +8,31 @@ import { evaluateMacroEventBlackout } from "./agentic-trading";
 
 const db = getFirestore();
 
+/**
+ * Recursively replaces non-finite numbers (NaN, Infinity) with null so
+ * Firebase callable JSON serialization never fails with INTERNAL.
+ * @param {any} value Value to sanitize.
+ * @return {any} JSON-safe value.
+ */
+function sanitizeForJson(value: any): any {
+  if (typeof value === "number") {
+    return Number.isFinite(value) ? value : null;
+  }
+  if (Array.isArray(value)) {
+    return value.map(sanitizeForJson);
+  }
+  if (value && typeof value === "object" && !(value instanceof Date)) {
+    const out: Record<string, any> = {};
+    for (const [k, v] of Object.entries(value)) {
+      if (v !== undefined) {
+        out[k] = sanitizeForJson(v);
+      }
+    }
+    return out;
+  }
+  return value;
+}
+
 const ALLOWED_INTERVALS = new Set([
   "1m", "5m", "15m", "30m", "1h", "1d", "1wk", "1mo",
 ]);
@@ -475,7 +500,8 @@ export const getFuturesSignals = onCall(
       },
     };
     try {
-      return await performFuturesSignal(sanitizedRequest);
+      const result = await performFuturesSignal(sanitizedRequest);
+      return sanitizeForJson(result);
     } catch (err) {
       if (err instanceof HttpsError) {
         throw err;
