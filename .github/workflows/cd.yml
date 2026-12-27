@@ -104,6 +104,8 @@ jobs:
     steps:
       - name: Checkout source
         uses: actions/checkout@v5
+        with:
+          token: ${{ secrets.AUTO_MERGE_TOKEN || github.token }}
 
       - name: Install Flutter
         uses: subosito/flutter-action@v2
@@ -124,7 +126,7 @@ jobs:
             git config user.name "github-actions[bot]"
             git config user.email "github-actions[bot]@users.noreply.github.com"
             git add -A
-            git commit -m "style: auto-format Dart code [skip ci]"
+            git commit -m "style: auto-format Dart code"
             if [ "${{ github.event_name }}" = "pull_request" ]; then
               git push origin HEAD:${{ github.head_ref }} || (git pull --rebase --autostash origin ${{ github.head_ref }} && git push origin HEAD:${{ github.head_ref }}) || echo "Could not push to PR branch (check branch protection or permissions)."
             else
@@ -179,6 +181,8 @@ jobs:
     steps:
       - name: Checkout source
         uses: actions/checkout@v5
+        with:
+          token: ${{ secrets.AUTO_MERGE_TOKEN || github.token }}
 
       - name: Setup Node.js
         uses: actions/setup-node@v5
@@ -200,7 +204,7 @@ jobs:
             git config user.name "github-actions[bot]"
             git config user.email "github-actions[bot]@users.noreply.github.com"
             git add -A
-            git commit -m "style: auto-format Functions code [skip ci]"
+            git commit -m "style: auto-format Functions code"
             if [ "${{ github.event_name }}" = "pull_request" ]; then
               git push origin HEAD:${{ github.head_ref }} || (git pull --rebase --autostash origin ${{ github.head_ref }} && git push origin HEAD:${{ github.head_ref }}) || echo "Could not push to PR branch (check branch protection or permissions)."
             else
