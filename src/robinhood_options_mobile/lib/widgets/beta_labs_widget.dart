@@ -1,4 +1,5 @@
 import 'package:firebase_analytics/firebase_analytics.dart';
+import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import '../enums.dart';
 import '../model/user.dart';
@@ -1438,7 +1439,9 @@ class _FeatureDemoSimulatorState extends State<_FeatureDemoSimulator> {
                   overflow: TextOverflow.ellipsis),
             ),
             const SizedBox(width: 8),
-            Text('\$${_sliderValue.toInt()}',
+            Text(
+                NumberFormat.simpleCurrency(decimalDigits: 0)
+                    .format(_sliderValue.toInt()),
                 style: const TextStyle(
                     fontWeight: FontWeight.bold,
                     fontSize: 13,
@@ -1458,7 +1461,7 @@ class _FeatureDemoSimulatorState extends State<_FeatureDemoSimulator> {
             const SizedBox(width: 6),
             Expanded(
               child: Text(
-                'Tilt Protection: Trading halts automatically if drawdown reaches \$${_sliderValue.toInt()} or 3 consecutive losses occur within 24h.',
+                'Tilt Protection: Trading halts automatically if drawdown reaches ${NumberFormat.simpleCurrency(decimalDigits: 0).format(_sliderValue.toInt())} or 3 consecutive losses occur within 24h.',
                 style: const TextStyle(fontSize: 11),
               ),
             ),
@@ -2088,7 +2091,8 @@ class _FeatureDemoSimulatorState extends State<_FeatureDemoSimulator> {
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Expanded(
-              child: Text('Copy Allocation: \$${_sliderValue.toInt()}',
+              child: Text(
+                  'Copy Allocation: ${NumberFormat.simpleCurrency(decimalDigits: 0).format(_sliderValue.toInt())}',
                   style: const TextStyle(
                       fontSize: 11, fontWeight: FontWeight.w600),
                   overflow: TextOverflow.ellipsis),
