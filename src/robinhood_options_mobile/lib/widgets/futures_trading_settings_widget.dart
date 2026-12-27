@@ -2,9 +2,12 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
+import 'package:robinhood_options_mobile/model/account_store.dart';
+import 'package:robinhood_options_mobile/model/brokerage_user_store.dart';
 import 'package:robinhood_options_mobile/model/futures_auto_trading_provider.dart';
 import 'package:robinhood_options_mobile/model/futures_strategies.dart';
 import 'package:robinhood_options_mobile/model/futures_strategy_config.dart';
+import 'package:robinhood_options_mobile/model/paper_trading_store.dart';
 import 'package:robinhood_options_mobile/model/user.dart';
 import 'package:robinhood_options_mobile/services/ibrokerage_service.dart';
 import 'package:robinhood_options_mobile/model/agentic_trading_config.dart';
@@ -946,11 +949,24 @@ class _FuturesTradingSettingsWidgetState
                   showModalBottomSheet<void>(
                     context: context,
                     showDragHandle: true,
-                    isScrollControlled: true,
                     builder: (sheetCtx) => SafeArea(
-                      child: Padding(
+                      child: SingleChildScrollView(
                         padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
-                        child: FuturesSafeStartCard(config: current),
+                        child: FuturesSafeStartCard(
+                          config: current,
+                          brokerageUserStore: Provider.of<BrokerageUserStore>(
+                            sheetCtx,
+                            listen: false,
+                          ),
+                          accountStore: Provider.of<AccountStore>(
+                            sheetCtx,
+                            listen: false,
+                          ),
+                          paperTradingStore: Provider.of<PaperTradingStore>(
+                            sheetCtx,
+                            listen: false,
+                          ),
+                        ),
                       ),
                     ),
                   );
