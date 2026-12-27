@@ -312,6 +312,12 @@ RealizeAlpha follows **Semantic Versioning (`MAJOR.MINOR.PATCH`)** for planned w
   - Encrypt custom user trade notes (`InstrumentNote`) and private watchlists on-device (AES-GCM) with keys stored exclusively in `SecureTokenStorage` before writing to Firestore.
 - [ ] **Security Audit & Infrastructure Roadmap** ([#135](https://github.com/CIInc/robinhood-options-mobile/issues/135)):
   - Third-party security assessment, enterprise MCP server hardening, and zero-knowledge portfolio verification badges.
+- [ ] **Portfolio-Scoped Morning & Weekly Intelligence Brief** ([#686](https://github.com/CIInc/robinhood-options-mobile/issues/686)):
+  - On-device `PortfolioBriefService` aggregating overnight movers, upcoming 7-day catalysts (earnings/ex-div/OPEX/macro), recent Form 4/8-K/Congress filings, and active Action Center alerts scoped strictly to held and watched tickers, with optional anonymized Gemini narrative summaries, provenance timestamps, and `AccountStore.showBalances` masking.
+- [ ] **Multi-Strategy Backtest Portfolio Combiner & Correlation Blender** ([#687](https://github.com/CIInc/robinhood-options-mobile/issues/687)):
+  - On-device `StrategyPortfolioBlenderService` combining 2+ saved backtest equity curves with custom weights to compute blended return, volatility, max drawdown, Sharpe/Sortino, and pairwise correlation matrix inside `BacktestingWidget`.
+- [ ] **1-Tap Multi-Condition Alert Preset Templates** ([#688](https://github.com/CIInc/robinhood-options-mobile/issues/688)):
+  - Curated `AlertTemplate` library (*Oversold Support Bounce*, *Pre-Earnings IV Surge*, *Short-Option Tested / Pin Proximity*, *Ex-Dividend Assignment Check*, *Unusual Put/Call Skew*) pre-populating `CustomAlertService` forms in 1 tap with plain-English trigger explanations.
 
 ---
 
