@@ -108,6 +108,24 @@ class _FuturesTradingSettingsWidgetState
   Map<String, String> _indicatorReasons = {};
 
   static const List<String> _commonFutures = [
+    // Micro Index & Metals / Energy
+    'MES',
+    'MNQ',
+    'MYM',
+    'M2K',
+    'MCL',
+    'MGC',
+    '1OZ',
+    'SIL',
+    'MHG',
+    // Micro FX & Crypto
+    'M6E',
+    'M6B',
+    'M6A',
+    'M6J',
+    'MBT',
+    'MET',
+    // Standard Contracts
     'ES',
     'NQ',
     'YM',
