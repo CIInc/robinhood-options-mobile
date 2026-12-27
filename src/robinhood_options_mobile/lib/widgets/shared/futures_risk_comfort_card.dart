@@ -197,42 +197,118 @@ class FuturesRiskComfortCard extends StatelessWidget {
               ),
             ],
             const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: FuturesRiskComfortLevel.values.map((level) {
-                final selected = _isSelected(level);
-                return ChoiceChip(
-                  key: ValueKey('futures-preset-${level.name}'),
-                  avatar: Icon(
-                    switch (level) {
-                      FuturesRiskComfortLevel.microConservative =>
-                        Icons.shield_outlined,
-                      FuturesRiskComfortLevel.balanced => Icons.balance,
-                      FuturesRiskComfortLevel.highVolatility => Icons.bolt,
-                    },
-                    size: 16,
+            SizedBox(
+              width: double.infinity,
+              child: SegmentedButton<FuturesRiskComfortLevel>(
+                key: const ValueKey('futures-risk-comfort-segmented-button'),
+                style: ButtonStyle(
+                  visualDensity: VisualDensity.compact,
+                  textStyle: WidgetStateProperty.all(
+                    const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
                   ),
-                  label: Text(level.label),
-                  selected: selected,
-                  onSelected: (_) => onSelected(level),
-                );
-              }).toList(),
+                ),
+                emptySelectionAllowed: !matchesPreset,
+                segments: FuturesRiskComfortLevel.values
+                    .map(
+                      (level) => ButtonSegment<FuturesRiskComfortLevel>(
+                        value: level,
+                        icon: Icon(
+                          switch (level) {
+                            FuturesRiskComfortLevel.microConservative =>
+                              Icons.shield_outlined,
+                            FuturesRiskComfortLevel.balanced => Icons.balance,
+                            FuturesRiskComfortLevel.highVolatility => Icons.bolt,
+                          },
+                          size: 16,
+                        ),
+                        label: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(level.label),
+                        ),
+                      ),
+                    )
+                    .toList(),
+                selected: matchesPreset
+                    ? {
+                        FuturesRiskComfortLevel.values.firstWhere(_isSelected),
+                      }
+                    : const <FuturesRiskComfortLevel>{},
+                onSelectionChanged: (selection) {
+                  if (selection.isEmpty) return;
+                  onSelected(selection.first);
+                },
+              ),
             ),
-            const SizedBox(height: 8),
-            Text(
-              FuturesRiskComfortLevel.values
-                  .firstWhere(
-                    _isSelected,
-                    orElse: () => FuturesRiskComfortLevel.balanced,
-                  )
-                  .summary,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: colorScheme.onSurfaceVariant,
+            const SizedBox(height: 12),
+            Semantics(
+              label:
+                  'Current risk tuning: Stop Loss ${currentStopLossPct.toStringAsFixed(1)}%, '
+                  'Take Profit $tpDisplay%, Trade Size $currentQuantity contracts',
+              child: Wrap(
+                key: const ValueKey('futures-risk-comfort-metrics-wrap'),
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  _buildMetricPill(
+                    context,
+                    label: 'Stop Loss',
+                    value: '${currentStopLossPct.toStringAsFixed(1)}%',
+                    color: Colors.redAccent,
+                  ),
+                  _buildMetricPill(
+                    context,
+                    label: 'Take Profit',
+                    value: '$tpDisplay%',
+                    color: Colors.green,
+                  ),
+                  _buildMetricPill(
+                    context,
+                    label: 'Trade Size',
+                    value: '$currentQuantity ct',
+                    color: colorScheme.primary,
+                  ),
+                ],
               ),
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildMetricPill(
+    BuildContext context, {
+    required String label,
+    required String value,
+    required Color color,
+  }) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: color.withValues(alpha: 0.2)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            '$label: ',
+            style: TextStyle(
+              fontSize: 11,
+              color: colorScheme.onSurfaceVariant,
+            ),
+          ),
+          Text(
+            value,
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.bold,
+              color: color,
+            ),
+          ),
+        ],
       ),
     );
   }
