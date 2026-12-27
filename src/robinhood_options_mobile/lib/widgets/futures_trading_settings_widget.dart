@@ -98,6 +98,7 @@ class _FuturesTradingSettingsWidgetState
   bool _notifyOnTakeProfit = true;
   bool _notifyOnStopLoss = true;
   bool _notifyDailySummary = false;
+  List<FuturesStrategyTemplate> _customTemplates = [];
   String _windowStart = '09:30';
   String _windowEnd = '11:30';
   String _interval = '1h';
@@ -236,6 +237,39 @@ class _FuturesTradingSettingsWidgetState
     _smaFastController.addListener(_refreshDirtyState);
     _smaSlowController.addListener(_refreshDirtyState);
     _marketIndexController.addListener(_refreshDirtyState);
+    _loadCustomTemplates();
+  }
+
+  Future<void> _loadCustomTemplates() async {
+    try {
+      final snap = await widget.userDocRef
+          .collection('futures_strategy_templates')
+          .get();
+      if (!mounted) return;
+      final loaded = <FuturesStrategyTemplate>[];
+      for (final doc in snap.docs) {
+        final data = doc.data();
+        final name = data['name']?.toString();
+        final rawConfig = data['config'];
+        if (name == null || name.isEmpty || rawConfig is! Map) continue;
+        final parsed = FuturesTradingConfig.fromJson(
+          Map<String, dynamic>.from(rawConfig),
+        );
+        final createdRaw = data['createdAt']?.toString();
+        loaded.add(
+          FuturesStrategyTemplate(
+            id: 'custom_${doc.id}',
+            name: name,
+            description: 'Custom saved futures strategy preset.',
+            config: parsed.strategyConfig,
+            createdAt: DateTime.tryParse(createdRaw ?? '') ?? DateTime.now(),
+          ),
+        );
+      }
+      setState(() => _customTemplates = loaded);
+    } catch (_) {
+      // Ignore offline/permission errors when loading optional custom presets.
+    }
   }
 
   @override
@@ -615,19 +649,6 @@ class _FuturesTradingSettingsWidgetState
           appBar: AppBar(
             title: const Text('Futures Auto-Trading'),
             actions: [
-              IconButton(
-                icon: const Icon(Icons.analytics_outlined),
-                tooltip: 'View Performance',
-                onPressed: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) =>
-                          const FuturesTradingPerformanceWidget(),
-                    ),
-                  );
-                },
-              ),
               if (hasUnsavedChanges)
                 IconButton(
                   icon: const Icon(Icons.save),
@@ -713,6 +734,17 @@ class _FuturesTradingSettingsWidgetState
                           _maxNotionalController.text =
                               value.round().toString();
                         });
+                        _refreshDirtyState();
+                      },
+                      onMaxNotionalChangeEnd: (value) async {
+                        setState(() {
+                          _maxNotionalController.text =
+                              value.round().toString();
+                        });
+                        await provider.updateConfig(
+                          _buildConfig(),
+                          widget.userDocRef,
+                        );
                         _refreshDirtyState();
                       },
                     );
@@ -891,17 +923,18 @@ class _FuturesTradingSettingsWidgetState
                   _buildPendingOrders(provider),
                   const SizedBox(height: 16),
                 ],
-                ElevatedButton.icon(
-                  onPressed: _saveConfig,
-                  icon: const Icon(Icons.save),
-                  label: const Text('Save All Settings'),
-                  style: ElevatedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
+                if (_uiMode == AgenticTradingUiMode.quantPro)
+                  ElevatedButton.icon(
+                    onPressed: _saveConfig,
+                    icon: const Icon(Icons.save),
+                    label: const Text('Save All Settings'),
+                    style: ElevatedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
                     ),
                   ),
-                ),
                 const SizedBox(height: 32),
               ],
             ),
@@ -1411,7 +1444,7 @@ class _FuturesTradingSettingsWidgetState
                               ),
                             ),
                             child: _buildSummaryItem(
-                              'P&L',
+                              'Performance',
                               '${totalPnl > 0 ? '+' : ''}${NumberFormat.simpleCurrency().format(totalPnl)}',
                               Icons.analytics,
                               color: totalPnl == 0
@@ -1648,60 +1681,117 @@ class _FuturesTradingSettingsWidgetState
                   ],
                 ),
               ),
-              const Divider(height: 1),
-              ExpansionTile(
-                tilePadding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 0),
-                childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
-                initiallyExpanded: false,
-                leading: Icon(
-                  Icons.list_alt,
-                  size: 18,
-                  color: colorScheme.onSurfaceVariant,
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                child: Column(
+                  children: [
+                    Container(
+                      decoration: BoxDecoration(
+                        color: colorScheme.surfaceContainerHighest
+                            .withValues(alpha: 0.35),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color:
+                              colorScheme.outlineVariant.withValues(alpha: 0.4),
+                        ),
+                      ),
+                      child: ListTile(
+                        dense: true,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        leading: Container(
+                          padding: const EdgeInsets.all(6),
+                          decoration: BoxDecoration(
+                            color: colorScheme.primary.withValues(alpha: 0.1),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Icon(
+                            Icons.history_toggle_off,
+                            size: 16,
+                            color: colorScheme.primary,
+                          ),
+                        ),
+                        title: Text(
+                          'Background Activity & Journal',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: colorScheme.onSurface,
+                          ),
+                        ),
+                        subtitle: Text(
+                          'Inspect on-device execution & audit records',
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                        trailing: Icon(
+                          Icons.chevron_right,
+                          size: 18,
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                        onTap: _showBackgroundDiagnosticsSheet,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Container(
+                      decoration: BoxDecoration(
+                        color: colorScheme.surfaceContainerHighest
+                            .withValues(alpha: 0.35),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color:
+                              colorScheme.outlineVariant.withValues(alpha: 0.4),
+                        ),
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: ExpansionTile(
+                        tilePadding: const EdgeInsets.symmetric(
+                            horizontal: 12, vertical: 0),
+                        childrenPadding:
+                            const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                        initiallyExpanded: false,
+                        shape: const Border(),
+                        collapsedShape: const Border(),
+                        leading: Container(
+                          padding: const EdgeInsets.all(6),
+                          decoration: BoxDecoration(
+                            color: colorScheme.primary.withValues(alpha: 0.1),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Icon(
+                            Icons.receipt_long_outlined,
+                            size: 16,
+                            color: colorScheme.primary,
+                          ),
+                        ),
+                        title: Text(
+                          'Activity Log',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: colorScheme.onSurface,
+                          ),
+                        ),
+                        trailing: Text(
+                          provider.activityLog.isEmpty
+                              ? 'Empty'
+                              : '${provider.activityLog.length}',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                        children: [
+                          _buildActivityLogBody(provider),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
-                title: Text(
-                  'Recent Activity',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: colorScheme.onSurface,
-                  ),
-                ),
-                trailing: Text(
-                  provider.activityLog.isEmpty
-                      ? 'Empty'
-                      : '${provider.activityLog.length} logs',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-                ),
-                children: [
-                  _buildActivityLogBody(provider),
-                ],
-              ),
-              const Divider(height: 1),
-              ListTile(
-                dense: true,
-                leading: Icon(
-                  Icons.history_toggle_off,
-                  size: 18,
-                  color: colorScheme.onSurfaceVariant,
-                ),
-                title: Text(
-                  'Background Activity & Journal',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: colorScheme.onSurface,
-                  ),
-                ),
-                trailing: Icon(
-                  Icons.chevron_right,
-                  size: 18,
-                  color: colorScheme.onSurfaceVariant,
-                ),
-                onTap: _showBackgroundDiagnosticsSheet,
               ),
             ],
           ),
@@ -1806,7 +1896,10 @@ class _FuturesTradingSettingsWidgetState
     final colorScheme = theme.colorScheme;
     final templates = FuturesStrategyDefaults.defaultTemplates;
 
-    var displayTemplates = List<FuturesStrategyTemplate>.from(templates);
+    var displayTemplates = <FuturesStrategyTemplate>[
+      ..._customTemplates,
+      ...templates,
+    ];
     if (_selectedTemplateId != null) {
       final selectedIndex =
           displayTemplates.indexWhere((t) => t.id == _selectedTemplateId);
@@ -1998,6 +2091,7 @@ class _FuturesTradingSettingsWidgetState
       'config': current.toJson(),
       'createdAt': DateTime.now().toIso8601String(),
     });
+    await _loadCustomTemplates();
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text('Saved custom strategy "$name"')),

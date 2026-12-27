@@ -325,6 +325,7 @@ class FuturesMarginBudgetCard extends StatelessWidget {
   final int maxContracts;
   final bool showBalances;
   final ValueChanged<double> onMaxNotionalChanged;
+  final ValueChanged<double>? onMaxNotionalChangeEnd;
 
   const FuturesMarginBudgetCard({
     super.key,
@@ -333,6 +334,7 @@ class FuturesMarginBudgetCard extends StatelessWidget {
     required this.maxContracts,
     this.showBalances = true,
     required this.onMaxNotionalChanged,
+    this.onMaxNotionalChangeEnd,
   });
 
   static final NumberFormat _currency = NumberFormat.simpleCurrency(
@@ -408,6 +410,7 @@ class FuturesMarginBudgetCard extends StatelessWidget {
               divisions: 49,
               label: fmt(clampedNotional),
               onChanged: onMaxNotionalChanged,
+              onChangeEnd: onMaxNotionalChangeEnd,
             ),
             Wrap(
               spacing: 8,
