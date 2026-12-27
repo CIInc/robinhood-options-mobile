@@ -3,6 +3,7 @@ import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:robinhood_options_mobile/constants.dart';
+import 'package:robinhood_options_mobile/model/account_store.dart';
 import 'package:robinhood_options_mobile/model/brokerage_user.dart';
 import 'package:robinhood_options_mobile/model/combo_order.dart';
 import 'package:robinhood_options_mobile/model/instrument.dart';
@@ -98,9 +99,20 @@ class _ComboOrderWidgetState extends State<ComboOrderWidget> {
     );
   }
 
+  static const _maskedValue = '••••';
+
+  bool _showBalances(BuildContext context) {
+    try {
+      return Provider.of<AccountStore>(context).showBalances;
+    } catch (_) {
+      return true;
+    }
+  }
+
   Widget _buildContent(Instrument? instrument, Quote? quote) {
     final order = widget.comboOrder;
     final theme = Theme.of(context);
+    final showBalances = _showBalances(context);
 
     Color stateColor;
     if (order.isFilled) {
@@ -206,9 +218,11 @@ class _ComboOrderWidgetState extends State<ComboOrderWidget> {
                         ),
                         _buildHeroMetric(
                           'Net Premium',
-                          order.netAmount > 0
-                              ? formatCurrency.format(order.netAmount)
-                              : '\$0.00',
+                          showBalances
+                              ? (order.netAmount > 0
+                                  ? formatCurrency.format(order.netAmount)
+                                  : '\$0.00')
+                              : _maskedValue,
                           theme,
                         ),
                         _buildHeroMetric(

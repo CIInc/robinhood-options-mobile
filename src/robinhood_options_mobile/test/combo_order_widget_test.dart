@@ -7,10 +7,16 @@ import 'package:robinhood_options_mobile/model/combo_order.dart';
 import 'package:robinhood_options_mobile/services/demo_service.dart';
 import 'package:robinhood_options_mobile/services/generative_service.dart';
 import 'package:provider/provider.dart';
+import 'package:robinhood_options_mobile/model/account_store.dart';
 import 'package:robinhood_options_mobile/model/instrument_store.dart';
 import 'package:robinhood_options_mobile/model/quote_store.dart';
 import 'package:robinhood_options_mobile/widgets/combo_order_widget.dart';
 import 'package:robinhood_options_mobile/widgets/combo_orders_widget.dart';
+
+class _MaskedAccountStore extends AccountStore {
+  @override
+  bool get showBalances => false;
+}
 
 class FakeFirebaseAnalytics extends Fake implements FirebaseAnalytics {
   @override
@@ -311,6 +317,44 @@ void main() {
       // Drain any delayed futures/timers from service quote/instrument lookup
       await tester.pump(const Duration(milliseconds: 100));
       await tester.pumpAndSettle();
+    });
+
+    testWidgets(
+        'masks net premium and row prices when AccountStore.showBalances is false',
+        (tester) async {
+      final maskedStore = _MaskedAccountStore();
+      await tester.binding.setSurfaceSize(const Size(320, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      await tester.pumpWidget(
+        ChangeNotifierProvider<AccountStore>.value(
+          value: maskedStore,
+          child: MaterialApp(
+            home: Scaffold(
+              body: CustomScrollView(
+                slivers: [
+                  ComboOrdersWidget(
+                    testUser,
+                    testService,
+                    [filledOrder],
+                    const [],
+                    analytics: testAnalytics,
+                    observer: testObserver,
+                    generativeService: testGenService,
+                    authUser: null,
+                    userDocRef: null,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('••••'), findsWidgets);
+      expect(find.textContaining('18,250'), findsNothing);
+      expect(tester.takeException(), isNull);
     });
   });
 }
