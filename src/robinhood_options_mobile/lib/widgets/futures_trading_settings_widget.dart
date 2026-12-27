@@ -1703,16 +1703,17 @@ class _FuturesTradingSettingsWidgetState
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
                 child: Column(
                   children: [
-                    Container(
-                      decoration: BoxDecoration(
-                        color: colorScheme.surfaceContainerHighest
-                            .withValues(alpha: 0.35),
+                    Material(
+                      color: colorScheme.surfaceContainerHighest
+                          .withValues(alpha: 0.35),
+                      shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(14),
-                        border: Border.all(
+                        side: BorderSide(
                           color:
                               colorScheme.outlineVariant.withValues(alpha: 0.4),
                         ),
                       ),
+                      clipBehavior: Clip.antiAlias,
                       child: ListTile(
                         dense: true,
                         shape: RoundedRectangleBorder(
