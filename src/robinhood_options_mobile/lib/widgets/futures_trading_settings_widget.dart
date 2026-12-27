@@ -800,24 +800,40 @@ class _FuturesTradingSettingsWidgetState
                   const SizedBox(height: 16),
                   _buildRiskManagement(provider),
                   const SizedBox(height: 16),
-                  EntryStrategiesWidget(
-                    requireAllIndicatorsGreen: _requireAllIndicatorsGreen,
-                    onRequireStrictEntryChanged: (v) =>
-                        setState(() => _requireAllIndicatorsGreen = v),
-                    minSignalStrengthController: _minSignalStrengthController,
-                    enabledIndicators: _enabledIndicators,
-                    indicatorReasons: _indicatorReasons,
-                    onToggleIndicator: _onToggleIndicator,
-                    onToggleAllIndicators: _onToggleAllIndicators,
-                    rsiPeriodController: _rsiPeriodController,
-                    rocPeriodController: _rocPeriodController,
-                    smaFastController: _smaFastController,
-                    smaSlowController: _smaSlowController,
-                    marketIndexController: _marketIndexController,
-                    onAddCustomIndicator: () {},
-                    onEditCustomIndicator: (_) {},
-                    onRemoveCustomIndicator: (_) {},
+                  _buildSection(
+                    title: 'Entry Strategies',
+                    icon: Icons.login,
+                    subtitle: Text(
+                      'Indicators, consensus threshold & signal periods',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    children: [
+                      EntryStrategiesWidget(
+                        requireAllIndicatorsGreen: _requireAllIndicatorsGreen,
+                        onRequireStrictEntryChanged: (v) =>
+                            setState(() => _requireAllIndicatorsGreen = v),
+                        minSignalStrengthController:
+                            _minSignalStrengthController,
+                        enabledIndicators: _enabledIndicators,
+                        indicatorReasons: _indicatorReasons,
+                        onToggleIndicator: _onToggleIndicator,
+                        onToggleAllIndicators: _onToggleAllIndicators,
+                        rsiPeriodController: _rsiPeriodController,
+                        rocPeriodController: _rocPeriodController,
+                        smaFastController: _smaFastController,
+                        smaSlowController: _smaSlowController,
+                        marketIndexController: _marketIndexController,
+                        onAddCustomIndicator: () {},
+                        onEditCustomIndicator: (_) {},
+                        onRemoveCustomIndicator: (_) {},
+                      ),
+                    ],
                   ),
+                  const SizedBox(height: 16),
+                  _buildExitStrategies(),
                   const SizedBox(height: 16),
                   _buildSessionRules(),
                   const SizedBox(height: 16),
@@ -2739,6 +2755,13 @@ class _FuturesTradingSettingsWidgetState
       key: _instrumentsKey,
       title: 'Monitored Contracts',
       icon: Icons.show_chart,
+      subtitle: Text(
+        'Quick-add micros, standards & custom symbols',
+        style: TextStyle(
+          fontSize: 12,
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+        ),
+      ),
       children: [
         Text(
           'Quick Add Popular Futures',
@@ -2901,6 +2924,13 @@ class _FuturesTradingSettingsWidgetState
     return _buildSection(
       title: 'Execution Settings',
       icon: Icons.play_circle_outline,
+      subtitle: Text(
+        'Order qty, interval, quotes, pin & guards',
+        style: TextStyle(
+          fontSize: 12,
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+        ),
+      ),
       children: [
         Row(
           children: [
@@ -3026,6 +3056,13 @@ class _FuturesTradingSettingsWidgetState
     return _buildSection(
       title: 'Risk Management',
       icon: Icons.security,
+      subtitle: Text(
+        'Caps, margin budget & macro event protection',
+        style: TextStyle(
+          fontSize: 12,
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+        ),
+      ),
       children: [
         Row(
           children: [
@@ -3045,41 +3082,6 @@ class _FuturesTradingSettingsWidgetState
               ),
             ),
           ],
-        ),
-        const SizedBox(height: 16),
-        Row(
-          children: [
-            Expanded(
-              child: _buildNumberField(
-                controller: _stopLossController,
-                label: 'Stop Loss',
-                icon: Icons.keyboard_arrow_down,
-                suffixText: '%',
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: _buildNumberField(
-                controller: _takeProfitController,
-                label: 'Take Profit',
-                icon: Icons.keyboard_arrow_up,
-                suffixText: '%',
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 16),
-        _buildSwitchListTile(
-          'Trailing Stop Loss',
-          'Dynamically adjust stop price as position moves in profit',
-          _trailingStopEnabled,
-          (value) => setState(() => _trailingStopEnabled = value),
-          extraContent: _buildNumberField(
-            controller: _trailingStopAtrController,
-            label: 'Trailing Distance (ATR x)',
-            icon: Icons.linear_scale,
-            suffixText: 'x ATR',
-          ),
         ),
         const SizedBox(height: 16),
         _buildMarginBudgetCard(provider),
@@ -3146,92 +3148,139 @@ class _FuturesTradingSettingsWidgetState
           },
           icon: Icons.event_busy_outlined,
         ),
-        if (_uiMode == AgenticTradingUiMode.quantPro) ...[
-          const SizedBox(height: 8),
-          const Divider(height: 1),
-          const SizedBox(height: 12),
-          Text(
-            'Dynamic ATR Stops & Partial Exits',
-            style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
-          ),
-          const SizedBox(height: 8),
-          _buildSwitchListTile(
-            'Dynamic ATR TP/SL',
-            'SL ${_atrStopMultiplier.toStringAsFixed(1)}× ATR · TP ${_atrProfitMultiplier.toStringAsFixed(1)}× ATR',
-            _dynamicAtrStopsEnabled,
-            (value) {
-              setState(() => _dynamicAtrStopsEnabled = value);
-              _refreshDirtyState();
-            },
-            icon: Icons.auto_graph_outlined,
-          ),
-          if (_dynamicAtrStopsEnabled) ...[
-            Row(
-              children: [
-                Expanded(
-                  child:
-                      Text('Stop: ${_atrStopMultiplier.toStringAsFixed(1)}×'),
-                ),
-                Expanded(
-                  flex: 2,
-                  child: Slider(
-                    value: _atrStopMultiplier.clamp(0.5, 5.0),
-                    min: 0.5,
-                    max: 5.0,
-                    divisions: 9,
-                    onChanged: (v) {
-                      setState(() => _atrStopMultiplier = v);
-                      _refreshDirtyState();
-                    },
-                  ),
-                ),
-              ],
+      ],
+    );
+  }
+
+  Widget _buildExitStrategies() {
+    return _buildSection(
+      title: 'Exit Strategies',
+      icon: Icons.logout,
+      subtitle: Text(
+        'Stop-loss, take-profit, trailing & ATR scale-outs',
+        style: TextStyle(
+          fontSize: 12,
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+        ),
+      ),
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: _buildNumberField(
+                controller: _stopLossController,
+                label: 'Stop Loss',
+                icon: Icons.keyboard_arrow_down,
+                suffixText: '%',
+              ),
             ),
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                      'Target: ${_atrProfitMultiplier.toStringAsFixed(1)}×'),
-                ),
-                Expanded(
-                  flex: 2,
-                  child: Slider(
-                    value: _atrProfitMultiplier.clamp(0.5, 10.0),
-                    min: 0.5,
-                    max: 10.0,
-                    divisions: 19,
-                    onChanged: (v) {
-                      setState(() => _atrProfitMultiplier = v);
-                      _refreshDirtyState();
-                    },
-                  ),
-                ),
-              ],
+            const SizedBox(width: 12),
+            Expanded(
+              child: _buildNumberField(
+                controller: _takeProfitController,
+                label: 'Take Profit',
+                icon: Icons.keyboard_arrow_up,
+                suffixText: '%',
+              ),
             ),
           ],
-          _buildSwitchListTile(
-            'Partial Exits (Scale-Out)',
-            _exitStages.isEmpty
-                ? 'Adds default 50% / 50% exit stages'
-                : '${_exitStages.length} staged exit(s) active',
-            _enablePartialExits,
-            (value) {
-              setState(() {
-                _enablePartialExits = value;
-                if (value && _exitStages.isEmpty) {
-                  _exitStages = [
-                    ExitStage(profitTargetPercent: 2.0, quantityPercent: 50),
-                    ExitStage(profitTargetPercent: 4.0, quantityPercent: 50),
-                  ];
-                }
-              });
-              _refreshDirtyState();
-            },
-            icon: Icons.call_split_outlined,
+        ),
+        const SizedBox(height: 16),
+        _buildSwitchListTile(
+          'Trailing Stop Loss',
+          'Dynamically adjust stop price as position moves in profit',
+          _trailingStopEnabled,
+          (value) => setState(() => _trailingStopEnabled = value),
+          extraContent: _buildNumberField(
+            controller: _trailingStopAtrController,
+            label: 'Trailing Distance (ATR x)',
+            icon: Icons.linear_scale,
+            suffixText: 'x ATR',
+          ),
+        ),
+        const SizedBox(height: 12),
+        const Divider(height: 1),
+        const SizedBox(height: 12),
+        Text(
+          'Dynamic ATR Stops & Partial Exits',
+          style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+        ),
+        const SizedBox(height: 8),
+        _buildSwitchListTile(
+          'Dynamic ATR TP/SL',
+          'SL ${_atrStopMultiplier.toStringAsFixed(1)}× ATR · TP ${_atrProfitMultiplier.toStringAsFixed(1)}× ATR',
+          _dynamicAtrStopsEnabled,
+          (value) {
+            setState(() => _dynamicAtrStopsEnabled = value);
+            _refreshDirtyState();
+          },
+          icon: Icons.auto_graph_outlined,
+        ),
+        if (_dynamicAtrStopsEnabled) ...[
+          Row(
+            children: [
+              Expanded(
+                child: Text('Stop: ${_atrStopMultiplier.toStringAsFixed(1)}×'),
+              ),
+              Expanded(
+                flex: 2,
+                child: Slider(
+                  value: _atrStopMultiplier.clamp(0.5, 5.0),
+                  min: 0.5,
+                  max: 5.0,
+                  divisions: 9,
+                  onChanged: (v) {
+                    setState(() => _atrStopMultiplier = v);
+                    _refreshDirtyState();
+                  },
+                ),
+              ),
+            ],
+          ),
+          Row(
+            children: [
+              Expanded(
+                child:
+                    Text('Target: ${_atrProfitMultiplier.toStringAsFixed(1)}×'),
+              ),
+              Expanded(
+                flex: 2,
+                child: Slider(
+                  value: _atrProfitMultiplier.clamp(0.5, 10.0),
+                  min: 0.5,
+                  max: 10.0,
+                  divisions: 19,
+                  onChanged: (v) {
+                    setState(() => _atrProfitMultiplier = v);
+                    _refreshDirtyState();
+                  },
+                ),
+              ),
+            ],
           ),
         ],
+        _buildSwitchListTile(
+          'Partial Exits (Scale-Out)',
+          _exitStages.isEmpty
+              ? 'Adds default 50% / 50% exit stages'
+              : '${_exitStages.length} staged exit(s) active',
+          _enablePartialExits,
+          (value) {
+            setState(() {
+              _enablePartialExits = value;
+              if (value && _exitStages.isEmpty) {
+                _exitStages = [
+                  ExitStage(profitTargetPercent: 2.0, quantityPercent: 50),
+                  ExitStage(profitTargetPercent: 4.0, quantityPercent: 50),
+                ];
+              }
+            });
+            _refreshDirtyState();
+          },
+          icon: Icons.call_split_outlined,
+        ),
       ],
     );
   }
@@ -3240,6 +3289,13 @@ class _FuturesTradingSettingsWidgetState
     return _buildSection(
       title: 'Session Rules',
       icon: Icons.event_available,
+      subtitle: Text(
+        'Trading windows, overnight & weekend holds',
+        style: TextStyle(
+          fontSize: 12,
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+        ),
+      ),
       children: [
         _buildSwitchListTile(
           'Enforce Trading Window',
@@ -3380,6 +3436,13 @@ class _FuturesTradingSettingsWidgetState
     return _buildSection(
       title: 'Notifications',
       icon: Icons.notifications_outlined,
+      subtitle: Text(
+        'Alerts for entries, exits & daily summary',
+        style: TextStyle(
+          fontSize: 12,
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+        ),
+      ),
       children: [
         _buildSwitchListTile(
           'Entry Signals',
@@ -3466,6 +3529,13 @@ class _FuturesTradingSettingsWidgetState
     return _buildSection(
       title: 'Performance & Backtesting',
       icon: Icons.analytics_outlined,
+      subtitle: Text(
+        'Review historical executions, win rate & P&L',
+        style: TextStyle(
+          fontSize: 12,
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+        ),
+      ),
       children: [
         ListTile(
           contentPadding: EdgeInsets.zero,
@@ -3535,39 +3605,55 @@ class _FuturesTradingSettingsWidgetState
     required String title,
     required IconData icon,
     required List<Widget> children,
+    bool initiallyExpanded = false,
+    Widget? subtitle,
     Key? key,
   }) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
+    final colorScheme = Theme.of(context).colorScheme;
 
     return Card(
       key: key,
       elevation: 0,
+      margin: EdgeInsets.zero,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
         side: BorderSide(color: colorScheme.outline.withValues(alpha: 0.1)),
       ),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(icon, size: 20, color: colorScheme.primary),
-                const SizedBox(width: 8),
-                Text(
-                  title,
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.bold,
-                    color: colorScheme.primary,
-                  ),
-                ),
-              ],
+      clipBehavior: Clip.antiAlias,
+      color: colorScheme.surface,
+      child: Theme(
+        data: Theme.of(context).copyWith(
+          dividerColor: Colors.transparent,
+          splashColor:
+              colorScheme.surfaceContainerHighest.withValues(alpha: 0.3),
+        ),
+        child: ExpansionTile(
+          initiallyExpanded: initiallyExpanded,
+          expandedCrossAxisAlignment: CrossAxisAlignment.start,
+          backgroundColor: colorScheme.surfaceContainer.withValues(alpha: 0.2),
+          collapsedBackgroundColor:
+              colorScheme.surfaceContainerHighest.withValues(alpha: 0.1),
+          shape: const Border.fromBorderSide(BorderSide.none),
+          collapsedShape: const Border.fromBorderSide(BorderSide.none),
+          leading: Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: colorScheme.primary.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(8),
             ),
-            const SizedBox(height: 16),
-            ...children,
-          ],
+            child: Icon(icon, size: 20, color: colorScheme.primary),
+          ),
+          title: Text(
+            title,
+            style: TextStyle(
+              fontWeight: FontWeight.bold,
+              fontSize: 15,
+              color: colorScheme.onSurface,
+            ),
+          ),
+          subtitle: subtitle,
+          childrenPadding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
+          children: children,
         ),
       ),
     );
