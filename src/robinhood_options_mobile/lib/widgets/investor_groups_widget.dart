@@ -298,7 +298,7 @@ class _InvestorGroupsWidgetState extends State<InvestorGroupsWidget>
                 ))
               Positioned(
                 right: 16,
-                bottom: 16,
+                bottom: MediaQuery.paddingOf(context).bottom + 16,
                 child: FloatingActionButton.extended(
                   heroTag: 'feed_share_idea_fab',
                   onPressed: () => ShareTradeIdeaSheet.show(
@@ -322,7 +322,7 @@ class _InvestorGroupsWidgetState extends State<InvestorGroupsWidget>
                 ))
               Positioned(
                 right: 16,
-                bottom: 16,
+                bottom: MediaQuery.paddingOf(context).bottom + 16,
                 child: FloatingActionButton.extended(
                   heroTag: 'leaderboard_publish_fab',
                   onPressed: () {
@@ -346,7 +346,7 @@ class _InvestorGroupsWidgetState extends State<InvestorGroupsWidget>
                 _selectedGroupCategory != 'invitations')
               Positioned(
                 right: 16,
-                bottom: 16,
+                bottom: MediaQuery.paddingOf(context).bottom + 16,
                 child: FloatingActionButton.extended(
                   heroTag: 'create_group_fab',
                   onPressed: () async {
