@@ -1129,8 +1129,7 @@ class FuturesAutoTradingProvider with ChangeNotifier {
 
         final isRiskOff =
             (data['marketRegime']?.toString().contains('BEAR') ?? false);
-        final serverAlreadyAppliedRiskOff =
-            data['macroRiskOffApplied'] == true;
+        final serverAlreadyAppliedRiskOff = data['macroRiskOffApplied'] == true;
         final rawQty = (proposal['quantity'] as num?)?.toInt() ?? 1;
         final adjustedQty = serverAlreadyAppliedRiskOff
             ? rawQty

@@ -199,8 +199,7 @@ void main() {
         equals(4987.5),
       );
       expect(
-        AgenticTradingBackgroundService
-            .canScheduleFuturesBackgroundAutoTrading(
+        AgenticTradingBackgroundService.canScheduleFuturesBackgroundAutoTrading(
           autoTradeEnabled: true,
           hasContracts: true,
           hasQuoteSource: true,
@@ -208,8 +207,7 @@ void main() {
         isTrue,
       );
       expect(
-        AgenticTradingBackgroundService
-            .canScheduleFuturesBackgroundAutoTrading(
+        AgenticTradingBackgroundService.canScheduleFuturesBackgroundAutoTrading(
           autoTradeEnabled: true,
           hasContracts: false,
           hasQuoteSource: true,

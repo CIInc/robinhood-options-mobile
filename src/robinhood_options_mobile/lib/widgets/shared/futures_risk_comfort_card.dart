@@ -115,8 +115,8 @@ class FuturesRiskComfortCard extends StatelessWidget {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final matchesPreset = FuturesRiskComfortLevel.values.any(_isSelected);
-    final tpDisplay = (currentTakeProfitPct ?? (currentStopLossPct * 2))
-        .toStringAsFixed(1);
+    final tpDisplay =
+        (currentTakeProfitPct ?? (currentStopLossPct * 2)).toStringAsFixed(1);
 
     return Card(
       elevation: 0,
@@ -218,7 +218,8 @@ class FuturesRiskComfortCard extends StatelessWidget {
                             FuturesRiskComfortLevel.microConservative =>
                               Icons.shield_outlined,
                             FuturesRiskComfortLevel.balanced => Icons.balance,
-                            FuturesRiskComfortLevel.highVolatility => Icons.bolt,
+                            FuturesRiskComfortLevel.highVolatility =>
+                              Icons.bolt,
                           },
                           size: 16,
                         ),

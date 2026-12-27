@@ -902,8 +902,8 @@ class _FuturesTradingSettingsWidgetState
                             key: const ValueKey(
                                 'futures-bottom-switch-to-simplified-button'),
                             onPressed: () async {
-                              setState(
-                                  () => _uiMode = AgenticTradingUiMode.simplified);
+                              setState(() =>
+                                  _uiMode = AgenticTradingUiMode.simplified);
                               await provider.updateConfig(
                                 _buildConfig(),
                                 widget.userDocRef,
@@ -981,8 +981,9 @@ class _FuturesTradingSettingsWidgetState
         lastActionColor = colorScheme.error;
         lastActionIcon = Icons.cancel_outlined;
       } else {
-        final action =
-            (last['action'] ?? last['side'] ?? 'TRADE').toString().toUpperCase();
+        final action = (last['action'] ?? last['side'] ?? 'TRADE')
+            .toString()
+            .toUpperCase();
         lastTradeStr = '$action $sym'.trim();
         if (action.contains('BUY')) {
           lastActionColor = Colors.green;
@@ -1852,87 +1853,87 @@ class _FuturesTradingSettingsWidgetState
           Container(
             width: double.infinity,
             height: 180,
-          decoration: BoxDecoration(
-            color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.1),
-            borderRadius: BorderRadius.circular(12),
-            border:
-                Border.all(color: colorScheme.outline.withValues(alpha: 0.1)),
-          ),
-          child: filtered.isEmpty
-              ? Center(
-                  child: Text(
-                    provider.activityLog.isEmpty
-                        ? 'No activity yet. Enable auto-trading or save settings to see log entries.'
-                        : 'No ${_activityFilter.label.toLowerCase()} log entries.',
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colorScheme.onSurfaceVariant,
+            decoration: BoxDecoration(
+              color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(12),
+              border:
+                  Border.all(color: colorScheme.outline.withValues(alpha: 0.1)),
+            ),
+            child: filtered.isEmpty
+                ? Center(
+                    child: Text(
+                      provider.activityLog.isEmpty
+                          ? 'No activity yet. Enable auto-trading or save settings to see log entries.'
+                          : 'No ${_activityFilter.label.toLowerCase()} log entries.',
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                      ),
                     ),
-                  ),
-                )
-              : ListView.separated(
-                  padding: const EdgeInsets.all(12),
-                  itemCount: filtered.length,
-                  separatorBuilder: (context, index) =>
-                      const Divider(height: 1),
-                  itemBuilder: (context, index) {
-                    final log = filtered[index];
-                    return Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 4),
-                      child: Text(
-                        log,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          fontFamily: 'monospace',
-                          color: colorScheme.onSurfaceVariant,
+                  )
+                : ListView.separated(
+                    padding: const EdgeInsets.all(12),
+                    itemCount: filtered.length,
+                    separatorBuilder: (context, index) =>
+                        const Divider(height: 1),
+                    itemBuilder: (context, index) {
+                      final log = filtered[index];
+                      return Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        child: Text(
+                          log,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            fontFamily: 'monospace',
+                            color: colorScheme.onSurfaceVariant,
+                          ),
                         ),
+                      );
+                    },
+                  ),
+          ),
+          if (provider.activityLog.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                TextButton.icon(
+                  key: const ValueKey('futures-clear-activity-log-button'),
+                  onPressed: () async {
+                    final confirm = await showDialog<bool>(
+                      context: context,
+                      builder: (dialogCtx) => AlertDialog(
+                        title: const Text('Clear Activity Log?'),
+                        content: const Text(
+                          'This removes all in-memory activity log entries.',
+                        ),
+                        actions: [
+                          TextButton(
+                            onPressed: () => Navigator.pop(dialogCtx, false),
+                            child: const Text('Cancel'),
+                          ),
+                          FilledButton(
+                            onPressed: () => Navigator.pop(dialogCtx, true),
+                            child: const Text('Clear'),
+                          ),
+                        ],
                       ),
                     );
+                    if (confirm == true) {
+                      provider.clearLog();
+                    }
                   },
+                  icon: const Icon(Icons.delete_outline, size: 16),
+                  label: const Text('Clear'),
+                  style: TextButton.styleFrom(
+                    foregroundColor: colorScheme.error,
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                  ),
                 ),
-        ),
-        if (provider.activityLog.isNotEmpty) ...[
-          const SizedBox(height: 6),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              TextButton.icon(
-                key: const ValueKey('futures-clear-activity-log-button'),
-                onPressed: () async {
-                  final confirm = await showDialog<bool>(
-                    context: context,
-                    builder: (dialogCtx) => AlertDialog(
-                      title: const Text('Clear Activity Log?'),
-                      content: const Text(
-                        'This removes all in-memory activity log entries.',
-                      ),
-                      actions: [
-                        TextButton(
-                          onPressed: () => Navigator.pop(dialogCtx, false),
-                          child: const Text('Cancel'),
-                        ),
-                        FilledButton(
-                          onPressed: () => Navigator.pop(dialogCtx, true),
-                          child: const Text('Clear'),
-                        ),
-                      ],
-                    ),
-                  );
-                  if (confirm == true) {
-                    provider.clearLog();
-                  }
-                },
-                icon: const Icon(Icons.delete_outline, size: 16),
-                label: const Text('Clear'),
-                style: TextButton.styleFrom(
-                  foregroundColor: colorScheme.error,
-                  visualDensity: VisualDensity.compact,
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                ),
-              ),
-            ],
-          ),
+              ],
+            ),
+          ],
         ],
-      ],
       ),
     );
   }
@@ -3642,8 +3643,8 @@ class _FuturesTradingSettingsWidgetState
                     if (cid != null && cid.isNotEmpty) {
                       resolvedId = cid;
                     }
-                    final rawMult =
-                        double.tryParse(contract?['multiplier']?.toString() ?? '');
+                    final rawMult = double.tryParse(
+                        contract?['multiplier']?.toString() ?? '');
                     if (rawMult != null && rawMult > 0) {
                       multiplier = rawMult;
                     }
