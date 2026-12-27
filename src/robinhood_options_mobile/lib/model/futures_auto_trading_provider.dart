@@ -162,6 +162,11 @@ class FuturesAutoTradingProvider with ChangeNotifier {
   List<Map<String, dynamic>> get pendingOrders => _pendingOrders;
   List<String> get activityLog => _activityLog;
 
+  void clearLog() {
+    _activityLog.clear();
+    notifyListeners();
+  }
+
   static const Map<String, String> _defaultYahooSymbolMap = {
     'ES': 'ES=F',
     'MES': 'MES=F',
@@ -782,51 +787,57 @@ class FuturesAutoTradingProvider with ChangeNotifier {
 
         final functions = FirebaseFunctions.instance;
         final callable = functions.httpsCallable('getFuturesSignals');
-        final result = await callable.call({
-          'symbol': yahooSymbol,
-          'contractId': contractId,
-          'interval': _config.strategyConfig.interval,
-          'portfolioState': portfolioState,
-          if (rhBarPayload != null) 'marketDataOverride': rhBarPayload,
-          'config': {
-            'tradeQuantity': _config.strategyConfig.tradeQuantity,
-            'maxContracts': _config.strategyConfig.maxContracts,
-            'maxNotional': _config.strategyConfig.maxNotional,
-            'maxDailyLoss': _config.strategyConfig.maxDailyLoss,
-            'minSignalStrength': _config.strategyConfig.minSignalStrength,
-            'rsiPeriod': _config.strategyConfig.rsiPeriod,
-            'rocPeriod': _config.strategyConfig.rocPeriod,
-            'smaPeriodFast': _config.strategyConfig.smaPeriodFast,
-            'smaPeriodSlow': _config.strategyConfig.smaPeriodSlow,
-            'marketIndexSymbol': _config.strategyConfig.marketIndexSymbol,
-            'enabledIndicators': _config.strategyConfig.enabledIndicators,
-            'enableDynamicPositionSizing':
-                _config.strategyConfig.enableDynamicPositionSizing,
-            'riskPerTrade': _config.strategyConfig.riskPerTrade,
-            'atrMultiplier': _config.strategyConfig.atrMultiplier,
-            'contractMultiplier': multiplier,
-            'stopLossPct': _config.strategyConfig.stopLossPct,
-            'takeProfitPct': _config.strategyConfig.takeProfitPct,
-            'trailingStopEnabled': _config.strategyConfig.trailingStopEnabled,
-            'trailingStopAtrMultiplier':
-                _config.strategyConfig.trailingStopAtrMultiplier,
-            'skipRiskGuard': _config.strategyConfig.skipRiskGuard,
-            'multiIntervalAnalysis':
-                _config.strategyConfig.multiIntervalAnalysis,
-            'requireAllIndicatorsGreen':
-                _config.strategyConfig.requireAllIndicatorsGreen,
-            'macroRiskOffPolicy':
-                _config.strategyConfig.macroRiskOffPolicy.name,
-            'riskOffSizeReduction':
-                _config.strategyConfig.riskOffSizeReduction,
-            'macroEventBlackoutEnabled':
-                _config.strategyConfig.macroEventBlackoutEnabled,
-            'macroPreEventMinutes':
-                _config.strategyConfig.macroPreEventMinutes,
-            'macroPostEventMinutes':
-                _config.strategyConfig.macroPostEventMinutes,
-          },
-        });
+        HttpsCallableResult<dynamic> result;
+        try {
+          result = await callable.call({
+            'symbol': yahooSymbol,
+            'contractId': contractId,
+            'interval': _config.strategyConfig.interval,
+            'portfolioState': portfolioState,
+            if (rhBarPayload != null) 'marketDataOverride': rhBarPayload,
+            'config': {
+              'tradeQuantity': _config.strategyConfig.tradeQuantity,
+              'maxContracts': _config.strategyConfig.maxContracts,
+              'maxNotional': _config.strategyConfig.maxNotional,
+              'maxDailyLoss': _config.strategyConfig.maxDailyLoss,
+              'minSignalStrength': _config.strategyConfig.minSignalStrength,
+              'rsiPeriod': _config.strategyConfig.rsiPeriod,
+              'rocPeriod': _config.strategyConfig.rocPeriod,
+              'smaPeriodFast': _config.strategyConfig.smaPeriodFast,
+              'smaPeriodSlow': _config.strategyConfig.smaPeriodSlow,
+              'marketIndexSymbol': _config.strategyConfig.marketIndexSymbol,
+              'enabledIndicators': _config.strategyConfig.enabledIndicators,
+              'enableDynamicPositionSizing':
+                  _config.strategyConfig.enableDynamicPositionSizing,
+              'riskPerTrade': _config.strategyConfig.riskPerTrade,
+              'atrMultiplier': _config.strategyConfig.atrMultiplier,
+              'contractMultiplier': multiplier,
+              'stopLossPct': _config.strategyConfig.stopLossPct,
+              'takeProfitPct': _config.strategyConfig.takeProfitPct,
+              'trailingStopEnabled': _config.strategyConfig.trailingStopEnabled,
+              'trailingStopAtrMultiplier':
+                  _config.strategyConfig.trailingStopAtrMultiplier,
+              'skipRiskGuard': _config.strategyConfig.skipRiskGuard,
+              'multiIntervalAnalysis':
+                  _config.strategyConfig.multiIntervalAnalysis,
+              'requireAllIndicatorsGreen':
+                  _config.strategyConfig.requireAllIndicatorsGreen,
+              'macroRiskOffPolicy':
+                  _config.strategyConfig.macroRiskOffPolicy.name,
+              'riskOffSizeReduction':
+                  _config.strategyConfig.riskOffSizeReduction,
+              'macroEventBlackoutEnabled':
+                  _config.strategyConfig.macroEventBlackoutEnabled,
+              'macroPreEventMinutes':
+                  _config.strategyConfig.macroPreEventMinutes,
+              'macroPostEventMinutes':
+                  _config.strategyConfig.macroPostEventMinutes,
+            },
+          });
+        } catch (e) {
+          _log('❌ $contractLabel → $yahooSymbol call failed: $e');
+          continue;
+        }
 
         final data = Map<String, dynamic>.from(result.data as Map);
 

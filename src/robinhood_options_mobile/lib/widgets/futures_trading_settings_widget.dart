@@ -1836,16 +1836,19 @@ class _FuturesTradingSettingsWidgetState
     final filtered = provider.activityLog
         .where((entry) => _activityFilter.matches(entry))
         .toList(growable: false);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        FuturesActivityFilterChips(
-          selected: _activityFilter,
-          onChanged: (next) => setState(() => _activityFilter = next),
-        ),
-        const SizedBox(height: 8),
-        Container(
-          height: 180,
+    return SizedBox(
+      width: double.infinity,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          FuturesActivityFilterChips(
+            selected: _activityFilter,
+            onChanged: (next) => setState(() => _activityFilter = next),
+          ),
+          const SizedBox(height: 8),
+          Container(
+            width: double.infinity,
+            height: 180,
           decoration: BoxDecoration(
             color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.1),
             borderRadius: BorderRadius.circular(12),
@@ -1884,7 +1887,50 @@ class _FuturesTradingSettingsWidgetState
                   },
                 ),
         ),
+        if (provider.activityLog.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              TextButton.icon(
+                key: const ValueKey('futures-clear-activity-log-button'),
+                onPressed: () async {
+                  final confirm = await showDialog<bool>(
+                    context: context,
+                    builder: (dialogCtx) => AlertDialog(
+                      title: const Text('Clear Activity Log?'),
+                      content: const Text(
+                        'This removes all in-memory activity log entries.',
+                      ),
+                      actions: [
+                        TextButton(
+                          onPressed: () => Navigator.pop(dialogCtx, false),
+                          child: const Text('Cancel'),
+                        ),
+                        FilledButton(
+                          onPressed: () => Navigator.pop(dialogCtx, true),
+                          child: const Text('Clear'),
+                        ),
+                      ],
+                    ),
+                  );
+                  if (confirm == true) {
+                    provider.clearLog();
+                  }
+                },
+                icon: const Icon(Icons.delete_outline, size: 16),
+                label: const Text('Clear'),
+                style: TextButton.styleFrom(
+                  foregroundColor: colorScheme.error,
+                  visualDensity: VisualDensity.compact,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                ),
+              ),
+            ],
+          ),
+        ],
       ],
+      ),
     );
   }
 

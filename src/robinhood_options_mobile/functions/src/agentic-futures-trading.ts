@@ -441,11 +441,18 @@ export async function performFuturesSignal(request: any) {
     multiIndicatorResult,
     marketRegime,
     macroRiskOffApplied,
+    dataSource: (marketData as any).dataSource ||
+      (marketData as any).metadata?.dataSource ||
+      "unknown",
+    barCount: marketData.closes.length,
   };
 }
 
 export const getFuturesSignals = onCall(
-  { invoker: "public" },
+  {
+    invoker: "public",
+    secrets: ["TWELVE_DATA_API_KEY"],
+  },
   async (request) => {
     if (!request.auth || !request.auth.uid) {
       throw new HttpsError(
