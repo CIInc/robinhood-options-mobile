@@ -766,15 +766,47 @@ export const runBacktest = onCall({
       (initialCapital || 10000) / symbols.length :
       (initialCapital || 10000);
 
+    const marketDataOverrides =
+      (request.data?.marketDataOverrides as Record<string, any>) || {};
     const results = await Promise.all(symbols.map(async (sym: string) => {
-      // Fetch historical data for the symbol
-      const symbolData = await getMarketData(
-        sym,
-        smaPeriodFast,
-        smaPeriodSlow,
-        interval,
-        range
-      );
+      const override = marketDataOverrides[sym];
+      const hasValidOverride =
+        override &&
+        Array.isArray(override.closes) &&
+        override.closes.length >= 2 &&
+        Array.isArray(override.opens) &&
+        Array.isArray(override.highs) &&
+        Array.isArray(override.lows) &&
+        Array.isArray(override.volumes);
+      // Prefer brokerage-provided historical bars (e.g. Robinhood futures)
+      const symbolData = hasValidOverride ?
+        {
+          symbol: sym,
+          opens: (override.opens as number[]).map(Number),
+          highs: (override.highs as number[]).map(Number),
+          lows: (override.lows as number[]).map(Number),
+          closes: (override.closes as number[]).map(Number),
+          volumes: (override.volumes as number[]).map(Number),
+          timestamps: Array.isArray(override.timestamps) ?
+            override.timestamps :
+            override.closes.map((_: unknown, idx: number) => idx),
+          currentPrice: Number(
+            override.currentPrice ??
+            override.closes[override.closes.length - 1]
+          ),
+          metadata: {
+            dataSource: "internal" as const,
+            usedStaleCache: false,
+            marketDataAsOf: Date.now(),
+          },
+        } :
+        await getMarketData(
+          sym,
+          smaPeriodFast,
+          smaPeriodSlow,
+          interval,
+          range
+        );
 
       return runBacktestSimulation({
         symbol: sym,

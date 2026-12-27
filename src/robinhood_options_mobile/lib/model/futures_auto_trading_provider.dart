@@ -5,6 +5,7 @@ import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
+import 'package:robinhood_options_mobile/enums.dart';
 import 'package:robinhood_options_mobile/model/account_store.dart';
 import 'package:robinhood_options_mobile/model/agentic_trading_provider.dart';
 import 'package:robinhood_options_mobile/model/future_historicals.dart';
@@ -760,9 +761,14 @@ class FuturesAutoTradingProvider with ChangeNotifier {
         Map<String, dynamic>? rhBarPayload;
         if (quoteUser != null) {
           try {
+            final iv = _config.strategyConfig.interval;
+            final span = (iv == '1d' || iv == '1wk' || iv == '1mo')
+                ? ChartDateSpan.year
+                : (iv == '1h' ? ChartDateSpan.month : ChartDateSpan.day);
             final rhHistoricals = await brokerageService.getFuturesHistoricals(
               quoteUser,
               contractId,
+              chartDateSpanFilter: span,
             );
             rhBarPayload = buildHistoricalsCachePayload(rhHistoricals);
             if (rhBarPayload != null) {
