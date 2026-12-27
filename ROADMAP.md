@@ -104,14 +104,8 @@ RealizeAlpha follows **Semantic Versioning (`MAJOR.MINOR.PATCH`)** for planned w
 
 ---
 
-### v0.63.0: Production Gate, App Check & Security Hardening (Target: Jan 2027)
+### v0.63.0: Production Gate, App Check & Security Hardening (Shipped — `#350` moved to `v0.76.0`)
 
-- [ ] **Firebase App Check Production Attestation & Enforcement Transition (Target Due Date: January 21, 2027)** ([#350](https://github.com/CIInc/robinhood-options-mobile/issues/350)):
-  - Transition Firebase Vertex AI / Agent Platform (`firebase_ai`) from temporary monitoring to full hardware-backed device attestation prior to the January 21, 2027 enforcement deadline.
-  - Implement Apple App Attest with DeviceCheck fallback (`AppleAppAttestWithDeviceCheckFallbackProvider()`) for iOS/macOS production builds with registered Apple Developer `.p8` signing keys and Team IDs in Firebase Console.
-  - Link Google Cloud Project `realizealpha` to Google Play Integrity API and register release signing SHA-256 certificate fingerprints in Firebase Console.
-  - Establish friction-free local developer/simulator workflows using Xcode Scheme launch arguments (`-FIRDebugTestingToken <DEBUG_TOKEN>`) and registered debug tokens.
-  - Track verified vs. unverified request ratios in Firebase App Check API metrics until reaching $\ge 99\%$ verified traffic before toggling production enforcement.
 - [x] **Complete Two-Factor Authentication** ([#89](https://github.com/CIInc/robinhood-options-mobile/issues/89)): Complete TOTP setup, SMS backup and recovery codes, and trusted-device flows.
 - [x] **Hardware-Backed Secure Token Storage** ([#88](https://github.com/CIInc/robinhood-options-mobile/issues/88)): Enforce platform hardware-backed key / Secure Enclave guarantees and verification checks beyond baseline `flutter_secure_storage` Keychain/Keystore storage.
 - [x] **Code Quality & Maintenance** ([#125](https://github.com/CIInc/robinhood-options-mobile/issues/125)):
@@ -270,6 +264,9 @@ RealizeAlpha follows **Semantic Versioning (`MAJOR.MINOR.PATCH`)** for planned w
 ---
 
 ### v0.76.0: Options Campaign Ledger, Multi-Broker Integrations, Quant Platform & Security (Target: Q1–Q4 2027)
+
+- [ ] **Firebase App Check Production Attestation & Enforcement Transition *(Blocked — Due: January 21, 2027)*** ([#350](https://github.com/CIInc/robinhood-options-mobile/issues/350)):
+  - Code, keys, and iOS physical-device verification are complete (`AppleAppAttestWithDeviceCheckFallbackProvider`, `AndroidPlayIntegrityProvider`, `useLimitedUseAppCheckTokens: true`). Remaining: physical Android verification, confirm **Firebase AI Logic** reaches `>= 99% Verified` in `/appcheck/products` (drain unknown-origin traffic), and toggle enforcement before **January 21, 2027**.
 
 - [ ] **Options Wheel & Roll-Campaign Adjusted Cost-Basis Ledger** ([#677](https://github.com/CIInc/robinhood-options-mobile/issues/677)):
   - Add pure Dart `OptionCampaignLedgerService` chaining linked stock lots, CSPs, covered calls, rolled option orders, and dividend credits by underlying ticker into open/closed campaigns, displaying Net Premium Collected, Effective Adjusted Breakeven, Annualized Campaign Yield, and Open Cycle Risk.
