@@ -778,6 +778,8 @@ class _FuturesTradingSettingsWidgetState
                       _refreshDirtyState();
                     },
                   ),
+                  const SizedBox(height: 16),
+                  _buildTemplateList(),
                   const SizedBox(height: 12),
                   FuturesExecutionModeBanner(
                     isPaperMode: _paperTradingMode,
@@ -791,8 +793,6 @@ class _FuturesTradingSettingsWidgetState
                       _refreshDirtyState();
                     },
                   ),
-                  const SizedBox(height: 16),
-                  _buildTemplateList(),
                   const SizedBox(height: 16),
                   _buildInstrumentsSection(provider),
                   const SizedBox(height: 16),
