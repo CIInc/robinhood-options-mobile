@@ -147,18 +147,12 @@ class BacktestingProvider with ChangeNotifier {
       // Return the version with ID if available (stored in _currentResult)
       return _currentResult ?? result;
     } catch (e) {
-      debugPrint(
-          '❌ Backtest server error: $e. Falling back to demo mock result...');
+      debugPrint('❌ Backtest server error: $e');
       _isRunning = false;
-      _progress = 1.0;
-      _errorMessage = null;
-
-      final demoResult = createMockBacktestResult(config,
-          templateId: templateId, templateName: templateName);
-      _currentResult = demoResult;
-      _backtestHistory.insert(0, demoResult);
+      _progress = 0.0;
+      _errorMessage = 'Backtest failed: $e';
       notifyListeners();
-      return demoResult;
+      return null;
     }
   }
 

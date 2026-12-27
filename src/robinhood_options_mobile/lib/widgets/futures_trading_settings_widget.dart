@@ -3634,15 +3634,30 @@ class _FuturesTradingSettingsWidgetState
                   brokerageUser != null &&
                   widget.service != null) {
                 try {
-                  final span =
-                      (fs.interval == '1d' || fs.interval == '1wk')
-                          ? ChartDateSpan.year
-                          : (fs.interval == '1h'
-                              ? ChartDateSpan.month
-                              : ChartDateSpan.day);
+                  var resolvedId = firstId;
+                  try {
+                    final contract = await widget.service!
+                        .getFuturesContractBySymbol(brokerageUser, firstId);
+                    final cid = contract?['id']?.toString();
+                    if (cid != null && cid.isNotEmpty) {
+                      resolvedId = cid;
+                    }
+                    final rawMult =
+                        double.tryParse(contract?['multiplier']?.toString() ?? '');
+                    if (rawMult != null && rawMult > 0) {
+                      multiplier = rawMult;
+                    }
+                  } catch (_) {
+                    // Fallback to using firstId directly if it's already a UUID.
+                  }
+                  final span = (fs.interval == '1d' || fs.interval == '1wk')
+                      ? ChartDateSpan.year
+                      : (fs.interval == '1h'
+                          ? ChartDateSpan.month
+                          : ChartDateSpan.day);
                   final rhHist = await widget.service!.getFuturesHistoricals(
                     brokerageUser,
-                    firstId,
+                    resolvedId,
                     chartDateSpanFilter: span,
                   );
                   final payload =
@@ -3655,29 +3670,31 @@ class _FuturesTradingSettingsWidgetState
                 } catch (_) {
                   // Best-effort override; backend falls back to market-data.
                 }
-                final cleanRoot = firstId.toUpperCase().replaceAll('/', '');
-                if (cleanRoot.startsWith('MES')) {
-                  multiplier = 5;
-                } else if (cleanRoot.startsWith('MNQ')) {
-                  multiplier = 2;
-                } else if (cleanRoot.startsWith('MYM')) {
-                  multiplier = 0.5;
-                } else if (cleanRoot.startsWith('M2K')) {
-                  multiplier = 5;
-                } else if (cleanRoot.startsWith('MCL')) {
-                  multiplier = 100;
-                } else if (cleanRoot.startsWith('MGC')) {
-                  multiplier = 10;
-                } else if (cleanRoot.startsWith('1OZ')) {
-                  multiplier = 1;
-                } else if (cleanRoot.startsWith('SIL')) {
-                  multiplier = 1000;
-                } else if (cleanRoot.startsWith('MHG')) {
-                  multiplier = 2500;
-                } else if (cleanRoot.startsWith('ES')) {
-                  multiplier = 50;
-                } else if (cleanRoot.startsWith('NQ')) {
-                  multiplier = 20;
+                if (multiplier == null) {
+                  final cleanRoot = firstId.toUpperCase().replaceAll('/', '');
+                  if (cleanRoot.startsWith('MES')) {
+                    multiplier = 5;
+                  } else if (cleanRoot.startsWith('MNQ')) {
+                    multiplier = 2;
+                  } else if (cleanRoot.startsWith('MYM')) {
+                    multiplier = 0.5;
+                  } else if (cleanRoot.startsWith('M2K')) {
+                    multiplier = 5;
+                  } else if (cleanRoot.startsWith('MCL')) {
+                    multiplier = 100;
+                  } else if (cleanRoot.startsWith('MGC')) {
+                    multiplier = 10;
+                  } else if (cleanRoot.startsWith('1OZ')) {
+                    multiplier = 1;
+                  } else if (cleanRoot.startsWith('SIL')) {
+                    multiplier = 1000;
+                  } else if (cleanRoot.startsWith('MHG')) {
+                    multiplier = 2500;
+                  } else if (cleanRoot.startsWith('ES')) {
+                    multiplier = 50;
+                  } else if (cleanRoot.startsWith('NQ')) {
+                    multiplier = 20;
+                  }
                 }
               }
               final prefilled = AgenticTradingConfig(
