@@ -1931,7 +1931,9 @@ class _FuturesTradingSettingsWidgetState
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      '1. Strategy Selection',
+                      _uiMode == AgenticTradingUiMode.simplified
+                          ? '1. Strategy Selection'
+                          : 'Strategy Selection',
                       style: TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.bold,
@@ -2754,7 +2756,7 @@ class _FuturesTradingSettingsWidgetState
 
     return _buildSection(
       key: _instrumentsKey,
-      title: '2. Monitored Contracts',
+      title: 'Monitored Contracts',
       icon: Icons.show_chart,
       children: [
         Text(
@@ -2912,7 +2914,7 @@ class _FuturesTradingSettingsWidgetState
 
   Widget _buildExecutionSettings() {
     return _buildSection(
-      title: '3. Execution Settings',
+      title: 'Execution Settings',
       icon: Icons.play_circle_outline,
       children: [
         Row(
@@ -3037,7 +3039,7 @@ class _FuturesTradingSettingsWidgetState
 
   Widget _buildRiskManagement() {
     return _buildSection(
-      title: '4. Risk Management',
+      title: 'Risk Management',
       icon: Icons.security,
       children: [
         Row(
@@ -3256,7 +3258,7 @@ class _FuturesTradingSettingsWidgetState
 
   Widget _buildSessionRules() {
     return _buildSection(
-      title: '5. Session Rules',
+      title: 'Session Rules',
       icon: Icons.event_available,
       children: [
         _buildSwitchListTile(
@@ -3396,7 +3398,7 @@ class _FuturesTradingSettingsWidgetState
 
   Widget _buildNotificationSettings() {
     return _buildSection(
-      title: '6. Notifications',
+      title: 'Notifications',
       icon: Icons.notifications_outlined,
       children: [
         _buildSwitchListTile(
@@ -3447,7 +3449,7 @@ class _FuturesTradingSettingsWidgetState
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     return _buildSection(
-      title: '7. Performance & Backtesting',
+      title: 'Performance & Backtesting',
       icon: Icons.analytics_outlined,
       children: [
         ListTile(
