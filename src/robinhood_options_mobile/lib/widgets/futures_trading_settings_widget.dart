@@ -12,6 +12,7 @@ import 'package:robinhood_options_mobile/model/user.dart';
 import 'package:robinhood_options_mobile/services/agentic_trading_run_journal.dart';
 import 'package:robinhood_options_mobile/services/ibrokerage_service.dart';
 import 'package:robinhood_options_mobile/model/agentic_trading_config.dart';
+import 'package:robinhood_options_mobile/widgets/backtesting_widget.dart';
 import 'package:robinhood_options_mobile/widgets/futures_signals_widget.dart';
 import 'package:robinhood_options_mobile/widgets/futures_trading_performance_widget.dart';
 import 'package:robinhood_options_mobile/widgets/shared/futures_parity_settings_section.dart';
@@ -3574,26 +3575,107 @@ class _FuturesTradingSettingsWidgetState
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     return _buildSection(
-      title: 'Performance & Backtesting',
-      icon: Icons.analytics_outlined,
+      title: 'Backtesting',
+      icon: Icons.history_edu_rounded,
       subtitle: Text(
-        'Review historical executions, win rate & P&L',
+        'Test strategy parameters on historical data',
         style: TextStyle(
           fontSize: 12,
-          color: Theme.of(context).colorScheme.onSurfaceVariant,
+          color: colorScheme.onSurfaceVariant,
         ),
       ),
       children: [
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          title: const Text('Review Futures Trade Performance'),
-          subtitle: Text(
-            'Inspect historical executions, win rate, and cumulative P&L.',
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: colorScheme.onSurfaceVariant,
+        Text(
+          'Test your current futures configuration against historical data to verify strategy performance.',
+          style: TextStyle(fontSize: 13, color: colorScheme.onSurfaceVariant),
+        ),
+        const SizedBox(height: 16),
+        SizedBox(
+          width: double.infinity,
+          height: 48,
+          child: OutlinedButton.icon(
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => const FuturesSignalsPage(),
+              ),
+            ),
+            icon: const Icon(Icons.candlestick_chart_outlined, size: 20),
+            label: const Text('View Futures Signals'),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: colorScheme.primary,
+              side: BorderSide(color: colorScheme.primary),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
             ),
           ),
-          trailing: FilledButton.tonalIcon(
+        ),
+        const SizedBox(height: 12),
+        SizedBox(
+          width: double.infinity,
+          height: 48,
+          child: ElevatedButton.icon(
+            onPressed: () {
+              final fConfig = _buildConfig();
+              final fs = fConfig.strategyConfig;
+              final brokerageUserStore =
+                  Provider.of<BrokerageUserStore>(context, listen: false);
+              final brokerageUser = brokerageUserStore.items.isNotEmpty
+                  ? brokerageUserStore
+                      .items[brokerageUserStore.currentUserIndex]
+                  : null;
+              final prefilled = AgenticTradingConfig(
+                paperTradingMode: fConfig.paperTradingMode,
+                requireApproval: fConfig.requireApproval,
+                checkIntervalMinutes: fConfig.checkIntervalMinutes,
+                autoTradeCooldownMinutes: fConfig.autoTradeCooldownMinutes,
+                strategyConfig: TradeStrategyConfig(
+                  interval: fs.interval,
+                  enabledIndicators: Map<String, bool>.from(fs.enabledIndicators),
+                  tradeQuantity: fs.tradeQuantity,
+                  takeProfitPercent: fs.takeProfitPct,
+                  stopLossPercent: fs.stopLossPct,
+                  trailingStopEnabled: fs.trailingStopEnabled,
+                  rsiPeriod: fs.rsiPeriod,
+                  rocPeriod: fs.rocPeriod,
+                  smaPeriodFast: fs.smaPeriodFast,
+                  smaPeriodSlow: fs.smaPeriodSlow,
+                  marketIndexSymbol: fs.marketIndexSymbol,
+                  minSignalStrength: fs.minSignalStrength,
+                  requireAllIndicatorsGreen: fs.requireAllIndicatorsGreen,
+                  symbolFilter: List<String>.from(fs.contractIds),
+                ),
+              );
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => BacktestingWidget(
+                    user: widget.user,
+                    userDocRef: widget.userDocRef,
+                    brokerageUser: brokerageUser,
+                    service: widget.service,
+                    prefilledConfig: prefilled,
+                  ),
+                ),
+              );
+            },
+            icon: const Icon(Icons.play_arrow_rounded, size: 20),
+            label: const Text('Run Backtest with Current Settings'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: colorScheme.primary,
+              foregroundColor: colorScheme.onPrimary,
+              elevation: 0,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Align(
+          alignment: Alignment.centerRight,
+          child: TextButton.icon(
             onPressed: () => Navigator.push(
               context,
               MaterialPageRoute(
@@ -3601,28 +3683,7 @@ class _FuturesTradingSettingsWidgetState
               ),
             ),
             icon: const Icon(Icons.bar_chart, size: 16),
-            label: const Text('Open'),
-          ),
-        ),
-        const Divider(height: 16),
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          title: const Text('View Futures Signals'),
-          subtitle: Text(
-            'Inspect Buy/Sell/Hold votes, notional & rejection reasons.',
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: colorScheme.onSurfaceVariant,
-            ),
-          ),
-          trailing: FilledButton.tonalIcon(
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) => const FuturesSignalsPage(),
-              ),
-            ),
-            icon: const Icon(Icons.candlestick_chart_outlined, size: 16),
-            label: const Text('View'),
+            label: const Text('Review Trade Performance'),
           ),
         ),
       ],
