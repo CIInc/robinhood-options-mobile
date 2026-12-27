@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:robinhood_options_mobile/model/brokerage_user.dart';
@@ -553,7 +554,7 @@ class _DeltaNeutralBuilderWidgetState extends State<DeltaNeutralBuilderWidget>
                         ),
                       ),
                       Text(
-                        'Mark: \$${leg.markPrice.toStringAsFixed(2)} • Value: \$${leg.marketValue.toStringAsFixed(0)}',
+                        'Mark: \$${leg.markPrice.toStringAsFixed(2)} • Value: ${NumberFormat.simpleCurrency(decimalDigits: 0).format(leg.marketValue)}',
                         style: TextStyle(
                           fontSize: 11,
                           color: colorScheme.onSurfaceVariant,
@@ -1101,7 +1102,7 @@ class _DeltaNeutralBuilderWidgetState extends State<DeltaNeutralBuilderWidget>
                     children: [
                       Text(
                         _showPnLCurve
-                            ? '${hp.projectedPnL >= 0 ? "+" : ""}\$${hp.projectedPnL.toStringAsFixed(0)} P&L'
+                            ? '${hp.projectedPnL >= 0 ? "+" : ""}${NumberFormat.simpleCurrency(decimalDigits: 0).format(hp.projectedPnL)} P&L'
                             : '${hp.projectedNetDelta >= 0 ? "+" : ""}${hp.projectedNetDelta.toStringAsFixed(1)} Δ',
                         style: TextStyle(
                           fontWeight: FontWeight.bold,
@@ -1336,7 +1337,7 @@ class _DeltaNeutralBuilderWidgetState extends State<DeltaNeutralBuilderWidget>
                         padding: const EdgeInsets.symmetric(
                             vertical: 6, horizontal: 4),
                         child: Text(
-                          '${pt.projectedPnL >= 0 ? "+" : ""}\$${pt.projectedPnL.toStringAsFixed(0)}',
+                          '${pt.projectedPnL >= 0 ? "+" : ""}${NumberFormat.simpleCurrency(decimalDigits: 0).format(pt.projectedPnL)}',
                           style: TextStyle(
                               fontSize: 11,
                               color: pnlColor,
@@ -1531,7 +1532,7 @@ class _DeltaNeutralBuilderWidgetState extends State<DeltaNeutralBuilderWidget>
                     child: Text(
                       'Shock: ΔS ${(_selectedMatrixCell!.spotShiftPct * 100).toStringAsFixed(0)}% (\$${_selectedMatrixCell!.shiftedSpotPrice.toStringAsFixed(1)}), '
                       'ΔIV ${(_selectedMatrixCell!.ivShiftPct * 100).toStringAsFixed(0)}% · '
-                      'P&L: ${_selectedMatrixCell!.projectedPnL >= 0 ? "+" : ""}\$${_selectedMatrixCell!.projectedPnL.toStringAsFixed(0)} · '
+                      'P&L: ${_selectedMatrixCell!.projectedPnL >= 0 ? "+" : ""}${NumberFormat.simpleCurrency(decimalDigits: 0).format(_selectedMatrixCell!.projectedPnL)} · '
                       'Net Δ: ${_selectedMatrixCell!.projectedNetDelta >= 0 ? "+" : ""}${_selectedMatrixCell!.projectedNetDelta.toStringAsFixed(1)}',
                       style: const TextStyle(
                           fontWeight: FontWeight.bold, fontSize: 11),
@@ -1662,7 +1663,7 @@ class _DeltaNeutralBuilderWidgetState extends State<DeltaNeutralBuilderWidget>
     }
 
     final semanticsLabel =
-        'Spot ${cell.spotShiftPct >= 0 ? "+" : ""}${(cell.spotShiftPct * 100).toInt()}%, IV ${cell.ivShiftPct >= 0 ? "+" : ""}${(cell.ivShiftPct * 100).toInt()}%, P&L \$${cell.projectedPnL.toStringAsFixed(0)}, Net Delta ${cell.projectedNetDelta.toStringAsFixed(1)}';
+        'Spot ${cell.spotShiftPct >= 0 ? "+" : ""}${(cell.spotShiftPct * 100).toInt()}%, IV ${cell.ivShiftPct >= 0 ? "+" : ""}${(cell.ivShiftPct * 100).toInt()}%, P&L ${NumberFormat.simpleCurrency(decimalDigits: 0).format(cell.projectedPnL)}, Net Delta ${cell.projectedNetDelta.toStringAsFixed(1)}';
 
     return Semantics(
       label: semanticsLabel,

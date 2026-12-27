@@ -104,7 +104,7 @@ class _FuturesTradingPerformanceWidgetState
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               Text(
-                '${pnl >= 0 ? '+' : ''}\$${pnl.toStringAsFixed(2)}',
+                '${pnl >= 0 ? '+' : ''}${NumberFormat.simpleCurrency().format(pnl)}',
                 style: TextStyle(
                   fontWeight: FontWeight.bold,
                   color: pnl >= 0 ? Colors.green : Colors.red,

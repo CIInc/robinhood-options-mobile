@@ -7,6 +7,22 @@ All notable changes to this project will be documented in this file.
 ### Added
 - **1-Tap Multi-Condition Alert Preset Templates ([#688](https://github.com/CIInc/robinhood-options-mobile/issues/688), [docs](docs/alert-templates.md)):** Added `AlertTemplate` / `AlertTemplateCatalog` (`lib/model/alert_template.dart`) with 5 curated, non-advisory monitoring templates, responsive `320px`-safe `AlertTemplatePickerSheet` (`lib/widgets/shared/alert_template_picker_sheet.dart`) with category filtering and `Semantics`, AppBar/empty-state/`AlertEditorPage` integration with keyed dropdown rebuilds on template swap, aligned cooldown defaults, and unit/widget tests (`test/alert_template_test.dart`).
 
+## [0.75.3] - 2026-12-27
+
+### Changed
+- docs(roadmap): split v0.76.0 into focused v0.76.0-v0.80.0 milestones ([#694](https://github.com/CIInc/robinhood-options-mobile/pull/694))
+- docs(roadmap): refresh Key Highlights and collapse shipped Release Cadence rows ([#693](https://github.com/CIInc/robinhood-options-mobile/pull/693))
+- docs(roadmap): sync TOC, Quick Stats, version, and Release Cadence table ([#692](https://github.com/CIInc/robinhood-options-mobile/pull/692))
+- docs(roadmap): archive shipped v0.63.0-v0.73.0 milestones ([#691](https://github.com/CIInc/robinhood-options-mobile/pull/691))
+- docs(roadmap): move #350 (App Check) from v0.63.0 to v0.76.0 ([#690](https://github.com/CIInc/robinhood-options-mobile/pull/690))
+
+### Fixed
+- fix(home): format AgenticTradingCardWidget totalPnl as proper currency (#699) ([#705](https://github.com/CIInc/robinhood-options-mobile/pull/705))
+- fix(futures): format performance PnL with NumberFormat.simpleCurrency (#698) ([#704](https://github.com/CIInc/robinhood-options-mobile/pull/704))
+- fix(delta-neutral): format P&L and market value as proper currency (#697) ([#703](https://github.com/CIInc/robinhood-options-mobile/pull/703))
+- fix(gex): reuse _formatGEX to avoid $-negative and missing commas (#696) ([#702](https://github.com/CIInc/robinhood-options-mobile/pull/702))
+- fix(charts): improve Portfolio hero return pill contrast in light mode (#695) ([#701](https://github.com/CIInc/robinhood-options-mobile/pull/701))
+
 ## [0.75.2] - 2026-12-27
 
 ### Changed
