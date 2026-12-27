@@ -269,7 +269,7 @@ RealizeAlpha follows **Semantic Versioning (`MAJOR.MINOR.PATCH`)** for planned w
 
 ---
 
-### v0.74.0: Options Campaign Ledger, Portfolio X-Ray & Execution Quality (Target: Q1 2027)
+### v0.76.0: Options Campaign Ledger, Multi-Broker Integrations, Quant Platform & Security (Target: Q1–Q4 2027)
 
 - [ ] **Options Wheel & Roll-Campaign Adjusted Cost-Basis Ledger** ([#677](https://github.com/CIInc/robinhood-options-mobile/issues/677)):
   - Add pure Dart `OptionCampaignLedgerService` chaining linked stock lots, CSPs, covered calls, rolled option orders, and dividend credits by underlying ticker into open/closed campaigns, displaying Net Premium Collected, Effective Adjusted Breakeven, Annualized Campaign Yield, and Open Cycle Risk.
@@ -278,11 +278,6 @@ RealizeAlpha follows **Semantic Versioning (`MAJOR.MINOR.PATCH`)** for planned w
   - Compute on-device look-through exposure across all linked accounts (direct equity + cached top-ETF constituent weights + delta-adjusted option exposure) to surface effective `%` single-name/sector weight and hidden overlap alerts with explicit constituent-data freshness badges.
 - [ ] **Multi-Broker Execution Quality & Slippage Scorecard** ([#680](https://github.com/CIInc/robinhood-options-mobile/issues/680)):
   - Aggregate realized fill quality on-device across Robinhood, Schwab, Public.com, and Paper by broker, asset class, order type, and trading session (`30D`/`90D`/`1Y`), surfacing median/p90 `bps` slippage, partial-fill rates, and sample-size (`n`) provenance badges linked from `SmartOrderRouterCard`.
-
----
-
-### v0.75.0: Multi-Broker Integrations & Real-Time Data (Target: Q4 2027)
-
 - [ ] **Tastytrade Brokerage API Integration** ([#357](https://github.com/CIInc/robinhood-options-mobile/issues/357)):
   - Integrate Tastytrade Open API (`TastytradeService`, `BrokerageSource.tastytrade`) with OAuth 2.0, DXLink WebSocket streaming, multi-leg & index options, futures, and dry-run margin validation.
 - [ ] **Webull OpenAPI / Connect Integration** ([#358](https://github.com/CIInc/robinhood-options-mobile/issues/358)):
@@ -298,11 +293,6 @@ RealizeAlpha follows **Semantic Versioning (`MAJOR.MINOR.PATCH`)** for planned w
 - [ ] **Plaid Account Linking & Unified Transaction Sync** ([#15](https://github.com/CIInc/robinhood-options-mobile/issues/15), [#121](https://github.com/CIInc/robinhood-options-mobile/issues/121), [#123](https://github.com/CIInc/robinhood-options-mobile/issues/123)):
   - Secure institutional account linking via Plaid Link for read-only aggregation across external banks, brokerages, and retirement plans.
 - [ ] **Real-Time Market-Data Subscription Expansion** ([#121](https://github.com/CIInc/robinhood-options-mobile/issues/121)): Extend current Yahoo preset and basic-data support with reliable real-time market-data subscriptions.
-
----
-
-### v0.76.0: Quant Platform, StatArb & Security Audit (Target: Q4 2027)
-
 - [x] **Cointegrated Sector Pairs & Market-Neutral Statistical Arbitrage Engine** ([#342](https://github.com/CIInc/robinhood-options-mobile/issues/342), [Tracking: #305](https://github.com/CIInc/robinhood-options-mobile/issues/305), [#137](https://github.com/CIInc/robinhood-options-mobile/issues/137), [docs](docs/pairs-trading.md)):
   - Added $O(1)$ auxiliary-space Engle-Granger two-step cointegration, OLS hedge ratio, Augmented Dickey-Fuller (ADF) stationarity test, AR(1) mean-reversion half-life, and Z-score signal engine in both Cloud Functions (`functions/src/alpha-factor-discovery.ts` `analyzePairsCointegration`) and on-device Dart (`lib/services/pairs_trading_service.dart`).
   - Added `validatePairsEntry` (margin, borrow availability, APR fee cap, slippage guard, Paper mode isolation), atomic dual-leg rollback (`AgenticTradingProvider.evaluateAndExecutePairsEntry`), and responsive `320px`-safe `PairsCointegrationMonitorWidget` wired into `BacktestingWidget` and `AgenticTradingSettingsWidget` with `AccountStore.showBalances` masking (`test/pairs_trading_test.dart`, `functions/tests/pairs-cointegration.test.ts`).
