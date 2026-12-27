@@ -728,45 +728,7 @@ class _FuturesTradingSettingsWidgetState
                   const SizedBox(height: 16),
                   _buildTemplateList(),
                   const SizedBox(height: 16),
-                  Builder(builder: (budgetCtx) {
-                    final accountStore =
-                        Provider.of<AccountStore>(budgetCtx, listen: false);
-                    final paperStore = Provider.of<PaperTradingStore>(
-                        budgetCtx,
-                        listen: false);
-                    final avail = _paperTradingMode
-                        ? paperStore.cashBalance
-                        : (accountStore.items.isNotEmpty
-                            ? (accountStore.items.first.buyingPower ?? 0.0)
-                            : 0.0);
-                    return FuturesMarginBudgetCard(
-                      availableBuyingPower: avail,
-                      maxNotional:
-                          double.tryParse(_maxNotionalController.text) ??
-                              250000.0,
-                      maxContracts:
-                          int.tryParse(_maxContractsController.text) ?? 3,
-                      showBalances: accountStore.showBalances,
-                      onMaxNotionalChanged: (value) {
-                        setState(() {
-                          _maxNotionalController.text =
-                              value.round().toString();
-                        });
-                        _refreshDirtyState();
-                      },
-                      onMaxNotionalChangeEnd: (value) async {
-                        setState(() {
-                          _maxNotionalController.text =
-                              value.round().toString();
-                        });
-                        await provider.updateConfig(
-                          _buildConfig(),
-                          widget.userDocRef,
-                        );
-                        _refreshDirtyState();
-                      },
-                    );
-                  }),
+                  _buildMarginBudgetCard(provider),
                   const SizedBox(height: 16),
                   FuturesRiskComfortCard(
                     currentQuantity:
@@ -835,6 +797,8 @@ class _FuturesTradingSettingsWidgetState
                   _buildInstrumentsSection(provider),
                   const SizedBox(height: 16),
                   _buildExecutionSettings(),
+                  const SizedBox(height: 16),
+                  _buildMarginBudgetCard(provider),
                   const SizedBox(height: 16),
                   _buildRiskManagement(),
                   const SizedBox(height: 16),
@@ -3465,6 +3429,41 @@ class _FuturesTradingSettingsWidgetState
           icon: Icons.summarize_outlined,
         ),
       ],
+    );
+  }
+
+  Widget _buildMarginBudgetCard(FuturesAutoTradingProvider provider) {
+    final accountStore = Provider.of<AccountStore>(context, listen: false);
+    final paperStore = Provider.of<PaperTradingStore>(context, listen: false);
+    final avail = _paperTradingMode
+        ? paperStore.cashBalance
+        : (accountStore.items.isNotEmpty
+            ? (accountStore.items.first.buyingPower ?? 0.0)
+            : 0.0);
+    return FuturesMarginBudgetCard(
+      title: _uiMode == AgenticTradingUiMode.simplified
+          ? '2. Margin Budget'
+          : 'Margin Budget',
+      availableBuyingPower: avail,
+      maxNotional: double.tryParse(_maxNotionalController.text) ?? 250000.0,
+      maxContracts: int.tryParse(_maxContractsController.text) ?? 3,
+      showBalances: accountStore.showBalances,
+      onMaxNotionalChanged: (value) {
+        setState(() {
+          _maxNotionalController.text = value.round().toString();
+        });
+        _refreshDirtyState();
+      },
+      onMaxNotionalChangeEnd: (value) async {
+        setState(() {
+          _maxNotionalController.text = value.round().toString();
+        });
+        await provider.updateConfig(
+          _buildConfig(),
+          widget.userDocRef,
+        );
+        _refreshDirtyState();
+      },
     );
   }
 

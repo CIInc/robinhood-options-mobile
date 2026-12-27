@@ -324,6 +324,7 @@ class FuturesMarginBudgetCard extends StatelessWidget {
   final double maxNotional;
   final int maxContracts;
   final bool showBalances;
+  final String title;
   final ValueChanged<double> onMaxNotionalChanged;
   final ValueChanged<double>? onMaxNotionalChangeEnd;
 
@@ -333,6 +334,7 @@ class FuturesMarginBudgetCard extends StatelessWidget {
     required this.maxNotional,
     required this.maxContracts,
     this.showBalances = true,
+    this.title = '2. Margin Budget',
     required this.onMaxNotionalChanged,
     this.onMaxNotionalChangeEnd,
   });
@@ -377,7 +379,7 @@ class FuturesMarginBudgetCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        '2. Margin Budget',
+                        title,
                         style: theme.textTheme.titleSmall?.copyWith(
                           fontWeight: FontWeight.bold,
                         ),
