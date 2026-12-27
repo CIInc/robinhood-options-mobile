@@ -43,6 +43,8 @@ class BacktestingWidget extends StatefulWidget {
   final String? prefilledSymbol;
   final AgenticTradingConfig? prefilledConfig;
   final TradeStrategyConfig? prefilledStrategyConfig;
+  final Map<String, dynamic>? prefilledMarketDataOverrides;
+  final double? prefilledContractMultiplier;
 
   const BacktestingWidget(
       {super.key,
@@ -52,7 +54,9 @@ class BacktestingWidget extends StatefulWidget {
       this.service,
       this.prefilledSymbol,
       this.prefilledConfig,
-      this.prefilledStrategyConfig});
+      this.prefilledStrategyConfig,
+      this.prefilledMarketDataOverrides,
+      this.prefilledContractMultiplier});
 
   @override
   State<BacktestingWidget> createState() => _BacktestingWidgetState();
@@ -108,6 +112,8 @@ class _BacktestingWidgetState extends State<BacktestingWidget>
             prefilledSymbol: widget.prefilledSymbol,
             prefilledConfig: widget.prefilledConfig,
             prefilledStrategyConfig: widget.prefilledStrategyConfig,
+            prefilledMarketDataOverrides: widget.prefilledMarketDataOverrides,
+            prefilledContractMultiplier: widget.prefilledContractMultiplier,
           ),
           _BacktestHistoryTab(
             user: widget.user,
@@ -141,6 +147,8 @@ class BacktestRunTab extends StatefulWidget {
   final String? prefilledSymbol;
   final AgenticTradingConfig? prefilledConfig;
   final TradeStrategyConfig? prefilledStrategyConfig;
+  final Map<String, dynamic>? prefilledMarketDataOverrides;
+  final double? prefilledContractMultiplier;
 
   const BacktestRunTab({
     super.key,
@@ -152,6 +160,8 @@ class BacktestRunTab extends StatefulWidget {
     this.prefilledSymbol,
     this.prefilledConfig,
     this.prefilledStrategyConfig,
+    this.prefilledMarketDataOverrides,
+    this.prefilledContractMultiplier,
   });
 
   @override
@@ -1060,6 +1070,8 @@ class BacktestRunTabState extends State<BacktestRunTab> {
       config,
       templateId: _loadedTemplate?.id,
       templateName: _loadedTemplate?.name,
+      marketDataOverrides: widget.prefilledMarketDataOverrides,
+      contractMultiplier: widget.prefilledContractMultiplier,
     );
 
     if (result != null && mounted) {

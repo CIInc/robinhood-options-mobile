@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
+import 'package:robinhood_options_mobile/enums.dart';
 import 'package:robinhood_options_mobile/model/account_store.dart';
 import 'package:robinhood_options_mobile/model/brokerage_user_store.dart';
 import 'package:robinhood_options_mobile/model/futures_auto_trading_provider.dart';
@@ -3616,7 +3617,7 @@ class _FuturesTradingSettingsWidgetState
           width: double.infinity,
           height: 48,
           child: ElevatedButton.icon(
-            onPressed: () {
+            onPressed: () async {
               final fConfig = _buildConfig();
               final fs = fConfig.strategyConfig;
               final brokerageUserStore =
@@ -3625,6 +3626,60 @@ class _FuturesTradingSettingsWidgetState
                   ? brokerageUserStore
                       .items[brokerageUserStore.currentUserIndex]
                   : null;
+              final firstId =
+                  fs.contractIds.isNotEmpty ? fs.contractIds.first : null;
+              Map<String, dynamic>? overrides;
+              double? multiplier;
+              if (firstId != null &&
+                  brokerageUser != null &&
+                  widget.service != null) {
+                try {
+                  final span =
+                      (fs.interval == '1d' || fs.interval == '1wk')
+                          ? ChartDateSpan.year
+                          : (fs.interval == '1h'
+                              ? ChartDateSpan.month
+                              : ChartDateSpan.day);
+                  final rhHist = await widget.service!.getFuturesHistoricals(
+                    brokerageUser,
+                    firstId,
+                    chartDateSpanFilter: span,
+                  );
+                  final payload =
+                      FuturesAutoTradingProvider.buildHistoricalsCachePayload(
+                    rhHist,
+                  );
+                  if (payload != null) {
+                    overrides = {firstId: payload};
+                  }
+                } catch (_) {
+                  // Best-effort override; backend falls back to market-data.
+                }
+                final cleanRoot = firstId.toUpperCase().replaceAll('/', '');
+                if (cleanRoot.startsWith('MES')) {
+                  multiplier = 5;
+                } else if (cleanRoot.startsWith('MNQ')) {
+                  multiplier = 2;
+                } else if (cleanRoot.startsWith('MYM')) {
+                  multiplier = 0.5;
+                } else if (cleanRoot.startsWith('M2K')) {
+                  multiplier = 5;
+                } else if (cleanRoot.startsWith('MCL')) {
+                  multiplier = 100;
+                } else if (cleanRoot.startsWith('MGC')) {
+                  multiplier = 10;
+                } else if (cleanRoot.startsWith('1OZ')) {
+                  multiplier = 1;
+                } else if (cleanRoot.startsWith('SIL')) {
+                  multiplier = 1000;
+                } else if (cleanRoot.startsWith('MHG')) {
+                  multiplier = 2500;
+                } else if (cleanRoot.startsWith('ES')) {
+                  multiplier = 50;
+                } else if (cleanRoot.startsWith('NQ')) {
+                  multiplier = 20;
+                }
+              }
               final prefilled = AgenticTradingConfig(
                 paperTradingMode: fConfig.paperTradingMode,
                 requireApproval: fConfig.requireApproval,
@@ -3632,7 +3687,8 @@ class _FuturesTradingSettingsWidgetState
                 autoTradeCooldownMinutes: fConfig.autoTradeCooldownMinutes,
                 strategyConfig: TradeStrategyConfig(
                   interval: fs.interval,
-                  enabledIndicators: Map<String, bool>.from(fs.enabledIndicators),
+                  enabledIndicators:
+                      Map<String, bool>.from(fs.enabledIndicators),
                   tradeQuantity: fs.tradeQuantity,
                   takeProfitPercent: fs.takeProfitPct,
                   stopLossPercent: fs.stopLossPct,
@@ -3647,6 +3703,7 @@ class _FuturesTradingSettingsWidgetState
                   symbolFilter: List<String>.from(fs.contractIds),
                 ),
               );
+              if (!mounted) return;
               Navigator.push(
                 context,
                 MaterialPageRoute(
@@ -3655,7 +3712,10 @@ class _FuturesTradingSettingsWidgetState
                     userDocRef: widget.userDocRef,
                     brokerageUser: brokerageUser,
                     service: widget.service,
+                    prefilledSymbol: firstId,
                     prefilledConfig: prefilled,
+                    prefilledMarketDataOverrides: overrides,
+                    prefilledContractMultiplier: multiplier,
                   ),
                 ),
               );
