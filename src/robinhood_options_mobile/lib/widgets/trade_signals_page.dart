@@ -16,6 +16,7 @@ import 'package:robinhood_options_mobile/widgets/paywall_widget.dart';
 import 'package:robinhood_options_mobile/services/subscription_service.dart';
 import 'package:robinhood_options_mobile/widgets/agentic_trading_settings_widget.dart';
 import 'package:robinhood_options_mobile/widgets/futures_signals_widget.dart';
+import 'package:robinhood_options_mobile/widgets/futures_trading_settings_widget.dart';
 import 'package:robinhood_options_mobile/widgets/trade_signals_widget.dart';
 import 'package:robinhood_options_mobile/model/trade_strategies.dart';
 import 'package:robinhood_options_mobile/model/trade_signal_notifications_store.dart';
@@ -479,7 +480,9 @@ class _TradeSignalsPageState extends State<TradeSignalsPage> {
       ),
       IconButton(
         icon: const Icon(Icons.smart_toy_outlined),
-        tooltip: 'Settings (My Strategy)',
+        tooltip: _showFuturesSignals
+            ? 'Futures Auto-Trading Settings'
+            : 'Settings (My Strategy)',
         onPressed: () async {
           if (!isSubscribed) {
             if (currentUser == null || widget.userDocRef == null) {
@@ -499,12 +502,17 @@ class _TradeSignalsPageState extends State<TradeSignalsPage> {
           if (widget.user != null && widget.userDocRef != null) {
             final result = await Navigator.of(context).push(
               MaterialPageRoute(
-                builder: (context) => AgenticTradingSettingsWidget(
-                  user: widget.user!,
-                  userDocRef: widget.userDocRef!,
-                  service: widget.service,
-                  // initialSection: 'entryStrategies',
-                ),
+                builder: (context) => _showFuturesSignals
+                    ? FuturesTradingSettingsWidget(
+                        user: widget.user!,
+                        userDocRef: widget.userDocRef!,
+                        service: widget.service,
+                      )
+                    : AgenticTradingSettingsWidget(
+                        user: widget.user!,
+                        userDocRef: widget.userDocRef!,
+                        service: widget.service,
+                      ),
               ),
             );
             if (result == true && mounted) {
