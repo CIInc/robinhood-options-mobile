@@ -114,6 +114,15 @@ class FuturesRiskComfortCard extends StatelessWidget {
                 final selected = _isSelected(level);
                 return ChoiceChip(
                   key: ValueKey('futures-preset-${level.name}'),
+                  avatar: Icon(
+                    switch (level) {
+                      FuturesRiskComfortLevel.microConservative =>
+                        Icons.shield_outlined,
+                      FuturesRiskComfortLevel.balanced => Icons.balance,
+                      FuturesRiskComfortLevel.highVolatility => Icons.bolt,
+                    },
+                    size: 16,
+                  ),
                   label: Text(level.label),
                   selected: selected,
                   onSelected: (_) => onSelected(level),

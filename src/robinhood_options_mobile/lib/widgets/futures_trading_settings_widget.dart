@@ -642,31 +642,50 @@ class _FuturesTradingSettingsWidgetState
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
               children: [
                 _buildStatusHeader(provider),
-                const SizedBox(height: 12),
-                FuturesExecutionModeBanner(
-                  isPaperMode: _paperTradingMode,
-                  tradingMode: _tradingMode,
-                  onTradingModeChanged: (next) {
-                    setState(() => _tradingMode = next);
-                    _refreshDirtyState();
-                  },
-                ),
-                const SizedBox(height: 12),
-                FuturesUiModeBar(
-                  mode: _uiMode,
-                  onChanged: (next) {
-                    setState(() => _uiMode = next);
-                    _refreshDirtyState();
-                  },
-                ),
                 if (_uiMode == AgenticTradingUiMode.simplified) ...[
-                  const SizedBox(height: 12),
+                  if (!_autoTradeEnabled &&
+                      !provider.emergencyStopActivated) ...[
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        key: const ValueKey(
+                            'futures-simplified-emergency-stop-button'),
+                        onPressed: () {
+                          provider.activateEmergencyStop(
+                            userDocRef: widget.userDocRef,
+                          );
+                        },
+                        icon: Icon(
+                          Icons.emergency_outlined,
+                          size: 18,
+                          color: Theme.of(context).colorScheme.error,
+                        ),
+                        label: Text(
+                          'Activate Emergency Stop',
+                          style: TextStyle(
+                              color: Theme.of(context).colorScheme.error),
+                        ),
+                        style: OutlinedButton.styleFrom(
+                          side: BorderSide(
+                            color: Theme.of(context)
+                                .colorScheme
+                                .error
+                                .withValues(alpha: 0.45),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 16),
+                  _buildTemplateList(),
+                  const SizedBox(height: 16),
                   FuturesRiskComfortCard(
                     currentQuantity:
                         int.tryParse(_tradeQuantityController.text) ?? 1,
                     currentStopLossPct:
                         double.tryParse(_stopLossController.text) ?? 2.0,
-                    onSelected: (level) {
+                    onSelected: (level) async {
                       setState(() {
                         _tradeQuantityController.text =
                             level.tradeQuantity.toString();
@@ -675,20 +694,60 @@ class _FuturesTradingSettingsWidgetState
                         _takeProfitController.text =
                             level.takeProfitPct.toStringAsFixed(1);
                       });
+                      await provider.updateConfig(
+                        _buildConfig(),
+                        widget.userDocRef,
+                      );
                       _refreshDirtyState();
                     },
                   ),
-                ],
-                const SizedBox(height: 16),
-                _buildTemplateList(),
-                const SizedBox(height: 16),
-                _buildInstrumentsSection(provider),
-                const SizedBox(height: 16),
-                _buildExecutionSettings(),
-                const SizedBox(height: 16),
-                _buildRiskManagement(),
-                const SizedBox(height: 16),
-                if (_uiMode == AgenticTradingUiMode.quantPro) ...[
+                  const SizedBox(height: 16),
+                  FuturesUiModeBar(
+                    mode: _uiMode,
+                    onChanged: (next) async {
+                      setState(() => _uiMode = next);
+                      await provider.updateConfig(
+                        _buildConfig(),
+                        widget.userDocRef,
+                      );
+                      _refreshDirtyState();
+                    },
+                  ),
+                ] else ...[
+                  const SizedBox(height: 12),
+                  FuturesUiModeBar(
+                    mode: _uiMode,
+                    onChanged: (next) async {
+                      setState(() => _uiMode = next);
+                      await provider.updateConfig(
+                        _buildConfig(),
+                        widget.userDocRef,
+                      );
+                      _refreshDirtyState();
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                  FuturesExecutionModeBanner(
+                    isPaperMode: _paperTradingMode,
+                    tradingMode: _tradingMode,
+                    onTradingModeChanged: (next) async {
+                      setState(() => _tradingMode = next);
+                      await provider.updateConfig(
+                        _buildConfig(),
+                        widget.userDocRef,
+                      );
+                      _refreshDirtyState();
+                    },
+                  ),
+                  const SizedBox(height: 16),
+                  _buildTemplateList(),
+                  const SizedBox(height: 16),
+                  _buildInstrumentsSection(provider),
+                  const SizedBox(height: 16),
+                  _buildExecutionSettings(),
+                  const SizedBox(height: 16),
+                  _buildRiskManagement(),
+                  const SizedBox(height: 16),
                   EntryStrategiesWidget(
                     requireAllIndicatorsGreen: _requireAllIndicatorsGreen,
                     onRequireStrictEntryChanged: (v) =>
@@ -708,11 +767,11 @@ class _FuturesTradingSettingsWidgetState
                     onRemoveCustomIndicator: (_) {},
                   ),
                   const SizedBox(height: 16),
+                  _buildSessionRules(),
+                  const SizedBox(height: 16),
+                  _buildNotificationSettings(),
+                  const SizedBox(height: 16),
                 ],
-                _buildSessionRules(),
-                const SizedBox(height: 16),
-                _buildNotificationSettings(),
-                const SizedBox(height: 16),
                 if (provider.pendingOrders.isNotEmpty) ...[
                   _buildPendingOrders(provider),
                   const SizedBox(height: 16),
@@ -759,21 +818,29 @@ class _FuturesTradingSettingsWidgetState
       totalPnl += (trade['pnl'] ?? 0).toDouble();
     }
 
-    String lastTradeStr = 'None';
+    String lastActionLabel = 'Last Trade';
+    String lastTradeStr = '--:--';
+    Color? lastActionColor;
+    IconData lastActionIcon = Icons.history;
     if (history.isNotEmpty) {
-      final lastTrade = history.first;
-      final timestamp = lastTrade['timestamp'];
-      if (timestamp != null) {
-        final date = timestamp is Timestamp
-            ? timestamp.toDate()
-            : DateTime.parse(timestamp.toString());
-        final diff = DateTime.now().difference(date);
-        if (diff.inMinutes < 60) {
-          lastTradeStr = '${diff.inMinutes}m ago';
-        } else if (diff.inHours < 24) {
-          lastTradeStr = '${diff.inHours}h ago';
-        } else {
-          lastTradeStr = '${diff.inDays}d ago';
+      final last = history.first;
+      final isRejected =
+          last['rejected'] == true || last['status'] == 'rejected';
+      final sym =
+          (last['contractId'] ?? last['symbol'] ?? '').toString().toUpperCase();
+      if (isRejected) {
+        lastActionLabel = 'Last Action';
+        lastTradeStr = 'REJ $sym'.trim();
+        lastActionColor = colorScheme.error;
+        lastActionIcon = Icons.cancel_outlined;
+      } else {
+        final action =
+            (last['action'] ?? last['side'] ?? 'TRADE').toString().toUpperCase();
+        lastTradeStr = '$action $sym'.trim();
+        if (action.contains('BUY')) {
+          lastActionColor = Colors.green;
+        } else if (action.contains('SELL')) {
+          lastActionColor = Colors.orange;
         }
       }
     }
@@ -1182,31 +1249,64 @@ class _FuturesTradingSettingsWidgetState
                     Row(
                       children: [
                         Expanded(
-                          child: _buildSummaryItem(
-                            'Last Trade',
-                            lastTradeStr,
-                            Icons.history,
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(12),
+                            onTap: () => Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) =>
+                                    const FuturesTradingPerformanceWidget(),
+                              ),
+                            ),
+                            child: _buildSummaryItem(
+                              lastActionLabel,
+                              lastTradeStr,
+                              lastActionIcon,
+                              color: lastActionColor,
+                            ),
                           ),
                         ),
                         const SizedBox(width: 8),
                         Expanded(
-                          child: _buildSummaryItem(
-                            'Today',
-                            '${todayHistory.length} ${todayHistory.length == 1 ? 'trade' : 'trades'}',
-                            Icons.today,
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(12),
+                            onTap: () => Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) =>
+                                    const FuturesTradingPerformanceWidget(),
+                              ),
+                            ),
+                            child: _buildSummaryItem(
+                              'Today',
+                              '${todayHistory.length} ${todayHistory.length == 1 ? 'trade' : 'trades'}',
+                              Icons.today,
+                            ),
                           ),
                         ),
                         const SizedBox(width: 8),
                         Expanded(
-                          child: _buildSummaryItem(
-                            'P&L',
-                            '${totalPnl > 0 ? '+' : ''}${NumberFormat.simpleCurrency().format(totalPnl)}',
-                            Icons.analytics,
-                            color: totalPnl == 0
-                                ? Theme.of(context).colorScheme.onSurfaceVariant
-                                : totalPnl > 0
-                                    ? Colors.green
-                                    : Colors.red,
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(12),
+                            onTap: () => Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) =>
+                                    const FuturesTradingPerformanceWidget(),
+                              ),
+                            ),
+                            child: _buildSummaryItem(
+                              'P&L',
+                              '${totalPnl > 0 ? '+' : ''}${NumberFormat.simpleCurrency().format(totalPnl)}',
+                              Icons.analytics,
+                              color: totalPnl == 0
+                                  ? Theme.of(context)
+                                      .colorScheme
+                                      .onSurfaceVariant
+                                  : totalPnl > 0
+                                      ? Colors.green
+                                      : Colors.red,
+                            ),
                           ),
                         ),
                       ],
@@ -2533,23 +2633,43 @@ class _FuturesTradingSettingsWidgetState
           },
         ),
         const SizedBox(height: 8),
-        TextFormField(
-          initialValue: _liveAccountPin ?? '',
-          decoration: const InputDecoration(
-            labelText: 'Live Account Pin (Optional)',
-            hintText: 'Leave blank for active brokerage',
-            prefixIcon: Icon(Icons.pin_outlined),
-            border: OutlineInputBorder(),
-            isDense: true,
-          ),
-          onChanged: (v) {
-            setState(() {
-              final trimmed = v.trim();
-              _liveAccountPin = trimmed.isEmpty ? null : trimmed;
-            });
-            _refreshDirtyState();
-          },
-        ),
+        Builder(builder: (pinCtx) {
+          final userStore =
+              Provider.of<BrokerageUserStore>(pinCtx, listen: false);
+          final pinOptions = <String>{
+            '',
+            ...userStore.items
+                .map((u) => u.source.name)
+                .where((name) => name.isNotEmpty),
+            if (_liveAccountPin != null && _liveAccountPin!.isNotEmpty)
+              _liveAccountPin!,
+          }.toList();
+          return DropdownButtonFormField<String>(
+            initialValue: _liveAccountPin ?? '',
+            decoration: const InputDecoration(
+              labelText: 'Live Account Pin',
+              prefixIcon: Icon(Icons.pin_outlined),
+              border: OutlineInputBorder(),
+              isDense: true,
+            ),
+            items: pinOptions
+                .map(
+                  (val) => DropdownMenuItem<String>(
+                    value: val,
+                    child: Text(
+                      val.isEmpty ? 'Active Account (Auto)' : val.toUpperCase(),
+                    ),
+                  ),
+                )
+                .toList(),
+            onChanged: (v) {
+              setState(() {
+                _liveAccountPin = (v == null || v.isEmpty) ? null : v;
+              });
+              _refreshDirtyState();
+            },
+          );
+        }),
         const SizedBox(height: 8),
         _buildSwitchListTile(
           'Auto-Demote to Paper on Drift',
