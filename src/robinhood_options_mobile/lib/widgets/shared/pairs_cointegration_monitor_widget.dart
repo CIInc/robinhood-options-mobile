@@ -222,80 +222,19 @@ class _PairsCointegrationMonitorWidgetState
   }
 
   Future<void> _showCustomPairDialog(BuildContext context) async {
-    final controllerA = TextEditingController();
-    final controllerB = TextEditingController();
-    final formKey = GlobalKey<FormState>();
-    final tickerRegex = RegExp(r'^[A-Za-z.-]{1,10}$');
-
-    final submitted = await showDialog<bool>(
+    final result = await showDialog<(String, String)>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Add Custom Pair'),
-        content: Form(
-          key: formKey,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextFormField(
-                controller: controllerA,
-                textCapitalization: TextCapitalization.characters,
-                decoration: const InputDecoration(
-                  labelText: 'Leg A Ticker',
-                  hintText: 'e.g. QQQ',
-                ),
-                validator: (v) {
-                  final val = (v ?? '').trim();
-                  if (!tickerRegex.hasMatch(val)) return 'Invalid ticker';
-                  return null;
-                },
-              ),
-              const SizedBox(height: 8),
-              TextFormField(
-                controller: controllerB,
-                textCapitalization: TextCapitalization.characters,
-                decoration: const InputDecoration(
-                  labelText: 'Leg B Ticker',
-                  hintText: 'e.g. SPY',
-                ),
-                validator: (v) {
-                  final val = (v ?? '').trim();
-                  if (!tickerRegex.hasMatch(val)) return 'Invalid ticker';
-                  if (val.toUpperCase() ==
-                      controllerA.text.trim().toUpperCase()) {
-                    return 'Tickers must differ';
-                  }
-                  return null;
-                },
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () {
-              if (formKey.currentState?.validate() ?? false) {
-                Navigator.of(ctx).pop(true);
-              }
-            },
-            child: const Text('Analyze'),
-          ),
-        ],
-      ),
+      builder: (_) => const _CustomPairDialog(),
     );
 
-    if (submitted == true && mounted) {
-      await _persistCustomPair(controllerA.text, controllerB.text);
+    if (result != null && mounted) {
+      final (legA, legB) = result;
+      await _persistCustomPair(legA, legB);
       await _refreshActivePair(
-        customA: controllerA.text,
-        customB: controllerB.text,
+        customA: legA,
+        customB: legB,
       );
     }
-    controllerA.dispose();
-    controllerB.dispose();
   }
 
   Color _signalColor(BuildContext context, PairsSignal signal) {
@@ -1338,5 +1277,90 @@ class _ZScoreSpreadPainter extends CustomPainter {
         oldDelegate.entryColor != entryColor ||
         oldDelegate.stopColor != stopColor ||
         oldDelegate.labelColor != labelColor;
+  }
+}
+
+/// Stateful wrapper so [TextEditingController]s are disposed only after the
+/// dialog exit animation completes and its [TextFormField]s unmount.
+class _CustomPairDialog extends StatefulWidget {
+  const _CustomPairDialog();
+
+  @override
+  State<_CustomPairDialog> createState() => _CustomPairDialogState();
+}
+
+class _CustomPairDialogState extends State<_CustomPairDialog> {
+  final _controllerA = TextEditingController();
+  final _controllerB = TextEditingController();
+  final _formKey = GlobalKey<FormState>();
+  static final _tickerRegex = RegExp(r'^[A-Za-z.-]{1,10}$');
+
+  @override
+  void dispose() {
+    _controllerA.dispose();
+    _controllerB.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Add Custom Pair'),
+      content: Form(
+        key: _formKey,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextFormField(
+              controller: _controllerA,
+              textCapitalization: TextCapitalization.characters,
+              decoration: const InputDecoration(
+                labelText: 'Leg A Ticker',
+                hintText: 'e.g. QQQ',
+              ),
+              validator: (v) {
+                final val = (v ?? '').trim();
+                if (!_tickerRegex.hasMatch(val)) return 'Invalid ticker';
+                return null;
+              },
+            ),
+            const SizedBox(height: 8),
+            TextFormField(
+              controller: _controllerB,
+              textCapitalization: TextCapitalization.characters,
+              decoration: const InputDecoration(
+                labelText: 'Leg B Ticker',
+                hintText: 'e.g. SPY',
+              ),
+              validator: (v) {
+                final val = (v ?? '').trim();
+                if (!_tickerRegex.hasMatch(val)) return 'Invalid ticker';
+                if (val.toUpperCase() ==
+                    _controllerA.text.trim().toUpperCase()) {
+                  return 'Tickers must differ';
+                }
+                return null;
+              },
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: () {
+            if (_formKey.currentState?.validate() ?? false) {
+              Navigator.of(context).pop(
+                (_controllerA.text, _controllerB.text),
+              );
+            }
+          },
+          child: const Text('Analyze'),
+        ),
+      ],
+    );
   }
 }
