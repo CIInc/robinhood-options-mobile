@@ -61,8 +61,13 @@ class BacktestingProvider with ChangeNotifier {
   }
 
   /// Run a backtest with the given configuration
-  Future<BacktestResult?> runBacktest(TradeStrategyConfig config,
-      {String? templateId, String? templateName}) async {
+  Future<BacktestResult?> runBacktest(
+    TradeStrategyConfig config, {
+    String? templateId,
+    String? templateName,
+    Map<String, dynamic>? marketDataOverrides,
+    double? contractMultiplier,
+  }) async {
     if (_isRunning) {
       debugPrint('⚠️ Backtest already in progress');
       return null;
@@ -96,7 +101,14 @@ class BacktestingProvider with ChangeNotifier {
 
       // Call Firebase Function to run backtest
       final callable = _functions.httpsCallable('runBacktest');
-      final response = await callable.call(config.toJson());
+      final payload = <String, dynamic>{
+        ...config.toJson(),
+        if (marketDataOverrides != null && marketDataOverrides.isNotEmpty)
+          'marketDataOverrides': marketDataOverrides,
+        if (contractMultiplier != null && contractMultiplier > 0)
+          'contractMultiplier': contractMultiplier,
+      };
+      final response = await callable.call(payload);
 
       if (response.data == null) {
         throw Exception('No data returned from backtest function');
@@ -135,18 +147,12 @@ class BacktestingProvider with ChangeNotifier {
       // Return the version with ID if available (stored in _currentResult)
       return _currentResult ?? result;
     } catch (e) {
-      debugPrint(
-          '❌ Backtest server error: $e. Falling back to demo mock result...');
+      debugPrint('❌ Backtest server error: $e');
       _isRunning = false;
-      _progress = 1.0;
-      _errorMessage = null;
-
-      final demoResult = createMockBacktestResult(config,
-          templateId: templateId, templateName: templateName);
-      _currentResult = demoResult;
-      _backtestHistory.insert(0, demoResult);
+      _progress = 0.0;
+      _errorMessage = 'Backtest failed: $e';
       notifyListeners();
-      return demoResult;
+      return null;
     }
   }
 

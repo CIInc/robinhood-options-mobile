@@ -51,7 +51,7 @@ class FuturesStrategyDefaults {
           'Follows sustained directional moves using comprehensive technical indicators with high conviction requirements.',
       config: FuturesStrategyConfig(
         interval: '1h',
-        minSignalStrength: 85.0,
+        minSignalStrength: 70.0,
         requireAllIndicatorsGreen: false,
         contractIds: ['ES', 'NQ', 'YM'],
         tradeQuantity: 1,

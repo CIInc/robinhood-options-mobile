@@ -405,11 +405,12 @@ class FuturesTradingConfig {
   final String? liveAccountPin;
   final bool autoDemoteToPaperOnDrift;
   final AgenticTradingUiMode uiMode;
+  final TradingMode tradingMode;
 
   FuturesTradingConfig({
     required this.strategyConfig,
     this.autoTradeEnabled = false,
-    this.paperTradingMode = false,
+    this.paperTradingMode = true,
     this.requireApproval = true,
     this.checkIntervalMinutes = 5,
     this.autoTradeCooldownMinutes = 30,
@@ -422,6 +423,7 @@ class FuturesTradingConfig {
     this.liveAccountPin,
     this.autoDemoteToPaperOnDrift = true,
     this.uiMode = AgenticTradingUiMode.simplified,
+    this.tradingMode = TradingMode.systematic,
   });
 
   FuturesTradingConfig copyWith({
@@ -441,6 +443,7 @@ class FuturesTradingConfig {
     bool clearLiveAccountPin = false,
     bool? autoDemoteToPaperOnDrift,
     AgenticTradingUiMode? uiMode,
+    TradingMode? tradingMode,
   }) {
     return FuturesTradingConfig(
       strategyConfig: strategyConfig ?? this.strategyConfig,
@@ -461,6 +464,7 @@ class FuturesTradingConfig {
       autoDemoteToPaperOnDrift:
           autoDemoteToPaperOnDrift ?? this.autoDemoteToPaperOnDrift,
       uiMode: uiMode ?? this.uiMode,
+      tradingMode: tradingMode ?? this.tradingMode,
     );
   }
 
@@ -472,7 +476,7 @@ class FuturesTradingConfig {
             )
           : FuturesStrategyConfig(),
       autoTradeEnabled: json['autoTradeEnabled'] as bool? ?? false,
-      paperTradingMode: json['paperTradingMode'] as bool? ?? false,
+      paperTradingMode: json['paperTradingMode'] as bool? ?? true,
       requireApproval: json['requireApproval'] as bool? ?? true,
       checkIntervalMinutes: json['checkIntervalMinutes'] as int? ?? 5,
       autoTradeCooldownMinutes: json['autoTradeCooldownMinutes'] as int? ?? 30,
@@ -486,6 +490,7 @@ class FuturesTradingConfig {
       autoDemoteToPaperOnDrift:
           json['autoDemoteToPaperOnDrift'] as bool? ?? true,
       uiMode: _parseUiMode(json['uiMode']),
+      tradingMode: _parseTradingMode(json['tradingMode']),
     );
   }
 
@@ -506,8 +511,18 @@ class FuturesTradingConfig {
       'liveAccountPin': liveAccountPin,
       'autoDemoteToPaperOnDrift': autoDemoteToPaperOnDrift,
       'uiMode': uiMode.name,
+      'tradingMode': tradingMode.name,
     };
   }
+}
+
+TradingMode _parseTradingMode(dynamic raw) {
+  if (raw is String) {
+    for (final v in TradingMode.values) {
+      if (v.name == raw) return v;
+    }
+  }
+  return TradingMode.systematic;
 }
 
 MacroRiskOffPolicy _parseMacroPolicy(dynamic raw) {

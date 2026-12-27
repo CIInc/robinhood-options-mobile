@@ -15,7 +15,6 @@ import 'package:robinhood_options_mobile/widgets/custom_indicator_page.dart';
 import 'package:robinhood_options_mobile/widgets/trading_strategies_page.dart';
 import 'package:robinhood_options_mobile/widgets/shared/entry_strategies_widget.dart';
 import 'package:robinhood_options_mobile/widgets/shared/exit_strategies_widget.dart';
-import 'package:robinhood_options_mobile/widgets/shared/pairs_cointegration_monitor_widget.dart';
 import 'package:robinhood_options_mobile/widgets/shared/strategy_details_bottom_sheet.dart';
 import 'package:robinhood_options_mobile/widgets/trade_signal_notification_settings_widget.dart';
 import 'package:robinhood_options_mobile/services/ibrokerage_service.dart';
@@ -5443,6 +5442,13 @@ class _AgenticTradingSettingsWidgetState
       context: context,
       title: 'Execution Settings',
       icon: Icons.settings,
+      subtitle: Text(
+        'Timeframe, check frequency, cooldown & hours',
+        style: TextStyle(
+          fontSize: 12,
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+        ),
+      ),
       initiallyExpanded: false,
       children: [
         if (agenticTradingProvider.config.paperTradingMode)
@@ -5706,6 +5712,13 @@ class _AgenticTradingSettingsWidgetState
       context: context,
       title: 'Risk Management',
       icon: Icons.security,
+      subtitle: Text(
+        'Position sizing, caps, drawdowns & macro gates',
+        style: TextStyle(
+          fontSize: 12,
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+        ),
+      ),
       children: [
         // -------------------------------------------------------------
         // Pillar 1: Sizing Engine (Order & Position Sizing + Simulator)
@@ -6914,6 +6927,13 @@ class _AgenticTradingSettingsWidgetState
       context: context,
       title: 'Exit Strategies',
       icon: Icons.logout, // exit_to_app,
+      subtitle: Text(
+        'Stop-loss, take-profit, trailing, GEX & scale-outs',
+        style: TextStyle(
+          fontSize: 12,
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+        ),
+      ),
       children: [
         ExitStrategiesWidget(
           takeProfitController: _takeProfitPercentController,
@@ -7095,6 +7115,13 @@ class _AgenticTradingSettingsWidgetState
       context: context,
       title: 'Entry Strategies',
       icon: Icons.show_chart,
+      subtitle: Text(
+        'Indicators, consensus threshold & custom formulas',
+        style: TextStyle(
+          fontSize: 12,
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+        ),
+      ),
       initiallyExpanded: initiallyExpanded,
       children: [
         EntryStrategiesWidget(
@@ -7484,6 +7511,13 @@ class _AgenticTradingSettingsWidgetState
       context: context,
       title: 'Notifications',
       icon: Icons.notifications,
+      subtitle: Text(
+        'Alerts for entries, exits, stops & daily summary',
+        style: TextStyle(
+          fontSize: 12,
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+        ),
+      ),
       children: [
         _buildSwitchListTile(
           'notifyOnBuy',
@@ -7650,6 +7684,13 @@ class _AgenticTradingSettingsWidgetState
       context: context,
       title: 'Backtesting',
       icon: Icons.history_edu_rounded,
+      subtitle: Text(
+        'Test strategy parameters on historical data',
+        style: TextStyle(
+          fontSize: 12,
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+        ),
+      ),
       children: [
         Text(
           'Test your current configuration against historical data to verify strategy performance.',
@@ -7754,10 +7795,6 @@ class _AgenticTradingSettingsWidgetState
               ),
             ),
           ),
-        ),
-        const SizedBox(height: 16),
-        PairsCointegrationMonitorWidget(
-          isPaperMode: agenticTradingProvider.config.paperTradingMode,
         ),
       ],
     );

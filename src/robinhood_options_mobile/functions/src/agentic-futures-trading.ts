@@ -4,8 +4,34 @@ import { getFirestore } from "firebase-admin/firestore";
 import * as indicators from "./technical-indicators";
 import * as riskguard from "./riskguard-agent";
 import { getMarketData } from "./market-data";
+import { evaluateMacroEventBlackout } from "./agentic-trading";
 
 const db = getFirestore();
+
+/**
+ * Recursively replaces non-finite numbers (NaN, Infinity) with null so
+ * Firebase callable JSON serialization never fails with INTERNAL.
+ * @param {any} value Value to sanitize.
+ * @return {any} JSON-safe value.
+ */
+function sanitizeForJson(value: any): any {
+  if (typeof value === "number") {
+    return Number.isFinite(value) ? value : null;
+  }
+  if (Array.isArray(value)) {
+    return value.map(sanitizeForJson);
+  }
+  if (value && typeof value === "object" && !(value instanceof Date)) {
+    const out: Record<string, any> = {};
+    for (const [k, v] of Object.entries(value)) {
+      if (v !== undefined) {
+        out[k] = sanitizeForJson(v);
+      }
+    }
+    return out;
+  }
+  return value;
+}
 
 const ALLOWED_INTERVALS = new Set([
   "1m", "5m", "15m", "30m", "1h", "1d", "1wk", "1mo",
@@ -20,6 +46,7 @@ interface FuturesSignalConfig {
   maxNotional?: number;
   maxDailyLoss?: number;
   minSignalStrength?: number;
+  requireAllIndicatorsGreen?: boolean;
   rsiPeriod?: number;
   rocPeriod?: number;
   smaPeriodFast?: number;
@@ -37,6 +64,11 @@ interface FuturesSignalConfig {
   takeProfitPct?: number;
   trailingStopEnabled?: boolean;
   trailingStopAtrMultiplier?: number;
+  macroRiskOffPolicy?: "ignore" | "reduceSize" | "blockEntries";
+  riskOffSizeReduction?: number;
+  macroEventBlackoutEnabled?: boolean;
+  macroPreEventMinutes?: number;
+  macroPostEventMinutes?: number;
 }
 
 /**
@@ -66,14 +98,62 @@ export async function performFuturesSignal(request: any) {
     );
   }
 
-  const marketData = await getMarketData(
-    symbol,
-    config.smaPeriodFast || 10,
-    config.smaPeriodSlow || 30,
-    interval
-  );
+  const override = data.marketDataOverride;
+  const hasValidOverride =
+    override &&
+    Array.isArray(override.closes) &&
+    override.closes.length >= 30 &&
+    Array.isArray(override.opens) &&
+    Array.isArray(override.highs) &&
+    Array.isArray(override.lows) &&
+    Array.isArray(override.volumes);
 
-  const marketIndexSymbol = config.marketIndexSymbol || "ES=F";
+  const marketData = hasValidOverride ?
+    {
+      opens: (override.opens as number[]).map(Number),
+      highs: (override.highs as number[]).map(Number),
+      lows: (override.lows as number[]).map(Number),
+      closes: (override.closes as number[]).map(Number),
+      volumes: (override.volumes as number[]).map(Number),
+      currentPrice: Number(
+        override.currentPrice ??
+        override.closes[override.closes.length - 1]
+      ),
+      dataSource: "robinhood_override",
+    } :
+    await getMarketData(
+      symbol,
+      config.smaPeriodFast || 10,
+      config.smaPeriodSlow || 30,
+      interval
+    );
+
+  if (!marketData.closes || marketData.closes.length < 30) {
+    const barCount = marketData.closes?.length ?? 0;
+    return {
+      status: "rejected",
+      reason: `Insufficient market data (${barCount} bars, need >= 30) ` +
+        `for ${symbol}`,
+      barCount,
+      proposal: {
+        symbol,
+        contractId,
+        action: "HOLD",
+        quantity: 0,
+        price: marketData.currentPrice ?? 0,
+        notional: 0,
+        contractMultiplier: config.contractMultiplier || 1,
+        interval,
+        reason: `Insufficient market data (${barCount} bars)`,
+      },
+    };
+  }
+
+  const rawIndexSymbol = config.marketIndexSymbol || "ES=F";
+  // Map Yahoo futures index symbols (e.g. ES=F) to SPY for fresh Twelve Data
+  // daily regime lookups without hitting 404 -> Yahoo 429 fallbacks.
+  const marketIndexSymbol =
+    rawIndexSymbol.toUpperCase() === "ES=F" ? "SPY" : rawIndexSymbol;
   const marketIndexData = await getMarketData(
     marketIndexSymbol,
     config.smaPeriodFast || 10,
@@ -115,6 +195,22 @@ export async function performFuturesSignal(request: any) {
       `below minimum ${minSignalStrength}`;
   }
 
+  // Enforce requireAllIndicatorsGreen when configured
+  if (config.requireAllIndicatorsGreen && overallSignal !== "HOLD") {
+    const activeEntries = Object.entries(multiIndicatorResult.indicators)
+      .filter(([key]) =>
+        !enabledIndicators || enabledIndicators.includes(key)
+      );
+    const allAgree = activeEntries.every(
+      ([, ind]) => (ind as any)?.signal === overallSignal
+    );
+    if (!allAgree) {
+      const priorSignal = overallSignal;
+      overallSignal = "HOLD";
+      reason = `Not all enabled indicators agree with ${priorSignal}`;
+    }
+  }
+
   // Multi-interval confirmation (Expert mode)
   if (config.multiIntervalAnalysis && overallSignal !== "HOLD") {
     const higherInterval = interval === "15m" ?
@@ -144,23 +240,34 @@ export async function performFuturesSignal(request: any) {
         }
       );
       if (higherResult.overallSignal !== overallSignal) {
+        const originalSignal = overallSignal;
         overallSignal = "HOLD";
         reason = `Higher timeframe ${higherInterval} ` +
           `(${higherResult.overallSignal}) disagrees with ${interval} ` +
-          `(${overallSignal})`;
+          `(${originalSignal})`;
       }
     }
   }
 
-  const lastPrice = marketData.currentPrice ??
+  const rawLastPrice = marketData.currentPrice ??
     (marketData.closes.length > 0 ?
       marketData.closes[marketData.closes.length - 1] :
       0);
+  // Normalize cent-quoted metals/grains (e.g. HG=F / MHG=F quoted in cents/lb)
+  const upperSymbol = symbol.toUpperCase();
+  const isCentsQuoted =
+    (upperSymbol.startsWith("HG") ||
+      upperSymbol.startsWith("MHG") ||
+      upperSymbol.startsWith("ZC") ||
+      upperSymbol.startsWith("ZW") ||
+      upperSymbol.startsWith("ZS")) &&
+    rawLastPrice > 50;
+  const lastPrice = isCentsQuoted ? rawLastPrice / 100 : rawLastPrice;
   const contractMultiplier = config.contractMultiplier || 1;
   let quantity = config.tradeQuantity || 1;
 
   if (config.enableDynamicPositionSizing &&
-    overallSignal === "BUY" &&
+    (overallSignal === "BUY" || overallSignal === "SELL") &&
     multiIndicatorResult.indicators.atr.value &&
     multiIndicatorResult.indicators.atr.value! > 0) {
     const accountValue = riskguard.calculatePortfolioValue(portfolioState);
@@ -168,10 +275,67 @@ export async function performFuturesSignal(request: any) {
       accountValue,
       config.riskPerTrade || 0.01,
       multiIndicatorResult.indicators.atr.value!,
-      config.atrMultiplier || 2
+      config.atrMultiplier || 2,
+      contractMultiplier
     );
     if (dynamicQty > 0) {
       quantity = dynamicQty;
+    }
+  }
+
+  // Server-side macro event blackout check (parity with Stock Auto-Trading)
+  if (config.macroEventBlackoutEnabled) {
+    const macroBlackout = evaluateMacroEventBlackout({
+      enabled: true,
+      preEventMinutes: config.macroPreEventMinutes ?? 60,
+      postEventMinutes: config.macroPostEventMinutes ?? 30,
+    });
+    if (macroBlackout.isBlocked) {
+      return {
+        status: "rejected",
+        reason: macroBlackout.rejectionReason ||
+          "Blocked by macro event blackout window",
+        macroBlackoutActive: true,
+        macroCatalyst: macroBlackout.macroCatalyst,
+        proposal: {
+          symbol,
+          contractId,
+          action: "HOLD",
+          quantity: 0,
+          price: marketData.currentPrice ?? 0,
+          notional: 0,
+          contractMultiplier: config.contractMultiplier || 1,
+          interval,
+          reason: macroBlackout.rejectionReason,
+        },
+        multiIndicatorResult,
+      };
+    }
+  }
+
+  // Server-side macro Risk-Off policy (parity with client-side gate)
+  const marketRegime =
+    multiIndicatorResult.indicators.marketDirection?.signal === "SELL" ?
+      "BEAR" :
+      "BULL";
+  const isRiskOff = marketRegime === "BEAR";
+  let macroRiskOffApplied = false;
+  if (isRiskOff &&
+    (overallSignal === "BUY" || overallSignal === "SELL") &&
+    config.macroRiskOffPolicy) {
+    if (config.macroRiskOffPolicy === "blockEntries" &&
+      overallSignal === "BUY") {
+      overallSignal = "HOLD";
+      reason = "Blocked by macroRiskOffPolicy (BEAR regime)";
+      macroRiskOffApplied = true;
+    } else if (config.macroRiskOffPolicy === "reduceSize" &&
+      overallSignal === "BUY") {
+      const reduction = Math.min(
+        Math.max(config.riskOffSizeReduction ?? 0.5, 0.1),
+        0.9
+      );
+      quantity = Math.max(1, Math.floor(quantity * (1 - reduction)));
+      macroRiskOffApplied = true;
     }
   }
 
@@ -191,11 +355,41 @@ export async function performFuturesSignal(request: any) {
     reason,
   };
 
-  if (config.maxNotional != null && proposal.notional > config.maxNotional) {
+  const existingOpenNotional = Object.entries(portfolioState).reduce(
+    (sum, [key, value]) => {
+      if (
+        key === "buyingPower" ||
+        key === "cashAvailable" ||
+        key === "highWaterMark" ||
+        key === "dailyPnl" ||
+        !value ||
+        typeof value !== "object"
+      ) {
+        return sum;
+      }
+      const pos = value as { quantity?: number; price?: number };
+      const qty = Math.abs(Number(pos.quantity ?? 0));
+      const price = Number(pos.price ?? 0);
+      return qty > 0 && price > 0 ? sum + qty * price : sum;
+    },
+    0
+  );
+
+  if (
+    config.maxNotional != null &&
+    existingOpenNotional + proposal.notional > config.maxNotional
+  ) {
+    const newFmt = Math.round(proposal.notional).toLocaleString("en-US");
+    const capFmt = Math.round(config.maxNotional).toLocaleString("en-US");
+    const openFmt = Math.round(existingOpenNotional).toLocaleString("en-US");
     return {
       status: "rejected",
-      reason: "Max notional exceeded",
+      reason: existingOpenNotional > 0 ?
+        `Aggregate max notional exceeded ($${openFmt} open + ` +
+          `$${newFmt} new > $${capFmt})` :
+        `Max notional exceeded ($${newFmt} > $${capFmt})`,
       proposal,
+      existingOpenNotional,
       multiIndicatorResult,
     };
   }
@@ -274,40 +468,52 @@ export async function performFuturesSignal(request: any) {
     proposal,
     assessment,
     multiIndicatorResult,
+    marketRegime,
+    macroRiskOffApplied,
+    dataSource: (marketData as any).dataSource ||
+      (marketData as any).metadata?.dataSource ||
+      "unknown",
+    barCount: marketData.closes.length,
   };
 }
 
-export const getFuturesSignals = onCall(async (request) => {
-  if (!request.auth || !request.auth.uid) {
-    throw new HttpsError(
-      "unauthenticated",
-      "Authentication is required to get futures signals."
-    );
-  }
-  // SECURITY: Non-admin users cannot mutate global signals or trigger
-  // notification broadcasts; enforce skipSignalUpdate for non-admins.
-  const isAdmin = request.auth.token?.role === "admin";
-  const sanitizedRequest = {
-    ...request,
-    data: {
-      ...request.data,
-      config: {
-        ...(request.data?.config || {}),
-        skipSignalUpdate: !isAdmin ||
-          request.data?.config?.skipSignalUpdate === true,
-      },
-    },
-  };
-  try {
-    return await performFuturesSignal(sanitizedRequest);
-  } catch (err) {
-    if (err instanceof HttpsError) {
-      throw err;
+export const getFuturesSignals = onCall(
+  {
+    invoker: "public",
+    secrets: ["TWELVE_DATA_API_KEY"],
+  },
+  async (request) => {
+    if (!request.auth || !request.auth.uid) {
+      throw new HttpsError(
+        "unauthenticated",
+        "Authentication is required to get futures signals."
+      );
     }
-    logger.error("getFuturesSignals failed", err);
-    throw new HttpsError(
-      "internal",
-      "An unexpected error occurred while evaluating futures signals."
-    );
-  }
-});
+    // SECURITY: Non-admin users cannot mutate global signals or trigger
+    // notification broadcasts; enforce skipSignalUpdate for non-admins.
+    const isAdmin = request.auth.token?.role === "admin";
+    const sanitizedRequest = {
+      ...request,
+      data: {
+        ...request.data,
+        config: {
+          ...(request.data?.config || {}),
+          skipSignalUpdate: !isAdmin ||
+            request.data?.config?.skipSignalUpdate === true,
+        },
+      },
+    };
+    try {
+      const result = await performFuturesSignal(sanitizedRequest);
+      return sanitizeForJson(result);
+    } catch (err) {
+      if (err instanceof HttpsError) {
+        throw err;
+      }
+      logger.error("getFuturesSignals failed", err);
+      throw new HttpsError(
+        "internal",
+        "An unexpected error occurred while evaluating futures signals."
+      );
+    }
+  });

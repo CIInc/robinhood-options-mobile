@@ -13,18 +13,37 @@ jest.mock("firebase-admin/firestore", () => ({
   getFirestore: jest.fn().mockReturnValue({ doc: mockDoc }),
 }));
 
+jest.mock("firebase-admin/messaging", () => ({
+  getMessaging: jest.fn().mockReturnValue({
+    send: jest.fn().mockResolvedValue("msg-id"),
+  }),
+}));
+
+const mockBars = Array.from({ length: 35 }, (_, i) => 100 + i);
 jest.mock("../src/market-data", () => ({
   getMarketData: jest.fn().mockResolvedValue({
-    opens: [100, 101, 102],
-    highs: [105, 106, 107],
-    lows: [99, 100, 101],
-    closes: [104, 105, 106],
-    volumes: [1000, 1100, 1200],
+    opens: mockBars,
+    highs: mockBars.map((v) => v + 2),
+    lows: mockBars.map((v) => v - 2),
+    closes: mockBars.map((v) => v + 1),
+    volumes: mockBars.map(() => 1000),
     currentPrice: 106,
   }),
 }));
 
 import { getFuturesSignals } from "../src/agentic-futures-trading";
+import { calculateDynamicPositionSize } from "../src/riskguard-agent";
+
+describe("futures dynamic position sizing", () => {
+  it("scales position size by contractMultiplier for futures", () => {
+    const stockQty = calculateDynamicPositionSize(100000, 0.01, 2, 2, 1);
+    const esQty = calculateDynamicPositionSize(100000, 0.01, 2, 2, 50);
+    const nqQty = calculateDynamicPositionSize(100000, 0.01, 2, 2, 20);
+    expect(stockQty).toBe(250);
+    expect(esQty).toBe(5);
+    expect(nqQty).toBe(12);
+  });
+});
 
 describe("getFuturesSignals callable security", () => {
   beforeEach(() => {
@@ -171,5 +190,132 @@ describe("getFuturesSignals callable security", () => {
     const result = await (getFuturesSignals as any).run(uuidRequest);
     expect(result).toBeDefined();
     expect(result.status).not.toBe("error");
+  });
+
+  it("enforces requireAllIndicatorsGreen on disagreement", async () => {
+    const request = {
+      data: {
+        symbol: "ES=F",
+        contractId: "ESM24",
+        interval: "1h",
+        config: {
+          skipSignalUpdate: true,
+          skipRiskGuard: true,
+          requireAllIndicatorsGreen: true,
+        },
+      },
+      auth: { uid: "user123", token: { role: "user" } } as any,
+    };
+
+    const result = await (getFuturesSignals as any).run(request);
+    expect(result).toBeDefined();
+    expect(result.status).toBe("rejected");
+  });
+
+  it("returns macroRiskOffApplied flag when evaluated", async () => {
+    const request = {
+      data: {
+        symbol: "ES=F",
+        contractId: "ESM24",
+        interval: "1h",
+        config: {
+          skipSignalUpdate: true,
+          skipRiskGuard: true,
+          macroRiskOffPolicy: "reduceSize",
+          macroEventBlackoutEnabled: false,
+        },
+      },
+      auth: { uid: "user123", token: { role: "user" } } as any,
+    };
+
+    const result = await (getFuturesSignals as any).run(request);
+    expect(result).toBeDefined();
+    if (result.status === "approved") {
+      expect(typeof result.macroRiskOffApplied).toBe("boolean");
+      expect(["BULL", "BEAR"]).toContain(result.marketRegime);
+    }
+  });
+
+  it("rejects when existing open + proposed notional exceeds cap", async () => {
+    const request = {
+      data: {
+        symbol: "ES=F",
+        contractId: "ESM24",
+        interval: "1h",
+        portfolioState: {
+          NQH27: { quantity: 1, price: 240000 },
+        },
+        config: {
+          skipSignalUpdate: true,
+          skipRiskGuard: true,
+          maxNotional: 240050,
+          contractMultiplier: 1,
+          tradeQuantity: 1,
+          macroEventBlackoutEnabled: false,
+        },
+      },
+      auth: { uid: "user123", token: { role: "user" } } as any,
+    };
+
+    const result = await (getFuturesSignals as any).run(request);
+    expect(result).toBeDefined();
+    expect(result.status).toBe("rejected");
+    expect(result.reason).toContain("Aggregate max notional exceeded");
+  });
+
+  it("normalizes cent-quoted MHG=F prices when checking notional", async () => {
+    const request = {
+      data: {
+        symbol: "MHG=F",
+        contractId: "MHGH27",
+        interval: "1h",
+        config: {
+          skipSignalUpdate: true,
+          skipRiskGuard: true,
+          maxNotional: 250000,
+          contractMultiplier: 2500,
+          tradeQuantity: 1,
+          macroEventBlackoutEnabled: false,
+        },
+      },
+      auth: { uid: "user123", token: { role: "user" } } as any,
+    };
+
+    const result = await (getFuturesSignals as any).run(request);
+    expect(result).toBeDefined();
+    expect(result.proposal.price).toBeCloseTo(1.06, 2);
+    expect(result.proposal.notional).toBeCloseTo(2650, 0);
+  });
+
+  it("uses marketDataOverride when 30+ Robinhood bars are passed", async () => {
+    const closes = Array.from({ length: 40 }, (_, i) => 5000 + i);
+    const request = {
+      data: {
+        symbol: "MES=F",
+        contractId: "MESH27",
+        interval: "1h",
+        marketDataOverride: {
+          opens: closes.map((c) => c - 1),
+          highs: closes.map((c) => c + 2),
+          lows: closes.map((c) => c - 2),
+          closes,
+          volumes: closes.map(() => 500),
+          currentPrice: 5039,
+        },
+        config: {
+          skipSignalUpdate: true,
+          skipRiskGuard: true,
+          maxNotional: 250000,
+          contractMultiplier: 5,
+          tradeQuantity: 1,
+          macroEventBlackoutEnabled: false,
+        },
+      },
+      auth: { uid: "user123", token: { role: "user" } } as any,
+    };
+
+    const result = await (getFuturesSignals as any).run(request);
+    expect(result).toBeDefined();
+    expect(result.proposal.price).toBe(5039);
   });
 });

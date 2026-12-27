@@ -15,6 +15,8 @@ import 'package:robinhood_options_mobile/services/ibrokerage_service.dart';
 import 'package:robinhood_options_mobile/widgets/paywall_widget.dart';
 import 'package:robinhood_options_mobile/services/subscription_service.dart';
 import 'package:robinhood_options_mobile/widgets/agentic_trading_settings_widget.dart';
+import 'package:robinhood_options_mobile/widgets/futures_signals_widget.dart';
+import 'package:robinhood_options_mobile/widgets/futures_trading_settings_widget.dart';
 import 'package:robinhood_options_mobile/widgets/trade_signals_widget.dart';
 import 'package:robinhood_options_mobile/model/trade_strategies.dart';
 import 'package:robinhood_options_mobile/model/trade_signal_notifications_store.dart';
@@ -60,6 +62,7 @@ class _TradeSignalsPageState extends State<TradeSignalsPage> {
   final SubscriptionService _subscriptionService = SubscriptionService();
   final GlobalKey<TradeSignalsWidgetState> _tradeSignalsKey = GlobalKey();
   final ScrollController _scrollController = ScrollController();
+  bool _showFuturesSignals = false;
 
   @override
   void initState() {
@@ -216,6 +219,33 @@ class _TradeSignalsPageState extends State<TradeSignalsPage> {
                       isSubscribed: isSubscribed, currentUser: currentUser),
                 ),
                 const SliverToBoxAdapter(child: OfflineStatusBanner()),
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 6),
+                    child: SegmentedButton<bool>(
+                      key: const ValueKey('signals-asset-class-toggle'),
+                      style: const ButtonStyle(
+                        visualDensity: VisualDensity.compact,
+                      ),
+                      segments: const [
+                        ButtonSegment<bool>(
+                          value: false,
+                          icon: Icon(Icons.trending_up, size: 16),
+                          label: Text('Stocks'),
+                        ),
+                        ButtonSegment<bool>(
+                          value: true,
+                          icon: Icon(Icons.candlestick_chart, size: 16),
+                          label: Text('Futures'),
+                        ),
+                      ],
+                      selected: {_showFuturesSignals},
+                      onSelectionChanged: (next) {
+                        setState(() => _showFuturesSignals = next.first);
+                      },
+                    ),
+                  ),
+                ),
                 if (!isSubscribed)
                   SliverToBoxAdapter(
                     child: _buildFreemiumBanner(
@@ -224,22 +254,25 @@ class _TradeSignalsPageState extends State<TradeSignalsPage> {
                       onUnlock: () => _openPaywall(context, currentUser),
                     ),
                   ),
-                TradeSignalsWidget(
-                  key: _tradeSignalsKey,
-                  user: currentUser,
-                  brokerageUser: effectiveBrokerageUser,
-                  userDocRef: widget.userDocRef,
-                  service: effectiveService,
-                  analytics: widget.analytics,
-                  observer: widget.observer,
-                  generativeService: widget.generativeService,
-                  showHeader: false,
-                  useSlivers: true,
-                  initialIndicators: widget.initialIndicators,
-                  strategyTemplate: widget.strategyTemplate,
-                  isSubscribed: isSubscribed,
-                  onUpgrade: () => _openPaywall(context, currentUser),
-                ),
+                if (_showFuturesSignals)
+                  const FuturesSignalsSliver()
+                else
+                  TradeSignalsWidget(
+                    key: _tradeSignalsKey,
+                    user: currentUser,
+                    brokerageUser: effectiveBrokerageUser,
+                    userDocRef: widget.userDocRef,
+                    service: effectiveService,
+                    analytics: widget.analytics,
+                    observer: widget.observer,
+                    generativeService: widget.generativeService,
+                    showHeader: false,
+                    useSlivers: true,
+                    initialIndicators: widget.initialIndicators,
+                    strategyTemplate: widget.strategyTemplate,
+                    isSubscribed: isSubscribed,
+                    onUpgrade: () => _openPaywall(context, currentUser),
+                  ),
                 ..._buildFooterSlivers(),
               ],
             ),
@@ -447,7 +480,9 @@ class _TradeSignalsPageState extends State<TradeSignalsPage> {
       ),
       IconButton(
         icon: const Icon(Icons.smart_toy_outlined),
-        tooltip: 'Settings (My Strategy)',
+        tooltip: _showFuturesSignals
+            ? 'Futures Auto-Trading Settings'
+            : 'Settings (My Strategy)',
         onPressed: () async {
           if (!isSubscribed) {
             if (currentUser == null || widget.userDocRef == null) {
@@ -467,12 +502,17 @@ class _TradeSignalsPageState extends State<TradeSignalsPage> {
           if (widget.user != null && widget.userDocRef != null) {
             final result = await Navigator.of(context).push(
               MaterialPageRoute(
-                builder: (context) => AgenticTradingSettingsWidget(
-                  user: widget.user!,
-                  userDocRef: widget.userDocRef!,
-                  service: widget.service,
-                  // initialSection: 'entryStrategies',
-                ),
+                builder: (context) => _showFuturesSignals
+                    ? FuturesTradingSettingsWidget(
+                        user: widget.user!,
+                        userDocRef: widget.userDocRef!,
+                        service: widget.service,
+                      )
+                    : AgenticTradingSettingsWidget(
+                        user: widget.user!,
+                        userDocRef: widget.userDocRef!,
+                        service: widget.service,
+                      ),
               ),
             );
             if (result == true && mounted) {

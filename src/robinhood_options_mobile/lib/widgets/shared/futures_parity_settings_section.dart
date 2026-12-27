@@ -1,6 +1,9 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:robinhood_options_mobile/model/account_store.dart';
 import 'package:robinhood_options_mobile/model/agentic_trading_config.dart';
+import 'package:robinhood_options_mobile/model/brokerage_user_store.dart';
 import 'package:robinhood_options_mobile/model/futures_strategy_config.dart';
+import 'package:robinhood_options_mobile/model/paper_trading_store.dart';
 import 'package:robinhood_options_mobile/services/futures_readiness_service.dart';
 
 /// Discovery callout / active banner matching Stocks Auto-Trading's
@@ -129,15 +132,31 @@ class FuturesUiModeBar extends StatelessWidget {
 /// 5-point Safe Start readiness card for Futures Auto-Trading.
 class FuturesSafeStartCard extends StatelessWidget {
   final FuturesTradingConfig config;
+  final BrokerageUserStore? brokerageUserStore;
+  final AccountStore? accountStore;
+  final PaperTradingStore? paperTradingStore;
+  final double? estimatedInitialMargin;
+  final ValueChanged<String>? onRemediate;
 
   const FuturesSafeStartCard({
     super.key,
     required this.config,
+    this.brokerageUserStore,
+    this.accountStore,
+    this.paperTradingStore,
+    this.estimatedInitialMargin,
+    this.onRemediate,
   });
 
   @override
   Widget build(BuildContext context) {
-    final checks = FuturesReadinessService.evaluate(config);
+    final checks = FuturesReadinessService.evaluate(
+      config,
+      brokerageUserStore: brokerageUserStore,
+      accountStore: accountStore,
+      paperTradingStore: paperTradingStore,
+      estimatedInitialMargin: estimatedInitialMargin,
+    );
     final passedCount = checks.where((c) => c.passed).length;
     final allPassed = passedCount == checks.length;
     final theme = Theme.of(context);
@@ -222,6 +241,18 @@ class FuturesSafeStartCard extends StatelessWidget {
                           ),
                         ),
                       ),
+                      if (!check.passed &&
+                          check.remediationLabel != null &&
+                          onRemediate != null)
+                        TextButton(
+                          onPressed: () => onRemediate!(check.id),
+                          style: TextButton.styleFrom(
+                            visualDensity: VisualDensity.compact,
+                            padding: const EdgeInsets.symmetric(horizontal: 6),
+                            minimumSize: const Size(0, 28),
+                          ),
+                          child: Text(check.remediationLabel!),
+                        ),
                     ],
                   ),
                 ),
@@ -239,11 +270,19 @@ class FuturesSafeStartCard extends StatelessWidget {
 class FuturesParitySettingsSection extends StatelessWidget {
   final FuturesTradingConfig config;
   final ValueChanged<FuturesTradingConfig> onChanged;
+  final BrokerageUserStore? brokerageUserStore;
+  final AccountStore? accountStore;
+  final PaperTradingStore? paperTradingStore;
+  final double? estimatedInitialMargin;
 
   const FuturesParitySettingsSection({
     super.key,
     required this.config,
     required this.onChanged,
+    this.brokerageUserStore,
+    this.accountStore,
+    this.paperTradingStore,
+    this.estimatedInitialMargin,
   });
 
   @override
@@ -265,7 +304,13 @@ class FuturesParitySettingsSection extends StatelessWidget {
           onChanged: (next) => onChanged(config.copyWith(uiMode: next)),
         ),
         const SizedBox(height: 8),
-        FuturesSafeStartCard(config: config),
+        FuturesSafeStartCard(
+          config: config,
+          brokerageUserStore: brokerageUserStore,
+          accountStore: accountStore,
+          paperTradingStore: paperTradingStore,
+          estimatedInitialMargin: estimatedInitialMargin,
+        ),
         // 1. Macro Risk-Off & Catalyst Blackout
         Card(
           elevation: 0,

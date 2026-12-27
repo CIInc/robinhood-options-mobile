@@ -5,6 +5,7 @@ import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
+import 'package:robinhood_options_mobile/enums.dart';
 import 'package:robinhood_options_mobile/model/account_store.dart';
 import 'package:robinhood_options_mobile/model/agentic_trading_provider.dart';
 import 'package:robinhood_options_mobile/model/future_historicals.dart';
@@ -16,15 +17,23 @@ import 'package:robinhood_options_mobile/model/futures_position_store.dart';
 import 'package:robinhood_options_mobile/model/futures_strategy_config.dart';
 import 'package:robinhood_options_mobile/model/quote.dart';
 import 'package:robinhood_options_mobile/model/quote_store.dart';
+import 'package:robinhood_options_mobile/services/agentic_approval_notification_service.dart';
+import 'package:robinhood_options_mobile/services/agentic_trading_run_journal.dart';
+import 'package:robinhood_options_mobile/services/auto_trading_safety_guard.dart';
 import 'package:robinhood_options_mobile/services/futures_market_data_service.dart';
+import 'package:robinhood_options_mobile/services/risk_circuit_breaker_service.dart';
 
 class FuturesAutoTradingProvider with ChangeNotifier {
   final FirebaseAnalytics _analytics;
+  final RiskCircuitBreakerService? _riskCircuitBreakerService;
   final FuturesMarketDataService _marketDataService =
       FuturesMarketDataService();
 
-  FuturesAutoTradingProvider({FirebaseAnalytics? analytics})
-      : _analytics = analytics ?? FirebaseAnalytics.instance;
+  FuturesAutoTradingProvider({
+    FirebaseAnalytics? analytics,
+    RiskCircuitBreakerService? riskCircuitBreakerService,
+  })  : _analytics = analytics ?? FirebaseAnalytics.instance,
+        _riskCircuitBreakerService = riskCircuitBreakerService;
 
   FuturesTradingConfig _config =
       FuturesTradingConfig(strategyConfig: FuturesStrategyConfig());
@@ -39,6 +48,7 @@ class FuturesAutoTradingProvider with ChangeNotifier {
   final List<Map<String, dynamic>> _autoTradeHistory = [];
   final List<Map<String, dynamic>> _pendingOrders = [];
   final List<String> _activityLog = [];
+  final Map<String, Map<String, dynamic>> _latestSignals = {};
   final Map<String, double> _highWaterMarks = {}; // Tracking for Trailing Stop
   final Map<String, Set<int>> _executedExitStages = {};
 
@@ -52,9 +62,11 @@ class FuturesAutoTradingProvider with ChangeNotifier {
     required double livePrice,
     double maxDeviationPercent = maxLiveQuoteDeviationPercent,
   }) {
-    if (signalPrice <= 0 || livePrice <= 0) return false;
-    final deviationPct = ((livePrice - signalPrice).abs() / signalPrice) * 100;
-    return deviationPct > maxDeviationPercent;
+    return AutoTradingSafetyGuard.isLiveQuoteDeviationBlocked(
+      signalPrice: signalPrice,
+      livePrice: livePrice,
+      maxDeviationFraction: maxDeviationPercent / 100.0,
+    );
   }
 
   /// Applies [MacroRiskOffPolicy] to a proposed futures order quantity.
@@ -65,17 +77,12 @@ class FuturesAutoTradingProvider with ChangeNotifier {
     required double reduction,
     required bool isRiskOff,
   }) {
-    if (!isRiskOff || quantity <= 0) return quantity;
-    switch (policy) {
-      case MacroRiskOffPolicy.ignore:
-        return quantity;
-      case MacroRiskOffPolicy.blockEntries:
-        return 0;
-      case MacroRiskOffPolicy.reduceSize:
-        final factor = (1.0 - reduction.clamp(0.1, 0.9)).clamp(0.1, 1.0);
-        final scaled = (quantity * factor).floor();
-        return scaled < 1 ? 1 : scaled;
-    }
+    return AutoTradingSafetyGuard.applyMacroRiskOffSizing(
+      quantity: quantity,
+      policy: policy,
+      reduction: reduction,
+      isRiskOff: isRiskOff,
+    );
   }
 
   /// Evaluates dynamic ATR stop-loss / take-profit thresholds.
@@ -156,6 +163,13 @@ class FuturesAutoTradingProvider with ChangeNotifier {
   List<Map<String, dynamic>> get autoTradeHistory => _autoTradeHistory;
   List<Map<String, dynamic>> get pendingOrders => _pendingOrders;
   List<String> get activityLog => _activityLog;
+  Map<String, Map<String, dynamic>> get latestSignals =>
+      Map.unmodifiable(_latestSignals);
+
+  void clearLog() {
+    _activityLog.clear();
+    notifyListeners();
+  }
 
   static const Map<String, String> _defaultYahooSymbolMap = {
     'ES': 'ES=F',
@@ -173,6 +187,9 @@ class FuturesAutoTradingProvider with ChangeNotifier {
     '1OZ': 'GC=F',
     'SI': 'SI=F',
     'SIL': 'SIL=F',
+    'SIC': 'SI=F',
+    'NG': 'NG=F',
+    'MNG': 'NG=F',
     'HG': 'HG=F',
     'MHG': 'MHG=F',
     'ZB': 'ZB=F',
@@ -189,6 +206,10 @@ class FuturesAutoTradingProvider with ChangeNotifier {
     'M6A': 'AUDUSD=X',
     '6J': 'JPYUSD=X',
     'M6J': 'JPYUSD=X',
+    'MBT': 'BTC-USD',
+    'MET': 'ETH-USD',
+    'BTC': 'BTC-USD',
+    'ETH': 'ETH-USD',
   };
 
   void _log(String message) {
@@ -496,6 +517,56 @@ class FuturesAutoTradingProvider with ChangeNotifier {
         return;
       }
 
+      if (!isPaperMode &&
+          !AutoTradingSafetyGuard.isLiveAccountPinMatched(
+            pinnedAccount: _config.liveAccountPin,
+            activeAccountId: futuresAccountId,
+          )) {
+        _log(
+          '🛡️ Live account pin mismatch: expected ${_config.liveAccountPin}, '
+          'active $futuresAccountId. Blocking live futures cycle.',
+        );
+        return;
+      }
+
+      final riskBreaker = _riskCircuitBreakerService;
+      if (!isPaperMode && riskBreaker != null) {
+        final primaryAccount =
+            accountStore.items.isNotEmpty ? accountStore.items.first : null;
+        final equity = primaryAccount?.buyingPower ?? 0.0;
+        var dayPnL = 0.0;
+        for (final pos in futuresStore.items) {
+          if (pos is Map) {
+            final unrealized =
+                double.tryParse(pos['unrealizedGain']?.toString() ?? '0') ??
+                    0.0;
+            final realized =
+                double.tryParse(pos['realizedGain']?.toString() ?? '0') ?? 0.0;
+            dayPnL += unrealized + realized;
+          }
+        }
+        final dayPnLPercent = equity > 0 ? (dayPnL / equity) * 100.0 : 0.0;
+        final riskResult = riskBreaker.evaluateRisk(
+          equity: equity,
+          dayPnL: dayPnL,
+          dayPnLPercent: dayPnLPercent,
+        );
+        if (!riskResult.allowed) {
+          _log(
+            '🛑 Risk circuit breaker blocked live futures cycle: '
+            '${riskResult.reason}',
+          );
+          unawaited(
+            AgenticTradingRunJournal.record(
+              event: 'futures_cycle_blocked',
+              trigger: 'foreground',
+              reason: 'circuit_breaker',
+            ),
+          );
+          return;
+        }
+      }
+
       final liveBuyingPower = accountStore.items.isNotEmpty
           ? (accountStore.items.first.buyingPower ?? 0.0)
           : 0.0;
@@ -509,6 +580,7 @@ class FuturesAutoTradingProvider with ChangeNotifier {
           portfolioState[pos.contractId] = {
             'quantity': pos.quantity,
             'price': pos.lastPrice * pos.multiplier,
+            'multiplier': pos.multiplier,
           };
         }
       } else {
@@ -625,7 +697,8 @@ class FuturesAutoTradingProvider with ChangeNotifier {
             'action': qty > 0 ? 'SELL' : 'BUY',
             'quantity': qty.abs(),
             'price': avgPrice, // Execution price will be market
-            'multiplier': 1.0,
+            'multiplier':
+                (positionData['multiplier'] as num?)?.toDouble() ?? 1.0,
             'timestamp': DateTime.now().toIso8601String(),
             'proposal': {
               'action': qty > 0 ? 'SELL' : 'BUY',
@@ -685,16 +758,22 @@ class FuturesAutoTradingProvider with ChangeNotifier {
 
         // Prepopulate Firestore cache with market data (preferring Robinhood
         // futures historicals when available to avoid Yahoo 429 limits).
+        Map<String, dynamic>? rhBarPayload;
         if (quoteUser != null) {
           try {
+            final iv = _config.strategyConfig.interval;
+            final span = (iv == '1d' || iv == '1wk' || iv == '1mo')
+                ? ChartDateSpan.year
+                : (iv == '1h' ? ChartDateSpan.month : ChartDateSpan.day);
             final rhHistoricals = await brokerageService.getFuturesHistoricals(
               quoteUser,
               contractId,
+              chartDateSpanFilter: span,
             );
-            final payload = buildHistoricalsCachePayload(rhHistoricals);
-            if (payload != null) {
+            rhBarPayload = buildHistoricalsCachePayload(rhHistoricals);
+            if (rhBarPayload != null) {
               _log(
-                '📥 Preloaded ${(payload['timestamps'] as List).length} '
+                '📥 Preloaded ${(rhBarPayload['timestamps'] as List).length} '
                 'Robinhood bars for $contractLabel',
               );
             }
@@ -720,40 +799,115 @@ class FuturesAutoTradingProvider with ChangeNotifier {
 
         final functions = FirebaseFunctions.instance;
         final callable = functions.httpsCallable('getFuturesSignals');
-        final result = await callable.call({
-          'symbol': yahooSymbol,
-          'contractId': contractId,
-          'interval': _config.strategyConfig.interval,
-          'portfolioState': portfolioState,
-          'config': {
-            'tradeQuantity': _config.strategyConfig.tradeQuantity,
-            'maxContracts': _config.strategyConfig.maxContracts,
-            'maxNotional': _config.strategyConfig.maxNotional,
-            'maxDailyLoss': _config.strategyConfig.maxDailyLoss,
-            'minSignalStrength': _config.strategyConfig.minSignalStrength,
-            'rsiPeriod': _config.strategyConfig.rsiPeriod,
-            'rocPeriod': _config.strategyConfig.rocPeriod,
-            'smaPeriodFast': _config.strategyConfig.smaPeriodFast,
-            'smaPeriodSlow': _config.strategyConfig.smaPeriodSlow,
-            'marketIndexSymbol': _config.strategyConfig.marketIndexSymbol,
-            'enabledIndicators': _config.strategyConfig.enabledIndicators,
-            'enableDynamicPositionSizing':
-                _config.strategyConfig.enableDynamicPositionSizing,
-            'riskPerTrade': _config.strategyConfig.riskPerTrade,
-            'atrMultiplier': _config.strategyConfig.atrMultiplier,
-            'contractMultiplier': multiplier,
-            'stopLossPct': _config.strategyConfig.stopLossPct,
-            'takeProfitPct': _config.strategyConfig.takeProfitPct,
-            'trailingStopEnabled': _config.strategyConfig.trailingStopEnabled,
-            'trailingStopAtrMultiplier':
-                _config.strategyConfig.trailingStopAtrMultiplier,
-            'skipRiskGuard': _config.strategyConfig.skipRiskGuard,
-            'multiIntervalAnalysis':
-                _config.strategyConfig.multiIntervalAnalysis,
-          },
-        });
+        HttpsCallableResult<dynamic> result;
+        try {
+          result = await callable.call({
+            'symbol': yahooSymbol,
+            'contractId': contractId,
+            'interval': _config.strategyConfig.interval,
+            'portfolioState': portfolioState,
+            if (rhBarPayload != null) 'marketDataOverride': rhBarPayload,
+            'config': {
+              'tradeQuantity': _config.strategyConfig.tradeQuantity,
+              'maxContracts': _config.strategyConfig.maxContracts,
+              'maxNotional': _config.strategyConfig.maxNotional,
+              'maxDailyLoss': _config.strategyConfig.maxDailyLoss,
+              'minSignalStrength': _config.strategyConfig.minSignalStrength,
+              'rsiPeriod': _config.strategyConfig.rsiPeriod,
+              'rocPeriod': _config.strategyConfig.rocPeriod,
+              'smaPeriodFast': _config.strategyConfig.smaPeriodFast,
+              'smaPeriodSlow': _config.strategyConfig.smaPeriodSlow,
+              'marketIndexSymbol': _config.strategyConfig.marketIndexSymbol,
+              'enabledIndicators': _config.strategyConfig.enabledIndicators,
+              'enableDynamicPositionSizing':
+                  _config.strategyConfig.enableDynamicPositionSizing,
+              'riskPerTrade': _config.strategyConfig.riskPerTrade,
+              'atrMultiplier': _config.strategyConfig.atrMultiplier,
+              'contractMultiplier': multiplier,
+              'stopLossPct': _config.strategyConfig.stopLossPct,
+              'takeProfitPct': _config.strategyConfig.takeProfitPct,
+              'trailingStopEnabled': _config.strategyConfig.trailingStopEnabled,
+              'trailingStopAtrMultiplier':
+                  _config.strategyConfig.trailingStopAtrMultiplier,
+              'skipRiskGuard': _config.strategyConfig.skipRiskGuard,
+              'multiIntervalAnalysis':
+                  _config.strategyConfig.multiIntervalAnalysis,
+              'requireAllIndicatorsGreen':
+                  _config.strategyConfig.requireAllIndicatorsGreen,
+              'macroRiskOffPolicy':
+                  _config.strategyConfig.macroRiskOffPolicy.name,
+              'riskOffSizeReduction':
+                  _config.strategyConfig.riskOffSizeReduction,
+              'macroEventBlackoutEnabled':
+                  _config.strategyConfig.macroEventBlackoutEnabled,
+              'macroPreEventMinutes':
+                  _config.strategyConfig.macroPreEventMinutes,
+              'macroPostEventMinutes':
+                  _config.strategyConfig.macroPostEventMinutes,
+            },
+          });
+        } catch (e) {
+          _log('❌ $contractLabel → $yahooSymbol call failed: $e');
+          continue;
+        }
 
         final data = Map<String, dynamic>.from(result.data as Map);
+
+        final snapshotMulti = data['multiIndicatorResult'] is Map
+            ? Map<String, dynamic>.from(data['multiIndicatorResult'] as Map)
+            : const <String, dynamic>{};
+        final snapshotProposal = data['proposal'] is Map
+            ? Map<String, dynamic>.from(data['proposal'] as Map)
+            : const <String, dynamic>{};
+        final snapshotIndicators = snapshotMulti['indicators'] is Map
+            ? Map<String, dynamic>.from(snapshotMulti['indicators'] as Map)
+            : const <String, dynamic>{};
+        var buyVotes = 0;
+        var sellVotes = 0;
+        var holdVotes = 0;
+        final indicatorSignals = <String, String>{};
+        for (final entry in snapshotIndicators.entries) {
+          final v = entry.value;
+          final sig = v is Map
+              ? (v['signal']?.toString().toUpperCase() ?? 'HOLD')
+              : 'HOLD';
+          indicatorSignals[entry.key] = sig;
+          if (sig == 'BUY') {
+            buyVotes++;
+          } else if (sig == 'SELL') {
+            sellVotes++;
+          } else {
+            holdVotes++;
+          }
+        }
+        _latestSignals[contractId] = {
+          'contractId': contractId,
+          'contractLabel': contractLabel,
+          'symbol': yahooSymbol,
+          'interval': _config.strategyConfig.interval,
+          'status': data['status']?.toString() ?? 'unknown',
+          'reason': data['reason']?.toString() ??
+              snapshotProposal['reason']?.toString() ??
+              '',
+          'signal': snapshotProposal['action']?.toString() ??
+              snapshotMulti['overallSignal']?.toString() ??
+              'HOLD',
+          'signalStrength':
+              (snapshotMulti['signalStrength'] as num?)?.toDouble() ?? 0.0,
+          'buyCount': buyVotes,
+          'sellCount': sellVotes,
+          'holdCount': holdVotes,
+          'price': (snapshotProposal['price'] as num?)?.toDouble() ?? 0.0,
+          'notional': (snapshotProposal['notional'] as num?)?.toDouble() ?? 0.0,
+          'maxNotional': _config.strategyConfig.maxNotional,
+          'dataSource': data['dataSource']?.toString() ??
+              (rhBarPayload != null ? 'robinhood_override' : 'unknown'),
+          'barCount': (data['barCount'] as num?)?.toInt() ??
+              ((rhBarPayload?['closes'] as List?)?.length ?? 0),
+          'indicatorSignals': indicatorSignals,
+          'updatedAt': DateTime.now().toIso8601String(),
+        };
+        notifyListeners();
 
         // --- TRAILING STOP LOGIC (AFTER SIGNAL RETRIEVAL) ---
         final multiIndicator = data['multiIndicatorResult'] != null
@@ -921,7 +1075,7 @@ class FuturesAutoTradingProvider with ChangeNotifier {
         // --- END POSITION MANAGEMENT ---
 
         double? liveContractPrice;
-        if (isPaperMode && quoteUser != null) {
+        if (quoteUser != null) {
           try {
             liveContractPrice = await brokerageService.getFuturesQuote(
               quoteUser,
@@ -932,7 +1086,31 @@ class FuturesAutoTradingProvider with ChangeNotifier {
           }
         }
         final signalPrice = (proposal['price'] as num?)?.toDouble() ?? 0.0;
-        if (action == 'BUY' &&
+        if (!isPaperMode &&
+            liveContractPrice != null &&
+            liveContractPrice > 0 &&
+            AutoTradingSafetyGuard.shouldAutoDemoteToPaperOnDrift(
+              enabled: _config.autoDemoteToPaperOnDrift,
+              signalPrice: signalPrice,
+              livePrice: liveContractPrice,
+            )) {
+          final pct =
+              (((liveContractPrice - signalPrice).abs() / signalPrice) * 100)
+                  .toStringAsFixed(2);
+          _log(
+            '🛡️ Auto-demoting Futures Auto-Trading to Paper mode: '
+            'live quote drift $pct% (>5%) on $contractLabel.',
+          );
+          final demotedConfig = _config.copyWith(paperTradingMode: true);
+          if (userDocRef != null) {
+            await updateConfig(demotedConfig, userDocRef);
+          } else {
+            _config = demotedConfig;
+            notifyListeners();
+          }
+          continue;
+        }
+        if ((action == 'BUY' || action == 'SELL') &&
             liveContractPrice != null &&
             liveContractPrice > 0 &&
             isLiveQuoteDeviationBlocked(
@@ -943,7 +1121,7 @@ class FuturesAutoTradingProvider with ChangeNotifier {
               (((liveContractPrice - signalPrice).abs() / signalPrice) * 100)
                   .toStringAsFixed(2);
           _log(
-            '🛡️ BUY guard blocked $contractLabel: live quote '
+            '🛡️ $action guard blocked $contractLabel: live quote '
             '$liveContractPrice deviates $pct% from signal $signalPrice (>3%)',
           );
           continue;
@@ -951,13 +1129,16 @@ class FuturesAutoTradingProvider with ChangeNotifier {
 
         final isRiskOff =
             (data['marketRegime']?.toString().contains('BEAR') ?? false);
+        final serverAlreadyAppliedRiskOff = data['macroRiskOffApplied'] == true;
         final rawQty = (proposal['quantity'] as num?)?.toInt() ?? 1;
-        final adjustedQty = applyMacroRiskOffSizing(
-          quantity: rawQty,
-          policy: strategy.macroRiskOffPolicy,
-          reduction: strategy.riskOffSizeReduction,
-          isRiskOff: isRiskOff,
-        );
+        final adjustedQty = serverAlreadyAppliedRiskOff
+            ? rawQty
+            : applyMacroRiskOffSizing(
+                quantity: rawQty,
+                policy: strategy.macroRiskOffPolicy,
+                reduction: strategy.riskOffSizeReduction,
+                isRiskOff: isRiskOff,
+              );
         if (adjustedQty <= 0) {
           _log(
             '🛡️ Macro Risk-Off policy blocked entry for $contractLabel',
@@ -996,18 +1177,18 @@ class FuturesAutoTradingProvider with ChangeNotifier {
           if (existingIndex != -1) {
             final existingOrder = _pendingOrders[existingIndex];
             final existingPrice = (existingOrder['price'] as num?)?.toDouble();
-            final newPrice = (proposal['price'] as num?)?.toDouble();
+            final newPrice = (resolvedPrice as num?)?.toDouble();
             final existingQuantity = existingOrder['quantity'];
-            final newQuantity = proposal['quantity'];
+            final newQuantity = adjustedQty;
 
             final bool needsUpdate =
                 existingPrice != newPrice || existingQuantity != newQuantity;
 
             if (needsUpdate) {
-              existingOrder['price'] = proposal['price'];
-              existingOrder['quantity'] = proposal['quantity'];
+              existingOrder['price'] = resolvedPrice;
+              existingOrder['quantity'] = adjustedQty;
               existingOrder['multiplier'] = multiplier;
-              existingOrder['proposal'] = proposal;
+              existingOrder['proposal'] = order['proposal'];
               existingOrder['timestamp'] = DateTime.now().toIso8601String();
 
               if (userDocRef != null) {
@@ -1026,6 +1207,23 @@ class FuturesAutoTradingProvider with ChangeNotifier {
             }
             notifyListeners();
             _log('🕒 Futures order pending approval: $contractId');
+            unawaited(
+              AgenticTradingRunJournal.record(
+                event: 'futures_order_queued',
+                trigger: 'foreground',
+                reason: '$action $contractId',
+              ),
+            );
+            unawaited(
+              AgenticApprovalNotificationService
+                  .showPendingApprovalNotification(
+                pendingOrder: {
+                  ...order,
+                  'symbol': yahooSymbol,
+                  'paperMode': isPaperMode,
+                },
+              ),
+            );
           }
         } else {
           await _executeOrder(
@@ -1038,6 +1236,13 @@ class FuturesAutoTradingProvider with ChangeNotifier {
           );
           await _recordHistory(order, userDocRef);
           _lastAutoTradeTime = DateTime.now();
+          unawaited(
+            AgenticTradingRunJournal.record(
+              event: 'futures_order_executed',
+              trigger: 'foreground',
+              reason: '$action $contractId',
+            ),
+          );
         }
       }
     } catch (e) {
@@ -1074,15 +1279,23 @@ class FuturesAutoTradingProvider with ChangeNotifier {
       return;
     }
 
+    final rawPrice = (order['price'] as num?)?.toDouble() ?? 0.0;
+    final action = order['action'] == 'SELL' ? 'SELL' : 'BUY';
+    final collaredPrice = AutoTradingSafetyGuard.resolveCollaredLimitPrice(
+      action: action,
+      referencePrice: rawPrice,
+    );
+    final useLimitOrder = collaredPrice > 0;
+
     await brokerageService.placeFuturesOrder(
       brokerageUser,
       futuresAccountId,
       order['contractId'] as String,
-      order['action'] == 'SELL' ? 'SELL' : 'BUY',
+      action,
       (order['quantity'] as num).toInt(),
-      price: (order['price'] as num).toDouble(),
-      orderType: 'MARKET',
-      timeInForce: 'GTC',
+      price: useLimitOrder ? collaredPrice : rawPrice,
+      orderType: useLimitOrder ? 'LIMIT' : 'MARKET',
+      timeInForce: useLimitOrder ? 'DAY' : 'GTC',
     );
 
     _log('✅ Futures order executed: ${order['contractId']}');
@@ -1106,6 +1319,44 @@ class FuturesAutoTradingProvider with ChangeNotifier {
             accountStore: accountStore,
           )
         : null;
+
+    if (!isPaperMode &&
+        !AutoTradingSafetyGuard.isLiveAccountPinMatched(
+          pinnedAccount: _config.liveAccountPin,
+          activeAccountId: futuresAccountId,
+        )) {
+      _log(
+        '🛡️ Live account pin mismatch on approval for ${order['contractId']}.',
+      );
+      return;
+    }
+
+    if (!isPaperMode && userStore.currentUser != null) {
+      final contractId = order['contractId'] as String?;
+      final storedPrice = (order['price'] as num?)?.toDouble() ?? 0.0;
+      if (contractId != null && storedPrice > 0) {
+        try {
+          final livePrice = await brokerageService.getFuturesQuote(
+            userStore.currentUser,
+            contractId,
+          );
+          if (livePrice is double &&
+              isLiveQuoteDeviationBlocked(
+                signalPrice: storedPrice,
+                livePrice: livePrice,
+              )) {
+            _log(
+              '🛡️ Approval blocked for $contractId: live quote $livePrice '
+              'deviates >3% from stored price $storedPrice.',
+            );
+            return;
+          }
+        } catch (e) {
+          _log('⚠️ Approval quote check failed for $contractId: $e');
+          return;
+        }
+      }
+    }
 
     await _executeOrder(
       order: order,

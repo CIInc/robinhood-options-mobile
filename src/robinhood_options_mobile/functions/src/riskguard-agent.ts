@@ -120,22 +120,28 @@ export function calculatePortfolioValue(portfolioState: any): number {
  * @param {number} riskPerTrade - Percentage of account to risk (0-1).
  * @param {number} atr - The current ATR value.
  * @param {number} atrMultiplier - Multiplier for ATR (e.g., 2).
- * @return {number} The recommended quantity (number of shares).
+ * @param {number} [contractMultiplier=1] - Contract multiplier for futures.
+ * @return {number} The recommended quantity (shares or contracts).
  */
 export function calculateDynamicPositionSize(
   accountValue: number,
   riskPerTrade: number,
   atr: number,
-  atrMultiplier: number
+  atrMultiplier: number,
+  contractMultiplier = 1
 ): number {
   if (atr <= 0 || atrMultiplier <= 0) return 0;
 
+  const effectiveMultiplier =
+    Number.isFinite(contractMultiplier) && contractMultiplier > 0 ?
+      contractMultiplier :
+      1;
   const riskAmount = accountValue * riskPerTrade;
-  const stopLossDistance = atr * atrMultiplier;
+  const stopLossDistance = atr * atrMultiplier * effectiveMultiplier;
 
-  // Calculate number of shares
-  // Risk Amount = Shares * Stop Loss Distance
-  // Shares = Risk Amount / Stop Loss Distance
+  // Calculate number of shares/contracts
+  // Risk Amount = Qty * ATR * ATR Multiplier * Contract Multiplier
+  // Qty = Risk Amount / Stop Loss Distance
 
   const shares = Math.floor(riskAmount / stopLossDistance);
 
