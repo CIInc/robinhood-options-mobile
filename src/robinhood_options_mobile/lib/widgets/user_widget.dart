@@ -1622,7 +1622,7 @@ class _UserWidgetState extends State<UserWidget> {
                                           ),
                                           _buildFeatureTile(
                                             context,
-                                            icon: Icons.candlestick_chart,
+                                            icon: Icons.smart_toy_outlined,
                                             title: 'Futures Auto-Trading',
                                             subtitle: const Text(
                                                 'Configure futures automated trading settings'),

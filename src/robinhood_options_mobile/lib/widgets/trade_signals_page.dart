@@ -446,7 +446,7 @@ class _TradeSignalsPageState extends State<TradeSignalsPage> {
         },
       ),
       IconButton(
-        icon: const Icon(Icons.tune),
+        icon: const Icon(Icons.smart_toy_outlined),
         tooltip: 'Settings (My Strategy)',
         onPressed: () async {
           if (!isSubscribed) {

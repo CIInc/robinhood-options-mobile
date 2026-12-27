@@ -763,7 +763,7 @@ class TradeSignalsWidgetState extends State<TradeSignalsWidget> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     IconButton(
-                      icon: const Icon(Icons.tune),
+                      icon: const Icon(Icons.smart_toy_outlined),
                       tooltip: 'Settings',
                       onPressed: () async {
                         if (!widget.isSubscribed) {
