@@ -19,13 +19,14 @@ jest.mock("firebase-admin/messaging", () => ({
   }),
 }));
 
+const mockBars = Array.from({ length: 35 }, (_, i) => 100 + i);
 jest.mock("../src/market-data", () => ({
   getMarketData: jest.fn().mockResolvedValue({
-    opens: [100, 101, 102],
-    highs: [105, 106, 107],
-    lows: [99, 100, 101],
-    closes: [104, 105, 106],
-    volumes: [1000, 1100, 1200],
+    opens: mockBars,
+    highs: mockBars.map((v) => v + 2),
+    lows: mockBars.map((v) => v - 2),
+    closes: mockBars.map((v) => v + 1),
+    volumes: mockBars.map(() => 1000),
     currentPrice: 106,
   }),
 }));
@@ -284,5 +285,37 @@ describe("getFuturesSignals callable security", () => {
     expect(result).toBeDefined();
     expect(result.proposal.price).toBeCloseTo(1.06, 2);
     expect(result.proposal.notional).toBeCloseTo(2650, 0);
+  });
+
+  it("uses marketDataOverride when 30+ Robinhood bars are passed", async () => {
+    const closes = Array.from({ length: 40 }, (_, i) => 5000 + i);
+    const request = {
+      data: {
+        symbol: "MES=F",
+        contractId: "MESH27",
+        interval: "1h",
+        marketDataOverride: {
+          opens: closes.map((c) => c - 1),
+          highs: closes.map((c) => c + 2),
+          lows: closes.map((c) => c - 2),
+          closes,
+          volumes: closes.map(() => 500),
+          currentPrice: 5039,
+        },
+        config: {
+          skipSignalUpdate: true,
+          skipRiskGuard: true,
+          maxNotional: 250000,
+          contractMultiplier: 5,
+          tradeQuantity: 1,
+          macroEventBlackoutEnabled: false,
+        },
+      },
+      auth: { uid: "user123", token: { role: "user" } } as any,
+    };
+
+    const result = await (getFuturesSignals as any).run(request);
+    expect(result).toBeDefined();
+    expect(result.proposal.price).toBe(5039);
   });
 });

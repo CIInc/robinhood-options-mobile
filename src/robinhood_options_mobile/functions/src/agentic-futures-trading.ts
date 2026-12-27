@@ -73,12 +73,56 @@ export async function performFuturesSignal(request: any) {
     );
   }
 
-  const marketData = await getMarketData(
-    symbol,
-    config.smaPeriodFast || 10,
-    config.smaPeriodSlow || 30,
-    interval
-  );
+  const override = data.marketDataOverride;
+  const hasValidOverride =
+    override &&
+    Array.isArray(override.closes) &&
+    override.closes.length >= 30 &&
+    Array.isArray(override.opens) &&
+    Array.isArray(override.highs) &&
+    Array.isArray(override.lows) &&
+    Array.isArray(override.volumes);
+
+  const marketData = hasValidOverride ?
+    {
+      opens: (override.opens as number[]).map(Number),
+      highs: (override.highs as number[]).map(Number),
+      lows: (override.lows as number[]).map(Number),
+      closes: (override.closes as number[]).map(Number),
+      volumes: (override.volumes as number[]).map(Number),
+      currentPrice: Number(
+        override.currentPrice ??
+        override.closes[override.closes.length - 1]
+      ),
+      dataSource: "robinhood_override",
+    } :
+    await getMarketData(
+      symbol,
+      config.smaPeriodFast || 10,
+      config.smaPeriodSlow || 30,
+      interval
+    );
+
+  if (!marketData.closes || marketData.closes.length < 30) {
+    const barCount = marketData.closes?.length ?? 0;
+    return {
+      status: "rejected",
+      reason: `Insufficient market data (${barCount} bars, need >= 30) ` +
+        `for ${symbol}`,
+      barCount,
+      proposal: {
+        symbol,
+        contractId,
+        action: "HOLD",
+        quantity: 0,
+        price: marketData.currentPrice ?? 0,
+        notional: 0,
+        contractMultiplier: config.contractMultiplier || 1,
+        interval,
+        reason: `Insufficient market data (${barCount} bars)`,
+      },
+    };
+  }
 
   const marketIndexSymbol = config.marketIndexSymbol || "ES=F";
   const marketIndexData = await getMarketData(

@@ -746,16 +746,17 @@ class FuturesAutoTradingProvider with ChangeNotifier {
 
         // Prepopulate Firestore cache with market data (preferring Robinhood
         // futures historicals when available to avoid Yahoo 429 limits).
+        Map<String, dynamic>? rhBarPayload;
         if (quoteUser != null) {
           try {
             final rhHistoricals = await brokerageService.getFuturesHistoricals(
               quoteUser,
               contractId,
             );
-            final payload = buildHistoricalsCachePayload(rhHistoricals);
-            if (payload != null) {
+            rhBarPayload = buildHistoricalsCachePayload(rhHistoricals);
+            if (rhBarPayload != null) {
               _log(
-                '📥 Preloaded ${(payload['timestamps'] as List).length} '
+                '📥 Preloaded ${(rhBarPayload['timestamps'] as List).length} '
                 'Robinhood bars for $contractLabel',
               );
             }
@@ -786,6 +787,7 @@ class FuturesAutoTradingProvider with ChangeNotifier {
           'contractId': contractId,
           'interval': _config.strategyConfig.interval,
           'portfolioState': portfolioState,
+          if (rhBarPayload != null) 'marketDataOverride': rhBarPayload,
           'config': {
             'tradeQuantity': _config.strategyConfig.tradeQuantity,
             'maxContracts': _config.strategyConfig.maxContracts,
