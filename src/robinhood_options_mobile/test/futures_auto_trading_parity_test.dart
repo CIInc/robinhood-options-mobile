@@ -2,6 +2,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:robinhood_options_mobile/model/agentic_trading_config.dart';
 import 'package:robinhood_options_mobile/model/futures_strategy_config.dart';
+import 'package:robinhood_options_mobile/services/agentic_trading_background_service.dart';
+import 'package:robinhood_options_mobile/services/auto_trading_safety_guard.dart';
 import 'package:robinhood_options_mobile/services/futures_readiness_service.dart';
 import 'package:robinhood_options_mobile/widgets/shared/futures_parity_settings_section.dart';
 
@@ -12,6 +14,7 @@ void main() {
       final initial = FuturesTradingConfig(
         strategyConfig: FuturesStrategyConfig(contractIds: const ['1OZJ27']),
       );
+      expect(initial.paperTradingMode, isTrue);
       expect(initial.paperQuoteSource, PaperQuoteSource.selectedBrokerage);
       expect(initial.autoDemoteToPaperOnDrift, isTrue);
       expect(initial.uiMode, AgenticTradingUiMode.simplified);
@@ -140,5 +143,88 @@ void main() {
       expect(config.strategyConfig.dynamicAtrStopsEnabled, isTrue);
       expect(tester.takeException(), isNull);
     });
+  });
+
+  group('AutoTradingSafetyGuard', () {
+    test('checks quote deviation, drift demotion, pin, and collared limit', () {
+      expect(
+        AutoTradingSafetyGuard.isLiveQuoteDeviationBlocked(
+          signalPrice: 100.0,
+          livePrice: 103.5,
+        ),
+        isTrue,
+      );
+      expect(
+        AutoTradingSafetyGuard.shouldAutoDemoteToPaperOnDrift(
+          enabled: true,
+          signalPrice: 100.0,
+          livePrice: 106.0,
+        ),
+        isTrue,
+      );
+      expect(
+        AutoTradingSafetyGuard.shouldAutoDemoteToPaperOnDrift(
+          enabled: false,
+          signalPrice: 100.0,
+          livePrice: 106.0,
+        ),
+        isFalse,
+      );
+      expect(
+        AutoTradingSafetyGuard.isLiveAccountPinMatched(
+          pinnedAccount: 'RH-5QR24141',
+          activeAccountId: 'RH-5QR24141',
+        ),
+        isTrue,
+      );
+      expect(
+        AutoTradingSafetyGuard.isLiveAccountPinMatched(
+          pinnedAccount: 'RH-5QR24141',
+          activeAccountId: 'RH-99999999',
+        ),
+        isFalse,
+      );
+      expect(
+        AutoTradingSafetyGuard.resolveCollaredLimitPrice(
+          action: 'BUY',
+          referencePrice: 5000.0,
+        ),
+        equals(5012.5),
+      );
+      expect(
+        AutoTradingSafetyGuard.resolveCollaredLimitPrice(
+          action: 'SELL',
+          referencePrice: 5000.0,
+        ),
+        equals(4987.5),
+      );
+      expect(
+        AgenticTradingBackgroundService
+            .canScheduleFuturesBackgroundAutoTrading(
+          autoTradeEnabled: true,
+          hasContracts: true,
+          hasQuoteSource: true,
+        ),
+        isTrue,
+      );
+      expect(
+        AgenticTradingBackgroundService
+            .canScheduleFuturesBackgroundAutoTrading(
+          autoTradeEnabled: true,
+          hasContracts: false,
+          hasQuoteSource: true,
+        ),
+        isFalse,
+      );
+    });
+  });
+
+  test('FuturesTradingConfig round-trips tradingMode safely', () {
+    final config = FuturesTradingConfig(
+      tradingMode: TradingMode.reasoning,
+      strategyConfig: FuturesStrategyConfig(contractIds: const ['ES']),
+    );
+    final parsed = FuturesTradingConfig.fromJson(config.toJson());
+    expect(parsed.tradingMode, TradingMode.reasoning);
   });
 }

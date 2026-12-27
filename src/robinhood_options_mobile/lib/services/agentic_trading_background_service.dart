@@ -308,7 +308,18 @@ class AgenticTradingBackgroundHarness {
 
 class AgenticTradingBackgroundService {
   static const taskName = 'com.cidevelop.robinhoodOptionsMobile.agenticTrading';
+  static const futuresTaskName =
+      'com.cidevelop.robinhoodOptionsMobile.futuresAutoTrading';
   static const frequency = Duration(minutes: 15);
+
+  /// Returns whether periodic background scheduling should be enabled for
+  /// Futures Auto-Trading (24x5 futures sessions).
+  static bool canScheduleFuturesBackgroundAutoTrading({
+    required bool autoTradeEnabled,
+    required bool hasContracts,
+    required bool hasQuoteSource,
+  }) =>
+      autoTradeEnabled && hasContracts && hasQuoteSource;
   static const backgroundChannelName = 'com.realizealpha.background_execution';
   static const MethodChannel backgroundExecutionChannel = MethodChannel(
     backgroundChannelName,

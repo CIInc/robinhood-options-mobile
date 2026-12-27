@@ -28,6 +28,7 @@ import 'package:robinhood_options_mobile/model/option_position_store.dart';
 import 'package:robinhood_options_mobile/model/paper_trading_store.dart';
 import 'package:robinhood_options_mobile/model/strategy_archetype.dart';
 import 'package:robinhood_options_mobile/model/earnings_iv_crush_model.dart';
+import 'package:robinhood_options_mobile/services/auto_trading_safety_guard.dart';
 import 'package:robinhood_options_mobile/services/earnings_blackout_service.dart';
 import 'package:robinhood_options_mobile/services/macro_event_blackout_service.dart';
 import 'package:robinhood_options_mobile/services/sector_velocity_service.dart';
@@ -3329,8 +3330,11 @@ class AgenticTradingProvider with ChangeNotifier {
 
   @visibleForTesting
   static bool isEntryPriceStale(double price, double livePrice) =>
-      livePrice > 0 &&
-      (price - livePrice).abs() / livePrice > maxEntryPriceDeviation;
+      AutoTradingSafetyGuard.isLiveQuoteDeviationBlocked(
+        signalPrice: livePrice,
+        livePrice: price,
+        maxDeviationFraction: maxEntryPriceDeviation,
+      );
 
   @visibleForTesting
   static bool isQuoteFresh({

@@ -4,6 +4,7 @@ import { getFirestore } from "firebase-admin/firestore";
 import * as indicators from "./technical-indicators";
 import * as riskguard from "./riskguard-agent";
 import { getMarketData } from "./market-data";
+import { evaluateMacroEventBlackout } from "./agentic-trading";
 
 const db = getFirestore();
 
@@ -20,6 +21,7 @@ interface FuturesSignalConfig {
   maxNotional?: number;
   maxDailyLoss?: number;
   minSignalStrength?: number;
+  requireAllIndicatorsGreen?: boolean;
   rsiPeriod?: number;
   rocPeriod?: number;
   smaPeriodFast?: number;
@@ -37,6 +39,11 @@ interface FuturesSignalConfig {
   takeProfitPct?: number;
   trailingStopEnabled?: boolean;
   trailingStopAtrMultiplier?: number;
+  macroRiskOffPolicy?: "ignore" | "reduceSize" | "blockEntries";
+  riskOffSizeReduction?: number;
+  macroEventBlackoutEnabled?: boolean;
+  macroPreEventMinutes?: number;
+  macroPostEventMinutes?: number;
 }
 
 /**
@@ -115,6 +122,22 @@ export async function performFuturesSignal(request: any) {
       `below minimum ${minSignalStrength}`;
   }
 
+  // Enforce requireAllIndicatorsGreen when configured
+  if (config.requireAllIndicatorsGreen && overallSignal !== "HOLD") {
+    const activeEntries = Object.entries(multiIndicatorResult.indicators)
+      .filter(([key]) =>
+        !enabledIndicators || enabledIndicators.includes(key)
+      );
+    const allAgree = activeEntries.every(
+      ([, ind]) => (ind as any)?.signal === overallSignal
+    );
+    if (!allAgree) {
+      const priorSignal = overallSignal;
+      overallSignal = "HOLD";
+      reason = `Not all enabled indicators agree with ${priorSignal}`;
+    }
+  }
+
   // Multi-interval confirmation (Expert mode)
   if (config.multiIntervalAnalysis && overallSignal !== "HOLD") {
     const higherInterval = interval === "15m" ?
@@ -144,10 +167,11 @@ export async function performFuturesSignal(request: any) {
         }
       );
       if (higherResult.overallSignal !== overallSignal) {
+        const originalSignal = overallSignal;
         overallSignal = "HOLD";
         reason = `Higher timeframe ${higherInterval} ` +
           `(${higherResult.overallSignal}) disagrees with ${interval} ` +
-          `(${overallSignal})`;
+          `(${originalSignal})`;
       }
     }
   }
@@ -160,7 +184,7 @@ export async function performFuturesSignal(request: any) {
   let quantity = config.tradeQuantity || 1;
 
   if (config.enableDynamicPositionSizing &&
-    overallSignal === "BUY" &&
+    (overallSignal === "BUY" || overallSignal === "SELL") &&
     multiIndicatorResult.indicators.atr.value &&
     multiIndicatorResult.indicators.atr.value! > 0) {
     const accountValue = riskguard.calculatePortfolioValue(portfolioState);
@@ -168,10 +192,67 @@ export async function performFuturesSignal(request: any) {
       accountValue,
       config.riskPerTrade || 0.01,
       multiIndicatorResult.indicators.atr.value!,
-      config.atrMultiplier || 2
+      config.atrMultiplier || 2,
+      contractMultiplier
     );
     if (dynamicQty > 0) {
       quantity = dynamicQty;
+    }
+  }
+
+  // Server-side macro event blackout check (parity with Stock Auto-Trading)
+  if (config.macroEventBlackoutEnabled) {
+    const macroBlackout = evaluateMacroEventBlackout({
+      enabled: true,
+      preEventMinutes: config.macroPreEventMinutes ?? 60,
+      postEventMinutes: config.macroPostEventMinutes ?? 30,
+    });
+    if (macroBlackout.isBlocked) {
+      return {
+        status: "rejected",
+        reason: macroBlackout.rejectionReason ||
+          "Blocked by macro event blackout window",
+        macroBlackoutActive: true,
+        macroCatalyst: macroBlackout.macroCatalyst,
+        proposal: {
+          symbol,
+          contractId,
+          action: "HOLD",
+          quantity: 0,
+          price: marketData.currentPrice ?? 0,
+          notional: 0,
+          contractMultiplier: config.contractMultiplier || 1,
+          interval,
+          reason: macroBlackout.rejectionReason,
+        },
+        multiIndicatorResult,
+      };
+    }
+  }
+
+  // Server-side macro Risk-Off policy (parity with client-side gate)
+  const marketRegime =
+    multiIndicatorResult.indicators.marketDirection?.signal === "SELL" ?
+      "BEAR" :
+      "BULL";
+  const isRiskOff = marketRegime === "BEAR";
+  let macroRiskOffApplied = false;
+  if (isRiskOff &&
+    (overallSignal === "BUY" || overallSignal === "SELL") &&
+    config.macroRiskOffPolicy) {
+    if (config.macroRiskOffPolicy === "blockEntries" &&
+      overallSignal === "BUY") {
+      overallSignal = "HOLD";
+      reason = "Blocked by macroRiskOffPolicy (BEAR regime)";
+      macroRiskOffApplied = true;
+    } else if (config.macroRiskOffPolicy === "reduceSize" &&
+      overallSignal === "BUY") {
+      const reduction = Math.min(
+        Math.max(config.riskOffSizeReduction ?? 0.5, 0.1),
+        0.9
+      );
+      quantity = Math.max(1, Math.floor(quantity * (1 - reduction)));
+      macroRiskOffApplied = true;
     }
   }
 
@@ -274,40 +355,44 @@ export async function performFuturesSignal(request: any) {
     proposal,
     assessment,
     multiIndicatorResult,
+    marketRegime,
+    macroRiskOffApplied,
   };
 }
 
-export const getFuturesSignals = onCall(async (request) => {
-  if (!request.auth || !request.auth.uid) {
-    throw new HttpsError(
-      "unauthenticated",
-      "Authentication is required to get futures signals."
-    );
-  }
-  // SECURITY: Non-admin users cannot mutate global signals or trigger
-  // notification broadcasts; enforce skipSignalUpdate for non-admins.
-  const isAdmin = request.auth.token?.role === "admin";
-  const sanitizedRequest = {
-    ...request,
-    data: {
-      ...request.data,
-      config: {
-        ...(request.data?.config || {}),
-        skipSignalUpdate: !isAdmin ||
-          request.data?.config?.skipSignalUpdate === true,
-      },
-    },
-  };
-  try {
-    return await performFuturesSignal(sanitizedRequest);
-  } catch (err) {
-    if (err instanceof HttpsError) {
-      throw err;
+export const getFuturesSignals = onCall(
+  { invoker: "public" },
+  async (request) => {
+    if (!request.auth || !request.auth.uid) {
+      throw new HttpsError(
+        "unauthenticated",
+        "Authentication is required to get futures signals."
+      );
     }
-    logger.error("getFuturesSignals failed", err);
-    throw new HttpsError(
-      "internal",
-      "An unexpected error occurred while evaluating futures signals."
-    );
-  }
-});
+    // SECURITY: Non-admin users cannot mutate global signals or trigger
+    // notification broadcasts; enforce skipSignalUpdate for non-admins.
+    const isAdmin = request.auth.token?.role === "admin";
+    const sanitizedRequest = {
+      ...request,
+      data: {
+        ...request.data,
+        config: {
+          ...(request.data?.config || {}),
+          skipSignalUpdate: !isAdmin ||
+            request.data?.config?.skipSignalUpdate === true,
+        },
+      },
+    };
+    try {
+      return await performFuturesSignal(sanitizedRequest);
+    } catch (err) {
+      if (err instanceof HttpsError) {
+        throw err;
+      }
+      logger.error("getFuturesSignals failed", err);
+      throw new HttpsError(
+        "internal",
+        "An unexpected error occurred while evaluating futures signals."
+      );
+    }
+  });

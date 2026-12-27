@@ -1,4 +1,7 @@
+import 'package:robinhood_options_mobile/model/account_store.dart';
+import 'package:robinhood_options_mobile/model/brokerage_user_store.dart';
 import 'package:robinhood_options_mobile/model/futures_strategy_config.dart';
+import 'package:robinhood_options_mobile/model/paper_trading_store.dart';
 
 /// Individual readiness check result for Futures Auto-Trading Safe Start.
 class FuturesReadinessCheck {
@@ -15,12 +18,19 @@ class FuturesReadinessCheck {
   });
 }
 
-/// Evaluates the 5-point Safe Start readiness checklist for
-/// [FuturesTradingConfig], mirroring Stock Auto-Trading safeguards.
+/// Evaluates the Safe Start readiness checklist for [FuturesTradingConfig],
+/// mirroring Stock Auto-Trading safeguards (plus optional live OAuth and
+/// buying-power/margin checks when stores are supplied).
 class FuturesReadinessService {
   const FuturesReadinessService._();
 
-  static List<FuturesReadinessCheck> evaluate(FuturesTradingConfig config) {
+  static List<FuturesReadinessCheck> evaluate(
+    FuturesTradingConfig config, {
+    BrokerageUserStore? brokerageUserStore,
+    AccountStore? accountStore,
+    PaperTradingStore? paperTradingStore,
+    double? estimatedInitialMargin,
+  }) {
     final strategy = config.strategyConfig;
     final hasContracts = strategy.contractIds.isNotEmpty;
     final hasSafeAccount = config.paperTradingMode ||
@@ -31,7 +41,7 @@ class FuturesReadinessService {
     final riskGuardOn = !strategy.skipRiskGuard;
     final macroBlackoutOn = strategy.macroEventBlackoutEnabled;
 
-    return [
+    final checks = <FuturesReadinessCheck>[
       FuturesReadinessCheck(
         id: 'contracts',
         title: 'Contracts Configured',
@@ -75,9 +85,64 @@ class FuturesReadinessService {
         passed: macroBlackoutOn,
       ),
     ];
+
+    // Optional live OAuth session check
+    if (brokerageUserStore != null) {
+      final user = brokerageUserStore.currentUser;
+      final creds = user?.oauth2Client?.credentials;
+      final tokenValid = user != null &&
+          (creds == null || !creds.isExpired || creds.canRefresh);
+      checks.add(
+        FuturesReadinessCheck(
+          id: 'oauth_session',
+          title: 'Brokerage Session',
+          detail: user == null
+              ? 'Connect a brokerage account for live futures quotes.'
+              : (tokenValid
+                  ? 'OAuth session active or auto-refreshable.'
+                  : 'OAuth token expired and cannot auto-refresh.'),
+          passed: config.paperTradingMode ? true : tokenValid,
+        ),
+      );
+    }
+
+    // Optional buying power / initial margin check
+    if (accountStore != null || paperTradingStore != null) {
+      final available = config.paperTradingMode
+          ? (paperTradingStore?.cashBalance ?? 0.0)
+          : (accountStore?.items.isNotEmpty == true
+              ? (accountStore!.items.first.buyingPower ?? 0.0)
+              : 0.0);
+      final requiredMargin = estimatedInitialMargin ?? 0.0;
+      final funded = available > 0 && available >= requiredMargin;
+      checks.add(
+        FuturesReadinessCheck(
+          id: 'buying_power',
+          title: 'Buying Power & Margin Buffer',
+          detail: funded
+              ? 'Available funds cover estimated margin requirement.'
+              : 'Insufficient buying power or initial margin buffer.',
+          passed: funded,
+        ),
+      );
+    }
+
+    return checks;
   }
 
-  static bool isReady(FuturesTradingConfig config) {
-    return evaluate(config).every((c) => c.passed);
+  static bool isReady(
+    FuturesTradingConfig config, {
+    BrokerageUserStore? brokerageUserStore,
+    AccountStore? accountStore,
+    PaperTradingStore? paperTradingStore,
+    double? estimatedInitialMargin,
+  }) {
+    return evaluate(
+      config,
+      brokerageUserStore: brokerageUserStore,
+      accountStore: accountStore,
+      paperTradingStore: paperTradingStore,
+      estimatedInitialMargin: estimatedInitialMargin,
+    ).every((c) => c.passed);
   }
 }
