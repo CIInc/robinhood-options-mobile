@@ -149,7 +149,11 @@ export async function performFuturesSignal(request: any) {
     };
   }
 
-  const marketIndexSymbol = config.marketIndexSymbol || "ES=F";
+  const rawIndexSymbol = config.marketIndexSymbol || "ES=F";
+  // Map Yahoo futures index symbols (e.g. ES=F) to SPY for fresh Twelve Data
+  // daily regime lookups without hitting 404 -> Yahoo 429 fallbacks.
+  const marketIndexSymbol =
+    rawIndexSymbol.toUpperCase() === "ES=F" ? "SPY" : rawIndexSymbol;
   const marketIndexData = await getMarketData(
     marketIndexSymbol,
     config.smaPeriodFast || 10,
