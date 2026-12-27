@@ -664,7 +664,9 @@ class _FuturesTradingSettingsWidgetState
                         label: Text(
                           'Activate Emergency Stop',
                           style: TextStyle(
-                              color: Theme.of(context).colorScheme.error),
+                            color: Theme.of(context).colorScheme.error,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                         style: OutlinedButton.styleFrom(
                           side: BorderSide(
@@ -672,6 +674,13 @@ class _FuturesTradingSettingsWidgetState
                                 .colorScheme
                                 .error
                                 .withValues(alpha: 0.45),
+                          ),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 12,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
                           ),
                         ),
                       ),
@@ -685,6 +694,8 @@ class _FuturesTradingSettingsWidgetState
                         int.tryParse(_tradeQuantityController.text) ?? 1,
                     currentStopLossPct:
                         double.tryParse(_stopLossController.text) ?? 2.0,
+                    currentTakeProfitPct:
+                        double.tryParse(_takeProfitController.text),
                     onSelected: (level) async {
                       setState(() {
                         _tradeQuantityController.text =
@@ -770,6 +781,81 @@ class _FuturesTradingSettingsWidgetState
                   _buildSessionRules(),
                   const SizedBox(height: 16),
                   _buildNotificationSettings(),
+                  const SizedBox(height: 16),
+                  _buildBacktestingCard(),
+                  const SizedBox(height: 16),
+                  Card(
+                    elevation: 0,
+                    margin: EdgeInsets.zero,
+                    color: Theme.of(context)
+                        .colorScheme
+                        .surfaceContainerHighest
+                        .withValues(alpha: 0.3),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                      side: BorderSide(
+                        color: Theme.of(context)
+                            .colorScheme
+                            .outline
+                            .withValues(alpha: 0.15),
+                      ),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.tune,
+                            size: 20,
+                            color: Theme.of(context).colorScheme.primary,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Prefer a streamlined view?',
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .titleSmall
+                                      ?.copyWith(fontWeight: FontWeight.bold),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  'Switch back to Simplified mode anytime. All custom Quant Pro parameters are preserved.',
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .bodySmall
+                                      ?.copyWith(
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .onSurfaceVariant,
+                                        fontSize: 11,
+                                      ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          OutlinedButton(
+                            key: const ValueKey(
+                                'futures-bottom-switch-to-simplified-button'),
+                            onPressed: () async {
+                              setState(
+                                  () => _uiMode = AgenticTradingUiMode.simplified);
+                              await provider.updateConfig(
+                                _buildConfig(),
+                                widget.userDocRef,
+                              );
+                              _refreshDirtyState();
+                            },
+                            child: const Text('Simplified'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
                   const SizedBox(height: 16),
                 ],
                 if (provider.pendingOrders.isNotEmpty) ...[
@@ -1714,24 +1800,55 @@ class _FuturesTradingSettingsWidgetState
                   color: colorScheme.primary.withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(8),
                 ),
-                child: Icon(Icons.bolt_rounded,
+                child: Icon(Icons.auto_awesome_rounded,
                     size: 20, color: colorScheme.primary),
               ),
               const SizedBox(width: 12),
-              Text(
-                '1. Strategy Selection',
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                  color: colorScheme.onSurface,
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '1. Strategy Selection',
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                        color: colorScheme.onSurface,
+                      ),
+                    ),
+                    Text(
+                      'Curated templates for futures auto-trading',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              const Spacer(),
-              // if (_selectedTemplateId != null)
-              //   TextButton(
-              //     onPressed: () => setState(() => _selectedTemplateId = null),
-              //     child: const Text('Clear Custom'),
-              //   ),
+              IconButton(
+                tooltip: 'About Strategy Templates',
+                icon: Icon(
+                  Icons.info_outline,
+                  size: 20,
+                  color: colorScheme.primary,
+                ),
+                onPressed: () => showDialog<void>(
+                  context: context,
+                  builder: (dialogCtx) => AlertDialog(
+                    title: const Text('Futures Strategy Templates'),
+                    content: const Text(
+                      'Choose a starting template to pre-fill timeframe, stop-loss, take-profit, and indicator defaults. You can customize every parameter in Quant Pro mode.',
+                    ),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(dialogCtx),
+                        child: const Text('Close'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             ],
           ),
         ),
@@ -3102,6 +3219,37 @@ class _FuturesTradingSettingsWidgetState
             _refreshDirtyState();
           },
           icon: Icons.summarize_outlined,
+        ),
+      ],
+    );
+  }
+
+  Widget _buildBacktestingCard() {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    return _buildSection(
+      title: '7. Performance & Backtesting',
+      icon: Icons.analytics_outlined,
+      children: [
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Review Futures Trade Performance'),
+          subtitle: Text(
+            'Inspect historical executions, win rate, and cumulative P&L.',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: colorScheme.onSurfaceVariant,
+            ),
+          ),
+          trailing: FilledButton.tonalIcon(
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => const FuturesTradingPerformanceWidget(),
+              ),
+            ),
+            icon: const Icon(Icons.bar_chart, size: 16),
+            label: const Text('Open'),
+          ),
         ),
       ],
     );

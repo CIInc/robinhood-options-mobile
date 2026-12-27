@@ -60,53 +60,143 @@ enum FuturesRiskComfortLevel {
 class FuturesRiskComfortCard extends StatelessWidget {
   final int currentQuantity;
   final double currentStopLossPct;
+  final double? currentTakeProfitPct;
+  final String title;
   final ValueChanged<FuturesRiskComfortLevel> onSelected;
 
   const FuturesRiskComfortCard({
     super.key,
     required this.currentQuantity,
     required this.currentStopLossPct,
+    this.currentTakeProfitPct,
+    this.title = '2. Risk Comfort Level',
     required this.onSelected,
   });
 
   bool _isSelected(FuturesRiskComfortLevel level) =>
       currentQuantity == level.tradeQuantity &&
-      (currentStopLossPct - level.stopLossPct).abs() < 0.05;
+      (currentStopLossPct - level.stopLossPct).abs() < 0.05 &&
+      (currentTakeProfitPct == null ||
+          (currentTakeProfitPct! - level.takeProfitPct).abs() < 0.05);
+
+  void _showRiskComfortDialog(BuildContext context) {
+    showDialog<void>(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        title: const Text('Futures Risk Comfort Levels'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: FuturesRiskComfortLevel.values
+              .map(
+                (level) => Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Text(
+                    '• ${level.label}: ${level.summary}',
+                    style: Theme.of(dialogCtx).textTheme.bodyMedium,
+                  ),
+                ),
+              )
+              .toList(),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogCtx),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
+    final matchesPreset = FuturesRiskComfortLevel.values.any(_isSelected);
+    final tpDisplay = (currentTakeProfitPct ?? (currentStopLossPct * 2))
+        .toStringAsFixed(1);
 
     return Card(
       elevation: 0,
       margin: EdgeInsets.zero,
-      color: colorScheme.surfaceContainerLow,
+      color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.25),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
         side: BorderSide(
-          color: colorScheme.outlineVariant.withValues(alpha: 0.45),
+          color: colorScheme.outline.withValues(alpha: 0.15),
         ),
       ),
       child: Padding(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               children: [
-                Icon(Icons.speed_outlined,
-                    size: 18, color: colorScheme.primary),
-                const SizedBox(width: 8),
-                Text(
-                  'Risk Comfort Preset',
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w600,
+                Icon(Icons.shield_outlined,
+                    size: 20, color: colorScheme.primary),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              title,
+                              style: theme.textTheme.titleSmall?.copyWith(
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          Tooltip(
+                            message: 'About Risk Comfort Levels',
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(12),
+                              onTap: () => _showRiskComfortDialog(context),
+                              child: Icon(
+                                Icons.info_outline,
+                                size: 16,
+                                color: colorScheme.primary,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      Text(
+                        'Auto-tunes stop-loss, profit target, and contract sizing',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colorScheme.onSurfaceVariant,
+                          fontSize: 11,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 10),
+            if (!matchesPreset) ...[
+              const SizedBox(height: 8),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                decoration: BoxDecoration(
+                  color: colorScheme.secondaryContainer.withValues(alpha: 0.45),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  'Custom Quant Pro risk bounds active (${currentStopLossPct.toStringAsFixed(1)}% SL / $tpDisplay% TP / $currentQuantity ct). Tap a preset below to override.',
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: colorScheme.onSecondaryContainer,
+                  ),
+                ),
+              ),
+            ],
+            const SizedBox(height: 12),
             Wrap(
               spacing: 8,
               runSpacing: 8,
