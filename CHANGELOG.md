@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.76.1] - 2026-12-27
+
+### Fixed
+- fix(ui): remove duplicate Beta Labs drag handle and unify robot auto-trading icon ([#709](https://github.com/CIInc/robinhood-options-mobile/pull/709))
+
 ## [0.76.0] - 2026-12-27
 
 ### Added
