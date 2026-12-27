@@ -272,11 +272,37 @@ export async function performFuturesSignal(request: any) {
     reason,
   };
 
-  if (config.maxNotional != null && proposal.notional > config.maxNotional) {
+  const existingOpenNotional = Object.entries(portfolioState).reduce(
+    (sum, [key, value]) => {
+      if (
+        key === "buyingPower" ||
+        key === "cashAvailable" ||
+        key === "highWaterMark" ||
+        key === "dailyPnl" ||
+        !value ||
+        typeof value !== "object"
+      ) {
+        return sum;
+      }
+      const pos = value as { quantity?: number; price?: number };
+      const qty = Math.abs(Number(pos.quantity ?? 0));
+      const price = Number(pos.price ?? 0);
+      return qty > 0 && price > 0 ? sum + qty * price : sum;
+    },
+    0
+  );
+
+  if (
+    config.maxNotional != null &&
+    existingOpenNotional + proposal.notional > config.maxNotional
+  ) {
     return {
       status: "rejected",
-      reason: "Max notional exceeded",
+      reason: existingOpenNotional > 0 ?
+        "Aggregate max notional exceeded" :
+        "Max notional exceeded",
       proposal,
+      existingOpenNotional,
       multiIndicatorResult,
     };
   }

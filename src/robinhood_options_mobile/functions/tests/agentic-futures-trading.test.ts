@@ -234,4 +234,31 @@ describe("getFuturesSignals callable security", () => {
       expect(["BULL", "BEAR"]).toContain(result.marketRegime);
     }
   });
+
+  it("rejects when existing open + proposed notional exceeds cap", async () => {
+    const request = {
+      data: {
+        symbol: "ES=F",
+        contractId: "ESM24",
+        interval: "1h",
+        portfolioState: {
+          NQH27: { quantity: 1, price: 240000 },
+        },
+        config: {
+          skipSignalUpdate: true,
+          skipRiskGuard: true,
+          maxNotional: 240050,
+          contractMultiplier: 1,
+          tradeQuantity: 1,
+          macroEventBlackoutEnabled: false,
+        },
+      },
+      auth: { uid: "user123", token: { role: "user" } } as any,
+    };
+
+    const result = await (getFuturesSignals as any).run(request);
+    expect(result).toBeDefined();
+    expect(result.status).toBe("rejected");
+    expect(result.reason).toBe("Aggregate max notional exceeded");
+  });
 });

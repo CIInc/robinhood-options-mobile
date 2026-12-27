@@ -1896,15 +1896,111 @@ class _FuturesTradingSettingsWidgetState
             onTap: (index) {
               if (index < displayTemplates.length) {
                 _showTemplateDetailsSheet(context, displayTemplates[index]);
+              } else {
+                _showSaveCustomStrategyDialog();
               }
             },
-            children: displayTemplates.map((template) {
-              final isSelected = _selectedTemplateId == template.id;
-              return _buildTemplateCard(template, isSelected, true);
-            }).toList(),
+            children: [
+              ...displayTemplates.map((template) {
+                final isSelected = _selectedTemplateId == template.id;
+                return _buildTemplateCard(template, isSelected, true);
+              }),
+              _buildSaveStrategyCard(),
+            ],
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildSaveStrategyCard() {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    return Card(
+      key: const ValueKey('futures-save-custom-strategy-card'),
+      elevation: 0,
+      margin: EdgeInsets.zero,
+      color: colorScheme.primaryContainer.withValues(alpha: 0.18),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(
+          color: colorScheme.primary.withValues(alpha: 0.3),
+        ),
+      ),
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.bookmark_add_outlined,
+                size: 32,
+                color: colorScheme.primary,
+              ),
+              const SizedBox(height: 10),
+              Text(
+                'Save Custom Strategy',
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Store your current contracts, stops, and risk rules as a reusable preset.',
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showSaveCustomStrategyDialog() async {
+    final controller = TextEditingController();
+    final name = await showDialog<String>(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        title: const Text('Save Custom Strategy'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          decoration: const InputDecoration(
+            labelText: 'Strategy Name',
+            hintText: 'e.g. Micro ES Intraday',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogCtx),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () {
+              final trimmed = controller.text.trim();
+              Navigator.pop(dialogCtx, trimmed.isEmpty ? null : trimmed);
+            },
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (name == null || !mounted) return;
+    final current = _buildConfig();
+    await widget.userDocRef.collection('futures_strategy_templates').add({
+      'name': name,
+      'config': current.toJson(),
+      'createdAt': DateTime.now().toIso8601String(),
+    });
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Saved custom strategy "$name"')),
     );
   }
 
