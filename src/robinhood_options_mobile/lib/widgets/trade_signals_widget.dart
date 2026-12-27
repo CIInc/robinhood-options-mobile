@@ -763,7 +763,7 @@ class TradeSignalsWidgetState extends State<TradeSignalsWidget> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     IconButton(
-                      icon: const Icon(Icons.tune),
+                      icon: const Icon(Icons.smart_toy_outlined),
                       tooltip: 'Settings',
                       onPressed: () async {
                         if (!widget.isSubscribed) {
@@ -2337,6 +2337,8 @@ class _TradeSignalCardState extends State<_TradeSignalCard> {
                                         flex: 3,
                                         child: Wrap(
                                           spacing: 6,
+                                          crossAxisAlignment:
+                                              WrapCrossAlignment.center,
                                           children: [
                                             Text(
                                               formatCurrency.format(

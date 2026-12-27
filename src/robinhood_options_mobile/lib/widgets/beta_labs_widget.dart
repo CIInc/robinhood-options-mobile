@@ -79,7 +79,7 @@ class _BetaLabsWidgetState extends State<BetaLabsWidget> {
         FeatureBundle.investorGroups => Icons.groups_outlined,
         FeatureBundle.accountTools => Icons.account_balance_wallet_outlined,
         FeatureBundle.extendedBrokerages => Icons.hub_outlined,
-        FeatureBundle.automatedTrading => Icons.auto_graph,
+        FeatureBundle.automatedTrading => Icons.smart_toy_outlined,
         FeatureBundle.agenticTrading => Icons.smart_toy_outlined,
         FeatureBundle.macroIntelligence => Icons.public_outlined,
       };
@@ -217,6 +217,7 @@ class _BetaLabsWidgetState extends State<BetaLabsWidget> {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      showDragHandle: false,
       backgroundColor: Colors.transparent,
       builder: (sheetContext) => _BetaFeatureDemoSheet(
         bundle: bundle,
@@ -1159,7 +1160,7 @@ class _BetaFeatureDemoSheetState extends State<_BetaFeatureDemoSheet> {
         FeatureBundle.investorGroups => Icons.groups_outlined,
         FeatureBundle.accountTools => Icons.account_balance_wallet_outlined,
         FeatureBundle.extendedBrokerages => Icons.hub_outlined,
-        FeatureBundle.automatedTrading => Icons.auto_graph,
+        FeatureBundle.automatedTrading => Icons.smart_toy_outlined,
         FeatureBundle.agenticTrading => Icons.smart_toy_outlined,
         FeatureBundle.macroIntelligence => Icons.public_outlined,
       };
