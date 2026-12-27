@@ -798,9 +798,7 @@ class _FuturesTradingSettingsWidgetState
                   const SizedBox(height: 16),
                   _buildExecutionSettings(),
                   const SizedBox(height: 16),
-                  _buildMarginBudgetCard(provider),
-                  const SizedBox(height: 16),
-                  _buildRiskManagement(),
+                  _buildRiskManagement(provider),
                   const SizedBox(height: 16),
                   EntryStrategiesWidget(
                     requireAllIndicatorsGreen: _requireAllIndicatorsGreen,
@@ -3024,7 +3022,7 @@ class _FuturesTradingSettingsWidgetState
     );
   }
 
-  Widget _buildRiskManagement() {
+  Widget _buildRiskManagement(FuturesAutoTradingProvider provider) {
     return _buildSection(
       title: 'Risk Management',
       icon: Icons.security,
@@ -3084,12 +3082,7 @@ class _FuturesTradingSettingsWidgetState
           ),
         ),
         const SizedBox(height: 16),
-        _buildNumberField(
-          controller: _maxNotionalController,
-          label: 'Max Notional Exposure (\$)',
-          icon: Icons.monetization_on,
-          helperText: 'Total value of all contracts combined',
-        ),
+        _buildMarginBudgetCard(provider),
         const SizedBox(height: 16),
         _buildNumberField(
           controller: _maxDailyLossController,
