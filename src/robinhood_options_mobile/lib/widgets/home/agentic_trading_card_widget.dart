@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_analytics/firebase_analytics.dart';
+import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:robinhood_options_mobile/model/agentic_trading_provider.dart';
@@ -327,7 +328,8 @@ class AgenticTradingCardWidget extends StatelessWidget {
                                   _buildStat(
                                     context,
                                     'Total P&L',
-                                    '\$${totalPnl.toStringAsFixed(2)}',
+                                    NumberFormat.simpleCurrency()
+                                        .format(totalPnl),
                                     Icons.insights,
                                     color: totalPnl >= 0
                                         ? Colors.green
