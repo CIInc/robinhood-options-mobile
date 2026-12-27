@@ -2337,6 +2337,8 @@ class _TradeSignalCardState extends State<_TradeSignalCard> {
                                         flex: 3,
                                         child: Wrap(
                                           spacing: 6,
+                                          crossAxisAlignment:
+                                              WrapCrossAlignment.center,
                                           children: [
                                             Text(
                                               formatCurrency.format(
