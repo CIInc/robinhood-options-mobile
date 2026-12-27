@@ -4,8 +4,13 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.76.0] - 2026-12-27
+
 ### Added
 - **1-Tap Multi-Condition Alert Preset Templates ([#688](https://github.com/CIInc/robinhood-options-mobile/issues/688), [docs](docs/alert-templates.md)):** Added `AlertTemplate` / `AlertTemplateCatalog` (`lib/model/alert_template.dart`) with 5 curated, non-advisory monitoring templates, responsive `320px`-safe `AlertTemplatePickerSheet` (`lib/widgets/shared/alert_template_picker_sheet.dart`) with category filtering and `Semantics`, AppBar/empty-state/`AlertEditorPage` integration with keyed dropdown rebuilds on template swap, aligned cooldown defaults, and unit/widget tests (`test/alert_template_test.dart`).
+
+### Added
+- feat(alerts): add 1-tap multi-condition alert preset templates (#688) ([#708](https://github.com/CIInc/robinhood-options-mobile/pull/708))
 
 ## [0.75.4] - 2026-12-27
 
