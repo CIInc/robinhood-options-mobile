@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.75.1] - 2026-12-27
+
+### Fixed
+- fix(pairs): dispose custom pair dialog controllers in StatefulWidget.dispose ([#681](https://github.com/CIInc/robinhood-options-mobile/pull/681))
+
 ## [0.75.0] - 2026-12-26
 
 ### Added
