@@ -3034,7 +3034,7 @@ class _FuturesTradingSettingsWidgetState
             Expanded(
               child: _buildNumberField(
                 controller: _maxContractsController,
-                label: 'Max Contracts',
+                label: 'Max Qty',
                 icon: Icons.layers,
               ),
             ),
@@ -3042,7 +3042,7 @@ class _FuturesTradingSettingsWidgetState
             Expanded(
               child: _buildNumberField(
                 controller: _cooldownController,
-                label: 'Cooldown (min)',
+                label: 'Cooldown (m)',
                 icon: Icons.update,
               ),
             ),
@@ -3054,7 +3054,7 @@ class _FuturesTradingSettingsWidgetState
             Expanded(
               child: _buildNumberField(
                 controller: _stopLossController,
-                label: 'Stop Loss (%)',
+                label: 'Stop Loss',
                 icon: Icons.keyboard_arrow_down,
                 suffixText: '%',
               ),
@@ -3063,7 +3063,7 @@ class _FuturesTradingSettingsWidgetState
             Expanded(
               child: _buildNumberField(
                 controller: _takeProfitController,
-                label: 'Take Profit (%)',
+                label: 'Take Profit',
                 icon: Icons.keyboard_arrow_up,
                 suffixText: '%',
               ),
