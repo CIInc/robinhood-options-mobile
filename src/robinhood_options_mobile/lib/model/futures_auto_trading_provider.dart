@@ -194,6 +194,10 @@ class FuturesAutoTradingProvider with ChangeNotifier {
     'M6A': 'AUDUSD=X',
     '6J': 'JPYUSD=X',
     'M6J': 'JPYUSD=X',
+    'MBT': 'BTC-USD',
+    'MET': 'ETH-USD',
+    'BTC': 'BTC-USD',
+    'ETH': 'ETH-USD',
   };
 
   void _log(String message) {
@@ -807,6 +811,18 @@ class FuturesAutoTradingProvider with ChangeNotifier {
             'skipRiskGuard': _config.strategyConfig.skipRiskGuard,
             'multiIntervalAnalysis':
                 _config.strategyConfig.multiIntervalAnalysis,
+            'requireAllIndicatorsGreen':
+                _config.strategyConfig.requireAllIndicatorsGreen,
+            'macroRiskOffPolicy':
+                _config.strategyConfig.macroRiskOffPolicy.name,
+            'riskOffSizeReduction':
+                _config.strategyConfig.riskOffSizeReduction,
+            'macroEventBlackoutEnabled':
+                _config.strategyConfig.macroEventBlackoutEnabled,
+            'macroPreEventMinutes':
+                _config.strategyConfig.macroPreEventMinutes,
+            'macroPostEventMinutes':
+                _config.strategyConfig.macroPostEventMinutes,
           },
         });
 
