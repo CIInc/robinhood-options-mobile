@@ -674,6 +674,9 @@ enum FuturesActivityFilter {
             lower.contains('approved');
       case FuturesActivityFilter.blocked:
         return lower.contains('blocked') ||
+            lower.contains('rejected') ||
+            lower.contains('below minimum') ||
+            lower.contains('max notional') ||
             lower.contains('guard') ||
             lower.contains('skipped') ||
             lower.contains('cooldown') ||

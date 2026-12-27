@@ -564,6 +564,7 @@ class FuturesAutoTradingProvider with ChangeNotifier {
           portfolioState[pos.contractId] = {
             'quantity': pos.quantity,
             'price': pos.lastPrice * pos.multiplier,
+            'multiplier': pos.multiplier,
           };
         }
       } else {
@@ -680,7 +681,8 @@ class FuturesAutoTradingProvider with ChangeNotifier {
             'action': qty > 0 ? 'SELL' : 'BUY',
             'quantity': qty.abs(),
             'price': avgPrice, // Execution price will be market
-            'multiplier': 1.0,
+            'multiplier':
+                (positionData['multiplier'] as num?)?.toDouble() ?? 1.0,
             'timestamp': DateTime.now().toIso8601String(),
             'proposal': {
               'action': qty > 0 ? 'SELL' : 'BUY',

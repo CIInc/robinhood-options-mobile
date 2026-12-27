@@ -259,6 +259,30 @@ describe("getFuturesSignals callable security", () => {
     const result = await (getFuturesSignals as any).run(request);
     expect(result).toBeDefined();
     expect(result.status).toBe("rejected");
-    expect(result.reason).toBe("Aggregate max notional exceeded");
+    expect(result.reason).toContain("Aggregate max notional exceeded");
+  });
+
+  it("normalizes cent-quoted MHG=F prices when checking notional", async () => {
+    const request = {
+      data: {
+        symbol: "MHG=F",
+        contractId: "MHGH27",
+        interval: "1h",
+        config: {
+          skipSignalUpdate: true,
+          skipRiskGuard: true,
+          maxNotional: 250000,
+          contractMultiplier: 2500,
+          tradeQuantity: 1,
+          macroEventBlackoutEnabled: false,
+        },
+      },
+      auth: { uid: "user123", token: { role: "user" } } as any,
+    };
+
+    const result = await (getFuturesSignals as any).run(request);
+    expect(result).toBeDefined();
+    expect(result.proposal.price).toBeCloseTo(1.06, 2);
+    expect(result.proposal.notional).toBeCloseTo(2650, 0);
   });
 });

@@ -2794,7 +2794,11 @@ class _FuturesTradingSettingsWidgetState
             separatorBuilder: (context, index) => const SizedBox(width: 8),
             itemBuilder: (context, index) {
               final symbol = _commonFutures[index];
-              final isSelected = currentSymbols.contains(symbol.toUpperCase());
+              final upperRoot = symbol.toUpperCase();
+              final isSelected = currentSymbols.any((s) {
+                final clean = s.toUpperCase().replaceAll('/', '');
+                return clean == upperRoot || clean.startsWith(upperRoot);
+              });
               return FilterChip(
                 label: Text(symbol),
                 selected: isSelected,

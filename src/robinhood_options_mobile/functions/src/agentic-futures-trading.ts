@@ -176,10 +176,20 @@ export async function performFuturesSignal(request: any) {
     }
   }
 
-  const lastPrice = marketData.currentPrice ??
+  const rawLastPrice = marketData.currentPrice ??
     (marketData.closes.length > 0 ?
       marketData.closes[marketData.closes.length - 1] :
       0);
+  // Normalize cent-quoted metals/grains (e.g. HG=F / MHG=F quoted in cents/lb)
+  const upperSymbol = symbol.toUpperCase();
+  const isCentsQuoted =
+    (upperSymbol.startsWith("HG") ||
+      upperSymbol.startsWith("MHG") ||
+      upperSymbol.startsWith("ZC") ||
+      upperSymbol.startsWith("ZW") ||
+      upperSymbol.startsWith("ZS")) &&
+    rawLastPrice > 50;
+  const lastPrice = isCentsQuoted ? rawLastPrice / 100 : rawLastPrice;
   const contractMultiplier = config.contractMultiplier || 1;
   let quantity = config.tradeQuantity || 1;
 
@@ -296,11 +306,15 @@ export async function performFuturesSignal(request: any) {
     config.maxNotional != null &&
     existingOpenNotional + proposal.notional > config.maxNotional
   ) {
+    const newFmt = Math.round(proposal.notional).toLocaleString("en-US");
+    const capFmt = Math.round(config.maxNotional).toLocaleString("en-US");
+    const openFmt = Math.round(existingOpenNotional).toLocaleString("en-US");
     return {
       status: "rejected",
       reason: existingOpenNotional > 0 ?
-        "Aggregate max notional exceeded" :
-        "Max notional exceeded",
+        `Aggregate max notional exceeded ($${openFmt} open + ` +
+          `$${newFmt} new > $${capFmt})` :
+        `Max notional exceeded ($${newFmt} > $${capFmt})`,
       proposal,
       existingOpenNotional,
       multiIndicatorResult,
