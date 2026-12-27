@@ -480,8 +480,8 @@ class FuturesMarginBudgetCard extends StatelessWidget {
   }
 }
 
-/// Compact banner showing active execution mode (`PAPER`/`LIVE`) and
-/// signal engine (`SYSTEMATIC`/`AI REASONING`).
+/// Strategy Style selector matching Stocks Auto-Trading's
+/// `_buildStrategyStyleSelector` (`Systematic Rules` vs `Agentic Reasoning`).
 class FuturesExecutionModeBanner extends StatelessWidget {
   final bool isPaperMode;
   final TradingMode tradingMode;
@@ -494,71 +494,160 @@ class FuturesExecutionModeBanner extends StatelessWidget {
     required this.onTradingModeChanged,
   });
 
+  void _showStrategyStyleDialog(BuildContext context) {
+    showDialog<void>(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        title: const Text('Futures Strategy Styles'),
+        content: const Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '• Systematic Rules: Deterministic multi-indicator signals evaluated across your configured futures contracts and RiskGuard limits.',
+            ),
+            SizedBox(height: 10),
+            Text(
+              '• Agentic Reasoning: Reserves AI-assisted macro and term-structure context for future signal synthesis while respecting all hard risk caps.',
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogCtx),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final isReasoning = tradingMode == TradingMode.reasoning;
+    final accentColor = isReasoning ? Colors.purple : Colors.teal;
 
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        color: colorScheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: colorScheme.outlineVariant.withValues(alpha: 0.45),
+    return Card(
+      elevation: 0,
+      margin: EdgeInsets.zero,
+      color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.25),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(
+          color: colorScheme.outline.withValues(alpha: 0.12),
         ),
       ),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-            decoration: BoxDecoration(
-              color: (isPaperMode ? colorScheme.secondary : colorScheme.primary)
-                  .withValues(alpha: 0.14),
-              borderRadius: BorderRadius.circular(10),
+      child: Padding(
+        padding: const EdgeInsets.all(16.0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  isReasoning ? Icons.psychology : Icons.functions,
+                  size: 18,
+                  color: accentColor,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          'Strategy Style',
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.bold,
+                            color: colorScheme.onSurface,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Tooltip(
+                        message: 'Learn about Strategy Styles',
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(12),
+                          onTap: () => _showStrategyStyleDialog(context),
+                          child: Icon(
+                            Icons.info_outline,
+                            size: 16,
+                            color: colorScheme.primary,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: accentColor.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      color: accentColor.withValues(alpha: 0.25),
+                    ),
+                  ),
+                  child: Text(
+                    isReasoning ? 'Agentic AI Active' : 'Systematic Active',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.bold,
+                      color: accentColor,
+                    ),
+                  ),
+                ),
+              ],
             ),
-            child: Text(
-              isPaperMode ? 'PAPER' : 'LIVE',
-              style: theme.textTheme.labelSmall?.copyWith(
-                fontWeight: FontWeight.bold,
-                color:
-                    isPaperMode ? colorScheme.secondary : colorScheme.primary,
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: SegmentedButton<TradingMode>(
+                style: const ButtonStyle(
+                  visualDensity: VisualDensity.compact,
+                ),
+                segments: const [
+                  ButtonSegment<TradingMode>(
+                    value: TradingMode.systematic,
+                    label: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text('Systematic Rules'),
+                    ),
+                    icon: Icon(Icons.functions),
+                  ),
+                  ButtonSegment<TradingMode>(
+                    value: TradingMode.reasoning,
+                    label: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text('Agentic Reasoning'),
+                    ),
+                    icon: Icon(Icons.psychology),
+                  ),
+                ],
+                selected: {tradingMode},
+                onSelectionChanged: (next) => onTradingModeChanged(next.first),
               ),
             ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              isReasoning ? 'AI Reasoning' : 'Systematic Signals',
+            const SizedBox(height: 8),
+            Text(
+              isReasoning
+                  ? 'Uses AI reasoning context with RiskGuard caps (falls back to systematic signals when unavailable).'
+                  : 'Deterministic multi-indicator rules across your monitored futures contracts.',
               style: theme.textTheme.bodySmall?.copyWith(
-                fontWeight: FontWeight.w600,
-                color: colorScheme.onSurface,
+                color: colorScheme.onSurfaceVariant,
+                fontSize: 11,
               ),
-              overflow: TextOverflow.ellipsis,
             ),
-          ),
-          SegmentedButton<TradingMode>(
-            showSelectedIcon: false,
-            style: SegmentedButton.styleFrom(
-              visualDensity: VisualDensity.compact,
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              textStyle: theme.textTheme.labelSmall,
-            ),
-            segments: const [
-              ButtonSegment(
-                value: TradingMode.systematic,
-                label: Text('Rules'),
-              ),
-              ButtonSegment(
-                value: TradingMode.reasoning,
-                label: Text('AI'),
-              ),
-            ],
-            selected: {tradingMode},
-            onSelectionChanged: (next) => onTradingModeChanged(next.first),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
