@@ -928,7 +928,7 @@ class _FuturesTradingSettingsWidgetState
                   setState(() => _paperTradingMode = value);
                   _refreshDirtyState();
                 },
-                activeThumbColor: colorScheme.secondary,
+                activeThumbColor: Colors.blue,
                 title: Wrap(
                   crossAxisAlignment: WrapCrossAlignment.center,
                   spacing: 8,
@@ -948,19 +948,15 @@ class _FuturesTradingSettingsWidgetState
                         vertical: 2,
                       ),
                       decoration: BoxDecoration(
-                        color: _paperTradingMode
-                            ? colorScheme.secondary.withValues(alpha: 0.16)
-                            : colorScheme.primary.withValues(alpha: 0.16),
+                        color: _paperTradingMode ? Colors.blue : Colors.green,
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: Text(
                         _paperTradingMode ? 'PAPER' : 'LIVE',
-                        style: TextStyle(
+                        style: const TextStyle(
                           fontSize: 10,
                           fontWeight: FontWeight.bold,
-                          color: _paperTradingMode
-                              ? colorScheme.secondary
-                              : colorScheme.primary,
+                          color: Colors.white,
                         ),
                       ),
                     ),
@@ -982,6 +978,7 @@ class _FuturesTradingSettingsWidgetState
               SwitchListTile(
                 key: const ValueKey('futures-require-approval-toggle'),
                 value: _requireApproval,
+                activeThumbColor: Colors.amber[800],
                 onChanged: (value) {
                   setState(() => _requireApproval = value);
                   _refreshDirtyState();
