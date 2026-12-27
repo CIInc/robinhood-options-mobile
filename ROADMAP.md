@@ -7,8 +7,11 @@ This document outlines the planned features, enhancements, and delivery mileston
 - [Summary](#summary)
 - [Release Cadence & Milestone Overview](#release-cadence--milestone-overview)
 - [Planned Enhancements 🚀](#planned-enhancements-)
-  - [v0.76.0: Options Campaign Ledger, Multi-Broker Integrations, Quant Platform & Security (Target: Q1–Q4 2027)](#v0760-options-campaign-ledger-multi-broker-integrations-quant-platform--security-target-q1q4-2027)
-  - [v0.77.0: Multi-Platform Workspace & Education (Target: Q4 2027)](#v0770-multi-platform-workspace--education-target-q4-2027)
+  - [v0.76.0: Portfolio Intelligence & Core Trading UX (Target: Q1 2027)](#v0760-portfolio-intelligence--core-trading-ux-target-q1-2027)
+  - [v0.77.0: Broker Integrations — Wave 1 (Target: Q2 2027)](#v0770-broker-integrations--wave-1-target-q2-2027)
+  - [v0.78.0: Broker Integrations — Wave 2 & Plaid (Target: Q3 2027)](#v0780-broker-integrations--wave-2--plaid-target-q3-2027)
+  - [v0.79.0: Security & Quant Developer Platform (Target: Q3/Q4 2027)](#v0790-security--quant-developer-platform-target-q3q4-2027)
+  - [v0.80.0: Multi-Platform Workspace, Docs & Education (Target: Q4 2027)](#v0800-multi-platform-workspace-docs--education-target-q4-2027)
   - [v1.0.0+ Exploratory Horizon: Advisory, Deferred Brokerages & Frontier Research](#v100-exploratory-horizon-advisory-deferred-brokerages--frontier-research)
   - [Active Risk Register & Safeguards](#active-risk-register--safeguards)
 - [Completed Features ✅](#completed-features-)
@@ -35,7 +38,7 @@ This document outlines the planned features, enhancements, and delivery mileston
 
 ### Quick Stats
 - **Completed checklist items:** 124+ checked boxes (500+ sub-features)
-- **Planned checklist items:** 28 actionable tasks aligned with GitHub milestones (`v0.76.0`: 18 incl. blocked `#350`, `v0.77.0`: 4, `v1.0.0+` Exploratory: 6)
+- **Planned checklist items:** 28 actionable tasks across focused minor releases (`v0.76.0`: 7 incl. blocked `#350`, `v0.77.0`: 4, `v0.78.0`: 4, `v0.79.0`: 3, `v0.80.0`: 4, `v1.0.0+` Exploratory: 6)
 - **GitHub issues:** 29 open (28 unblocked + blocked `#350`; `#677`–`#680` and `#686`–`#688` newly added Dec 26–27)
 - **Planning focus:** Uphold reliability, client-side credential security, and test coverage over speculative breadth; prioritize execution safety, risk circuit breakers, and institutional derivatives analytics.
 
@@ -58,8 +61,11 @@ RealizeAlpha follows semantic versioning with focused minor releases and automat
 | **v0.70.0** | Shipped ✅ (`v0.70.0+234`, plus post-tag PR #386) | **Real-Time Streaming, Window Attribution & Public.com Options Parity:** Portfolio Chart Drag-Range Selection & Window Attribution (`#384`, PR #383), Public.com Options Chain, Multi-Leg Preview & Order-Replace Parity (`#378`, PR #385), and Robinhood Legend DXLink Real-Time Streamer (`#387`, PR #386 merged post-tag on `main`) | [`docs/robinhood-streaming.md`](docs/robinhood-streaming.md), [`docs/portfolio-window-attribution.md`](docs/portfolio-window-attribution.md), [`docs/public-integration.md`](docs/public-integration.md), [#378](https://github.com/CIInc/robinhood-options-mobile/issues/378), [#384](https://github.com/CIInc/robinhood-options-mobile/issues/384), [#387](https://github.com/CIInc/robinhood-options-mobile/issues/387) |
 | **v0.71.0–v0.73.0** | Shipped ✅ (`v0.73.6+268`) | **AI Copilot, Execution Guards, Hedging, Rebalancing, Futures & StatArb:** NL AI Strategy Copilot (`#346`), Notifications (`#354`, `#355`), Live Activities & Widgets (`#365`, `#576`–`#578`), Liquid Glass UI (`#580`), Group Thesis Outcome Tracker (`#366`), Spread Payoff Chart (`#376`), Extended-Hours Spread Guard (`#380`), Catalyst Calendar (`#381`), In-App GitHub Feedback (`#388`), Delta Hedging (`#341`), Gamma Scalping (`#349`), SOR (`#108`), Batch Rebalancing (`#302`), Regime Backtest Calibration (`#377`), Macro Shock Replay (`#379`), Futures Term Structure/Margin (`#67`, `#103`–`#111`), Crypto/Forex Templates (`#116`), Cointegrated Pairs & StatArb (`#342`) | [#67](https://github.com/CIInc/robinhood-options-mobile/issues/67), [#103](https://github.com/CIInc/robinhood-options-mobile/issues/103), [#108](https://github.com/CIInc/robinhood-options-mobile/issues/108), [#116](https://github.com/CIInc/robinhood-options-mobile/issues/116), [#302](https://github.com/CIInc/robinhood-options-mobile/issues/302), [#341](https://github.com/CIInc/robinhood-options-mobile/issues/341), [#342](https://github.com/CIInc/robinhood-options-mobile/issues/342), [#346](https://github.com/CIInc/robinhood-options-mobile/issues/346), [#349](https://github.com/CIInc/robinhood-options-mobile/issues/349), [#354](https://github.com/CIInc/robinhood-options-mobile/issues/354), [#355](https://github.com/CIInc/robinhood-options-mobile/issues/355), [#365](https://github.com/CIInc/robinhood-options-mobile/issues/365), [#366](https://github.com/CIInc/robinhood-options-mobile/issues/366), [#376](https://github.com/CIInc/robinhood-options-mobile/issues/376), [#377](https://github.com/CIInc/robinhood-options-mobile/issues/377), [#379](https://github.com/CIInc/robinhood-options-mobile/issues/379), [#380](https://github.com/CIInc/robinhood-options-mobile/issues/380), [#381](https://github.com/CIInc/robinhood-options-mobile/issues/381), [#388](https://github.com/CIInc/robinhood-options-mobile/issues/388) |
 | **v0.74.0–v0.75.1** | Shipped ✅ (`v0.75.0` tagged; `v0.75.1+270` cut) | **Stability, Accessibility & UI Polish:** Custom pair dialog disposal fix (`#681`), Investors FAB Liquid Glass clearance (`#684`), Combo Orders balance masking & 320px overflow fix (`#685`), and roadmap/milestone reconciliation (`#689`–`#692`). | [CHANGELOG.md](CHANGELOG.md), [#681](https://github.com/CIInc/robinhood-options-mobile/pull/681), [#684](https://github.com/CIInc/robinhood-options-mobile/pull/684), [#685](https://github.com/CIInc/robinhood-options-mobile/pull/685) |
-| **v0.76.0** | Planned ⏳ (Target: Q1–Q4 2027) | **Options Campaign Ledger, Multi-Broker Integrations, Quant Platform & Security:** App Check enforcement (`#350`, blocked, due Jan 21, 2027), Wheel & Roll-Campaign Ledger (`#677`), Cross-Account ETF X-Ray (`#678`), Execution Quality Scorecard (`#680`), Alpaca (`#360`, prioritized), Tastytrade, Webull, Tradier, TradeStation, E\*TRADE, Plaid & Market Data (`#15`, `#121`, `#123`, `#357`–`#362`), E2E Encrypted Notes (`#679`), OpenAPI (`#137`), Security Audit (`#135`), Morning/Weekly Brief (`#686`), Backtest Blender (`#687`), Alert Preset Templates (`#688`) | [#15](https://github.com/CIInc/robinhood-options-mobile/issues/15), [#121](https://github.com/CIInc/robinhood-options-mobile/issues/121), [#123](https://github.com/CIInc/robinhood-options-mobile/issues/123), [#135](https://github.com/CIInc/robinhood-options-mobile/issues/135), [#137](https://github.com/CIInc/robinhood-options-mobile/issues/137), [#350](https://github.com/CIInc/robinhood-options-mobile/issues/350), [#357](https://github.com/CIInc/robinhood-options-mobile/issues/357), [#358](https://github.com/CIInc/robinhood-options-mobile/issues/358), [#359](https://github.com/CIInc/robinhood-options-mobile/issues/359), [#360](https://github.com/CIInc/robinhood-options-mobile/issues/360), [#361](https://github.com/CIInc/robinhood-options-mobile/issues/361), [#362](https://github.com/CIInc/robinhood-options-mobile/issues/362), [#677](https://github.com/CIInc/robinhood-options-mobile/issues/677), [#678](https://github.com/CIInc/robinhood-options-mobile/issues/678), [#679](https://github.com/CIInc/robinhood-options-mobile/issues/679), [#680](https://github.com/CIInc/robinhood-options-mobile/issues/680), [#686](https://github.com/CIInc/robinhood-options-mobile/issues/686), [#687](https://github.com/CIInc/robinhood-options-mobile/issues/687), [#688](https://github.com/CIInc/robinhood-options-mobile/issues/688) |
-| **v0.77.0** | Planned ⏳ (Target: Q4 2027) | **Multi-Platform Workspace & Education:** Desktop & iPad Multi-Pane Workspace, Smart Watch & Wearables, Education (`#119`), Docs & DX (`#94`–`#96`, `#140`) | [#94](https://github.com/CIInc/robinhood-options-mobile/issues/94), [#95](https://github.com/CIInc/robinhood-options-mobile/issues/95), [#96](https://github.com/CIInc/robinhood-options-mobile/issues/96), [#119](https://github.com/CIInc/robinhood-options-mobile/issues/119), [#140](https://github.com/CIInc/robinhood-options-mobile/issues/140) |
+| **v0.76.0** | Planned ⏳ (Target: Q1 2027) | **Portfolio Intelligence & Core Trading UX:** App Check enforcement (`#350`, blocked, due Jan 21, 2027), Options Campaign Ledger (`#677`), ETF Look-Through X-Ray (`#678`), Execution Quality Scorecard (`#680`), Morning/Weekly Brief (`#686`), Backtest Blender (`#687`), Alert Preset Templates (`#688`) | [#350](https://github.com/CIInc/robinhood-options-mobile/issues/350), [#677](https://github.com/CIInc/robinhood-options-mobile/issues/677), [#678](https://github.com/CIInc/robinhood-options-mobile/issues/678), [#680](https://github.com/CIInc/robinhood-options-mobile/issues/680), [#686](https://github.com/CIInc/robinhood-options-mobile/issues/686), [#687](https://github.com/CIInc/robinhood-options-mobile/issues/687), [#688](https://github.com/CIInc/robinhood-options-mobile/issues/688) |
+| **v0.77.0** | Planned ⏳ (Target: Q2 2027) | **Broker Integrations — Wave 1:** Alpaca (`#360`, prioritized), Tradier (`#359`), Tastytrade (`#357`), Real-Time Market Data (`#121`) | [#121](https://github.com/CIInc/robinhood-options-mobile/issues/121), [#357](https://github.com/CIInc/robinhood-options-mobile/issues/357), [#359](https://github.com/CIInc/robinhood-options-mobile/issues/359), [#360](https://github.com/CIInc/robinhood-options-mobile/issues/360) |
+| **v0.78.0** | Planned ⏳ (Target: Q3 2027) | **Broker Integrations — Wave 2 & Plaid:** Webull (`#358`), TradeStation (`#361`), E\*TRADE (`#362`), Plaid Linking & Sync (`#15`, `#123`), Expansion Tracking (`#138`) | [#15](https://github.com/CIInc/robinhood-options-mobile/issues/15), [#123](https://github.com/CIInc/robinhood-options-mobile/issues/123), [#138](https://github.com/CIInc/robinhood-options-mobile/issues/138), [#358](https://github.com/CIInc/robinhood-options-mobile/issues/358), [#361](https://github.com/CIInc/robinhood-options-mobile/issues/361), [#362](https://github.com/CIInc/robinhood-options-mobile/issues/362) |
+| **v0.79.0** | Planned ⏳ (Target: Q3/Q4 2027) | **Security & Quant Developer Platform:** E2E Encrypted Notes & Watchlists (`#679`), Security Audit (`#135`), Local OpenAPI Webhook Gateway (`#137`) | [#135](https://github.com/CIInc/robinhood-options-mobile/issues/135), [#137](https://github.com/CIInc/robinhood-options-mobile/issues/137), [#679](https://github.com/CIInc/robinhood-options-mobile/issues/679) |
+| **v0.80.0** | Planned ⏳ (Target: Q4 2027) | **Multi-Platform Workspace, Docs & Education:** Desktop & iPad Multi-Pane, Smart Watch & Wearables, Education (`#119`), Docs & DX (`#94`–`#96`, `#140`) | [#94](https://github.com/CIInc/robinhood-options-mobile/issues/94), [#95](https://github.com/CIInc/robinhood-options-mobile/issues/95), [#96](https://github.com/CIInc/robinhood-options-mobile/issues/96), [#119](https://github.com/CIInc/robinhood-options-mobile/issues/119), [#140](https://github.com/CIInc/robinhood-options-mobile/issues/140) |
 
 ---
 
@@ -78,11 +84,10 @@ RealizeAlpha follows **Semantic Versioning (`MAJOR.MINOR.PATCH`)** for planned w
 
 ---
 
-### v0.76.0: Options Campaign Ledger, Multi-Broker Integrations, Quant Platform & Security (Target: Q1–Q4 2027)
+### v0.76.0: Portfolio Intelligence & Core Trading UX (Target: Q1 2027)
 
 - [ ] **Firebase App Check Production Attestation & Enforcement Transition *(Blocked — Due: January 21, 2027)*** ([#350](https://github.com/CIInc/robinhood-options-mobile/issues/350)):
   - Code, keys, and iOS physical-device verification are complete (`AppleAppAttestWithDeviceCheckFallbackProvider`, `AndroidPlayIntegrityProvider`, `useLimitedUseAppCheckTokens: true`). Remaining: physical Android verification, confirm **Firebase AI Logic** reaches `>= 99% Verified` in `/appcheck/products` (drain unknown-origin traffic), and toggle enforcement before **January 21, 2027**.
-
 - [ ] **Options Wheel & Roll-Campaign Adjusted Cost-Basis Ledger** ([#677](https://github.com/CIInc/robinhood-options-mobile/issues/677)):
   - Add pure Dart `OptionCampaignLedgerService` chaining linked stock lots, CSPs, covered calls, rolled option orders, and dividend credits by underlying ticker into open/closed campaigns, displaying Net Premium Collected, Effective Adjusted Breakeven, Annualized Campaign Yield, and Open Cycle Risk.
   - Clearly distinguish analytical adjusted breakeven from IRS Form 8949 tax cost basis; run strictly on-device with `AccountStore.showBalances` masking and `320px`-safe UI.
@@ -90,30 +95,6 @@ RealizeAlpha follows **Semantic Versioning (`MAJOR.MINOR.PATCH`)** for planned w
   - Compute on-device look-through exposure across all linked accounts (direct equity + cached top-ETF constituent weights + delta-adjusted option exposure) to surface effective `%` single-name/sector weight and hidden overlap alerts with explicit constituent-data freshness badges.
 - [ ] **Multi-Broker Execution Quality & Slippage Scorecard** ([#680](https://github.com/CIInc/robinhood-options-mobile/issues/680)):
   - Aggregate realized fill quality on-device across Robinhood, Schwab, Public.com, and Paper by broker, asset class, order type, and trading session (`30D`/`90D`/`1Y`), surfacing median/p90 `bps` slippage, partial-fill rates, and sample-size (`n`) provenance badges linked from `SmartOrderRouterCard`.
-- [ ] **Tastytrade Brokerage API Integration** ([#357](https://github.com/CIInc/robinhood-options-mobile/issues/357)):
-  - Integrate Tastytrade Open API (`TastytradeService`, `BrokerageSource.tastytrade`) with OAuth 2.0, DXLink WebSocket streaming, multi-leg & index options, futures, and dry-run margin validation.
-- [ ] **Webull OpenAPI / Connect Integration** ([#358](https://github.com/CIInc/robinhood-options-mobile/issues/358)):
-  - Integrate Webull Connect API (`WebullService`, `BrokerageSource.webull`) with OAuth, MQTT/gRPC streaming, and single/multi-leg options execution.
-- [ ] **Tradier Brokerage API Integration** ([#359](https://github.com/CIInc/robinhood-options-mobile/issues/359)):
-  - Integrate Tradier API (`TradierService`, `BrokerageSource.tradier`) with OAuth, WebSocket streaming, and equity/multi-leg options execution.
-- [ ] **Alpaca Trading API Integration *(Prioritized First Among Brokers)*** ([#360](https://github.com/CIInc/robinhood-options-mobile/issues/360)):
-  - Integrate Alpaca Trading API (`AlpacaService`, `BrokerageSource.alpaca`) supporting Live & Paper accounts, equities, crypto, and multi-leg options.
-- [ ] **TradeStation Web API Integration** ([#361](https://github.com/CIInc/robinhood-options-mobile/issues/361)):
-  - Integrate TradeStation Web API (`TradeStationService`, `BrokerageSource.tradestation`) with OAuth 2.0, HTTP streaming, and equities/options/futures routing.
-- [ ] **E\*TRADE Developer API Integration** ([#362](https://github.com/CIInc/robinhood-options-mobile/issues/362)):
-  - Integrate E\*TRADE REST API (`EtradeService`, `BrokerageSource.etrade`) with OAuth 1.0a, order preview, and equity/options execution.
-- [ ] **Plaid Account Linking & Unified Transaction Sync** ([#15](https://github.com/CIInc/robinhood-options-mobile/issues/15), [#121](https://github.com/CIInc/robinhood-options-mobile/issues/121), [#123](https://github.com/CIInc/robinhood-options-mobile/issues/123)):
-  - Secure institutional account linking via Plaid Link for read-only aggregation across external banks, brokerages, and retirement plans.
-- [ ] **Real-Time Market-Data Subscription Expansion** ([#121](https://github.com/CIInc/robinhood-options-mobile/issues/121)): Extend current Yahoo preset and basic-data support with reliable real-time market-data subscriptions.
-- [x] **Cointegrated Sector Pairs & Market-Neutral Statistical Arbitrage Engine** ([#342](https://github.com/CIInc/robinhood-options-mobile/issues/342), [Tracking: #305](https://github.com/CIInc/robinhood-options-mobile/issues/305), [#137](https://github.com/CIInc/robinhood-options-mobile/issues/137), [docs](docs/pairs-trading.md)):
-  - Added $O(1)$ auxiliary-space Engle-Granger two-step cointegration, OLS hedge ratio, Augmented Dickey-Fuller (ADF) stationarity test, AR(1) mean-reversion half-life, and Z-score signal engine in both Cloud Functions (`functions/src/alpha-factor-discovery.ts` `analyzePairsCointegration`) and on-device Dart (`lib/services/pairs_trading_service.dart`).
-  - Added `validatePairsEntry` (margin, borrow availability, APR fee cap, slippage guard, Paper mode isolation), atomic dual-leg rollback (`AgenticTradingProvider.evaluateAndExecutePairsEntry`), and responsive `320px`-safe `PairsCointegrationMonitorWidget` wired into `BacktestingWidget` and `AgenticTradingSettingsWidget` with `AccountStore.showBalances` masking (`test/pairs_trading_test.dart`, `functions/tests/pairs-cointegration.test.ts`).
-- [ ] **Developer API & Local OpenAPI Webhook Gateway** ([#137](https://github.com/CIInc/robinhood-options-mobile/issues/137)):
-  - Embedded local WebSocket and REST API server in the Flutter client allowing quantitative users to stream live quotes, Greeks, and signals to external Python/Node.js scripts without cloud relay.
-- [ ] **End-to-End Encryption for Sensitive Metadata** ([#679](https://github.com/CIInc/robinhood-options-mobile/issues/679)):
-  - Encrypt custom user trade notes (`InstrumentNote`) and private watchlists on-device (AES-GCM) with keys stored exclusively in `SecureTokenStorage` before writing to Firestore.
-- [ ] **Security Audit & Infrastructure Roadmap** ([#135](https://github.com/CIInc/robinhood-options-mobile/issues/135)):
-  - Third-party security assessment, enterprise MCP server hardening, and zero-knowledge portfolio verification badges.
 - [ ] **Portfolio-Scoped Morning & Weekly Intelligence Brief** ([#686](https://github.com/CIInc/robinhood-options-mobile/issues/686)):
   - On-device `PortfolioBriefService` aggregating overnight movers, upcoming 7-day catalysts (earnings/ex-div/OPEX/macro), recent Form 4/8-K/Congress filings, and active Action Center alerts scoped strictly to held and watched tickers, with optional anonymized Gemini narrative summaries, provenance timestamps, and `AccountStore.showBalances` masking.
 - [ ] **Multi-Strategy Backtest Portfolio Combiner & Correlation Blender** ([#687](https://github.com/CIInc/robinhood-options-mobile/issues/687)):
@@ -123,7 +104,43 @@ RealizeAlpha follows **Semantic Versioning (`MAJOR.MINOR.PATCH`)** for planned w
 
 ---
 
-### v0.77.0: Multi-Platform Workspace & Education (Target: Q4 2027)
+### v0.77.0: Broker Integrations — Wave 1 (Target: Q2 2027)
+
+- [ ] **Alpaca Trading API Integration *(Prioritized First Among Brokers)*** ([#360](https://github.com/CIInc/robinhood-options-mobile/issues/360)):
+  - Integrate Alpaca Trading API (`AlpacaService`, `BrokerageSource.alpaca`) supporting Live & Paper accounts, equities, crypto, and multi-leg options.
+- [ ] **Tradier Brokerage API Integration** ([#359](https://github.com/CIInc/robinhood-options-mobile/issues/359)):
+  - Integrate Tradier API (`TradierService`, `BrokerageSource.tradier`) with OAuth, WebSocket streaming, and equity/multi-leg options execution.
+- [ ] **Tastytrade Brokerage API Integration** ([#357](https://github.com/CIInc/robinhood-options-mobile/issues/357)):
+  - Integrate Tastytrade Open API (`TastytradeService`, `BrokerageSource.tastytrade`) with OAuth 2.0, DXLink WebSocket streaming, multi-leg & index options, futures, and dry-run margin validation.
+- [ ] **Real-Time Market-Data Subscription Expansion** ([#121](https://github.com/CIInc/robinhood-options-mobile/issues/121)): Extend current Yahoo preset and basic-data support with reliable real-time market-data subscriptions.
+
+---
+
+### v0.78.0: Broker Integrations — Wave 2 & Plaid (Target: Q3 2027)
+
+- [ ] **Webull OpenAPI / Connect Integration** ([#358](https://github.com/CIInc/robinhood-options-mobile/issues/358)):
+  - Integrate Webull Connect API (`WebullService`, `BrokerageSource.webull`) with OAuth, MQTT/gRPC streaming, and single/multi-leg options execution.
+- [ ] **TradeStation Web API Integration** ([#361](https://github.com/CIInc/robinhood-options-mobile/issues/361)):
+  - Integrate TradeStation Web API (`TradeStationService`, `BrokerageSource.tradestation`) with OAuth 2.0, HTTP streaming, and equities/options/futures routing.
+- [ ] **E\*TRADE Developer API Integration** ([#362](https://github.com/CIInc/robinhood-options-mobile/issues/362)):
+  - Integrate E\*TRADE REST API (`EtradeService`, `BrokerageSource.etrade`) with OAuth 1.0a, order preview, and equity/options execution.
+- [ ] **Plaid Account Linking & Unified Transaction Sync** ([#15](https://github.com/CIInc/robinhood-options-mobile/issues/15), [#123](https://github.com/CIInc/robinhood-options-mobile/issues/123), [#138](https://github.com/CIInc/robinhood-options-mobile/issues/138)):
+  - Secure institutional account linking via Plaid Link for read-only aggregation across external banks, brokerages, and retirement plans.
+
+---
+
+### v0.79.0: Security & Quant Developer Platform (Target: Q3/Q4 2027)
+
+- [ ] **End-to-End Encryption for Sensitive Metadata** ([#679](https://github.com/CIInc/robinhood-options-mobile/issues/679)):
+  - Encrypt custom user trade notes (`InstrumentNote`) and private watchlists on-device (AES-GCM) with keys stored exclusively in `SecureTokenStorage` before writing to Firestore.
+- [ ] **Security Audit & Infrastructure Roadmap** ([#135](https://github.com/CIInc/robinhood-options-mobile/issues/135)):
+  - Third-party security assessment, enterprise MCP server hardening, and zero-knowledge portfolio verification badges.
+- [ ] **Developer API & Local OpenAPI Webhook Gateway** ([#137](https://github.com/CIInc/robinhood-options-mobile/issues/137)):
+  - Embedded local WebSocket and REST API server in the Flutter client allowing quantitative users to stream live quotes, Greeks, and signals to external Python/Node.js scripts without cloud relay.
+
+---
+
+### v0.80.0: Multi-Platform Workspace, Docs & Education (Target: Q4 2027)
 
 - [ ] **Desktop & iPad Multi-Pane Floating Workspace**:
   - Native Flutter Desktop (macOS/Windows) and iPad split-view workspace with floating order pads, live depth, and detachable charts.
