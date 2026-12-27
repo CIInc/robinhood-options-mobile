@@ -1203,13 +1203,8 @@ class _GammaExposureWidgetState extends State<GammaExposureWidget> {
 
     Widget sensitivityRow(String label, double value,
         {bool isCurrent = false}) {
-      final sign = value >= 0 ? '+' : '';
       final valueColor = value >= 0 ? Colors.green : Colors.red;
-      final valueStr = value.abs() >= 1e9
-          ? '$sign\$${(value / 1e9).toStringAsFixed(2)}B'
-          : value.abs() >= 1e6
-              ? '$sign\$${(value / 1e6).toStringAsFixed(0)}M'
-              : '$sign\$${value.toStringAsFixed(0)}';
+      final valueStr = _formatGEX(value);
 
       return Container(
         decoration: isCurrent
