@@ -689,6 +689,35 @@ class _FuturesTradingSettingsWidgetState
                   const SizedBox(height: 16),
                   _buildTemplateList(),
                   const SizedBox(height: 16),
+                  Builder(builder: (budgetCtx) {
+                    final accountStore =
+                        Provider.of<AccountStore>(budgetCtx, listen: false);
+                    final paperStore = Provider.of<PaperTradingStore>(
+                        budgetCtx,
+                        listen: false);
+                    final avail = _paperTradingMode
+                        ? paperStore.cashBalance
+                        : (accountStore.items.isNotEmpty
+                            ? (accountStore.items.first.buyingPower ?? 0.0)
+                            : 0.0);
+                    return FuturesMarginBudgetCard(
+                      availableBuyingPower: avail,
+                      maxNotional:
+                          double.tryParse(_maxNotionalController.text) ??
+                              250000.0,
+                      maxContracts:
+                          int.tryParse(_maxContractsController.text) ?? 3,
+                      showBalances: accountStore.showBalances,
+                      onMaxNotionalChanged: (value) {
+                        setState(() {
+                          _maxNotionalController.text =
+                              value.round().toString();
+                        });
+                        _refreshDirtyState();
+                      },
+                    );
+                  }),
+                  const SizedBox(height: 16),
                   FuturesRiskComfortCard(
                     currentQuantity:
                         int.tryParse(_tradeQuantityController.text) ?? 1,

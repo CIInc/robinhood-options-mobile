@@ -1,3 +1,4 @@
+import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:robinhood_options_mobile/model/agentic_trading_config.dart';
 
@@ -69,7 +70,7 @@ class FuturesRiskComfortCard extends StatelessWidget {
     required this.currentQuantity,
     required this.currentStopLossPct,
     this.currentTakeProfitPct,
-    this.title = '2. Risk Comfort Level',
+    this.title = '3. Risk Comfort Level',
     required this.onSelected,
   });
 
@@ -277,6 +278,168 @@ class FuturesRiskComfortCard extends StatelessWidget {
   }
 
   Widget _buildMetricPill(
+    BuildContext context, {
+    required String label,
+    required String value,
+    required Color color,
+  }) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: color.withValues(alpha: 0.2)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            '$label: ',
+            style: TextStyle(
+              fontSize: 11,
+              color: colorScheme.onSurfaceVariant,
+            ),
+          ),
+          Text(
+            value,
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.bold,
+              color: color,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Futures-native equivalent of Stocks' `CapitalBudgetCard`.
+///
+/// Expresses risk capacity in terms of **margin buffer %** alongside hard
+/// notional and contract caps, avoiding misleading 1x equity assumptions.
+class FuturesMarginBudgetCard extends StatelessWidget {
+  final double availableBuyingPower;
+  final double maxNotional;
+  final int maxContracts;
+  final bool showBalances;
+  final ValueChanged<double> onMaxNotionalChanged;
+
+  const FuturesMarginBudgetCard({
+    super.key,
+    required this.availableBuyingPower,
+    required this.maxNotional,
+    required this.maxContracts,
+    this.showBalances = true,
+    required this.onMaxNotionalChanged,
+  });
+
+  static final NumberFormat _currency = NumberFormat.simpleCurrency(
+    decimalDigits: 0,
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final clampedNotional = maxNotional.clamp(10000.0, 500000.0);
+    final estMarginBuffer = availableBuyingPower > 0
+        ? (availableBuyingPower * 0.25)
+        : (clampedNotional * 0.10);
+    String fmt(double value) => showBalances ? _currency.format(value) : '••••';
+
+    return Card(
+      key: const ValueKey('futures-margin-budget-card'),
+      elevation: 0,
+      margin: EdgeInsets.zero,
+      color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.25),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(
+          color: colorScheme.outline.withValues(alpha: 0.15),
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.account_balance_wallet_outlined,
+                    size: 20, color: colorScheme.primary),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '2. Margin Budget',
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      Text(
+                        'Hard notional exposure & margin buffer cap',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colorScheme.onSurfaceVariant,
+                          fontSize: 11,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Text(
+                  fmt(clampedNotional),
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.bold,
+                    color: colorScheme.primary,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Slider(
+              key: const ValueKey('futures-margin-notional-slider'),
+              value: clampedNotional,
+              min: 10000,
+              max: 500000,
+              divisions: 49,
+              label: fmt(clampedNotional),
+              onChanged: onMaxNotionalChanged,
+            ),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                _pill(
+                  context,
+                  label: 'Margin Buffer',
+                  value: fmt(estMarginBuffer),
+                  color: colorScheme.primary,
+                ),
+                _pill(
+                  context,
+                  label: 'Max Notional',
+                  value: fmt(clampedNotional),
+                  color: Colors.orange,
+                ),
+                _pill(
+                  context,
+                  label: 'Max Contracts',
+                  value: '$maxContracts ct',
+                  color: colorScheme.secondary,
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _pill(
     BuildContext context, {
     required String label,
     required String value,
