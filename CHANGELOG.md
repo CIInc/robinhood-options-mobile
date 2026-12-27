@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.75.2] - 2026-12-27
+
+### Changed
+- docs(roadmap): align v0.74.0-v0.76.0 items with GitHub milestone v0.76.0 ([#689](https://github.com/CIInc/robinhood-options-mobile/pull/689))
+
+### Fixed
+- fix(combos): respect showBalances masking and fix 320px overflow (#683) ([#685](https://github.com/CIInc/robinhood-options-mobile/pull/685))
+- fix(investors): lift FABs above Liquid Glass nav bar (#682) ([#684](https://github.com/CIInc/robinhood-options-mobile/pull/684))
+
 ## [0.75.1] - 2026-12-27
 
 ### Fixed
