@@ -443,8 +443,11 @@ class _PortfolioChartWidgetState extends State<PortfolioChartWidget> {
             if (widget.isFullScreen) {
               // Compact single-line header for full screen with some styling
               final primary = Theme.of(context).colorScheme.primary;
-              final positive = Colors.green;
-              final negative = Colors.red;
+              final isDark = Theme.of(context).brightness == Brightness.dark;
+              final positive =
+                  isDark ? Colors.green.shade400 : Colors.green.shade800;
+              final negative =
+                  isDark ? Colors.red.shade400 : Colors.red.shade700;
               final neutralColor =
                   Theme.of(context).colorScheme.onSurfaceVariant;
 
@@ -707,8 +710,12 @@ class _PortfolioChartWidgetState extends State<PortfolioChartWidget> {
                   padding: const EdgeInsets.symmetric(horizontal: 12),
                   child: LayoutBuilder(builder: (context, constraints) {
                     final primary = Theme.of(context).colorScheme.primary;
-                    final positive = Colors.green;
-                    final negative = Colors.red;
+                    final isDark =
+                        Theme.of(context).brightness == Brightness.dark;
+                    final positive =
+                        isDark ? Colors.green.shade400 : Colors.green.shade800;
+                    final negative =
+                        isDark ? Colors.red.shade400 : Colors.red.shade700;
                     final neutralColor =
                         Theme.of(context).colorScheme.onSurfaceVariant;
 
