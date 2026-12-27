@@ -7,6 +7,14 @@ All notable changes to this project will be documented in this file.
 ### Added
 - **1-Tap Multi-Condition Alert Preset Templates ([#688](https://github.com/CIInc/robinhood-options-mobile/issues/688), [docs](docs/alert-templates.md)):** Added `AlertTemplate` / `AlertTemplateCatalog` (`lib/model/alert_template.dart`) with 5 curated, non-advisory monitoring templates, responsive `320px`-safe `AlertTemplatePickerSheet` (`lib/widgets/shared/alert_template_picker_sheet.dart`) with category filtering and `Semantics`, AppBar/empty-state/`AlertEditorPage` integration with keyed dropdown rebuilds on template swap, aligned cooldown defaults, and unit/widget tests (`test/alert_template_test.dart`).
 
+## [0.75.4] - 2026-12-27
+
+### Changed
+- docs(bug-finder): update coverage ledger and default pr_strategy to batched ([#707](https://github.com/CIInc/robinhood-options-mobile/pull/707))
+
+### Fixed
+- fix(beta-labs): format slider dollar thresholds with commas (#700) ([#706](https://github.com/CIInc/robinhood-options-mobile/pull/706))
+
 ## [0.75.3] - 2026-12-27
 
 ### Changed
