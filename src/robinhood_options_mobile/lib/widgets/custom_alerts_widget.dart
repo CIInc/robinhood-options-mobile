@@ -6,6 +6,7 @@ import '../model/custom_alert.dart';
 import '../model/quote.dart';
 import '../services/custom_alert_service.dart';
 import '../services/yahoo_service.dart';
+import 'shared/alert_template_picker_sheet.dart';
 
 class CustomAlertsWidget extends StatefulWidget {
   final String? initialSymbol;
@@ -43,6 +44,13 @@ class _CustomAlertsWidgetState extends State<CustomAlertsWidget> {
         title: Text(widget.initialSymbol != null
             ? '${widget.initialSymbol} Alerts'
             : 'Custom Alerts'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.auto_awesome_outlined),
+            tooltip: 'Alert Preset Templates',
+            onPressed: () => _openTemplatePicker(context),
+          ),
+        ],
       ),
       body: StreamBuilder<List<CustomAlert>>(
         stream: _service.getAlerts(),
@@ -82,6 +90,12 @@ class _CustomAlertsWidgetState extends State<CustomAlertsWidget> {
                     onPressed: () => _showAlertEditor(context, null),
                     icon: const Icon(Icons.add_alert),
                     label: const Text('Create Alert'),
+                  ),
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    onPressed: () => _openTemplatePicker(context),
+                    icon: const Icon(Icons.auto_awesome_outlined),
+                    label: const Text('Browse Preset Templates'),
                   ),
                 ],
               ),
@@ -306,6 +320,29 @@ class _CustomAlertsWidgetState extends State<CustomAlertsWidget> {
     );
   }
 
+  Future<void> _openTemplatePicker(BuildContext context) async {
+    final template = await showAlertTemplatePickerSheet(
+      context,
+      symbol: widget.initialSymbol,
+    );
+    if (template == null || !context.mounted) return;
+    final hydrated = template.toCustomAlert(
+      userId: _auth.currentUser?.uid ?? '',
+      symbol: widget.initialSymbol ?? '',
+    );
+    final result = await showAlertEditor(
+      context,
+      alert: hydrated,
+      initialSymbol: widget.initialSymbol,
+      userId: _auth.currentUser?.uid,
+    );
+    if (result != null && context.mounted) {
+      _service.createAlert(result);
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Alert created')));
+    }
+  }
+
   void _showAlertEditor(BuildContext context, CustomAlert? alert) async {
     final result = await showAlertEditor(
       context,
@@ -396,6 +433,7 @@ class _AlertEditorPageState extends State<AlertEditorPage> {
   late String _symbol;
   late AlertLogic _logic;
   late List<_RuleEditState> _rules;
+  int _templateRevision = 0;
   late TextEditingController _symbolController;
   late String _priority;
   late String _sound;
@@ -643,6 +681,7 @@ class _AlertEditorPageState extends State<AlertEditorPage> {
           ),
           const SizedBox(height: 8),
           DropdownButtonFormField<AlertType>(
+            key: ValueKey('rule_type_${_templateRevision}_$index'),
             initialValue: rule.type,
             isExpanded: true,
             decoration: const InputDecoration(labelText: 'Type'),
@@ -669,6 +708,9 @@ class _AlertEditorPageState extends State<AlertEditorPage> {
           ),
           const SizedBox(height: 12),
           DropdownButtonFormField<AlertCondition>(
+            key: ValueKey(
+              'rule_cond_${_templateRevision}_${index}_${rule.type.name}',
+            ),
             initialValue: rule.condition,
             isExpanded: true,
             decoration: const InputDecoration(labelText: 'Condition'),
@@ -777,12 +819,46 @@ class _AlertEditorPageState extends State<AlertEditorPage> {
 
   @override
   Widget build(BuildContext context) {
-    final isEditing = widget.alert != null;
+    final isEditing = widget.alert != null && widget.alert!.id.isNotEmpty;
 
     return Scaffold(
       appBar: AppBar(
         title: Text(isEditing ? 'Edit Alert' : 'Add Alert'),
         actions: [
+          if (!isEditing)
+            IconButton(
+              key: const ValueKey('use_preset_template_btn'),
+              icon: const Icon(Icons.auto_awesome_outlined),
+              tooltip: 'Use Preset Template',
+              onPressed: () async {
+                final template = await showAlertTemplatePickerSheet(
+                  context,
+                  symbol: _symbolController.text.isNotEmpty
+                      ? _symbolController.text
+                      : widget.initialSymbol,
+                );
+                if (template == null || !mounted) return;
+                setState(() {
+                  for (final rule in _rules) {
+                    rule.dispose();
+                  }
+                  _templateRevision++;
+                  _logic = template.logic;
+                  _priority = template.defaultPriority;
+                  _cooldownMinutes = template.defaultCooldownMinutes;
+                  _sound = template.defaultSound;
+                  _channels = List<String>.from(template.defaultChannels);
+                  _rules = template.rules
+                      .map((r) => _RuleEditState(
+                            type: r.type,
+                            condition: r.condition,
+                            value: r.value,
+                            period: r.period ?? 14,
+                          ))
+                      .toList();
+                });
+              },
+            ),
           TextButton(
             onPressed: _submitAlert,
             child: Text(isEditing ? 'Save' : 'Add'),
@@ -885,6 +961,7 @@ class _AlertEditorPageState extends State<AlertEditorPage> {
               const SizedBox(height: 16),
               if (_rules.length > 1) ...[
                 DropdownButtonFormField<AlertLogic>(
+                  key: ValueKey('logic_$_templateRevision'),
                   initialValue: _logic,
                   isExpanded: true,
                   decoration: const InputDecoration(
@@ -942,6 +1019,7 @@ class _AlertEditorPageState extends State<AlertEditorPage> {
                 children: [
                   Expanded(
                     child: DropdownButtonFormField<String>(
+                      key: ValueKey('priority_$_templateRevision'),
                       initialValue: _priority,
                       decoration: const InputDecoration(
                         labelText: 'Priority',
@@ -962,6 +1040,7 @@ class _AlertEditorPageState extends State<AlertEditorPage> {
                   const SizedBox(width: 12),
                   Expanded(
                     child: DropdownButtonFormField<String>(
+                      key: ValueKey('sound_$_templateRevision'),
                       initialValue: _sound,
                       decoration: const InputDecoration(
                         labelText: 'Sound',
@@ -985,6 +1064,7 @@ class _AlertEditorPageState extends State<AlertEditorPage> {
               ),
               const SizedBox(height: 12),
               DropdownButtonFormField<int>(
+                key: ValueKey('cooldown_$_templateRevision'),
                 initialValue: [15, 60, 240, 1440].contains(_cooldownMinutes)
                     ? _cooldownMinutes
                     : 60,
