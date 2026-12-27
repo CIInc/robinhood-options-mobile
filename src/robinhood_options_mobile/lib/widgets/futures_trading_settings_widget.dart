@@ -9,6 +9,7 @@ import 'package:robinhood_options_mobile/model/futures_strategies.dart';
 import 'package:robinhood_options_mobile/model/futures_strategy_config.dart';
 import 'package:robinhood_options_mobile/model/paper_trading_store.dart';
 import 'package:robinhood_options_mobile/model/user.dart';
+import 'package:robinhood_options_mobile/services/agentic_trading_run_journal.dart';
 import 'package:robinhood_options_mobile/services/ibrokerage_service.dart';
 import 'package:robinhood_options_mobile/model/agentic_trading_config.dart';
 import 'package:robinhood_options_mobile/widgets/futures_trading_performance_widget.dart';
@@ -93,6 +94,10 @@ class _FuturesTradingSettingsWidgetState
   AgenticTradingUiMode _uiMode = AgenticTradingUiMode.simplified;
   TradingMode _tradingMode = TradingMode.systematic;
   FuturesActivityFilter _activityFilter = FuturesActivityFilter.all;
+  bool _notifyOnBuy = true;
+  bool _notifyOnTakeProfit = true;
+  bool _notifyOnStopLoss = true;
+  bool _notifyDailySummary = false;
   String _windowStart = '09:30';
   String _windowEnd = '11:30';
   String _interval = '1h';
@@ -206,6 +211,10 @@ class _FuturesTradingSettingsWidgetState
     _autoDemoteToPaperOnDrift = config.autoDemoteToPaperOnDrift;
     _uiMode = config.uiMode;
     _tradingMode = config.tradingMode;
+    _notifyOnBuy = config.notifyOnBuy;
+    _notifyOnTakeProfit = config.notifyOnTakeProfit;
+    _notifyOnStopLoss = config.notifyOnStopLoss;
+    _notifyDailySummary = config.notifyDailySummary;
 
     // Add listeners for auto-save and dirty-state refresh
     _contractsController.addListener(_refreshDirtyState);
@@ -535,6 +544,10 @@ class _FuturesTradingSettingsWidgetState
       autoDemoteToPaperOnDrift: _autoDemoteToPaperOnDrift,
       uiMode: _uiMode,
       tradingMode: _tradingMode,
+      notifyOnBuy: _notifyOnBuy,
+      notifyOnTakeProfit: _notifyOnTakeProfit,
+      notifyOnStopLoss: _notifyOnStopLoss,
+      notifyDailySummary: _notifyDailySummary,
     );
   }
 
@@ -698,6 +711,8 @@ class _FuturesTradingSettingsWidgetState
                 ],
                 _buildSessionRules(),
                 const SizedBox(height: 16),
+                _buildNotificationSettings(),
+                const SizedBox(height: 16),
                 if (provider.pendingOrders.isNotEmpty) ...[
                   _buildPendingOrders(provider),
                   const SizedBox(height: 16),
@@ -762,6 +777,19 @@ class _FuturesTradingSettingsWidgetState
         }
       }
     }
+
+    final activeTemplate = FuturesStrategyDefaults.defaultTemplates
+        .where((t) => t.id == _selectedTemplateId)
+        .firstOrNull;
+    final activeTemplateName = activeTemplate?.name ?? 'Custom Strategy';
+    final engineLabel =
+        _tradingMode == TradingMode.reasoning ? 'AI Reasoning' : 'Systematic';
+    final quoteSourceLabel = switch (_paperQuoteSource) {
+      PaperQuoteSource.selectedBrokerage => 'Active Brokerage',
+      PaperQuoteSource.robinhood => 'Robinhood',
+      PaperQuoteSource.schwab => 'Schwab',
+      PaperQuoteSource.public => 'Public.com',
+    };
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -835,6 +863,8 @@ class _FuturesTradingSettingsWidgetState
                     if (confirmed != true) return;
                   }
                   setState(() => _autoTradeEnabled = value);
+                  await provider.updateConfig(
+                      _buildConfig(), widget.userDocRef);
                   _refreshDirtyState();
                 },
                 title: Row(
@@ -874,7 +904,7 @@ class _FuturesTradingSettingsWidgetState
                 ),
                 subtitle: Text(
                   _autoTradeEnabled
-                      ? 'Active • ${_paperTradingMode ? 'Paper Mode' : 'Live Mode'}'
+                      ? '$activeTemplateName • $engineLabel'
                       : 'Paused • ${_paperTradingMode ? 'Paper Mode' : 'Live Mode'}',
                   style: TextStyle(
                     fontSize: 13,
@@ -898,7 +928,7 @@ class _FuturesTradingSettingsWidgetState
                         shape: BoxShape.circle,
                       ),
                       child: Icon(
-                        _autoTradeEnabled ? Icons.sensors : Icons.sensors_off,
+                        Icons.smart_toy,
                         color: _autoTradeEnabled
                             ? colorScheme.onPrimary
                             : colorScheme.onSurfaceVariant,
@@ -924,8 +954,10 @@ class _FuturesTradingSettingsWidgetState
               SwitchListTile(
                 key: const ValueKey('futures-paper-trading-mode-toggle'),
                 value: _paperTradingMode,
-                onChanged: (value) {
+                onChanged: (value) async {
                   setState(() => _paperTradingMode = value);
+                  await provider.updateConfig(
+                      _buildConfig(), widget.userDocRef);
                   _refreshDirtyState();
                 },
                 activeThumbColor: Colors.blue,
@@ -964,7 +996,7 @@ class _FuturesTradingSettingsWidgetState
                 ),
                 subtitle: Text(
                   _paperTradingMode
-                      ? 'Simulate orders with simulated margin — zero real money is used.'
+                      ? 'Simulate orders with simulated margin — no real money is used. Quotes: $quoteSourceLabel.'
                       : 'Live futures orders route through your connected brokerage.',
                   style: TextStyle(
                     fontSize: 13,
@@ -979,8 +1011,10 @@ class _FuturesTradingSettingsWidgetState
                 key: const ValueKey('futures-require-approval-toggle'),
                 value: _requireApproval,
                 activeThumbColor: Colors.amber[800],
-                onChanged: (value) {
+                onChanged: (value) async {
                   setState(() => _requireApproval = value);
+                  await provider.updateConfig(
+                      _buildConfig(), widget.userDocRef);
                   _refreshDirtyState();
                 },
                 title: Wrap(
@@ -1250,12 +1284,27 @@ class _FuturesTradingSettingsWidgetState
                             Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                Text(
-                                  'Next Run In',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    color: colorScheme.onSurfaceVariant,
-                                  ),
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      'Next Run In',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: colorScheme.onSurfaceVariant,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Tooltip(
+                                      message:
+                                          'Evaluates futures signals every ${provider.config.checkIntervalMinutes}m while active.',
+                                      child: Icon(
+                                        Icons.info_outline,
+                                        size: 14,
+                                        color: colorScheme.onSurfaceVariant,
+                                      ),
+                                    ),
+                                  ],
                                 ),
                                 Row(
                                   textBaseline: TextBaseline.alphabetic,
@@ -1333,9 +1382,39 @@ class _FuturesTradingSettingsWidgetState
                                 const SizedBox(width: 8),
                                 Expanded(
                                   child: FilledButton.icon(
-                                    onPressed: () {
-                                      provider.activateEmergencyStop(
-                                          userDocRef: widget.userDocRef);
+                                    onPressed: () async {
+                                      final confirmed = await showDialog<bool>(
+                                        context: context,
+                                        builder: (dialogCtx) => AlertDialog(
+                                          title: const Text(
+                                              'Stop Futures Auto-Trading?'),
+                                          content: const Text(
+                                            'Automated futures checks and exits will pause until you resume.',
+                                          ),
+                                          actions: [
+                                            TextButton(
+                                              onPressed: () => Navigator.pop(
+                                                  dialogCtx, false),
+                                              child: const Text('Cancel'),
+                                            ),
+                                            FilledButton(
+                                              onPressed: () => Navigator.pop(
+                                                  dialogCtx, true),
+                                              style: FilledButton.styleFrom(
+                                                backgroundColor:
+                                                    colorScheme.error,
+                                                foregroundColor:
+                                                    colorScheme.onError,
+                                              ),
+                                              child: const Text('Stop'),
+                                            ),
+                                          ],
+                                        ),
+                                      );
+                                      if (confirmed == true) {
+                                        provider.activateEmergencyStop(
+                                            userDocRef: widget.userDocRef);
+                                      }
                                     },
                                     icon: const Icon(Icons.stop, size: 16),
                                     label: const Text('Stop'),
@@ -1385,6 +1464,29 @@ class _FuturesTradingSettingsWidgetState
                 children: [
                   _buildActivityLogBody(provider),
                 ],
+              ),
+              const Divider(height: 1),
+              ListTile(
+                dense: true,
+                leading: Icon(
+                  Icons.history_toggle_off,
+                  size: 18,
+                  color: colorScheme.onSurfaceVariant,
+                ),
+                title: Text(
+                  'Background Activity & Journal',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: colorScheme.onSurface,
+                  ),
+                ),
+                trailing: Icon(
+                  Icons.chevron_right,
+                  size: 18,
+                  color: colorScheme.onSurfaceVariant,
+                ),
+                onTap: _showBackgroundDiagnosticsSheet,
               ),
             ],
           ),
@@ -1517,7 +1619,7 @@ class _FuturesTradingSettingsWidgetState
               ),
               const SizedBox(width: 12),
               Text(
-                'Trading Strategies',
+                '1. Strategy Selection',
                 style: TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.bold,
@@ -2216,7 +2318,7 @@ class _FuturesTradingSettingsWidgetState
 
     return _buildSection(
       key: _instrumentsKey,
-      title: 'Monitored Instruments',
+      title: '2. Monitored Contracts',
       icon: Icons.show_chart,
       children: [
         Text(
@@ -2374,7 +2476,7 @@ class _FuturesTradingSettingsWidgetState
 
   Widget _buildExecutionSettings() {
     return _buildSection(
-      title: 'Execution Settings',
+      title: '3. Execution Settings',
       icon: Icons.play_circle_outline,
       children: [
         Row(
@@ -2431,6 +2533,24 @@ class _FuturesTradingSettingsWidgetState
           },
         ),
         const SizedBox(height: 8),
+        TextFormField(
+          initialValue: _liveAccountPin ?? '',
+          decoration: const InputDecoration(
+            labelText: 'Live Account Pin (Optional)',
+            hintText: 'Leave blank for active brokerage',
+            prefixIcon: Icon(Icons.pin_outlined),
+            border: OutlineInputBorder(),
+            isDense: true,
+          ),
+          onChanged: (v) {
+            setState(() {
+              final trimmed = v.trim();
+              _liveAccountPin = trimmed.isEmpty ? null : trimmed;
+            });
+            _refreshDirtyState();
+          },
+        ),
+        const SizedBox(height: 8),
         _buildSwitchListTile(
           'Auto-Demote to Paper on Drift',
           'Revert live trading to Paper if drawdown breaches 2σ',
@@ -2461,7 +2581,7 @@ class _FuturesTradingSettingsWidgetState
 
   Widget _buildRiskManagement() {
     return _buildSection(
-      title: 'Risk Management',
+      title: '4. Risk Management',
       icon: Icons.security,
       children: [
         Row(
@@ -2680,7 +2800,7 @@ class _FuturesTradingSettingsWidgetState
 
   Widget _buildSessionRules() {
     return _buildSection(
-      title: 'Session Rules',
+      title: '5. Session Rules',
       icon: Icons.event_available,
       children: [
         _buildSwitchListTile(
@@ -2748,6 +2868,120 @@ class _FuturesTradingSettingsWidgetState
           _allowContractRollover,
           (value) => setState(() => _allowContractRollover = value),
           icon: Icons.calendar_today,
+        ),
+      ],
+    );
+  }
+
+  Future<void> _showBackgroundDiagnosticsSheet() async {
+    final entries =
+        await AgenticTradingRunJournal.recent(trigger: 'foreground', limit: 25);
+    if (!mounted) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetCtx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Background Activity & Run Journal',
+                style: Theme.of(sheetCtx).textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'On-device cycle and execution audit records',
+                style: Theme.of(sheetCtx).textTheme.bodySmall?.copyWith(
+                      color: Theme.of(sheetCtx).colorScheme.onSurfaceVariant,
+                    ),
+              ),
+              const SizedBox(height: 12),
+              if (entries.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 20),
+                  child: Center(
+                    child: Text('No local journal events recorded yet.'),
+                  ),
+                )
+              else
+                Flexible(
+                  child: ListView.separated(
+                    shrinkWrap: true,
+                    itemCount: entries.length,
+                    separatorBuilder: (_, __) => const Divider(height: 1),
+                    itemBuilder: (_, index) {
+                      final entry = entries[index];
+                      return ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(entry['event']?.toString() ?? 'event'),
+                        subtitle: Text(
+                          [
+                            if (entry['reason'] != null)
+                              entry['reason'].toString(),
+                            if (entry['at'] != null) entry['at'].toString(),
+                          ].join(' • '),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildNotificationSettings() {
+    return _buildSection(
+      title: '6. Notifications',
+      icon: Icons.notifications_outlined,
+      children: [
+        _buildSwitchListTile(
+          'Entry Signals',
+          'Notify when a futures entry order is placed or queued',
+          _notifyOnBuy,
+          (v) {
+            setState(() => _notifyOnBuy = v);
+            _refreshDirtyState();
+          },
+          icon: Icons.trending_up,
+        ),
+        _buildSwitchListTile(
+          'Take-Profit Exits',
+          'Notify when a position hits a profit target',
+          _notifyOnTakeProfit,
+          (v) {
+            setState(() => _notifyOnTakeProfit = v);
+            _refreshDirtyState();
+          },
+          icon: Icons.check_circle_outline,
+        ),
+        _buildSwitchListTile(
+          'Stop-Loss Exits',
+          'Notify when a protective stop-loss triggers',
+          _notifyOnStopLoss,
+          (v) {
+            setState(() => _notifyOnStopLoss = v);
+            _refreshDirtyState();
+          },
+          icon: Icons.shield_outlined,
+        ),
+        _buildSwitchListTile(
+          'Daily Summary',
+          'Send a daily summary of futures auto-trading activity',
+          _notifyDailySummary,
+          (v) {
+            setState(() => _notifyDailySummary = v);
+            _refreshDirtyState();
+          },
+          icon: Icons.summarize_outlined,
         ),
       ],
     );
