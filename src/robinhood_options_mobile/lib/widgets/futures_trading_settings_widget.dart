@@ -13,6 +13,7 @@ import 'package:robinhood_options_mobile/services/ibrokerage_service.dart';
 import 'package:robinhood_options_mobile/model/agentic_trading_config.dart';
 import 'package:robinhood_options_mobile/widgets/futures_trading_performance_widget.dart';
 import 'package:robinhood_options_mobile/widgets/shared/futures_parity_settings_section.dart';
+import 'package:robinhood_options_mobile/widgets/shared/futures_risk_comfort_card.dart';
 import 'package:robinhood_options_mobile/widgets/shared/entry_strategies_widget.dart';
 
 class FuturesTradingSettingsWidget extends StatefulWidget {
@@ -90,6 +91,8 @@ class _FuturesTradingSettingsWidgetState
   String? _liveAccountPin;
   bool _autoDemoteToPaperOnDrift = true;
   AgenticTradingUiMode _uiMode = AgenticTradingUiMode.simplified;
+  TradingMode _tradingMode = TradingMode.systematic;
+  FuturesActivityFilter _activityFilter = FuturesActivityFilter.all;
   String _windowStart = '09:30';
   String _windowEnd = '11:30';
   String _interval = '1h';
@@ -202,6 +205,7 @@ class _FuturesTradingSettingsWidgetState
     _liveAccountPin = config.liveAccountPin;
     _autoDemoteToPaperOnDrift = config.autoDemoteToPaperOnDrift;
     _uiMode = config.uiMode;
+    _tradingMode = config.tradingMode;
 
     // Add listeners for auto-save and dirty-state refresh
     _contractsController.addListener(_refreshDirtyState);
@@ -530,6 +534,7 @@ class _FuturesTradingSettingsWidgetState
       liveAccountPin: _liveAccountPin,
       autoDemoteToPaperOnDrift: _autoDemoteToPaperOnDrift,
       uiMode: _uiMode,
+      tradingMode: _tradingMode,
     );
   }
 
@@ -625,6 +630,15 @@ class _FuturesTradingSettingsWidgetState
               children: [
                 _buildStatusHeader(provider),
                 const SizedBox(height: 12),
+                FuturesExecutionModeBanner(
+                  isPaperMode: _paperTradingMode,
+                  tradingMode: _tradingMode,
+                  onTradingModeChanged: (next) {
+                    setState(() => _tradingMode = next);
+                    _refreshDirtyState();
+                  },
+                ),
+                const SizedBox(height: 12),
                 FuturesUiModeBar(
                   mode: _uiMode,
                   onChanged: (next) {
@@ -632,6 +646,26 @@ class _FuturesTradingSettingsWidgetState
                     _refreshDirtyState();
                   },
                 ),
+                if (_uiMode == AgenticTradingUiMode.simplified) ...[
+                  const SizedBox(height: 12),
+                  FuturesRiskComfortCard(
+                    currentQuantity:
+                        int.tryParse(_tradeQuantityController.text) ?? 1,
+                    currentStopLossPct:
+                        double.tryParse(_stopLossController.text) ?? 2.0,
+                    onSelected: (level) {
+                      setState(() {
+                        _tradeQuantityController.text =
+                            level.tradeQuantity.toString();
+                        _stopLossController.text =
+                            level.stopLossPct.toStringAsFixed(1);
+                        _takeProfitController.text =
+                            level.takeProfitPct.toStringAsFixed(1);
+                      });
+                      _refreshDirtyState();
+                    },
+                  ),
+                ],
                 const SizedBox(height: 16),
                 _buildTemplateList(),
                 const SizedBox(height: 16),
@@ -752,20 +786,48 @@ class _FuturesTradingSettingsWidgetState
                 value: _autoTradeEnabled,
                 onChanged: (value) async {
                   if (value && !_paperTradingMode) {
+                    final candidate = _buildConfig();
                     final confirmed = await showDialog<bool>(
                       context: context,
-                      builder: (context) => AlertDialog(
-                        title: const Text('Enable Real Trading?'),
-                        content: const Text(
-                            'You are about to enable automated trading with REAL MONEY. Please ensure your risk settings are correct.'),
+                      builder: (dialogCtx) => AlertDialog(
+                        title: const Text('Enable Live Futures Trading?'),
+                        content: SingleChildScrollView(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'Live orders will route through your connected brokerage. Review readiness before enabling:',
+                              ),
+                              const SizedBox(height: 8),
+                              FuturesSafeStartCard(
+                                config: candidate,
+                                brokerageUserStore:
+                                    Provider.of<BrokerageUserStore>(
+                                  dialogCtx,
+                                  listen: false,
+                                ),
+                                accountStore: Provider.of<AccountStore>(
+                                  dialogCtx,
+                                  listen: false,
+                                ),
+                                paperTradingStore:
+                                    Provider.of<PaperTradingStore>(
+                                  dialogCtx,
+                                  listen: false,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                         actions: [
                           TextButton(
-                            onPressed: () => Navigator.pop(context, false),
+                            onPressed: () => Navigator.pop(dialogCtx, false),
                             child: const Text('Cancel'),
                           ),
                           FilledButton(
-                            onPressed: () => Navigator.pop(context, true),
-                            child: const Text('Enable'),
+                            onPressed: () => Navigator.pop(dialogCtx, true),
+                            child: const Text('Enable Live'),
                           ),
                         ],
                       ),
@@ -775,19 +837,44 @@ class _FuturesTradingSettingsWidgetState
                   setState(() => _autoTradeEnabled = value);
                   _refreshDirtyState();
                 },
-                title: Text(
-                  'Futures Auto-Trading',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                    color: colorScheme.onSurface,
-                  ),
+                title: Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        'Futures Auto-Trading',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                          color: colorScheme.onSurface,
+                        ),
+                      ),
+                    ),
+                    if (_hasUnsavedChanges(provider.config)) ...[
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: colorScheme.tertiaryContainer,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Text(
+                          'Unsaved',
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w600,
+                            color: colorScheme.onTertiaryContainer,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
                 subtitle: Text(
                   _autoTradeEnabled
-                      ? (provider.nextAutoTradeTime != null
-                          ? 'Active • Next check in ${_formatDuration(provider.nextAutoTradeTime!.difference(DateTime.now()))}'
-                          : 'Active • Monitoring contracts')
+                      ? 'Active • ${_paperTradingMode ? 'Paper Mode' : 'Live Mode'}'
                       : 'Paused • ${_paperTradingMode ? 'Paper Mode' : 'Live Mode'}',
                   style: TextStyle(
                     fontSize: 13,
@@ -841,7 +928,7 @@ class _FuturesTradingSettingsWidgetState
                   setState(() => _paperTradingMode = value);
                   _refreshDirtyState();
                 },
-                activeThumbColor: Colors.blue,
+                activeThumbColor: colorScheme.secondary,
                 title: Wrap(
                   crossAxisAlignment: WrapCrossAlignment.center,
                   spacing: 8,
@@ -861,15 +948,19 @@ class _FuturesTradingSettingsWidgetState
                         vertical: 2,
                       ),
                       decoration: BoxDecoration(
-                        color: _paperTradingMode ? Colors.blue : Colors.green,
+                        color: _paperTradingMode
+                            ? colorScheme.secondary.withValues(alpha: 0.16)
+                            : colorScheme.primary.withValues(alpha: 0.16),
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: Text(
                         _paperTradingMode ? 'PAPER' : 'LIVE',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 10,
                           fontWeight: FontWeight.bold,
-                          color: Colors.white,
+                          color: _paperTradingMode
+                              ? colorScheme.secondary
+                              : colorScheme.primary,
                         ),
                       ),
                     ),
@@ -877,7 +968,7 @@ class _FuturesTradingSettingsWidgetState
                 ),
                 subtitle: Text(
                   _paperTradingMode
-                      ? 'Simulate orders with fake margin — zero real money is used.'
+                      ? 'Simulate orders with simulated margin — zero real money is used.'
                       : 'Live futures orders route through your connected brokerage.',
                   style: TextStyle(
                     fontSize: 13,
@@ -966,6 +1057,19 @@ class _FuturesTradingSettingsWidgetState
                             sheetCtx,
                             listen: false,
                           ),
+                          onRemediate: (checkId) {
+                            Navigator.pop(sheetCtx);
+                            setState(() {
+                              if (checkId == 'risk_guard') {
+                                _skipRiskGuard = false;
+                              } else if (checkId == 'macro_blackout') {
+                                _macroEventBlackoutEnabled = true;
+                              } else if (checkId == 'account_mode') {
+                                _paperTradingMode = true;
+                              }
+                            });
+                            _refreshDirtyState();
+                          },
                         ),
                       ),
                     ),
@@ -1328,41 +1432,58 @@ class _FuturesTradingSettingsWidgetState
   Widget _buildActivityLogBody(FuturesAutoTradingProvider provider) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    return Container(
-      height: 180,
-      decoration: BoxDecoration(
-        color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: colorScheme.outline.withValues(alpha: 0.1)),
-      ),
-      child: provider.activityLog.isEmpty
-          ? Center(
-              child: Text(
-                'No activity yet. Enable auto-trading or save settings to see log entries.',
-                textAlign: TextAlign.center,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: colorScheme.onSurfaceVariant,
-                ),
-              ),
-            )
-          : ListView.separated(
-              padding: const EdgeInsets.all(12),
-              itemCount: provider.activityLog.length,
-              separatorBuilder: (context, index) => const Divider(height: 1),
-              itemBuilder: (context, index) {
-                final log = provider.activityLog[index];
-                return Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
+    final filtered = provider.activityLog
+        .where((entry) => _activityFilter.matches(entry))
+        .toList(growable: false);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        FuturesActivityFilterChips(
+          selected: _activityFilter,
+          onChanged: (next) => setState(() => _activityFilter = next),
+        ),
+        const SizedBox(height: 8),
+        Container(
+          height: 180,
+          decoration: BoxDecoration(
+            color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.1),
+            borderRadius: BorderRadius.circular(12),
+            border:
+                Border.all(color: colorScheme.outline.withValues(alpha: 0.1)),
+          ),
+          child: filtered.isEmpty
+              ? Center(
                   child: Text(
-                    log,
+                    provider.activityLog.isEmpty
+                        ? 'No activity yet. Enable auto-trading or save settings to see log entries.'
+                        : 'No ${_activityFilter.label.toLowerCase()} log entries.',
+                    textAlign: TextAlign.center,
                     style: theme.textTheme.bodySmall?.copyWith(
-                      fontFamily: 'monospace',
                       color: colorScheme.onSurfaceVariant,
                     ),
                   ),
-                );
-              },
-            ),
+                )
+              : ListView.separated(
+                  padding: const EdgeInsets.all(12),
+                  itemCount: filtered.length,
+                  separatorBuilder: (context, index) =>
+                      const Divider(height: 1),
+                  itemBuilder: (context, index) {
+                    final log = filtered[index];
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: Text(
+                        log,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          fontFamily: 'monospace',
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    );
+                  },
+                ),
+        ),
+      ],
     );
   }
 
@@ -2732,13 +2853,6 @@ class _FuturesTradingSettingsWidgetState
       default:
         return Icons.settings_suggest;
     }
-  }
-
-  String _formatDuration(Duration d) {
-    String twoDigits(int n) => n.toString().padLeft(2, "0");
-    String twoDigitMinutes = twoDigits(d.inMinutes.remainder(60));
-    String twoDigitSeconds = twoDigits(d.inSeconds.remainder(60));
-    return "${twoDigits(d.inHours)}:$twoDigitMinutes:$twoDigitSeconds";
   }
 }
 

@@ -136,6 +136,7 @@ class FuturesSafeStartCard extends StatelessWidget {
   final AccountStore? accountStore;
   final PaperTradingStore? paperTradingStore;
   final double? estimatedInitialMargin;
+  final ValueChanged<String>? onRemediate;
 
   const FuturesSafeStartCard({
     super.key,
@@ -144,6 +145,7 @@ class FuturesSafeStartCard extends StatelessWidget {
     this.accountStore,
     this.paperTradingStore,
     this.estimatedInitialMargin,
+    this.onRemediate,
   });
 
   @override
@@ -239,6 +241,18 @@ class FuturesSafeStartCard extends StatelessWidget {
                           ),
                         ),
                       ),
+                      if (!check.passed &&
+                          check.remediationLabel != null &&
+                          onRemediate != null)
+                        TextButton(
+                          onPressed: () => onRemediate!(check.id),
+                          style: TextButton.styleFrom(
+                            visualDensity: VisualDensity.compact,
+                            padding: const EdgeInsets.symmetric(horizontal: 6),
+                            minimumSize: const Size(0, 28),
+                          ),
+                          child: Text(check.remediationLabel!),
+                        ),
                     ],
                   ),
                 ),

@@ -1,3 +1,4 @@
+import 'package:intl/intl.dart';
 import 'package:robinhood_options_mobile/model/account_store.dart';
 import 'package:robinhood_options_mobile/model/brokerage_user_store.dart';
 import 'package:robinhood_options_mobile/model/futures_strategy_config.dart';
@@ -9,12 +10,14 @@ class FuturesReadinessCheck {
   final String title;
   final String detail;
   final bool passed;
+  final String? remediationLabel;
 
   const FuturesReadinessCheck({
     required this.id,
     required this.title,
     required this.detail,
     required this.passed,
+    this.remediationLabel,
   });
 }
 
@@ -23,6 +26,8 @@ class FuturesReadinessCheck {
 /// buying-power/margin checks when stores are supplied).
 class FuturesReadinessService {
   const FuturesReadinessService._();
+
+  static final NumberFormat _currency = NumberFormat.simpleCurrency();
 
   static List<FuturesReadinessCheck> evaluate(
     FuturesTradingConfig config, {
@@ -33,6 +38,10 @@ class FuturesReadinessService {
   }) {
     final strategy = config.strategyConfig;
     final hasContracts = strategy.contractIds.isNotEmpty;
+    final previewContracts = strategy.contractIds.take(3).join(', ');
+    final moreCount = strategy.contractIds.length > 3
+        ? ' +${strategy.contractIds.length - 3}'
+        : '';
     final hasSafeAccount = config.paperTradingMode ||
         (config.liveAccountPin != null &&
             config.liveAccountPin!.trim().isNotEmpty);
@@ -40,15 +49,17 @@ class FuturesReadinessService {
         strategy.maxDailyLoss > 0 && strategy.maxNotional > 0;
     final riskGuardOn = !strategy.skipRiskGuard;
     final macroBlackoutOn = strategy.macroEventBlackoutEnabled;
+    final showBalances = accountStore?.showBalances ?? true;
 
     final checks = <FuturesReadinessCheck>[
       FuturesReadinessCheck(
         id: 'contracts',
         title: 'Contracts Configured',
         detail: hasContracts
-            ? '${strategy.contractIds.length} contract(s) selected'
+            ? '${strategy.contractIds.length} contract(s): $previewContracts$moreCount'
             : 'Add at least one futures contract to monitor.',
         passed: hasContracts,
+        remediationLabel: hasContracts ? null : 'Add',
       ),
       FuturesReadinessCheck(
         id: 'account_mode',
@@ -59,14 +70,16 @@ class FuturesReadinessService {
                 ? 'Live account pinned: ${config.liveAccountPin}'
                 : 'Pin a live account or switch to Paper mode.'),
         passed: hasSafeAccount,
+        remediationLabel: hasSafeAccount ? null : 'Fix',
       ),
       FuturesReadinessCheck(
         id: 'risk_caps',
         title: 'Daily Loss & Notional Caps',
         detail: hasBoundedRisk
-            ? 'Daily max loss & notional caps are active.'
+            ? 'Max loss ${showBalances ? _currency.format(strategy.maxDailyLoss) : '••••'} • Notional ${showBalances ? _currency.format(strategy.maxNotional) : '••••'}'
             : 'Set positive maxDailyLoss and maxNotional caps.',
         passed: hasBoundedRisk,
+        remediationLabel: hasBoundedRisk ? null : 'Set',
       ),
       FuturesReadinessCheck(
         id: 'risk_guard',
@@ -75,6 +88,7 @@ class FuturesReadinessService {
             ? 'Pre-trade RiskGuard checks enabled.'
             : 'RiskGuard is bypassed (skipRiskGuard = true).',
         passed: riskGuardOn,
+        remediationLabel: riskGuardOn ? null : 'Enable',
       ),
       FuturesReadinessCheck(
         id: 'macro_blackout',
@@ -83,6 +97,7 @@ class FuturesReadinessService {
             ? 'Paused -${strategy.macroPreEventMinutes}m / +${strategy.macroPostEventMinutes}m around Tier-1 prints.'
             : 'Macro blackout is disabled for Tier-1 news events.',
         passed: macroBlackoutOn,
+        remediationLabel: macroBlackoutOn ? null : 'Enable',
       ),
     ];
 
@@ -92,6 +107,7 @@ class FuturesReadinessService {
       final creds = user?.oauth2Client?.credentials;
       final tokenValid = user != null &&
           (creds == null || !creds.isExpired || creds.canRefresh);
+      final passed = config.paperTradingMode ? true : tokenValid;
       checks.add(
         FuturesReadinessCheck(
           id: 'oauth_session',
@@ -101,7 +117,8 @@ class FuturesReadinessService {
               : (tokenValid
                   ? 'OAuth session active or auto-refreshable.'
                   : 'OAuth token expired and cannot auto-refresh.'),
-          passed: config.paperTradingMode ? true : tokenValid,
+          passed: passed,
+          remediationLabel: passed ? null : 'Reconnect',
         ),
       );
     }
@@ -115,14 +132,20 @@ class FuturesReadinessService {
               : 0.0);
       final requiredMargin = estimatedInitialMargin ?? 0.0;
       final funded = available > 0 && available >= requiredMargin;
+      final availLabel = showBalances ? _currency.format(available) : '••••';
+      final marginLabel =
+          showBalances ? _currency.format(requiredMargin) : '••••';
       checks.add(
         FuturesReadinessCheck(
           id: 'buying_power',
           title: 'Buying Power & Margin Buffer',
           detail: funded
-              ? 'Available funds cover estimated margin requirement.'
-              : 'Insufficient buying power or initial margin buffer.',
+              ? (requiredMargin > 0
+                  ? '$availLabel available vs. $marginLabel est. margin'
+                  : '$availLabel available for simulated/live margin')
+              : 'Insufficient buying power ($availLabel) for margin ($marginLabel).',
           passed: funded,
+          remediationLabel: funded ? null : 'Fund',
         ),
       );
     }

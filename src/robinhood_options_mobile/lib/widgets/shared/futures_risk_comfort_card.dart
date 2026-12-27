@@ -1,0 +1,287 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:robinhood_options_mobile/model/agentic_trading_config.dart';
+
+/// Three-tier risk comfort presets for Futures Simplified Mode,
+/// mirroring Stock Auto-Trading's [RiskComfortLevel].
+enum FuturesRiskComfortLevel {
+  microConservative,
+  balanced,
+  highVolatility;
+
+  String get label {
+    switch (this) {
+      case FuturesRiskComfortLevel.microConservative:
+        return 'Conservative';
+      case FuturesRiskComfortLevel.balanced:
+        return 'Balanced';
+      case FuturesRiskComfortLevel.highVolatility:
+        return 'Active';
+    }
+  }
+
+  int get tradeQuantity {
+    switch (this) {
+      case FuturesRiskComfortLevel.microConservative:
+        return 1;
+      case FuturesRiskComfortLevel.balanced:
+        return 2;
+      case FuturesRiskComfortLevel.highVolatility:
+        return 3;
+    }
+  }
+
+  double get stopLossPct {
+    switch (this) {
+      case FuturesRiskComfortLevel.microConservative:
+        return 1.5;
+      case FuturesRiskComfortLevel.balanced:
+        return 2.0;
+      case FuturesRiskComfortLevel.highVolatility:
+        return 3.0;
+    }
+  }
+
+  double get takeProfitPct {
+    switch (this) {
+      case FuturesRiskComfortLevel.microConservative:
+        return 3.0;
+      case FuturesRiskComfortLevel.balanced:
+        return 4.0;
+      case FuturesRiskComfortLevel.highVolatility:
+        return 6.0;
+    }
+  }
+
+  String get summary =>
+      '$tradeQuantity ct • ${stopLossPct.toStringAsFixed(1)}% SL / ${takeProfitPct.toStringAsFixed(1)}% TP';
+}
+
+/// 1-tap Risk Comfort Preset card shown in Futures Simplified Mode.
+class FuturesRiskComfortCard extends StatelessWidget {
+  final int currentQuantity;
+  final double currentStopLossPct;
+  final ValueChanged<FuturesRiskComfortLevel> onSelected;
+
+  const FuturesRiskComfortCard({
+    super.key,
+    required this.currentQuantity,
+    required this.currentStopLossPct,
+    required this.onSelected,
+  });
+
+  bool _isSelected(FuturesRiskComfortLevel level) =>
+      currentQuantity == level.tradeQuantity &&
+      (currentStopLossPct - level.stopLossPct).abs() < 0.05;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+
+    return Card(
+      elevation: 0,
+      margin: EdgeInsets.zero,
+      color: colorScheme.surfaceContainerLow,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(
+          color: colorScheme.outlineVariant.withValues(alpha: 0.45),
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.speed_outlined,
+                    size: 18, color: colorScheme.primary),
+                const SizedBox(width: 8),
+                Text(
+                  'Risk Comfort Preset',
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: FuturesRiskComfortLevel.values.map((level) {
+                final selected = _isSelected(level);
+                return ChoiceChip(
+                  key: ValueKey('futures-preset-${level.name}'),
+                  label: Text(level.label),
+                  selected: selected,
+                  onSelected: (_) => onSelected(level),
+                );
+              }).toList(),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              FuturesRiskComfortLevel.values
+                  .firstWhere(
+                    _isSelected,
+                    orElse: () => FuturesRiskComfortLevel.balanced,
+                  )
+                  .summary,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Compact banner showing active execution mode (`PAPER`/`LIVE`) and
+/// signal engine (`SYSTEMATIC`/`AI REASONING`).
+class FuturesExecutionModeBanner extends StatelessWidget {
+  final bool isPaperMode;
+  final TradingMode tradingMode;
+  final ValueChanged<TradingMode> onTradingModeChanged;
+
+  const FuturesExecutionModeBanner({
+    super.key,
+    required this.isPaperMode,
+    required this.tradingMode,
+    required this.onTradingModeChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final isReasoning = tradingMode == TradingMode.reasoning;
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: colorScheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: colorScheme.outlineVariant.withValues(alpha: 0.45),
+        ),
+      ),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            decoration: BoxDecoration(
+              color: (isPaperMode ? colorScheme.secondary : colorScheme.primary)
+                  .withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Text(
+              isPaperMode ? 'PAPER' : 'LIVE',
+              style: theme.textTheme.labelSmall?.copyWith(
+                fontWeight: FontWeight.bold,
+                color:
+                    isPaperMode ? colorScheme.secondary : colorScheme.primary,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              isReasoning ? 'AI Reasoning' : 'Systematic Signals',
+              style: theme.textTheme.bodySmall?.copyWith(
+                fontWeight: FontWeight.w600,
+                color: colorScheme.onSurface,
+              ),
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          SegmentedButton<TradingMode>(
+            showSelectedIcon: false,
+            style: SegmentedButton.styleFrom(
+              visualDensity: VisualDensity.compact,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              textStyle: theme.textTheme.labelSmall,
+            ),
+            segments: const [
+              ButtonSegment(
+                value: TradingMode.systematic,
+                label: Text('Rules'),
+              ),
+              ButtonSegment(
+                value: TradingMode.reasoning,
+                label: Text('AI'),
+              ),
+            ],
+            selected: {tradingMode},
+            onSelectionChanged: (next) => onTradingModeChanged(next.first),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Filter categories for Futures Recent Activity log.
+enum FuturesActivityFilter {
+  all('All'),
+  executed('Executed'),
+  blocked('Blocked'),
+  errors('Errors');
+
+  final String label;
+  const FuturesActivityFilter(this.label);
+
+  bool matches(String entry) {
+    final lower = entry.toLowerCase();
+    switch (this) {
+      case FuturesActivityFilter.all:
+        return true;
+      case FuturesActivityFilter.executed:
+        return lower.contains('executed') ||
+            lower.contains('paper futures trade') ||
+            lower.contains('approved');
+      case FuturesActivityFilter.blocked:
+        return lower.contains('blocked') ||
+            lower.contains('guard') ||
+            lower.contains('skipped') ||
+            lower.contains('cooldown') ||
+            lower.contains('pin mismatch') ||
+            lower.contains('circuit breaker');
+      case FuturesActivityFilter.errors:
+        return lower.contains('error') ||
+            lower.contains('failed') ||
+            lower.contains('❌');
+    }
+  }
+}
+
+/// Horizontal filter chips for Futures activity logs.
+class FuturesActivityFilterChips extends StatelessWidget {
+  final FuturesActivityFilter selected;
+  final ValueChanged<FuturesActivityFilter> onChanged;
+
+  const FuturesActivityFilterChips({
+    super.key,
+    required this.selected,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(
+      spacing: 6,
+      runSpacing: 4,
+      children: FuturesActivityFilter.values.map((filter) {
+        return ChoiceChip(
+          key: ValueKey('futures-log-filter-${filter.name}'),
+          label: Text(filter.label),
+          selected: selected == filter,
+          visualDensity: VisualDensity.compact,
+          onSelected: (_) => onChanged(filter),
+        );
+      }).toList(),
+    );
+  }
+}
