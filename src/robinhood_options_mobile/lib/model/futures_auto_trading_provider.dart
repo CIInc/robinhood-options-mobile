@@ -47,6 +47,7 @@ class FuturesAutoTradingProvider with ChangeNotifier {
   final List<Map<String, dynamic>> _autoTradeHistory = [];
   final List<Map<String, dynamic>> _pendingOrders = [];
   final List<String> _activityLog = [];
+  final Map<String, Map<String, dynamic>> _latestSignals = {};
   final Map<String, double> _highWaterMarks = {}; // Tracking for Trailing Stop
   final Map<String, Set<int>> _executedExitStages = {};
 
@@ -161,6 +162,8 @@ class FuturesAutoTradingProvider with ChangeNotifier {
   List<Map<String, dynamic>> get autoTradeHistory => _autoTradeHistory;
   List<Map<String, dynamic>> get pendingOrders => _pendingOrders;
   List<String> get activityLog => _activityLog;
+  Map<String, Map<String, dynamic>> get latestSignals =>
+      Map.unmodifiable(_latestSignals);
 
   void clearLog() {
     _activityLog.clear();
@@ -843,6 +846,62 @@ class FuturesAutoTradingProvider with ChangeNotifier {
         }
 
         final data = Map<String, dynamic>.from(result.data as Map);
+
+        final snapshotMulti = data['multiIndicatorResult'] is Map
+            ? Map<String, dynamic>.from(data['multiIndicatorResult'] as Map)
+            : const <String, dynamic>{};
+        final snapshotProposal = data['proposal'] is Map
+            ? Map<String, dynamic>.from(data['proposal'] as Map)
+            : const <String, dynamic>{};
+        final snapshotIndicators = snapshotMulti['indicators'] is Map
+            ? Map<String, dynamic>.from(snapshotMulti['indicators'] as Map)
+            : const <String, dynamic>{};
+        var buyVotes = 0;
+        var sellVotes = 0;
+        var holdVotes = 0;
+        final indicatorSignals = <String, String>{};
+        for (final entry in snapshotIndicators.entries) {
+          final v = entry.value;
+          final sig = v is Map
+              ? (v['signal']?.toString().toUpperCase() ?? 'HOLD')
+              : 'HOLD';
+          indicatorSignals[entry.key] = sig;
+          if (sig == 'BUY') {
+            buyVotes++;
+          } else if (sig == 'SELL') {
+            sellVotes++;
+          } else {
+            holdVotes++;
+          }
+        }
+        _latestSignals[contractId] = {
+          'contractId': contractId,
+          'contractLabel': contractLabel,
+          'symbol': yahooSymbol,
+          'interval': _config.strategyConfig.interval,
+          'status': data['status']?.toString() ?? 'unknown',
+          'reason': data['reason']?.toString() ??
+              snapshotProposal['reason']?.toString() ??
+              '',
+          'signal': snapshotProposal['action']?.toString() ??
+              snapshotMulti['overallSignal']?.toString() ??
+              'HOLD',
+          'signalStrength':
+              (snapshotMulti['signalStrength'] as num?)?.toDouble() ?? 0.0,
+          'buyCount': buyVotes,
+          'sellCount': sellVotes,
+          'holdCount': holdVotes,
+          'price': (snapshotProposal['price'] as num?)?.toDouble() ?? 0.0,
+          'notional': (snapshotProposal['notional'] as num?)?.toDouble() ?? 0.0,
+          'maxNotional': _config.strategyConfig.maxNotional,
+          'dataSource': data['dataSource']?.toString() ??
+              (rhBarPayload != null ? 'robinhood_override' : 'unknown'),
+          'barCount': (data['barCount'] as num?)?.toInt() ??
+              ((rhBarPayload?['closes'] as List?)?.length ?? 0),
+          'indicatorSignals': indicatorSignals,
+          'updatedAt': DateTime.now().toIso8601String(),
+        };
+        notifyListeners();
 
         // --- TRAILING STOP LOGIC (AFTER SIGNAL RETRIEVAL) ---
         final multiIndicator = data['multiIndicatorResult'] != null
