@@ -2,7 +2,9 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_sticky_header/flutter_sticky_header.dart';
+import 'package:provider/provider.dart';
 import 'package:robinhood_options_mobile/constants.dart';
+import 'package:robinhood_options_mobile/model/account_store.dart';
 import 'package:robinhood_options_mobile/model/brokerage_user.dart';
 import 'package:robinhood_options_mobile/model/combo_order.dart';
 import 'package:robinhood_options_mobile/model/user.dart';
@@ -48,10 +50,21 @@ class _ComboOrdersWidgetState extends State<ComboOrdersWidget> {
     orderFilters = List.from(widget.orderFilters);
   }
 
+  static const _maskedValue = '••••';
+
+  bool _showBalances(BuildContext context) {
+    try {
+      return Provider.of<AccountStore>(context).showBalances;
+    } catch (_) {
+      return true;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final comboOrders = widget.comboOrders;
+    final showBalances = _showBalances(context);
 
     final filteredOrders = comboOrders.where((element) {
       if (orderFilters.isEmpty) return true;
@@ -82,17 +95,23 @@ class _ComboOrdersWidgetState extends State<ComboOrdersWidget> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text(
-                    'Combo Orders',
-                    style: TextStyle(
-                      fontSize: 20.0,
-                      fontWeight: FontWeight.bold,
+                  const Expanded(
+                    child: Text(
+                      'Combo Orders',
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 20.0,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                   ),
+                  const SizedBox(width: 8),
                   Text(
-                    netPremiumBalance.abs() < 0.005
-                        ? formatCurrency.format(0)
-                        : '${netPremiumBalance > 0 ? "+" : "-"}${formatCurrency.format(netPremiumBalance.abs())}',
+                    showBalances
+                        ? (netPremiumBalance.abs() < 0.005
+                            ? formatCurrency.format(0)
+                            : '${netPremiumBalance > 0 ? "+" : "-"}${formatCurrency.format(netPremiumBalance.abs())}')
+                        : _maskedValue,
                     style: theme.textTheme.titleSmall?.copyWith(
                       fontWeight: FontWeight.bold,
                       color: netPremiumBalance.abs() < 0.005
@@ -262,12 +281,16 @@ class _ComboOrdersWidgetState extends State<ComboOrdersWidget> {
         ),
         title: Row(
           children: [
-            Text(
-              order.primarySymbol,
-              style: const TextStyle(fontWeight: FontWeight.bold),
+            Flexible(
+              child: Text(
+                order.primarySymbol,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontWeight: FontWeight.bold),
+              ),
             ),
             const SizedBox(width: 8),
             Expanded(
+              flex: 2,
               child: Text(
                 order.strategyDisplay,
                 style: theme.textTheme.bodyMedium?.copyWith(
@@ -302,11 +325,13 @@ class _ComboOrdersWidgetState extends State<ComboOrdersWidget> {
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
             Text(
-              order.price != null
-                  ? formatCurrency.format(order.price)
-                  : (order.netAmount > 0
-                      ? formatCurrency.format(order.netAmount)
-                      : 'Market'),
+              _showBalances(context)
+                  ? (order.price != null
+                      ? formatCurrency.format(order.price)
+                      : (order.netAmount > 0
+                          ? formatCurrency.format(order.netAmount)
+                          : 'Market'))
+                  : _maskedValue,
               style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
             ),
             const SizedBox(height: 4),
