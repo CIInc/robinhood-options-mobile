@@ -52,9 +52,19 @@ class CopyTradeRiskGuardianCard extends StatelessWidget {
     final alertText = isTripped
         ? 'Copy trading auto-disconnected. ${tripReason ?? 'Circuit breaker tripped.'}${trippedAt != null ? ' Tripped on ${DateFormat('MMM dd, yyyy HH:mm').format(trippedAt)}.' : ''}'
         : '';
-    final protectedText = abortedTrades.isNotEmpty
-        ? 'Protected from ${abortedTrades.length} adverse orders (${slippageAborted > 0 ? '$slippageAborted slippage' : ''}${slippageAborted > 0 && allocAborted > 0 ? ', ' : ''}${allocAborted > 0 ? '$allocAborted capital cap' : ''}${guardianTrippedAborted > 0 ? ', $guardianTrippedAborted circuit trip' : ''}).'
+    final reasonParts = <String>[
+      if (slippageAborted > 0) '$slippageAborted slippage',
+      if (allocAborted > 0) '$allocAborted capital cap',
+      if (guardianTrippedAborted > 0) '$guardianTrippedAborted circuit trip',
+    ];
+    final orderWord = abortedTrades.length == 1 ? 'order' : 'orders';
+    final reasonSuffix =
+        reasonParts.isNotEmpty ? ' (${reasonParts.join(', ')})' : '';
+    final protectedSummary = abortedTrades.isNotEmpty
+        ? 'Protected from ${abortedTrades.length} adverse $orderWord$reasonSuffix'
         : '';
+    final protectedText =
+        protectedSummary.isNotEmpty ? '$protectedSummary.' : '';
 
     final semanticLabel =
         'Risk Guardian, Follower Capital & Execution Protection. Status: $statusText. $alertText Max Allocation: $maxAllocationText. Max Slippage: $slippageText. Auto-Disconnect: ${autoDisconnectEnabled ? 'Enabled' : 'Disabled'} ($autoDisconnectText). $protectedText'
@@ -274,7 +284,7 @@ class CopyTradeRiskGuardianCard extends StatelessWidget {
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          'Protected from ${abortedTrades.length} adverse orders (${slippageAborted > 0 ? '$slippageAborted slippage' : ''}${slippageAborted > 0 && allocAborted > 0 ? ', ' : ''}${allocAborted > 0 ? '$allocAborted capital cap' : ''}${guardianTrippedAborted > 0 ? ', $guardianTrippedAborted circuit trip' : ''})',
+                          protectedSummary,
                           style: theme.textTheme.bodySmall?.copyWith(
                             fontWeight: FontWeight.w600,
                           ),

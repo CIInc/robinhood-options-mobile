@@ -118,9 +118,56 @@ void main() {
         ),
       );
 
-      expect(find.textContaining('Protected from 1 adverse orders'),
+      expect(find.textContaining('Protected from 1 adverse order'),
           findsOneWidget);
       expect(find.textContaining('1 slippage'), findsOneWidget);
+    });
+
+    testWidgets(
+        'formats circuit trip reason without leading comma for singular order',
+        (tester) async {
+      final now = DateTime(2026, 9, 23, 10, 0, 0);
+      final trades = [
+        CopyTradeRecord(
+          id: 'ab2',
+          sourceUserId: 'trader1',
+          targetUserId: 'user1',
+          groupId: 'grp1',
+          orderType: 'instrument',
+          originalOrderId: 'o2',
+          symbol: 'SPY',
+          side: 'buy',
+          originalQuantity: 1,
+          copiedQuantity: 1,
+          price: 500.0,
+          timestamp: now,
+          executed: false,
+          status: 'aborted',
+          executionResult: 'aborted_risk_guardian_tripped',
+        ),
+      ];
+
+      await tester.binding.setSurfaceSize(const Size(320, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: CopyTradeRiskGuardianCard(
+                trades: trades,
+                settings: CopyTradeSettings(enabled: true),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      expect(
+        find.text('Protected from 1 adverse order (1 circuit trip)'),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('provides unified semantics label for screen readers',
