@@ -1058,7 +1058,7 @@ class _EarningsIvCrushWidgetState extends State<EarningsIvCrushWidget> {
               q.ivCrushPct != null &&
                       q.preEarningsIv != null &&
                       q.postEarningsIv != null
-                  ? 'IV Crush: -${q.ivCrushPct!.toStringAsFixed(0)}% (pre: ${(q.preEarningsIv! * 100).toStringAsFixed(0)}% → post: ${(q.postEarningsIv! * 100).toStringAsFixed(0)}%)'
+                  ? 'IV Crush: ${q.ivCrushPct! > 0 ? '-' : q.ivCrushPct! < 0 ? '+' : ''}${q.ivCrushPct!.abs().toStringAsFixed(0)}% (pre: ${(q.preEarningsIv! * 100).toStringAsFixed(0)}% → post: ${(q.postEarningsIv! * 100).toStringAsFixed(0)}%)'
                   : q.openToCloseMovePct != null
                       ? 'Open→Close: ${q.openToCloseMovePct! >= 0 ? '+' : ''}${q.openToCloseMovePct!.toStringAsFixed(1)}% · Hist. IV: N/A'
                       : 'Hist. IV: N/A (daily stock bars only)',
@@ -1141,7 +1141,7 @@ class _EarningsIvCrushWidgetState extends State<EarningsIvCrushWidget> {
               ),
               Text(
                 q.ivCrushPct != null
-                    ? 'Crush: -${q.ivCrushPct!.toStringAsFixed(0)}%'
+                    ? 'Crush: ${q.ivCrushPct! > 0 ? '-' : q.ivCrushPct! < 0 ? '+' : ''}${q.ivCrushPct!.abs().toStringAsFixed(0)}%'
                     : 'IV Crush: N/A',
                 style: TextStyle(
                   fontSize: 12,
