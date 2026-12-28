@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.76.2] - 2026-12-28
+
+### Added
+- feat(futures): auto-trading safety hardening, Stocks UI parity, signals & backtesting ([#710](https://github.com/CIInc/robinhood-options-mobile/pull/710))
+
+### Changed
+- ci(cd): trigger required checks after auto-format push ([#711](https://github.com/CIInc/robinhood-options-mobile/pull/711))
+
 ## [0.76.1] - 2026-12-27
 
 ### Fixed
