@@ -211,7 +211,7 @@ class _CustomAlertsWidgetState extends State<CustomAlertsWidget> {
                           child: Text(
                             alert.rules
                                 .map((r) =>
-                                    '${r.type.name.toUpperCase()} ${r.condition.name.replaceAll('_', ' ')} ${r.type == AlertType.price ? currencyFormatter.format(r.value) : (r.type == AlertType.volatility || r.condition == AlertCondition.percent_change || r.condition == AlertCondition.spike || r.condition == AlertCondition.drop ? '${r.value}%' : r.value)}')
+                                    '${r.type.name.replaceAll('_', ' ').toUpperCase()} ${r.condition.name.replaceAll('_', ' ')} ${r.type == AlertType.price ? currencyFormatter.format(r.value) : (r.type == AlertType.volatility || r.condition == AlertCondition.percent_change || r.condition == AlertCondition.spike || r.condition == AlertCondition.drop ? '${r.value}%' : r.value)}')
                                 .join(' • '),
                             style: Theme.of(context).textTheme.bodySmall,
                             maxLines: 2,
@@ -443,6 +443,7 @@ class _AlertEditorPageState extends State<AlertEditorPage> {
   late final YahooService _yahooService = widget.yahooService ?? YahooService();
   Quote? _currentQuote;
   bool _isLoadingQuote = false;
+  bool _isSaving = false;
 
   @override
   void initState() {
@@ -753,9 +754,11 @@ class _AlertEditorPageState extends State<AlertEditorPage> {
                   keyboardType:
                       const TextInputType.numberWithOptions(decimal: true),
                   validator: (val) {
-                    if (val == null || val.isEmpty) return 'Required';
-                    final numVal = double.tryParse(val);
-                    if (numVal == null) return 'Invalid number';
+                    if (val == null || val.trim().isEmpty) return 'Required';
+                    final numVal = double.tryParse(val.trim());
+                    if (numVal == null || !numVal.isFinite) {
+                      return 'Invalid number';
+                    }
                     if (numVal < 0) return 'Must be non-negative';
                     return null;
                   },
@@ -777,43 +780,55 @@ class _AlertEditorPageState extends State<AlertEditorPage> {
   }
 
   Future<void> _submitAlert() async {
+    if (_isSaving) return;
     if (!_formKey.currentState!.validate()) return;
     final userId = widget.userId;
-    _symbol = _symbolController.text.toUpperCase();
+    _symbol = _symbolController.text.trim().toUpperCase();
 
     if (userId != null && _symbol.isNotEmpty && _rules.isNotEmpty) {
-      String? token = widget.alert?.deviceToken;
-      if (token == null) {
-        try {
-          token = await FirebaseMessaging.instance.getToken();
-        } catch (e) {
-          debugPrint('Error getting FCM token: $e');
+      setState(() {
+        _isSaving = true;
+      });
+      try {
+        String? token = widget.alert?.deviceToken;
+        if (token == null) {
+          try {
+            token = await FirebaseMessaging.instance.getToken();
+          } catch (e) {
+            debugPrint('Error getting FCM token: $e');
+          }
+        }
+
+        final smartRules = _rules.map((r) => r.toRule()).toList();
+        final primaryRule = smartRules.first;
+
+        final newAlert = CustomAlert(
+          id: widget.alert?.id ?? '',
+          userId: userId,
+          symbol: _symbol,
+          type: primaryRule.type,
+          condition: primaryRule.condition,
+          value: primaryRule.value,
+          period: primaryRule.period,
+          logic: _logic,
+          rules: smartRules,
+          active: widget.alert?.active ?? true,
+          lastTriggered: widget.alert?.lastTriggered,
+          createdAt: widget.alert?.createdAt ?? DateTime.now(),
+          deviceToken: token,
+          priority: _priority,
+          sound: _sound,
+          channels: _channels,
+          cooldownMinutes: _cooldownMinutes,
+        );
+        if (mounted) Navigator.pop(context, newAlert);
+      } finally {
+        if (mounted) {
+          setState(() {
+            _isSaving = false;
+          });
         }
       }
-
-      final smartRules = _rules.map((r) => r.toRule()).toList();
-      final primaryRule = smartRules.first;
-
-      final newAlert = CustomAlert(
-        id: widget.alert?.id ?? '',
-        userId: userId,
-        symbol: _symbol,
-        type: primaryRule.type,
-        condition: primaryRule.condition,
-        value: primaryRule.value,
-        period: primaryRule.period,
-        logic: _logic,
-        rules: smartRules,
-        active: widget.alert?.active ?? true,
-        lastTriggered: widget.alert?.lastTriggered,
-        createdAt: widget.alert?.createdAt ?? DateTime.now(),
-        deviceToken: token,
-        priority: _priority,
-        sound: _sound,
-        channels: _channels,
-        cooldownMinutes: _cooldownMinutes,
-      );
-      if (mounted) Navigator.pop(context, newAlert);
     }
   }
 
@@ -884,10 +899,11 @@ class _AlertEditorPageState extends State<AlertEditorPage> {
                         ),
                         textCapitalization: TextCapitalization.characters,
                         onChanged: (val) {
-                          _symbol = val.toUpperCase();
+                          _symbol = val.trim().toUpperCase();
                         },
-                        validator: (val) =>
-                            val == null || val.isEmpty ? 'Required' : null,
+                        validator: (val) => val == null || val.trim().isEmpty
+                            ? 'Required'
+                            : null,
                       ),
                     ),
                     const SizedBox(width: 8),
@@ -1020,6 +1036,7 @@ class _AlertEditorPageState extends State<AlertEditorPage> {
                   Expanded(
                     child: DropdownButtonFormField<String>(
                       key: ValueKey('priority_$_templateRevision'),
+                      isExpanded: true,
                       initialValue: _priority,
                       decoration: const InputDecoration(
                         labelText: 'Priority',
@@ -1041,6 +1058,7 @@ class _AlertEditorPageState extends State<AlertEditorPage> {
                   Expanded(
                     child: DropdownButtonFormField<String>(
                       key: ValueKey('sound_$_templateRevision'),
+                      isExpanded: true,
                       initialValue: _sound,
                       decoration: const InputDecoration(
                         labelText: 'Sound',
