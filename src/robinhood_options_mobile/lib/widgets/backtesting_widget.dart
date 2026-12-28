@@ -1065,6 +1065,20 @@ class BacktestRunTabState extends State<BacktestRunTab> {
 
     final config = _createConfigFromState();
 
+    final hasEnabledIndicator =
+        config.enabledIndicators.values.any((enabled) => enabled) ||
+            config.customIndicators.isNotEmpty;
+    if (!hasEnabledIndicator) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Please enable at least one entry indicator before running a simulation.',
+          ),
+        ),
+      );
+      return;
+    }
+
     final provider = Provider.of<BacktestingProvider>(context, listen: false);
     final result = await provider.runBacktest(
       config,
@@ -1995,6 +2009,8 @@ class _BacktestResultPageState extends State<BacktestResultPage> {
               Tab(text: 'Optimize', icon: Icon(Icons.tune, size: 16)),
             ],
             isScrollable: true,
+            tabAlignment: TabAlignment.center,
+            labelPadding: EdgeInsets.symmetric(horizontal: 10),
             labelStyle: TextStyle(fontSize: 12),
           ),
         ),
@@ -4592,18 +4608,21 @@ class _BacktestConfigSection extends StatelessWidget {
       ),
       child: Theme(
         data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-        child: ExpansionTile(
-          initiallyExpanded: initiallyExpanded,
-          title: Text(
-            title,
-            style: const TextStyle(fontWeight: FontWeight.w600),
+        child: Material(
+          type: MaterialType.transparency,
+          child: ExpansionTile(
+            initiallyExpanded: initiallyExpanded,
+            title: Text(
+              title,
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
+            leading: Icon(
+              icon,
+              color: Theme.of(context).colorScheme.primary,
+            ),
+            childrenPadding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+            children: children,
           ),
-          leading: Icon(
-            icon,
-            color: Theme.of(context).colorScheme.primary,
-          ),
-          childrenPadding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
-          children: children,
         ),
       ),
     );

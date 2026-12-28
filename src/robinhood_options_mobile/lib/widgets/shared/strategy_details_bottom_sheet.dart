@@ -47,6 +47,8 @@ class StrategyDetailsBottomSheet extends StatelessWidget {
       'ichimoku': 'Ichimoku',
       'cci': 'CCI',
       'parabolicSar': 'Parabolic SAR',
+      'pivotPoints': 'Pivot Points',
+      'fibonacci': 'Fibonacci',
       'gammaExposure': 'GEX',
     };
     return names[key] ?? key;
@@ -742,6 +744,8 @@ class StrategyDetailsBottomSheet extends StatelessWidget {
       'ichimoku': 'Ichimoku',
       'cci': 'CCI',
       'parabolicSar': 'Parabolic SAR',
+      'pivotPoints': 'Pivot Points',
+      'fibonacci': 'Fibonacci',
       'gammaExposure': 'GEX',
     };
     return names[key] ?? key;
