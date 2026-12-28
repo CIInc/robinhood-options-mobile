@@ -37,8 +37,8 @@ This document outlines the planned features, enhancements, and delivery mileston
 **Last reviewed:** December 27, 2026 · **Current app version:** 0.75.1+270
 
 ### Quick Stats
-- **Completed checklist items:** 125+ checked boxes (500+ sub-features)
-- **Planned checklist items:** 27 actionable tasks across focused minor releases (`v0.76.0`: 6 incl. blocked `#350`, `v0.77.0`: 4, `v0.78.0`: 4, `v0.79.0`: 3, `v0.80.0`: 4, `v1.0.0+` Exploratory: 6)
+- **Completed checklist items:** 126+ checked boxes (500+ sub-features)
+- **Planned checklist items:** 26 actionable tasks across focused minor releases (`v0.76.0`: 5 incl. blocked `#350`, `v0.77.0`: 4, `v0.78.0`: 4, `v0.79.0`: 3, `v0.80.0`: 4, `v1.0.0+` Exploratory: 6)
 - **GitHub issues:** 29 open (28 unblocked + blocked `#350`; `#677`–`#680` and `#686`–`#688` newly added Dec 26–27)
 - **Planning focus:** Uphold reliability, client-side credential security, and test coverage over speculative breadth; prioritize execution safety, risk circuit breakers, and institutional derivatives analytics.
 
@@ -97,8 +97,8 @@ RealizeAlpha follows **Semantic Versioning (`MAJOR.MINOR.PATCH`)** for planned w
   - Aggregate realized fill quality on-device across Robinhood, Schwab, Public.com, and Paper by broker, asset class, order type, and trading session (`30D`/`90D`/`1Y`), surfacing median/p90 `bps` slippage, partial-fill rates, and sample-size (`n`) provenance badges linked from `SmartOrderRouterCard`.
 - [ ] **Portfolio-Scoped Morning & Weekly Intelligence Brief** ([#686](https://github.com/CIInc/robinhood-options-mobile/issues/686)):
   - On-device `PortfolioBriefService` aggregating overnight movers, upcoming 7-day catalysts (earnings/ex-div/OPEX/macro), recent Form 4/8-K/Congress filings, and active Action Center alerts scoped strictly to held and watched tickers, with optional anonymized Gemini narrative summaries, provenance timestamps, and `AccountStore.showBalances` masking.
-- [ ] **Multi-Strategy Backtest Portfolio Combiner & Correlation Blender** ([#687](https://github.com/CIInc/robinhood-options-mobile/issues/687)):
-  - On-device `StrategyPortfolioBlenderService` combining 2+ saved backtest equity curves with custom weights to compute blended return, volatility, max drawdown, Sharpe/Sortino, and pairwise correlation matrix inside `BacktestingWidget`.
+- [x] **Multi-Strategy Backtest Portfolio Combiner & Correlation Blender** ([#687](https://github.com/CIInc/robinhood-options-mobile/issues/687), [docs](docs/strategy-portfolio-blender.md)):
+  - Added pure Dart `StrategyPortfolioBlenderService` (strict UTC date intersection, weight normalization with equal-weight fallback, base-100 daily rebalanced curve, volatility/max DD/Sharpe/Sortino with zero-variance guards, symmetric Pearson correlation matrix, and short-overlap `<30d` / high-correlation `r>=0.75` warnings) and interactive `320px`-safe `StrategyPortfolioBlenderCard` inside `BacktestingWidget` with Demo fallback (`Preview Demo Curves`), semantic slider labels, and unit/widget tests (`test/strategy_portfolio_blender_test.dart`).
 - [x] **1-Tap Multi-Condition Alert Preset Templates** ([#688](https://github.com/CIInc/robinhood-options-mobile/issues/688), [docs](docs/alert-templates.md)):
   - Added typed `AlertTemplate` / `AlertTemplateCatalog` library (*Oversold Support Bounce*, *Pre-Earnings IV Surge*, *Short-Option Tested / Pin Proximity*, *Ex-Dividend Assignment Check*, *Unusual Put/Call Skew*), `320px`-safe `AlertTemplatePickerSheet` with category filtering and consolidated `Semantics`, keyed dropdown rebuilds on template swap in `AlertEditorPage`, aligned cooldown defaults, and unit/widget tests (`test/alert_template_test.dart`).
 

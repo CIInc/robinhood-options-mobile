@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- **Multi-Strategy Backtest Portfolio Combiner & Correlation Blender ([#687](https://github.com/CIInc/robinhood-options-mobile/issues/687), [docs](docs/strategy-portfolio-blender.md)):** Added on-device `StrategyPortfolioBlenderService` (`lib/services/strategy_portfolio_blender_service.dart`) aligning saved backtest equity curves by UTC date intersection with weight normalization, zero-variance safe Sharpe/Sortino/volatility/max DD, pairwise return correlation matrix, and `<30d` overlap / `r>=0.75` correlation caveats; wired interactive `320px`-safe `StrategyPortfolioBlenderCard` into `BacktestingWidget` with `Preview Demo Curves` fallback and unit/widget tests (`test/strategy_portfolio_blender_test.dart`).
+
 ## [0.76.3] - 2026-12-28
 
 ### Fixed
