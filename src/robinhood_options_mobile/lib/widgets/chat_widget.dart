@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:intl/intl.dart';
 import 'package:mcp_dart/mcp_dart.dart' as mcp;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -1902,7 +1903,7 @@ class _AgenticTradeCardState extends State<AgenticTradeCard> {
 
       if (estimatedCost > buyingPower) {
         _reviewAlerts =
-            "⚠️ Insufficient Buying Power: Order cost \$${estimatedCost.toStringAsFixed(2)} exceeds available \$${buyingPower.toStringAsFixed(2)} in account ${account.accountNumber}.";
+            "⚠️ Insufficient Buying Power: Order cost ${NumberFormat.simpleCurrency().format(estimatedCost)} exceeds available ${NumberFormat.simpleCurrency().format(buyingPower)} in account ${account.accountNumber}.";
       } else {
         _reviewAlerts =
             "✅ Pre-trade validation passed successfully. No regulatory or risk limits triggered. Eligible for automated execution in account ${account.accountNumber}.";
@@ -2145,7 +2146,7 @@ class _AgenticTradeCardState extends State<AgenticTradeCard> {
                       ],
                     ),
                     Text(
-                      "\$${displayPrice.toStringAsFixed(2)}",
+                      NumberFormat.simpleCurrency().format(displayPrice),
                       style: const TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.bold,
@@ -2174,7 +2175,7 @@ class _AgenticTradeCardState extends State<AgenticTradeCard> {
                     Expanded(
                       child: _buildDetailItem(
                         "Total Est.",
-                        "\$${totalCost.toStringAsFixed(2)}",
+                        NumberFormat.simpleCurrency().format(totalCost),
                       ),
                     ),
                   ],
@@ -2194,7 +2195,8 @@ class _AgenticTradeCardState extends State<AgenticTradeCard> {
                       Expanded(
                         child: _buildDetailItem(
                           "Strike",
-                          "\$${widget.proposal.strike!.toStringAsFixed(2)}",
+                          NumberFormat.simpleCurrency()
+                              .format(widget.proposal.strike!),
                         ),
                       ),
                       Expanded(
