@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.76.3] - 2026-12-28
+
+### Fixed
+- fix(copy-trading): fix singular/plural and leading comma in Risk Guardian (#713) ([#715](https://github.com/CIInc/robinhood-options-mobile/pull/715))
+- fix(alerts): validate non-finite values, trim symbols & fix 320px dropdowns (#712) ([#714](https://github.com/CIInc/robinhood-options-mobile/pull/714))
+
 ## [0.76.2] - 2026-12-28
 
 ### Added
