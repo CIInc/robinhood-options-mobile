@@ -1266,31 +1266,6 @@ class BacktestRunTabState extends State<BacktestRunTab> {
                     ],
                   ),
                   _BacktestConfigSection(
-                    title: 'Strategy Portfolio Blender',
-                    icon: Icons.auto_graph_rounded,
-                    initiallyExpanded: false,
-                    children: [
-                      Consumer<BacktestingProvider>(
-                        builder: (context, bp, _) {
-                          final history = bp.backtestHistory;
-                          final saved = history.length >= 2
-                              ? [
-                                  for (var i = 0; i < history.length; i++)
-                                    StrategyEquitySeries.fromBacktestResult(
-                                      history[i],
-                                      id: history[i].id ?? 'run_$i',
-                                    ),
-                                ]
-                              : null;
-                          return StrategyPortfolioBlenderCard(
-                            strategies: saved,
-                            isDemoData: saved == null,
-                          );
-                        },
-                      ),
-                    ],
-                  ),
-                  _BacktestConfigSection(
                     title: 'Exit Strategies',
                     icon: Icons.logout,
                     initiallyExpanded: true,
@@ -3858,13 +3833,34 @@ class _BacktestHistoryTabState extends State<_BacktestHistoryTab> {
     return Consumer<BacktestingProvider>(
       builder: (context, provider, child) {
         if (provider.backtestHistory.isEmpty) {
-          return const Center(
+          return Center(
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(Icons.history, size: 64, color: Colors.grey),
-                SizedBox(height: 16),
-                Text('No backtest history yet'),
+                const Icon(Icons.history, size: 64, color: Colors.grey),
+                const SizedBox(height: 16),
+                const Text('No backtest history yet'),
+                const SizedBox(height: 12),
+                OutlinedButton.icon(
+                  onPressed: () {
+                    showModalBottomSheet<void>(
+                      context: context,
+                      isScrollControlled: true,
+                      useSafeArea: true,
+                      showDragHandle: true,
+                      builder: (ctx) => const Padding(
+                        padding: EdgeInsets.fromLTRB(16, 0, 16, 24),
+                        child: SingleChildScrollView(
+                          child: StrategyPortfolioBlenderCard(
+                            isDemoData: true,
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                  icon: const Icon(Icons.auto_graph_rounded, size: 18),
+                  label: const Text('Preview Strategy Blender (Demo)'),
+                ),
               ],
             ),
           );
@@ -4053,49 +4049,47 @@ class _BacktestHistoryTabState extends State<_BacktestHistoryTab> {
                           color: Theme.of(context).dividerColor,
                         ),
                         const SizedBox(width: 12),
-                        if (provider.backtestHistory.length >= 2) ...[
-                          ActionChip(
-                            avatar: const Icon(
-                              Icons.auto_graph_rounded,
-                              size: 14,
-                            ),
-                            label: const Text('Blend Runs'),
-                            visualDensity: VisualDensity.compact,
-                            onPressed: () {
-                              final saved = [
-                                for (var i = 0;
-                                    i < provider.backtestHistory.length;
-                                    i++)
-                                  StrategyEquitySeries.fromBacktestResult(
-                                    provider.backtestHistory[i],
-                                    id: provider.backtestHistory[i].id ??
-                                        'run_$i',
-                                  ),
-                              ];
-                              showModalBottomSheet<void>(
-                                context: context,
-                                isScrollControlled: true,
-                                useSafeArea: true,
-                                showDragHandle: true,
-                                builder: (ctx) => Padding(
-                                  padding: const EdgeInsets.fromLTRB(
-                                    16,
-                                    0,
-                                    16,
-                                    24,
-                                  ),
-                                  child: SingleChildScrollView(
-                                    child: StrategyPortfolioBlenderCard(
-                                      strategies: saved,
-                                      isDemoData: false,
-                                    ),
+                        ActionChip(
+                          avatar: const Icon(
+                            Icons.auto_graph_rounded,
+                            size: 14,
+                          ),
+                          label: const Text('Blend Runs'),
+                          visualDensity: VisualDensity.compact,
+                          onPressed: () {
+                            final history = provider.backtestHistory;
+                            final saved = history.length >= 2
+                                ? [
+                                    for (var i = 0; i < history.length; i++)
+                                      StrategyEquitySeries.fromBacktestResult(
+                                        history[i],
+                                        id: history[i].id ?? 'run_$i',
+                                      ),
+                                  ]
+                                : null;
+                            showModalBottomSheet<void>(
+                              context: context,
+                              isScrollControlled: true,
+                              useSafeArea: true,
+                              showDragHandle: true,
+                              builder: (ctx) => Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  16,
+                                  0,
+                                  16,
+                                  24,
+                                ),
+                                child: SingleChildScrollView(
+                                  child: StrategyPortfolioBlenderCard(
+                                    strategies: saved,
+                                    isDemoData: saved == null,
                                   ),
                                 ),
-                              );
-                            },
-                          ),
-                          const SizedBox(width: 12),
-                        ],
+                              ),
+                            );
+                          },
+                        ),
+                        const SizedBox(width: 12),
                         ActionChip(
                           avatar: const Icon(Icons.date_range, size: 14),
                           label: Text(
