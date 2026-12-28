@@ -21,7 +21,11 @@ The **Strategy Portfolio Blender** (`StrategyPortfolioBlenderService` + `Strateg
 
 ![Strategy Portfolio Blender Card](images/strategy-portfolio-blender/strategy-blender.png)
 
-*Interactive `StrategyPortfolioBlenderCard` rendered in Demo Mode inside **Backtesting**, showing strategy filter chips, `Equal Weight` reset, allocation sliders, overlaid base-100 blended vs. individual equity curves, risk-adjusted metrics, and pairwise correlation matrix.*
+*Interactive `StrategyPortfolioBlenderCard` rendered in Demo Mode inside **Backtesting → History → Blend Runs**, showing strategy filter chips, `Equal Weight` reset, allocation sliders, inline curve legend, right-edge Y-axis labels, diversification delta badges, and pairwise correlation matrix.*
+
+![Backtesting History Tab with Blend Runs Chip](images/strategy-portfolio-blender/history-blend-runs.png)
+
+*The **`Blend Runs`** action chip placed directly inside **Backtesting → History** alongside status filters.*
 
 ---
 

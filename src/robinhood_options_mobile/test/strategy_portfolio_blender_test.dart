@@ -183,5 +183,55 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
     });
+
+    testWidgets(
+        'renders saved overlapping runs and toggles between Demo and Saved',
+        (tester) async {
+      final s1 = buildSeries(
+        'r1',
+        "SPY · Jan–Feb '26",
+        [
+          for (var i = 0; i < 40; i++) 100.0 + i * 0.4 + (i.isEven ? 1.5 : -0.5)
+        ],
+      );
+      final s2 = buildSeries(
+        'r2',
+        "QQQ · Jan–Feb '26",
+        [
+          for (var i = 0; i < 40; i++) 100.0 + i * 0.6 + (i.isEven ? -1.0 : 2.0)
+        ],
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              padding: const EdgeInsets.all(8),
+              child: StrategyPortfolioBlenderCard(
+                strategies: [s1, s2],
+                isDemoData: false,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text("SPY · Jan–Feb '26"), findsWidgets);
+      expect(find.text("QQQ · Jan–Feb '26"), findsWidgets);
+      expect(find.text('Demo'), findsOneWidget);
+      expect(find.text('40d'), findsOneWidget);
+
+      // Toggle to Demo preview and back to Saved
+      await tester.tap(find.text('Demo'));
+      await tester.pumpAndSettle();
+      expect(find.text('Back to Saved'), findsOneWidget);
+      expect(find.text('Momentum Breakout'), findsWidgets);
+
+      await tester.tap(find.text('Back to Saved'));
+      await tester.pumpAndSettle();
+      expect(find.text("SPY · Jan–Feb '26"), findsWidgets);
+      expect(find.text('40d'), findsOneWidget);
+    });
   });
 }
