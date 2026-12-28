@@ -19,7 +19,9 @@ import 'package:robinhood_options_mobile/model/user.dart';
 import 'package:robinhood_options_mobile/widgets/chart_time_series_widget.dart';
 import 'package:robinhood_options_mobile/widgets/custom_indicator_page.dart';
 import 'package:robinhood_options_mobile/widgets/factor_collinearity_heatmap_widget.dart';
+import 'package:robinhood_options_mobile/services/strategy_portfolio_blender_service.dart';
 import 'package:robinhood_options_mobile/widgets/shared/pairs_cointegration_monitor_widget.dart';
+import 'package:robinhood_options_mobile/widgets/shared/strategy_portfolio_blender_card.dart';
 import 'package:robinhood_options_mobile/widgets/shared/entry_strategies_widget.dart';
 import 'package:robinhood_options_mobile/widgets/shared/exit_strategies_widget.dart';
 import 'package:robinhood_options_mobile/widgets/shared/strategy_list_widget.dart';
@@ -1260,6 +1262,41 @@ class BacktestRunTabState extends State<BacktestRunTab> {
                             return true;
                           }
                         })(),
+                      ),
+                    ],
+                  ),
+                  _BacktestConfigSection(
+                    title: 'Strategy Portfolio Blender',
+                    icon: Icons.auto_graph_rounded,
+                    initiallyExpanded: false,
+                    children: [
+                      Builder(
+                        builder: (context) {
+                          List<StrategyEquitySeries>? saved;
+                          try {
+                            final history = Provider.of<BacktestingProvider>(
+                              context,
+                              listen: false,
+                            ).backtestHistory;
+                            if (history.length >= 2) {
+                              saved = [
+                                for (var i = 0;
+                                    i < history.length && i < 5;
+                                    i++)
+                                  StrategyEquitySeries.fromBacktestResult(
+                                    history[i],
+                                    id: history[i].id ?? 'run_$i',
+                                  ),
+                              ];
+                            }
+                          } catch (_) {
+                            saved = null;
+                          }
+                          return StrategyPortfolioBlenderCard(
+                            strategies: saved,
+                            isDemoData: saved == null,
+                          );
+                        },
                       ),
                     ],
                   ),
