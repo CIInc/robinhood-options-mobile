@@ -1270,28 +1270,18 @@ class BacktestRunTabState extends State<BacktestRunTab> {
                     icon: Icons.auto_graph_rounded,
                     initiallyExpanded: false,
                     children: [
-                      Builder(
-                        builder: (context) {
-                          List<StrategyEquitySeries>? saved;
-                          try {
-                            final history = Provider.of<BacktestingProvider>(
-                              context,
-                              listen: false,
-                            ).backtestHistory;
-                            if (history.length >= 2) {
-                              saved = [
-                                for (var i = 0;
-                                    i < history.length && i < 5;
-                                    i++)
-                                  StrategyEquitySeries.fromBacktestResult(
-                                    history[i],
-                                    id: history[i].id ?? 'run_$i',
-                                  ),
-                              ];
-                            }
-                          } catch (_) {
-                            saved = null;
-                          }
+                      Consumer<BacktestingProvider>(
+                        builder: (context, bp, _) {
+                          final history = bp.backtestHistory;
+                          final saved = history.length >= 2
+                              ? [
+                                  for (var i = 0; i < history.length; i++)
+                                    StrategyEquitySeries.fromBacktestResult(
+                                      history[i],
+                                      id: history[i].id ?? 'run_$i',
+                                    ),
+                                ]
+                              : null;
                           return StrategyPortfolioBlenderCard(
                             strategies: saved,
                             isDemoData: saved == null,
@@ -4063,6 +4053,49 @@ class _BacktestHistoryTabState extends State<_BacktestHistoryTab> {
                           color: Theme.of(context).dividerColor,
                         ),
                         const SizedBox(width: 12),
+                        if (provider.backtestHistory.length >= 2) ...[
+                          ActionChip(
+                            avatar: const Icon(
+                              Icons.auto_graph_rounded,
+                              size: 14,
+                            ),
+                            label: const Text('Blend Runs'),
+                            visualDensity: VisualDensity.compact,
+                            onPressed: () {
+                              final saved = [
+                                for (var i = 0;
+                                    i < provider.backtestHistory.length;
+                                    i++)
+                                  StrategyEquitySeries.fromBacktestResult(
+                                    provider.backtestHistory[i],
+                                    id: provider.backtestHistory[i].id ??
+                                        'run_$i',
+                                  ),
+                              ];
+                              showModalBottomSheet<void>(
+                                context: context,
+                                isScrollControlled: true,
+                                useSafeArea: true,
+                                showDragHandle: true,
+                                builder: (ctx) => Padding(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    16,
+                                    0,
+                                    16,
+                                    24,
+                                  ),
+                                  child: SingleChildScrollView(
+                                    child: StrategyPortfolioBlenderCard(
+                                      strategies: saved,
+                                      isDemoData: false,
+                                    ),
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                          const SizedBox(width: 12),
+                        ],
                         ActionChip(
                           avatar: const Icon(Icons.date_range, size: 14),
                           label: Text(

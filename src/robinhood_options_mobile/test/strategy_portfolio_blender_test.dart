@@ -105,6 +105,29 @@ void main() {
       expect(result!.correlationMatrix[0][1], closeTo(1.0, 1e-6));
       expect(result.hasHighCorrelationWarning, isTrue);
       expect(result.hasShortOverlapWarning, isFalse);
+      expect(result.drawdownReductionPercent, closeTo(0.0, 1e-6));
+      expect(result.sharpeDeltaVsBest, closeTo(0.0, 1e-6));
+    });
+
+    test(
+        'computes diversification deltas when combining anti-correlated curves',
+        () {
+      final s1 = buildSeries(
+        's1',
+        'Wave A',
+        [for (var i = 0; i < 40; i++) 100.0 + i * 0.5 + (i.isEven ? 4 : -4)],
+      );
+      final s2 = buildSeries(
+        's2',
+        'Wave B',
+        [for (var i = 0; i < 40; i++) 100.0 + i * 0.5 + (i.isEven ? -4 : 4)],
+      );
+      final result = StrategyPortfolioBlenderService.blend(
+        strategies: [s1, s2],
+        rawWeights: {'s1': 1.0, 's2': 1.0},
+      )!;
+      expect(result.correlationMatrix[0][1], lessThan(0.0));
+      expect(result.drawdownReductionPercent, greaterThan(0.0));
     });
 
     test('returns null with fewer than 2 strategies or insufficient overlap',
