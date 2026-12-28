@@ -38,10 +38,14 @@ class _StrategyPortfolioBlenderCardState
   bool _forceDemo = false;
   int? _inspectedIndex;
 
+  List<StrategyEquitySeries> _validSavedStrategies() {
+    final provided = widget.strategies;
+    if (provided == null) return const [];
+    return provided.where((s) => s.points.length >= 2).toList(growable: false);
+  }
+
   bool get _hasSavedStrategies =>
-      widget.strategies != null &&
-      widget.strategies!.length >= 2 &&
-      !widget.isDemoData;
+      _validSavedStrategies().length >= 2 && !widget.isDemoData;
 
   @override
   void initState() {
@@ -71,9 +75,9 @@ class _StrategyPortfolioBlenderCardState
   }
 
   void _initStrategies() {
-    final provided = widget.strategies;
-    if (!_forceDemo && provided != null && provided.length >= 2) {
-      _available = provided;
+    final valid = _validSavedStrategies();
+    if (!_forceDemo && valid.length >= 2) {
+      _available = valid;
       _usingDemo = widget.isDemoData;
     } else {
       _available = StrategyPortfolioBlenderService.demoStrategies();

@@ -233,5 +233,46 @@ void main() {
       expect(find.text("SPY · Jan–Feb '26"), findsWidgets);
       expect(find.text('40d'), findsOneWidget);
     });
+
+    testWidgets('filters out saved runs with fewer than 2 equity points',
+        (tester) async {
+      final emptyRun = StrategyEquitySeries(
+        id: 'empty',
+        label: 'SPY',
+        points: const [],
+      );
+      final s1 = buildSeries(
+        'r1',
+        "GOOG · Jul '25–Jul '26",
+        [for (var i = 0; i < 40; i++) 100.0 + i * 0.4],
+      );
+      final s2 = buildSeries(
+        'r2',
+        "SPY · Jul '25–Jul '26",
+        [for (var i = 0; i < 40; i++) 100.0 + i * 0.3],
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              padding: const EdgeInsets.all(8),
+              child: StrategyPortfolioBlenderCard(
+                strategies: [emptyRun, s1, s2],
+                isDemoData: false,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Empty run excluded; valid overlapping runs blend immediately
+      expect(find.text('SPY'), findsNothing);
+      expect(find.text("GOOG · Jul '25–Jul '26"), findsWidgets);
+      expect(find.text("SPY · Jul '25–Jul '26"), findsWidgets);
+      expect(find.text('40d'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
   });
 }
