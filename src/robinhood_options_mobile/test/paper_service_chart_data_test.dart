@@ -1,8 +1,11 @@
+import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:robinhood_options_mobile/enums.dart';
 import 'package:robinhood_options_mobile/model/equity_historical.dart';
 import 'package:robinhood_options_mobile/model/instrument_historical.dart';
+import 'package:robinhood_options_mobile/model/paper_trading_store.dart';
 import 'package:robinhood_options_mobile/services/paper_service.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   group('PaperService chart data parameters', () {
@@ -188,6 +191,44 @@ void main() {
         ],
       );
       expect(result, isEmpty);
+    });
+  });
+
+  group('Guest paper equity history persistence', () {
+    setUp(() {
+      SharedPreferences.setMockInitialValues({});
+    });
+
+    test('records daily snapshots, updates same day, and clears on reset',
+        () async {
+      final store = PaperTradingStore(
+        firestore: FakeFirebaseFirestore(),
+        isMarketOpen: () => true,
+      );
+
+      await store.recordGuestEquitySnapshot(
+        100000,
+        now: DateTime(2026, 12, 27, 16, 0),
+      );
+      await store.recordGuestEquitySnapshot(
+        101500,
+        now: DateTime(2026, 12, 28, 12, 0),
+      );
+      // Same day update overwrites day entry rather than duplicating
+      await store.recordGuestEquitySnapshot(
+        102000,
+        now: DateTime(2026, 12, 28, 15, 30),
+      );
+
+      final history = await store.loadGuestEquityHistory();
+      expect(history.length, 2);
+      expect(history[0]['close_equity'], 100000);
+      expect(history[1]['open_equity'], 100000);
+      expect(history[1]['close_equity'], 102000);
+      expect(history[1]['net_return'], 2000);
+
+      await store.resetAccount(initialCapital: 50000);
+      expect(await store.loadGuestEquityHistory(), isEmpty);
     });
   });
 }

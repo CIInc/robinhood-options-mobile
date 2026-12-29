@@ -45,7 +45,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Reset paper account?'), findsOneWidget);
-    expect(find.text('42000'), findsOneWidget);
+    expect(find.text('42,000'), findsOneWidget);
 
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();

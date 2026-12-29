@@ -273,6 +273,7 @@ class PaperTradingStore extends ChangeNotifier {
   final bool Function() _isMarketOpen;
 
   static const String guestPaperAccountKey = 'guest_paper_account';
+  static const String guestPaperEquityHistoryKey = 'guest_paper_equity_history';
 
   PaperTradingStore(
       {FirebaseFirestore? firestore, bool Function()? isMarketOpen})
@@ -1116,6 +1117,85 @@ class PaperTradingStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Loads locally persisted daily equity snapshots for guest paper accounts.
+  Future<List<Map<String, dynamic>>> loadGuestEquityHistory() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(guestPaperEquityHistoryKey);
+      if (raw == null || raw.isEmpty) return [];
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return [];
+      return decoded
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
+    } catch (e) {
+      debugPrint('Error loading guest paper equity history: $e');
+      return [];
+    }
+  }
+
+  /// Upserts today's daily equity snapshot for a guest paper account, keeping
+  /// at most the most recent [maxEntries] days in ascending order.
+  Future<void> recordGuestEquitySnapshot(
+    double equity, {
+    DateTime? now,
+    int maxEntries = 250,
+  }) async {
+    try {
+      final timestamp = now ?? DateTime.now();
+      final dayKey =
+          '${timestamp.year.toString().padLeft(4, '0')}-${timestamp.month.toString().padLeft(2, '0')}-${timestamp.day.toString().padLeft(2, '0')}';
+      final history = await loadGuestEquityHistory();
+
+      final existingIndex = history.indexWhere(
+        (entry) =>
+            entry['date'] == dayKey ||
+            (entry['begins_at'] is String &&
+                (entry['begins_at'] as String).startsWith(dayKey)),
+      );
+
+      double openEquity = equity;
+      if (existingIndex > 0) {
+        openEquity =
+            (history[existingIndex - 1]['close_equity'] as num?)?.toDouble() ??
+                equity;
+      } else if (existingIndex == -1 && history.isNotEmpty) {
+        openEquity =
+            (history.last['close_equity'] as num?)?.toDouble() ?? equity;
+      }
+
+      final snapshot = <String, dynamic>{
+        'date': dayKey,
+        'open_equity': openEquity,
+        'close_equity': equity,
+        'adjusted_open_equity': openEquity,
+        'adjusted_close_equity': equity,
+        'begins_at': timestamp.toIso8601String(),
+        'net_return': equity - openEquity,
+        'session': 'regular',
+      };
+
+      if (existingIndex >= 0) {
+        history[existingIndex] = snapshot;
+      } else {
+        history.add(snapshot);
+      }
+
+      history.sort((a, b) => (a['begins_at']?.toString() ?? '').compareTo(
+            b['begins_at']?.toString() ?? '',
+          ));
+
+      final trimmed = history.length > maxEntries
+          ? history.sublist(history.length - maxEntries)
+          : history;
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(guestPaperEquityHistoryKey, jsonEncode(trimmed));
+    } catch (e) {
+      debugPrint('Error saving guest paper equity snapshot: $e');
+    }
+  }
+
   /// Deletes the durable fills so a reset genuinely starts fresh.
   Future<void> _clearFillsSubcollection() async {
     if (_user == null) return;
@@ -1141,7 +1221,15 @@ class PaperTradingStore extends ChangeNotifier {
   /// Deletes the daily equity snapshots so the portfolio chart restarts
   /// from the new capital instead of showing the pre-reset curve.
   Future<void> _clearEquityHistory() async {
-    if (_user == null) return;
+    if (_user == null) {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.remove(guestPaperEquityHistoryKey);
+      } catch (e) {
+        debugPrint('Error clearing guest paper equity history: $e');
+      }
+      return;
+    }
     try {
       final snapshot = await _firestore
           .collection('user')

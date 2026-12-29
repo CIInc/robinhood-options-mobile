@@ -688,12 +688,26 @@ class PaperService implements IBrokerageService {
         otherPositionsValue += fp.openPnl;
       }
       positionsValue += otherPositionsValue;
+      final totalEquity = cashBalance + positionsValue;
+      await engine.recordGuestEquitySnapshot(totalEquity);
+      final guestHistoryRaw = await engine.loadGuestEquityHistory();
+      final guestHistoricals =
+          guestHistoryRaw.map((e) => EquityHistorical.fromJson(e)).toList();
+      final now = DateTime.now();
+      final startOfToday = DateTime(now.year, now.month, now.day);
+      double? previousClose;
+      for (final point in guestHistoricals) {
+        if (point.beginsAt != null && point.beginsAt!.isBefore(startOfToday)) {
+          previousClose =
+              point.closeEquity ?? point.adjustedCloseEquity ?? previousClose;
+        }
+      }
       return PaperEquitySnapshot(
         cashBalance: cashBalance,
         positionsValue: positionsValue,
         initialCapital: initialCapital,
-        previousClose: null,
-        equityHistoricals: [],
+        previousClose: previousClose,
+        equityHistoricals: guestHistoricals,
         stockPositions: List<InstrumentPosition>.from(engine.positions),
         otherPositionsValue: otherPositionsValue,
       );
