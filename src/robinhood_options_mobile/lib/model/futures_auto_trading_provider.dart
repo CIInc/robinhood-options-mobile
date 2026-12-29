@@ -20,12 +20,15 @@ import 'package:robinhood_options_mobile/model/futures_strategy_config.dart';
 import 'package:robinhood_options_mobile/model/quote.dart';
 import 'package:robinhood_options_mobile/model/quote_store.dart';
 import 'package:robinhood_options_mobile/services/agentic_approval_notification_service.dart';
+import 'package:robinhood_options_mobile/services/agentic_trading_background_service.dart';
 import 'package:robinhood_options_mobile/services/agentic_trading_brokerage_service_factory.dart';
 import 'package:robinhood_options_mobile/services/agentic_trading_run_journal.dart';
 import 'package:robinhood_options_mobile/services/auto_trading_safety_guard.dart';
 import 'package:robinhood_options_mobile/services/futures_entry_guard.dart';
 import 'package:robinhood_options_mobile/services/futures_market_data_service.dart';
+import 'package:robinhood_options_mobile/services/market_close_exit_tracker.dart';
 import 'package:robinhood_options_mobile/services/risk_circuit_breaker_service.dart';
+import 'package:robinhood_options_mobile/services/strategy_drift_monitor_service.dart';
 
 class FuturesAutoTradingProvider with ChangeNotifier {
   final FirebaseAnalytics _analytics;
@@ -62,6 +65,307 @@ class FuturesAutoTradingProvider with ChangeNotifier {
   final Map<String, Set<int>> _executedExitStages = {};
   final Map<String, int> _stalledCyclesByContract = {};
   final Set<String> _inFlightApprovalIds = {};
+  final MarketCloseExitTracker _sessionCloseExitTracker =
+      MarketCloseExitTracker(collectionName: 'futures_trading_exit_status');
+  static const String _macroCachePrefsKey = 'futures_macro_assessment_v1';
+  Map<String, dynamic>? _cachedMacroAssessment;
+  Map<String, dynamic>? get cachedMacroAssessment => _cachedMacroAssessment;
+  ExecutionDriftReport? _latestDriftReport;
+  ExecutionDriftReport? get latestDriftReport => _latestDriftReport;
+
+  /// Number of non-rejected Futures trades executed on the current local day.
+  int get dailyTradeCount {
+    final now = DateTime.now();
+    var count = 0;
+    for (final entry in _autoTradeHistory) {
+      if (entry['rejected'] == true || entry['status'] == 'rejected') continue;
+      final ts = DateTime.tryParse(entry['timestamp']?.toString() ?? '');
+      if (ts != null &&
+          ts.year == now.year &&
+          ts.month == now.month &&
+          ts.day == now.day) {
+        count++;
+      }
+    }
+    return count;
+  }
+
+  /// Whether the configured daily entry trade cap has been reached.
+  bool get isDailyTradeLimitReached {
+    final limit = _config.strategyConfig.dailyTradeLimit;
+    return limit > 0 && dailyTradeCount >= limit;
+  }
+
+  /// Loads cached macro regime assessment from [SharedPreferences].
+  Future<void> loadCachedMacroAssessment() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_macroCachePrefsKey);
+      if (raw != null && raw.isNotEmpty) {
+        final decoded = jsonDecode(raw);
+        if (decoded is Map) {
+          _cachedMacroAssessment = Map<String, dynamic>.from(decoded);
+          notifyListeners();
+        }
+      }
+    } catch (e) {
+      debugPrint('Failed to load cached futures macro assessment: $e');
+    }
+  }
+
+  /// Fetches and caches the current macro regime assessment from backend
+  /// `getMacroAssessment` callable (falling back to cached state on failure).
+  Future<Map<String, dynamic>?> fetchMacroAssessment() async {
+    try {
+      final callable =
+          FirebaseFunctions.instance.httpsCallable('getMacroAssessment');
+      final result = await callable.call({
+        'marketIndexSymbol': _config.strategyConfig.marketIndexSymbol,
+      });
+      if (result.data is Map) {
+        final data = Map<String, dynamic>.from(result.data as Map);
+        _cachedMacroAssessment = data;
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString(_macroCachePrefsKey, jsonEncode(data));
+        notifyListeners();
+        return data;
+      }
+    } catch (e) {
+      _log('⚠️ Macro assessment fetch failed: $e');
+    }
+    return _cachedMacroAssessment;
+  }
+
+  /// Evaluates realized Futures execution drift against [baseline] and
+  /// optionally auto-demotes live mode to Paper when drifting.
+  Future<ExecutionDriftReport?> evaluateDriftAndAutoDemote({
+    required DriftBaselineMetrics baseline,
+    DocumentReference? userDocRef,
+    double initialCapital = 10000.0,
+  }) async {
+    final realized = StrategyDriftMonitorService.computeRealizedMetrics(
+      _autoTradeHistory,
+      paperMode: _config.paperTradingMode,
+      initialCapital: initialCapital,
+    );
+    final report = StrategyDriftMonitorService.evaluateDrift(
+      realized,
+      baseline,
+    );
+    _latestDriftReport = report;
+    if (report.isDrifting &&
+        !_config.paperTradingMode &&
+        _config.autoDemoteToPaperOnDrift) {
+      _log(
+        '🛡️ Execution drift detected (${report.statusLabel}); '
+        'auto-demoting Futures Auto-Trading to Paper mode.',
+      );
+      final demoted = _config.copyWith(paperTradingMode: true);
+      if (userDocRef != null) {
+        await updateConfig(demoted, userDocRef);
+      } else {
+        _config = demoted;
+      }
+    }
+    notifyListeners();
+    return report;
+  }
+
+  /// Non-mutating pre-flight simulation mirroring Stocks' `runDryRunCycle`.
+  Future<DryRunSimulationResult> runDryRunCycle() async {
+    final contracts = _config.strategyConfig.contractIds;
+    final qualified = <String>[];
+    for (final entry in _latestSignals.entries) {
+      final signal = entry.value['signal']?.toString().toUpperCase();
+      final strength =
+          (entry.value['signalStrength'] as num?)?.toDouble() ?? 0.0;
+      if ((signal == 'BUY' || signal == 'SELL') &&
+          strength >= _config.strategyConfig.minSignalStrength) {
+        qualified.add((entry.value['contractLabel'] ?? entry.key).toString());
+      }
+    }
+    final riskGuardStatus = _emergencyStopActivated
+        ? 'EMERGENCY_STOP'
+        : (isDailyTradeLimitReached
+            ? 'DAILY_LIMIT_REACHED'
+            : (_config.strategyConfig.skipRiskGuard ? 'DISABLED' : 'READY'));
+    return DryRunSimulationResult(
+      success: !_emergencyStopActivated,
+      signalsEvaluated: _latestSignals.length,
+      qualifiedSignals: qualified.length,
+      qualifiedSymbols: qualified,
+      riskGuardStatus: riskGuardStatus,
+      summary:
+          'Evaluated ${contracts.length} contract(s), ${_latestSignals.length} cached signal(s), '
+          '${qualified.length} qualified. Guard: $riskGuardStatus.',
+      timestamp: DateTime.now(),
+    );
+  }
+
+  /// Dispatches trade-lifecycle notifications & analytics honoring config flags.
+  Future<void> _sendTradeNotification({
+    required String eventType,
+    required Map<String, dynamic> order,
+  }) async {
+    final shouldNotify = switch (eventType) {
+      'buy' => _config.notifyOnBuy,
+      'take_profit' => _config.notifyOnTakeProfit,
+      'stop_loss' => _config.notifyOnStopLoss,
+      'daily_summary' => _config.notifyDailySummary,
+      _ => false,
+    };
+    if (!shouldNotify) return;
+    final label =
+        (order['contractLabel'] ?? order['symbol'] ?? order['contractId'] ?? '')
+            .toString();
+    _log('🔔 Notification [$eventType]: $label');
+    try {
+      await _analytics.logEvent(
+        name: 'futures_trade_notification',
+        parameters: {'event_type': eventType, 'contract': label},
+      );
+    } catch (_) {}
+  }
+
+  /// Records and notifies an end-of-day Futures auto-trading summary.
+  Future<void> sendDailySummary(DocumentReference? userDocRef) async {
+    if (!_config.notifyDailySummary) return;
+    final tradesToday = dailyTradeCount;
+    final pendingCount = _pendingOrders.length;
+    await _sendTradeNotification(
+      eventType: 'daily_summary',
+      order: {
+        'contractLabel': 'Daily Summary',
+        'tradesToday': tradesToday,
+        'pendingApprovals': pendingCount,
+      },
+    );
+    _log(
+      '📊 Futures daily summary: $tradesToday trade(s) today, '
+      '$pendingCount pending approval(s).',
+    );
+    if (userDocRef != null) {
+      try {
+        await userDocRef.collection('futures_daily_summaries').add({
+          'tradesToday': tradesToday,
+          'pendingApprovals': pendingCount,
+          'paperMode': _config.paperTradingMode,
+          'timestamp': FieldValue.serverTimestamp(),
+        });
+      } catch (e) {
+        _log('⚠️ Failed to persist futures daily summary: $e');
+      }
+    }
+  }
+
+  /// Loads the latest persisted session-close exit status record.
+  Future<Map<String, dynamic>?> loadLatestSessionCloseExitStatus(
+    DocumentReference? userDocRef,
+  ) =>
+      _sessionCloseExitTracker.loadLatest(userDocRef, onLog: _log);
+
+  /// Atomically claims a session-close exit attempt for [trade].
+  Future<bool> claimSessionCloseExitAttempt({
+    required DocumentReference? userDocRef,
+    required Map<String, dynamic> trade,
+    required String tradeDocId,
+    required DateTime tradingDate,
+    required int quantity,
+  }) async {
+    final claimed = await _sessionCloseExitTracker.claimAttempt(
+      userDocRef: userDocRef,
+      trade: trade,
+      tradeDocId: tradeDocId,
+      tradingDate: tradingDate,
+      quantity: quantity,
+      onLog: _log,
+    );
+    return claimed != null;
+  }
+
+  /// Marks any missed session-close exits from prior sessions.
+  Future<int> reconcileMissedSessionCloseExits({
+    required DocumentReference? userDocRef,
+    required List<Map<String, dynamic>> openTrades,
+    DateTime? now,
+  }) async {
+    final effectiveNow = now ?? DateTime.now();
+    var missedCount = 0;
+    for (final trade in openTrades) {
+      final id =
+          (trade['firestoreId'] ?? trade['id'] ?? trade['contractId'] ?? '')
+              .toString();
+      if (id.isEmpty) continue;
+      final result = await _sessionCloseExitTracker.markMissed(
+        userDocRef: userDocRef,
+        trade: trade,
+        tradeDocId: id,
+        tradingDate: effectiveNow,
+        onLog: _log,
+      );
+      if (result != null) missedCount++;
+    }
+    return missedCount;
+  }
+
+  /// Approves multiple pending Futures proposals and returns a summary result.
+  Future<BatchApprovalResult> batchApproveOrders({
+    required List<Map<String, dynamic>> orders,
+    required BuildContext context,
+    required dynamic brokerageService,
+    required DocumentReference? userDocRef,
+  }) async {
+    final successful = <String>[];
+    final failed = <String>[];
+    var dropped = 0;
+    for (final order in List<Map<String, dynamic>>.from(orders)) {
+      if (!_pendingOrders.contains(order)) {
+        dropped++;
+        continue;
+      }
+      if (!context.mounted) {
+        dropped++;
+        continue;
+      }
+      final label = (order['contractLabel'] ??
+              order['symbol'] ??
+              order['contractId'] ??
+              'Contract')
+          .toString();
+      final beforeLen = _pendingOrders.length;
+      await approvePendingOrder(
+        order: order,
+        context: context,
+        brokerageService: brokerageService,
+        userDocRef: userDocRef,
+      );
+      if (_pendingOrders.length < beforeLen) {
+        successful.add(label);
+      } else {
+        failed.add(label);
+      }
+    }
+    return BatchApprovalResult(
+      totalRequested: orders.length,
+      approvedCount: successful.length,
+      failedCount: failed.length,
+      droppedCount: dropped,
+      successfulSymbols: successful,
+      failedSymbols: failed,
+    );
+  }
+
+  /// Rejects multiple pending Futures proposals in sequence.
+  Future<void> batchRejectOrders({
+    required List<Map<String, dynamic>> orders,
+    required DocumentReference? userDocRef,
+  }) async {
+    for (final order in List<Map<String, dynamic>>.from(orders)) {
+      if (!_pendingOrders.contains(order)) continue;
+      await rejectPendingOrder(order, userDocRef);
+    }
+  }
+
   static const Duration cycleLeaseDuration = Duration(minutes: 5);
 
   /// Generates a deterministic Firestore document ID for idempotent Futures
@@ -530,6 +834,16 @@ class FuturesAutoTradingProvider with ChangeNotifier {
         parameters: {'error': e.toString()},
       );
     }
+    unawaited(
+      AgenticTradingBackgroundService.syncFuturesScheduling(
+        enabled: AgenticTradingBackgroundService
+            .canScheduleFuturesBackgroundAutoTrading(
+          autoTradeEnabled: newConfig.autoTradeEnabled,
+          hasContracts: newConfig.strategyConfig.contractIds.isNotEmpty,
+          hasQuoteSource: true,
+        ),
+      ),
+    );
     notifyListeners();
   }
 
@@ -1172,6 +1486,14 @@ class FuturesAutoTradingProvider with ChangeNotifier {
       // --- END RISK MANAGEMENT ---
 
       if (isEntryCooldownActive) {
+        return;
+      }
+      if (isDailyTradeLimitReached) {
+        _log(
+          '⏸️ Daily trade limit reached '
+          '($dailyTradeCount/${_config.strategyConfig.dailyTradeLimit}) '
+          '— monitoring open SL/TP only',
+        );
         return;
       }
 
@@ -1857,6 +2179,10 @@ class FuturesAutoTradingProvider with ChangeNotifier {
             paperStore: paperStore,
           );
           await _recordHistory(order, userDocRef);
+          await _sendTradeNotification(
+            eventType: action == 'BUY' ? 'buy' : 'stop_loss',
+            order: order,
+          );
           _lastAutoTradeTime = DateTime.now();
           unawaited(
             AgenticTradingRunJournal.record(

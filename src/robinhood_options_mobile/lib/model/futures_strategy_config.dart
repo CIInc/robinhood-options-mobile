@@ -116,6 +116,7 @@ class FuturesStrategyConfig {
   final bool enableMacroRegimeStop;
   final bool enableCatastrophicStop;
   final double catastrophicStopPercent;
+  final int dailyTradeLimit;
 
   FuturesStrategyConfig({
     this.interval = '1h',
@@ -162,6 +163,7 @@ class FuturesStrategyConfig {
     this.enableMacroRegimeStop = false,
     this.enableCatastrophicStop = false,
     this.catastrophicStopPercent = 50.0,
+    this.dailyTradeLimit = 10,
   })  : enabledIndicators = {
           'priceMovement': true,
           'momentum': true,
@@ -231,6 +233,7 @@ class FuturesStrategyConfig {
     bool? enableMacroRegimeStop,
     bool? enableCatastrophicStop,
     double? catastrophicStopPercent,
+    int? dailyTradeLimit,
   }) {
     return FuturesStrategyConfig(
       interval: interval ?? this.interval,
@@ -293,6 +296,7 @@ class FuturesStrategyConfig {
           enableCatastrophicStop ?? this.enableCatastrophicStop,
       catastrophicStopPercent:
           catastrophicStopPercent ?? this.catastrophicStopPercent,
+      dailyTradeLimit: dailyTradeLimit ?? this.dailyTradeLimit,
     );
   }
 
@@ -376,6 +380,8 @@ class FuturesStrategyConfig {
       catastrophicStopPercent:
           ((json['catastrophicStopPercent'] as num?)?.toDouble() ?? 50.0)
               .clamp(1.0, 99.0),
+      dailyTradeLimit:
+          ((json['dailyTradeLimit'] as num?)?.toInt() ?? 10).clamp(1, 200),
     );
   }
 
@@ -425,6 +431,7 @@ class FuturesStrategyConfig {
       'enableMacroRegimeStop': enableMacroRegimeStop,
       'enableCatastrophicStop': enableCatastrophicStop,
       'catastrophicStopPercent': catastrophicStopPercent,
+      'dailyTradeLimit': dailyTradeLimit,
     };
   }
 }

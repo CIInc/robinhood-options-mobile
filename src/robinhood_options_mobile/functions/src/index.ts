@@ -154,6 +154,7 @@ export const getIndicatorCollinearity =
 export const macroAssessmentCronJob = macroAgent.macroAssessmentCron;
 export const getQuotes = marketData.getQuotesCall;
 export const getFuturesSignals = futuresTrading.getFuturesSignals;
+export const futuresAutoTradingCron = futuresTrading.futuresAutoTradingCron;
 export const createGroupWatchlist =
   groupWatchlists.createGroupWatchlist;
 export const deleteGroupWatchlist =

@@ -145,6 +145,12 @@ void main() {
       await tester.tap(find.text('Dynamic ATR TP/SL'));
       await tester.pumpAndSettle();
       expect(config.strategyConfig.dynamicAtrStopsEnabled, isTrue);
+
+      await tester.ensureVisible(find.text('Catastrophic Stop (Tier 5)'));
+      await tester.tap(find.text('Catastrophic Stop (Tier 5)'));
+      await tester.pumpAndSettle();
+      expect(config.strategyConfig.enableCatastrophicStop, isTrue);
+      expect(find.text('Daily Trade Limit'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   });
@@ -375,6 +381,7 @@ void main() {
         enableMacroRegimeStop: true,
         enableCatastrophicStop: true,
         catastrophicStopPercent: 40.0,
+        dailyTradeLimit: 6,
       );
       final parsed = FuturesStrategyConfig.fromJson(strategy.toJson());
       expect(parsed.enableTimeThetaStop, isTrue);
@@ -382,6 +389,7 @@ void main() {
       expect(parsed.enableMacroRegimeStop, isTrue);
       expect(parsed.enableCatastrophicStop, isTrue);
       expect(parsed.catastrophicStopPercent, 40.0);
+      expect(parsed.dailyTradeLimit, 6);
     });
 
     test('cycle lease and execution claim prevent duplicate execution',

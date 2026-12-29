@@ -1,4 +1,5 @@
 import { onCall, HttpsError } from "firebase-functions/v2/https";
+import { onSchedule } from "firebase-functions/v2/scheduler";
 import * as logger from "firebase-functions/logger";
 import { getFirestore } from "firebase-admin/firestore";
 import * as indicators from "./technical-indicators";
@@ -573,3 +574,44 @@ export const getFuturesSignals = onCall(
       );
     }
   });
+
+/**
+ * Scheduled readiness monitor for users who opted into Futures Auto-Trading.
+ * Runs every 15 minutes during 24x5 futures sessions without placing orders.
+ */
+export const futuresAutoTradingCron = onSchedule(
+  {
+    schedule: "every 15 minutes",
+    timeZone: "America/New_York",
+  },
+  async () => {
+    const snap = await db
+      .collection("user")
+      .where("futuresTradingConfig.autoTradeEnabled", "==", true)
+      .limit(100)
+      .get();
+    if (snap.empty) {
+      logger.info("futuresAutoTradingCron: no active futures users.");
+      return;
+    }
+    let eligible = 0;
+    let emergencyStopped = 0;
+    for (const doc of snap.docs) {
+      const data = doc.data();
+      if (data?.futuresEmergencyStopActivated === true) {
+        emergencyStopped++;
+        continue;
+      }
+      const cfg = data?.futuresTradingConfig;
+      const contracts = cfg?.strategyConfig?.contractIds;
+      if (Array.isArray(contracts) && contracts.length > 0) {
+        eligible++;
+      }
+    }
+    logger.info("futuresAutoTradingCron heartbeat", {
+      totalEnabled: snap.size,
+      eligible,
+      emergencyStopped,
+    });
+  }
+);

@@ -542,11 +542,84 @@ class AgenticTradingBackgroundService {
       }
       return true;
     }
-    await _recordLocalEvent(
-      event: 'futures_background_heartbeat',
-      reason: 'contracts_${futuresConfig.strategyConfig.contractIds.length}',
-    );
-    return true;
+
+    final brokerageUserStore = harness?.loadBrokerageUserStore != null
+        ? await harness!.loadBrokerageUserStore!()
+        : BrokerageUserStore([], 0);
+    if (harness?.loadBrokerageUserStore == null) {
+      await brokerageUserStore.load();
+    }
+    try {
+      final brokerageUser = futuresConfig.paperTradingMode
+          ? AgenticTradingProvider.resolvePaperQuoteUser(
+              userStore: brokerageUserStore,
+              source: futuresConfig.paperQuoteSource,
+            )
+          : brokerageUserStore.currentUser;
+      if (brokerageUser == null) {
+        await _recordLocalEvent(
+          event: 'futures_cycle_blocked',
+          reason: futuresConfig.paperTradingMode
+              ? 'quote_source_unavailable'
+              : 'account_unavailable',
+        );
+        return true;
+      }
+      final brokerageService =
+          (harness?.brokerageServiceFactory ?? brokerageServiceForSource)(
+        brokerageUser.source,
+      );
+      if (brokerageService == null) {
+        await _recordLocalEvent(
+          event: 'futures_cycle_blocked',
+          reason: 'brokerage_service_unavailable',
+        );
+        return true;
+      }
+
+      if (futuresConfig.paperTradingMode) {
+        final paperStore = harness?.createPaperTradingStore != null
+            ? harness!.createPaperTradingStore!()
+            : PaperTradingStore();
+        try {
+          await paperStore.ensureLoaded(firebaseUser);
+        } finally {
+          if (harness?.createPaperTradingStore == null) {
+            paperStore.dispose();
+          }
+        }
+      }
+
+      final evaluationNow = harness?.nowProvider?.call() ?? DateTime.now();
+      var freshQuotes = 0;
+      for (final contractId in futuresConfig.strategyConfig.contractIds) {
+        try {
+          final price =
+              await brokerageService.getFuturesQuote(brokerageUser, contractId);
+          if (price != null &&
+              price.isFinite &&
+              price > 0 &&
+              isFreshQuote(
+                updatedAt: evaluationNow,
+                price: price,
+                now: evaluationNow,
+              )) {
+            freshQuotes++;
+          }
+        } catch (_) {}
+      }
+
+      await _recordLocalEvent(
+        event: 'futures_background_heartbeat',
+        reason:
+            'contracts_${futuresConfig.strategyConfig.contractIds.length}_fresh_$freshQuotes',
+      );
+      return true;
+    } finally {
+      if (harness?.loadBrokerageUserStore == null) {
+        brokerageUserStore.dispose();
+      }
+    }
   }
 
   static Future<void> _registerPeriodicTask() async {

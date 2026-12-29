@@ -605,6 +605,144 @@ class FuturesParitySettingsSection extends StatelessWidget {
               ),
             ),
           ),
+        // 4. Quant Pro 5-Tier Sequential Exit Stops & Daily Trade Limit
+        if (isQuantPro)
+          Card(
+            elevation: 0,
+            margin: const EdgeInsets.symmetric(vertical: 8),
+            color: colorScheme.surfaceContainerLow,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+              side: BorderSide(
+                color: colorScheme.outlineVariant.withValues(alpha: 0.45),
+              ),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '5-Tier Exit Stops & Daily Cap',
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    visualDensity: VisualDensity.compact,
+                    title: const Text(
+                      'Catastrophic Stop (Tier 5)',
+                      style: TextStyle(
+                        fontWeight: FontWeight.normal,
+                        fontSize: 14,
+                      ),
+                    ),
+                    subtitle: Text(
+                      'Hard exit at -${strategy.catastrophicStopPercent.toStringAsFixed(0)}%',
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                    value: strategy.enableCatastrophicStop,
+                    onChanged: (v) => updateStrategy(
+                      strategy.copyWith(enableCatastrophicStop: v),
+                    ),
+                  ),
+                  if (strategy.enableCatastrophicStop)
+                    Slider(
+                      value: strategy.catastrophicStopPercent.clamp(5.0, 90.0),
+                      min: 5.0,
+                      max: 90.0,
+                      divisions: 17,
+                      label:
+                          '-${strategy.catastrophicStopPercent.toStringAsFixed(0)}%',
+                      onChanged: (v) => updateStrategy(
+                        strategy.copyWith(catastrophicStopPercent: v),
+                      ),
+                    ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    visualDensity: VisualDensity.compact,
+                    title: const Text(
+                      'Macro Regime Stop (Tier 4)',
+                      style: TextStyle(
+                        fontWeight: FontWeight.normal,
+                        fontSize: 14,
+                      ),
+                    ),
+                    subtitle: const Text(
+                      'Exit open positions on defensive / risk-off regimes',
+                      style: TextStyle(fontSize: 12),
+                    ),
+                    value: strategy.enableMacroRegimeStop,
+                    onChanged: (v) => updateStrategy(
+                      strategy.copyWith(enableMacroRegimeStop: v),
+                    ),
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    visualDensity: VisualDensity.compact,
+                    title: const Text(
+                      'Stalled Session Stop (Tier 3)',
+                      style: TextStyle(
+                        fontWeight: FontWeight.normal,
+                        fontSize: 14,
+                      ),
+                    ),
+                    subtitle: Text(
+                      'Exit after ${strategy.stalledSessionsStopLimit} cycles without new high',
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                    value: strategy.enableTimeThetaStop,
+                    onChanged: (v) => updateStrategy(
+                      strategy.copyWith(enableTimeThetaStop: v),
+                    ),
+                  ),
+                  if (strategy.enableTimeThetaStop)
+                    Slider(
+                      value: strategy.stalledSessionsStopLimit
+                          .toDouble()
+                          .clamp(2.0, 30.0),
+                      min: 2.0,
+                      max: 30.0,
+                      divisions: 28,
+                      label: '${strategy.stalledSessionsStopLimit} cycles',
+                      onChanged: (v) => updateStrategy(
+                        strategy.copyWith(
+                          stalledSessionsStopLimit: v.round(),
+                        ),
+                      ),
+                    ),
+                  const Divider(height: 16),
+                  Row(
+                    children: [
+                      const Expanded(
+                        child: Text(
+                          'Daily Trade Limit',
+                          style: TextStyle(fontSize: 14),
+                        ),
+                      ),
+                      Text(
+                        '${strategy.dailyTradeLimit} / day',
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                  Slider(
+                    value: strategy.dailyTradeLimit.toDouble().clamp(1.0, 50.0),
+                    min: 1.0,
+                    max: 50.0,
+                    divisions: 49,
+                    label: '${strategy.dailyTradeLimit}',
+                    onChanged: (v) => updateStrategy(
+                      strategy.copyWith(dailyTradeLimit: v.round()),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
       ],
     );
   }
