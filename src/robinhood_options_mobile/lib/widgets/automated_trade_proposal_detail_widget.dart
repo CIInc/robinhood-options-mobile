@@ -728,7 +728,8 @@ class _AutomatedTradeProposalDetailWidgetState
                               borderRadius: BorderRadius.circular(6),
                             ),
                             child: Text(
-                              '\$${_proposal.atr!.toStringAsFixed(2)}',
+                              NumberFormat.simpleCurrency()
+                                  .format(_proposal.atr!),
                               style: TextStyle(
                                 fontWeight: FontWeight.bold,
                                 fontSize: 13,
@@ -752,8 +753,9 @@ class _AutomatedTradeProposalDetailWidgetState
                           Text(
                             _proposal.atrStopPrice != null
                                 ? (_proposal.price > 0
-                                    ? '\$${_proposal.atrStopPrice!.toStringAsFixed(2)} (-${((_proposal.price - _proposal.atrStopPrice!) / _proposal.price * 100).toStringAsFixed(1)}%)'
-                                    : '\$${_proposal.atrStopPrice!.toStringAsFixed(2)}')
+                                    ? '${NumberFormat.simpleCurrency().format(_proposal.atrStopPrice!)} (-${((_proposal.price - _proposal.atrStopPrice!) / _proposal.price * 100).toStringAsFixed(1)}%)'
+                                    : NumberFormat.simpleCurrency()
+                                        .format(_proposal.atrStopPrice!))
                                 : 'N/A',
                             style: const TextStyle(
                               fontWeight: FontWeight.bold,
@@ -776,8 +778,9 @@ class _AutomatedTradeProposalDetailWidgetState
                           Text(
                             _proposal.atrTargetPrice != null
                                 ? (_proposal.price > 0
-                                    ? '\$${_proposal.atrTargetPrice!.toStringAsFixed(2)} (+${((_proposal.atrTargetPrice! - _proposal.price) / _proposal.price * 100).toStringAsFixed(1)}%)'
-                                    : '\$${_proposal.atrTargetPrice!.toStringAsFixed(2)}')
+                                    ? '${NumberFormat.simpleCurrency().format(_proposal.atrTargetPrice!)} (+${((_proposal.atrTargetPrice! - _proposal.price) / _proposal.price * 100).toStringAsFixed(1)}%)'
+                                    : NumberFormat.simpleCurrency()
+                                        .format(_proposal.atrTargetPrice!))
                                 : 'N/A',
                             style: const TextStyle(
                               fontWeight: FontWeight.bold,
@@ -853,21 +856,24 @@ class _AutomatedTradeProposalDetailWidgetState
                           context,
                           'pTrans',
                           _proposal.pTransPrice != null
-                              ? '\$${_proposal.pTransPrice!.toStringAsFixed(2)}'
+                              ? NumberFormat.simpleCurrency()
+                                  .format(_proposal.pTransPrice!)
                               : 'N/A',
                           Colors.green),
                       _buildGexLevelItem(
                           context,
                           'nTrans',
                           _proposal.nTransPrice != null
-                              ? '\$${_proposal.nTransPrice!.toStringAsFixed(2)}'
+                              ? NumberFormat.simpleCurrency()
+                                  .format(_proposal.nTransPrice!)
                               : 'N/A',
                           Colors.red),
                       _buildGexLevelItem(
                           context,
                           'Gamma Flip',
                           _proposal.gammaFlipPrice != null
-                              ? '\$${_proposal.gammaFlipPrice!.toStringAsFixed(2)}'
+                              ? NumberFormat.simpleCurrency()
+                                  .format(_proposal.gammaFlipPrice!)
                               : 'N/A',
                           Colors.blue),
                     ],

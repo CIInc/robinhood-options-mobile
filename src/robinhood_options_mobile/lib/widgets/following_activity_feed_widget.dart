@@ -1192,12 +1192,12 @@ class _FollowingActivityFeedWidgetState
                     children: [
                       if (idea.entryTarget != null)
                         Text(
-                          'Entry: \$${idea.entryTarget!.toStringAsFixed(2)}',
+                          'Entry: ${NumberFormat.simpleCurrency().format(idea.entryTarget!)}',
                           style: theme.textTheme.bodySmall,
                         ),
                       if (idea.targetPrice != null)
                         Text(
-                          'Target: \$${idea.targetPrice!.toStringAsFixed(2)}',
+                          'Target: ${NumberFormat.simpleCurrency().format(idea.targetPrice!)}',
                           style: theme.textTheme.bodySmall?.copyWith(
                             fontWeight: FontWeight.w600,
                           ),
@@ -1480,7 +1480,7 @@ class _FollowingActivityFeedWidgetState
                       ),
                       if (!activity.hideAmounts && activity.price != null) ...[
                         Text(
-                          'Price: \$${activity.price!.toStringAsFixed(2)} | Qty: ${activity.formattedQuantity}',
+                          'Price: ${NumberFormat.simpleCurrency().format(activity.price!)} | Qty: ${activity.formattedQuantity}',
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: theme.textTheme.bodySmall?.color
                                 ?.withValues(alpha: 0.6),
@@ -1832,20 +1832,23 @@ class _FollowingActivityFeedWidgetState
                 ListTile(
                   dense: true,
                   title: const Text('Entry Target'),
-                  trailing: Text('\$${idea.entryTarget!.toStringAsFixed(2)}'),
+                  trailing: Text(
+                      NumberFormat.simpleCurrency().format(idea.entryTarget!)),
                 ),
               if (idea.targetPrice != null)
                 ListTile(
                   dense: true,
                   title: const Text('Target Price'),
-                  trailing: Text('\$${idea.targetPrice!.toStringAsFixed(2)}',
+                  trailing: Text(
+                      NumberFormat.simpleCurrency().format(idea.targetPrice!),
                       style: const TextStyle(fontWeight: FontWeight.bold)),
                 ),
               if (idea.stopLoss != null)
                 ListTile(
                   dense: true,
                   title: const Text('Stop Loss'),
-                  trailing: Text('\$${idea.stopLoss!.toStringAsFixed(2)}'),
+                  trailing: Text(
+                      NumberFormat.simpleCurrency().format(idea.stopLoss!)),
                 ),
               if (idea.riskRewardRatio != null)
                 ListTile(
@@ -1943,7 +1946,7 @@ class _FollowingActivityFeedWidgetState
               dense: true,
               title: const Text('Price'),
               trailing: Text(activity.price != null
-                  ? '\$${activity.price!.toStringAsFixed(2)}'
+                  ? NumberFormat.simpleCurrency().format(activity.price!)
                   : 'N/A'),
             ),
             ListTile(

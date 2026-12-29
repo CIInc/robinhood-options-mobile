@@ -1123,19 +1123,22 @@ class _InvestorGroupAnalysisBoardWidgetState
                                       if (post.entryTarget != null)
                                         _buildTargetMetric(
                                           'Entry Target',
-                                          '\$${post.entryTarget!.toStringAsFixed(2)}',
+                                          NumberFormat.simpleCurrency()
+                                              .format(post.entryTarget!),
                                           null,
                                         ),
                                       if (post.targetPrice != null)
                                         _buildTargetMetric(
                                           'Price Target',
-                                          '\$${post.targetPrice!.toStringAsFixed(2)}',
+                                          NumberFormat.simpleCurrency()
+                                              .format(post.targetPrice!),
                                           Colors.green,
                                         ),
                                       if (post.stopLoss != null)
                                         _buildTargetMetric(
                                           'Stop Loss',
-                                          '\$${post.stopLoss!.toStringAsFixed(2)}',
+                                          NumberFormat.simpleCurrency()
+                                              .format(post.stopLoss!),
                                           Colors.red,
                                         ),
                                     ],

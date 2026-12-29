@@ -273,7 +273,7 @@ class _PositionSizingSimulatorWidgetState
                                 const SizedBox(width: 6),
                                 Expanded(
                                   child: Text(
-                                    'Stop: \$${(atr * widget.config.atrMultiplier).toStringAsFixed(2)} (${widget.config.atrMultiplier}x)',
+                                    'Stop: ${currencyFormat.format(atr * widget.config.atrMultiplier)} (${widget.config.atrMultiplier}x)',
                                     style: TextStyle(
                                       fontSize: 11,
                                       fontWeight: FontWeight.w600,
