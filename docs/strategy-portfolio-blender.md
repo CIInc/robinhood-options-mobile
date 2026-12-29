@@ -27,6 +27,10 @@ The **Strategy Portfolio Blender** (`StrategyPortfolioBlenderService` + `Strateg
 
 *The **`Blend Runs`** action chip placed directly inside **Backtesting → History** alongside status filters.*
 
+![Strategy Portfolio Blender with Saved SPY Runs](images/strategy-portfolio-blender/strategy-blender-saved.png)
+
+*Live Demo Mode capture blending three saved `SPY` runs (`Options Income Harvester`, `Momentum Breakout`, and `SPY · Dec '25–Dec '26`) at 33% equal weight, filtering out empty legacy runs and rendering clean short legend labels (`SPY Dec.`).*
+
 ---
 
 ## Implementation & Tests

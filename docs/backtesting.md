@@ -399,11 +399,15 @@ users/{userId}/backtest_templates/{templateId}
 - **Instant Baseline:** Shows the 60-day S&P 500 (`SPY`) mini-backtest baseline before generating a proposal.
 - **Safety & Comparison:** Live `generateStrategyConfig` output displays Strategy Rationale, amber Strategy Notes / RiskGuard Safeguards Applied banner, delta-aware 60d score card (handling `∞` profit factor cleanly as `vs curr: ∞`), parameter diff card, and 1-tap `Apply Strategy Config` action.
 
-### With Live Trading
-- Uses same `AgenticTradingConfig` model
-- Same technical indicator parameters
-- Same multi-indicator evaluation logic
-- Can export backtest config to live trading
+### With Live Trading (Auto-Trading ↔ Backtesting Parity)
+- Uses the same `TradeStrategyConfig` model and shared `EntryStrategiesWidget`, `ExitStrategiesWidget`, and `RegimeGateTogglesSection` (placed inside **Entry Strategies** on both screens).
+- **Single Consolidated Stop 2 Trailing Stop:** Both UIs and engines evaluate one price-based trailing stop (`trailingStopEnabled` / `trailingStopPercent`, with `close > entryPrice` profit guard and Dynamic ATR trailing taking precedence when enabled). Legacy `enableTrailingPeakStop` fields remain deserializable for old Firestore configs/templates without running a competing rule.
+- **5-Tier Sequential Exit Stop Priority Queue & Dynamic ATR Stops:** `functions/src/backtesting.ts` evaluates GEX Structural (`Stop 1`), Trailing Stop (`Stop 2`), Stalled Sessions (`Stop 3`), Macro Regime `BEAR_HIGH_VOL` (`Stop 4`), Catastrophic Loss Cutoff (`Stop 5`), and Dynamic ATR Stops with volatility ratchet. *(Options DTE cutoff inside Stop 3 applies to live/paper options positions only.)*
+- **Portfolio Risk Caps:** Both UIs and `backtesting.ts` enforce `maxPositionSize`, `maxPortfolioConcentration`, `totalCapitalBudgetPercent`, and `dailyTradeLimit`.
+- **Curated Strategy Templates (33 Total):**
+  - **4 System Archetypes** (`Conservative Core` `50%`, `Momentum Breakout` `65%`, `Options Income Harvester` `60%` with fixed `15% TP / 9% SL`, `Reasoning AI Agent` `55%`).
+  - **24 Stock/Options Templates** (curated from 60; removed duplicate clones and 4 misleading Short/Bear templates on the LONG-only engine; fixed `Chaikin Money Flow` to enable `chaikinMoneyFlow: true`; renamed `default_bbw_squeeze_play` to `Bollinger Band Squeeze (Compression)`).
+  - **5 Futures Templates** (`futures_strategies.dart`, `minSignalStrength` lowered to `55–60%`, `Mean Reversion` `requireAllIndicatorsGreen: false`).
 
 ### With Trade Signals
 - Backtest uses same signal generation
