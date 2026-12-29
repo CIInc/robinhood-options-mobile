@@ -324,6 +324,16 @@ class FakePaperTradingStore extends ChangeNotifier
   Future<void> resetAccount({double initialCapital = 100000.0}) async {}
 
   @override
+  Future<List<Map<String, dynamic>>> loadGuestEquityHistory() async => [];
+
+  @override
+  Future<void> recordGuestEquitySnapshot(
+    double equity, {
+    DateTime? now,
+    int maxEntries = 250,
+  }) async {}
+
+  @override
   Future<void> executeComplexOptionStrategy({
     required double price,
     required double quantity,
