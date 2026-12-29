@@ -412,13 +412,6 @@ class StrategyArchetypeDetailBottomSheet extends StatelessWidget {
                       ),
                       _buildParameterRow(
                         context: context,
-                        label: 'Trailing Peak Stop',
-                        value: config.enableTrailingPeakStop
-                            ? 'Enabled (${config.trailingPeakStopPercent}% from Peak)'
-                            : 'Disabled',
-                      ),
-                      _buildParameterRow(
-                        context: context,
                         label: '5-Tier GEX Stops',
                         value: config.enableGexStructuralStops
                             ? 'Enabled (Spot < nTrans)'

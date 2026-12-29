@@ -5395,24 +5395,7 @@ class AgenticTradingProvider with ChangeNotifier {
             _log('🚨 $symbol triggered Stop 1 Structural Stop: $exitReason');
           }
 
-          // --- STOP 2: Trailing Volatility / Peak Profit Drawdown Stop ---
-          if (!shouldExit && _config.strategyConfig.enableTrailingPeakStop) {
-            final trailPeakPercent =
-                _config.strategyConfig.trailingPeakStopPercent;
-            if (newHighestProfit >= 5.0) {
-              final giveback = newHighestProfit - profitLossPercent;
-              if (giveback >= trailPeakPercent) {
-                shouldExit = true;
-                exitReason =
-                    'Stop 2: Trailing Peak Drawdown ($trailPeakPercent% giveback from peak +${newHighestProfit.toStringAsFixed(1)}%)';
-                quantityToSell = buyQuantity;
-                _log(
-                    '📉 $symbol triggered Stop 2 Trailing Peak Stop: $exitReason');
-              }
-            }
-          }
-
-          // Trailing stop price check: Dynamic ATR trailing stop takes precedence when enabled
+          // --- STOP 2: Trailing Stop (Dynamic ATR takes precedence when enabled) ---
           if (!shouldExit && _config.strategyConfig.trailingStopEnabled) {
             if (_config.strategyConfig.dynamicAtrStopsEnabled &&
                 dynamicAtrTrailStopPrice != null) {

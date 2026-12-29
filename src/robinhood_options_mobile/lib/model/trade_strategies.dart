@@ -3284,7 +3284,7 @@ class TradeStrategyDefaults {
     ),
     TradeStrategyTemplate(
       id: 'default_bbw_squeeze_play',
-      name: 'Bollinger Band Squeeze',
+      name: 'Bollinger Band Squeeze (Compression)',
       description:
           'Volatility Compression: Identifies extremely tight Bollinger Bands (Low Band Width, ADX < 20) anticipating a violent expansion.',
       config: TradeStrategyConfig(

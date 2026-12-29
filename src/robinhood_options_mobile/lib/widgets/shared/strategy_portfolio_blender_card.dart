@@ -705,7 +705,11 @@ class _CorrelationMatrixTable extends StatelessWidget {
 
   static String shortLabel(String s) {
     final trimmed = s.trim();
-    final parts = trimmed.split(RegExp(r'\s+'));
+    final parts = trimmed
+        .split(RegExp(r'\s+'))
+        .where((p) => p.isNotEmpty && p != '·' && p != '-' && p != '–')
+        .toList();
+    if (parts.isEmpty) return trimmed;
     if (parts.length >= 2 && parts[0].length <= 4 && parts[1].isNotEmpty) {
       final combined =
           '${parts[0]} ${parts[1].substring(0, math.min(3, parts[1].length))}.';

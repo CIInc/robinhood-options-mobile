@@ -368,25 +368,23 @@ class _ExitStrategiesWidgetState extends State<ExitStrategiesWidget> {
         ),
         const SizedBox(height: 12),
 
-        // Stop 2: Trailing Peak Drawdown Stop (replaces legacy generic trailing stop)
+        // Stop 2: Trailing Stop (single price-based trailing stop; Dynamic ATR overrides when enabled)
         _buildStrategyCard(
           context,
-          'Stop 2: Trailing Peak Drawdown',
-          'Lock in gains: exit if position retraces by this % from its highest unrealized peak profit',
-          widget.enableTrailingPeakStop,
+          'Stop 2: Trailing Stop',
+          'Lock in gains: exit if price pulls back by this % from its peak while in profit (Dynamic ATR trailing overrides when enabled)',
+          widget.trailingStopEnabled,
           (val) {
-            widget.onTrailingPeakStopChanged?.call(val);
             widget.onTrailingStopChanged(val);
             _notifySettingsChanged();
           },
           icon: Icons.waterfall_chart_rounded,
           extraContent: _buildTextField(
             context,
-            widget.trailingPeakStopPercentController ??
-                widget.trailingStopController,
-            'Trailing Peak Drawdown',
+            widget.trailingStopController,
+            'Trailing Stop',
             suffixText: '%',
-            helperText: 'Max drawdown from peak gain before stopping out',
+            helperText: 'Max pullback from peak price before exiting',
             prefixIcon: Icons.trending_down_rounded,
             onChanged: (_) => _notifySettingsChanged(),
           ),

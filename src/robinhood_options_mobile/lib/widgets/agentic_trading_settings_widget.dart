@@ -15,6 +15,7 @@ import 'package:robinhood_options_mobile/widgets/custom_indicator_page.dart';
 import 'package:robinhood_options_mobile/widgets/trading_strategies_page.dart';
 import 'package:robinhood_options_mobile/widgets/shared/entry_strategies_widget.dart';
 import 'package:robinhood_options_mobile/widgets/shared/exit_strategies_widget.dart';
+import 'package:robinhood_options_mobile/widgets/shared/regime_gate_calibration_card.dart';
 import 'package:robinhood_options_mobile/widgets/shared/strategy_details_bottom_sheet.dart';
 import 'package:robinhood_options_mobile/widgets/trade_signal_notification_settings_widget.dart';
 import 'package:robinhood_options_mobile/services/ibrokerage_service.dart';
@@ -7178,6 +7179,39 @@ class _AgenticTradingSettingsWidgetState
           onAddCustomIndicator: _addCustomIndicator,
           onEditCustomIndicator: _editCustomIndicator,
           onRemoveCustomIndicator: _removeCustomIndicator,
+        ),
+        const SizedBox(height: 16),
+        RegimeGateTogglesSection(
+          enableGexGammaFlipGate: agenticTradingProvider
+              .config.strategyConfig.enableGexGammaFlipGate,
+          enableSmartMoneyGate:
+              agenticTradingProvider.config.strategyConfig.enableSmartMoneyGate,
+          enableEarningsBlackoutGate: agenticTradingProvider
+              .config.strategyConfig.enableEarningsBlackoutGate,
+          onGexGammaFlipChanged: (val) {
+            final newConfig = _createFullConfigFromSettings(
+                agenticTradingProvider,
+                baseConfig: agenticTradingProvider.config.copyWith(
+                    strategyConfig: agenticTradingProvider.config.strategyConfig
+                        .copyWith(enableGexGammaFlipGate: val)));
+            agenticTradingProvider.updateConfig(newConfig, widget.userDocRef);
+          },
+          onSmartMoneyChanged: (val) {
+            final newConfig = _createFullConfigFromSettings(
+                agenticTradingProvider,
+                baseConfig: agenticTradingProvider.config.copyWith(
+                    strategyConfig: agenticTradingProvider.config.strategyConfig
+                        .copyWith(enableSmartMoneyGate: val)));
+            agenticTradingProvider.updateConfig(newConfig, widget.userDocRef);
+          },
+          onEarningsBlackoutChanged: (val) {
+            final newConfig = _createFullConfigFromSettings(
+                agenticTradingProvider,
+                baseConfig: agenticTradingProvider.config.copyWith(
+                    strategyConfig: agenticTradingProvider.config.strategyConfig
+                        .copyWith(enableEarningsBlackoutGate: val)));
+            agenticTradingProvider.updateConfig(newConfig, widget.userDocRef);
+          },
         ),
         const SizedBox(height: 16),
         _buildSwitchListTile(

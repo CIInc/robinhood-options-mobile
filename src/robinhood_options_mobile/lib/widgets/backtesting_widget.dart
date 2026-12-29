@@ -188,10 +188,26 @@ class BacktestRunTabState extends State<BacktestRunTab> {
   final _marketCloseExitController = TextEditingController(text: '15');
   final _riskPerTradeController = TextEditingController(text: '1.0');
   final _atrMultiplierController = TextEditingController(text: '2.0');
+  final _maxPositionSizeController = TextEditingController(text: '100');
+  final _maxPortfolioConcentrationController =
+      TextEditingController(text: '50');
+  final _totalCapitalBudgetPercentController =
+      TextEditingController(text: '50');
+  final _dailyTradeLimitController = TextEditingController(text: '5');
   final _rsiExitThresholdController = TextEditingController(text: '70');
   final _signalStrengthExitThresholdController =
       TextEditingController(text: '30');
   final _gexExitThresholdController = TextEditingController(text: '0');
+
+  // 5-Tier Sequential Exit Stop Priority Queue
+  final _trailingPeakStopPercentController = TextEditingController(text: '20');
+  final _minDteStopDaysController = TextEditingController(text: '14');
+  final _stalledSessionsStopLimitController = TextEditingController(text: '10');
+  final _catastrophicStopPercentController = TextEditingController(text: '50');
+
+  // Volatility-Adaptive Dynamic ATR Stops & Profit Ratchet
+  final _atrStopMultiplierController = TextEditingController(text: '1.5');
+  final _atrProfitMultiplierController = TextEditingController(text: '3.0');
 
   DateTime _startDate = DateTime.now().subtract(const Duration(days: 365));
   DateTime _endDate = DateTime.now();
@@ -212,6 +228,13 @@ class BacktestRunTabState extends State<BacktestRunTab> {
   bool _enableGexGammaFlipGate = false;
   bool _enableSmartMoneyGate = false;
   bool _enableEarningsBlackoutGate = false;
+  bool _enableGexStructuralStops = false;
+  bool _enableTrailingPeakStop = false;
+  bool _enableTimeThetaStop = false;
+  bool _enableMacroRegimeStop = false;
+  bool _enableCatastrophicStop = false;
+  bool _dynamicAtrStopsEnabled = false;
+  bool _atrRatchetEnabled = true;
   List<ExitStage> _exitStages = [];
   List<CustomIndicatorConfig> _customIndicators = [];
 
@@ -287,6 +310,24 @@ class BacktestRunTabState extends State<BacktestRunTab> {
           (config.strategyConfig.riskPerTrade * 100).toString();
       _atrMultiplierController.text =
           config.strategyConfig.atrMultiplier.toString();
+      _maxPositionSizeController.text =
+          config.strategyConfig.maxPositionSize.toString();
+      _maxPortfolioConcentrationController.text =
+          (config.strategyConfig.maxPortfolioConcentration * 100)
+              .toStringAsFixed(
+                  (config.strategyConfig.maxPortfolioConcentration * 100) % 1 ==
+                          0
+                      ? 0
+                      : 1);
+      _totalCapitalBudgetPercentController.text =
+          (config.strategyConfig.totalCapitalBudgetPercent * 100)
+              .toStringAsFixed(
+                  (config.strategyConfig.totalCapitalBudgetPercent * 100) % 1 ==
+                          0
+                      ? 0
+                      : 1);
+      _dailyTradeLimitController.text =
+          config.strategyConfig.dailyTradeLimit.toString();
       _exitStages = List.from(config.strategyConfig.exitStages);
       _customIndicators = List.from(config.strategyConfig.customIndicators);
 
@@ -304,12 +345,37 @@ class BacktestRunTabState extends State<BacktestRunTab> {
           config.strategyConfig.enableEarningsBlackoutGate;
       _gexExitThresholdController.text =
           (config.strategyConfig.gexExitThreshold / 1e6).toString();
+
+      _enableGexStructuralStops =
+          config.strategyConfig.enableGexStructuralStops;
+      _enableTrailingPeakStop = config.strategyConfig.enableTrailingPeakStop;
+      _trailingPeakStopPercentController.text =
+          config.strategyConfig.trailingPeakStopPercent.toString();
+      _enableTimeThetaStop = config.strategyConfig.enableTimeThetaStop;
+      _minDteStopDaysController.text =
+          config.strategyConfig.minDteStopDays.toString();
+      _stalledSessionsStopLimitController.text =
+          config.strategyConfig.stalledSessionsStopLimit.toString();
+      _enableMacroRegimeStop = config.strategyConfig.enableMacroRegimeStop;
+      _enableCatastrophicStop = config.strategyConfig.enableCatastrophicStop;
+      _catastrophicStopPercentController.text =
+          config.strategyConfig.catastrophicStopPercent.toString();
+      _dynamicAtrStopsEnabled = config.strategyConfig.dynamicAtrStopsEnabled;
+      _atrStopMultiplierController.text =
+          config.strategyConfig.atrStopMultiplier.toString();
+      _atrProfitMultiplierController.text =
+          config.strategyConfig.atrProfitMultiplier.toString();
+      _atrRatchetEnabled = config.strategyConfig.atrRatchetEnabled;
     }
 
     if (widget.prefilledStrategyConfig != null) {
       final config = widget.prefilledStrategyConfig!;
       if (config.symbolFilter.isNotEmpty) {
-        _symbolController.text = config.symbolFilter.join(', ');
+        if (config.symbolFilter.isNotEmpty) {
+          _symbolController.text = config.symbolFilter.join(', ');
+        } else if (_symbolController.text.trim().isEmpty) {
+          _symbolController.text = 'SPY';
+        }
       } else if (widget.prefilledSymbol != null &&
           widget.prefilledSymbol!.isNotEmpty) {
         _symbolController.text = widget.prefilledSymbol!;
@@ -337,6 +403,14 @@ class BacktestRunTabState extends State<BacktestRunTab> {
       _enableDynamicPositionSizing = config.enableDynamicPositionSizing;
       _riskPerTradeController.text = (config.riskPerTrade * 100).toString();
       _atrMultiplierController.text = config.atrMultiplier.toString();
+      _maxPositionSizeController.text = config.maxPositionSize.toString();
+      _maxPortfolioConcentrationController.text =
+          (config.maxPortfolioConcentration * 100).toStringAsFixed(
+              (config.maxPortfolioConcentration * 100) % 1 == 0 ? 0 : 1);
+      _totalCapitalBudgetPercentController.text =
+          (config.totalCapitalBudgetPercent * 100).toStringAsFixed(
+              (config.totalCapitalBudgetPercent * 100) % 1 == 0 ? 0 : 1);
+      _dailyTradeLimitController.text = config.dailyTradeLimit.toString();
       _exitStages = List.from(config.exitStages);
       _customIndicators = List.from(config.customIndicators);
 
@@ -345,6 +419,30 @@ class BacktestRunTabState extends State<BacktestRunTab> {
       _signalStrengthExitEnabled = config.signalStrengthExitEnabled;
       _signalStrengthExitThresholdController.text =
           config.signalStrengthExitThreshold.toString();
+      _gexExitEnabled = config.gexExitEnabled;
+      _enableGexGammaFlipGate = config.enableGexGammaFlipGate;
+      _enableSmartMoneyGate = config.enableSmartMoneyGate;
+      _enableEarningsBlackoutGate = config.enableEarningsBlackoutGate;
+      _gexExitThresholdController.text =
+          (config.gexExitThreshold / 1e6).toString();
+
+      _enableGexStructuralStops = config.enableGexStructuralStops;
+      _enableTrailingPeakStop = config.enableTrailingPeakStop;
+      _trailingPeakStopPercentController.text =
+          config.trailingPeakStopPercent.toString();
+      _enableTimeThetaStop = config.enableTimeThetaStop;
+      _minDteStopDaysController.text = config.minDteStopDays.toString();
+      _stalledSessionsStopLimitController.text =
+          config.stalledSessionsStopLimit.toString();
+      _enableMacroRegimeStop = config.enableMacroRegimeStop;
+      _enableCatastrophicStop = config.enableCatastrophicStop;
+      _catastrophicStopPercentController.text =
+          config.catastrophicStopPercent.toString();
+      _dynamicAtrStopsEnabled = config.dynamicAtrStopsEnabled;
+      _atrStopMultiplierController.text = config.atrStopMultiplier.toString();
+      _atrProfitMultiplierController.text =
+          config.atrProfitMultiplier.toString();
+      _atrRatchetEnabled = config.atrRatchetEnabled;
 
       if (config.startDate != null) _startDate = config.startDate!;
       if (config.endDate != null) _endDate = config.endDate!;
@@ -373,9 +471,19 @@ class BacktestRunTabState extends State<BacktestRunTab> {
     _marketCloseExitController.dispose();
     _riskPerTradeController.dispose();
     _atrMultiplierController.dispose();
+    _maxPositionSizeController.dispose();
+    _maxPortfolioConcentrationController.dispose();
+    _totalCapitalBudgetPercentController.dispose();
+    _dailyTradeLimitController.dispose();
     _rsiExitThresholdController.dispose();
     _signalStrengthExitThresholdController.dispose();
     _gexExitThresholdController.dispose();
+    _trailingPeakStopPercentController.dispose();
+    _minDteStopDaysController.dispose();
+    _stalledSessionsStopLimitController.dispose();
+    _catastrophicStopPercentController.dispose();
+    _atrStopMultiplierController.dispose();
+    _atrProfitMultiplierController.dispose();
     super.dispose();
   }
 
@@ -398,9 +506,19 @@ class BacktestRunTabState extends State<BacktestRunTab> {
       _marketCloseExitController.text = '15';
       _riskPerTradeController.text = '1.0';
       _atrMultiplierController.text = '2.0';
+      _maxPositionSizeController.text = '100';
+      _maxPortfolioConcentrationController.text = '50';
+      _totalCapitalBudgetPercentController.text = '50';
+      _dailyTradeLimitController.text = '5';
       _rsiExitThresholdController.text = '70';
       _signalStrengthExitThresholdController.text = '30';
       _gexExitThresholdController.text = '0';
+      _trailingPeakStopPercentController.text = '20';
+      _minDteStopDaysController.text = '14';
+      _stalledSessionsStopLimitController.text = '10';
+      _catastrophicStopPercentController.text = '50';
+      _atrStopMultiplierController.text = '1.5';
+      _atrProfitMultiplierController.text = '3.0';
 
       _startDate = DateTime.now().subtract(const Duration(days: 365));
       _endDate = DateTime.now();
@@ -417,6 +535,13 @@ class BacktestRunTabState extends State<BacktestRunTab> {
       _enableGexGammaFlipGate = false;
       _enableSmartMoneyGate = false;
       _enableEarningsBlackoutGate = false;
+      _enableGexStructuralStops = false;
+      _enableTrailingPeakStop = false;
+      _enableTimeThetaStop = false;
+      _enableMacroRegimeStop = false;
+      _enableCatastrophicStop = false;
+      _dynamicAtrStopsEnabled = false;
+      _atrRatchetEnabled = true;
       _exitStages.clear();
 
       // Reset indicators
@@ -454,9 +579,13 @@ class BacktestRunTabState extends State<BacktestRunTab> {
       rocPeriod: int.tryParse(_rocPeriodController.text) ?? 9,
       smaPeriodFast: int.tryParse(_smaFastController.text) ?? 10,
       smaPeriodSlow: int.tryParse(_smaSlowController.text) ?? 30,
-      marketIndexSymbol: _marketIndexController.text,
+      marketIndexSymbol:
+          _marketIndexController.text.trim().toUpperCase().isEmpty
+              ? 'SPY'
+              : _marketIndexController.text.trim().toUpperCase(),
       interval: _interval,
       enabledIndicators: Map.from(_enabledIndicators),
+      indicatorReasons: Map.from(_indicatorReasons),
       minSignalStrength:
           double.tryParse(_minSignalStrengthController.text) ?? 50.0,
       requireAllIndicatorsGreen: _requireAllIndicatorsGreen,
@@ -471,6 +600,18 @@ class BacktestRunTabState extends State<BacktestRunTab> {
       riskPerTrade:
           (double.tryParse(_riskPerTradeController.text) ?? 1.0) / 100.0,
       atrMultiplier: double.tryParse(_atrMultiplierController.text) ?? 2.0,
+      maxPositionSize: int.tryParse(_maxPositionSizeController.text) ?? 100,
+      maxPortfolioConcentration:
+          ((double.tryParse(_maxPortfolioConcentrationController.text) ??
+                      50.0) /
+                  100.0)
+              .clamp(0.01, 1.0),
+      totalCapitalBudgetPercent:
+          ((double.tryParse(_totalCapitalBudgetPercentController.text) ??
+                      50.0) /
+                  100.0)
+              .clamp(0.01, 1.0),
+      dailyTradeLimit: int.tryParse(_dailyTradeLimitController.text) ?? 5,
       rsiExitEnabled: _rsiExitEnabled,
       rsiExitThreshold:
           double.tryParse(_rsiExitThresholdController.text) ?? 70.0,
@@ -483,6 +624,24 @@ class BacktestRunTabState extends State<BacktestRunTab> {
       enableEarningsBlackoutGate: _enableEarningsBlackoutGate,
       gexExitThreshold:
           (double.tryParse(_gexExitThresholdController.text) ?? 0.0) * 1e6,
+      enableGexStructuralStops: _enableGexStructuralStops,
+      enableTrailingPeakStop: _enableTrailingPeakStop,
+      trailingPeakStopPercent:
+          double.tryParse(_trailingPeakStopPercentController.text) ?? 20.0,
+      enableTimeThetaStop: _enableTimeThetaStop,
+      minDteStopDays: int.tryParse(_minDteStopDaysController.text) ?? 14,
+      stalledSessionsStopLimit:
+          int.tryParse(_stalledSessionsStopLimitController.text) ?? 10,
+      enableMacroRegimeStop: _enableMacroRegimeStop,
+      enableCatastrophicStop: _enableCatastrophicStop,
+      catastrophicStopPercent:
+          double.tryParse(_catastrophicStopPercentController.text) ?? 50.0,
+      dynamicAtrStopsEnabled: _dynamicAtrStopsEnabled,
+      atrStopMultiplier:
+          double.tryParse(_atrStopMultiplierController.text) ?? 1.5,
+      atrProfitMultiplier:
+          double.tryParse(_atrProfitMultiplierController.text) ?? 3.0,
+      atrRatchetEnabled: _atrRatchetEnabled,
       exitStages: List.from(_exitStages),
       customIndicators: List.from(_customIndicators),
     );
@@ -490,7 +649,11 @@ class BacktestRunTabState extends State<BacktestRunTab> {
 
   void loadConfig(TradeStrategyConfig config) {
     setState(() {
-      _symbolController.text = config.symbolFilter.join(', ');
+      if (config.symbolFilter.isNotEmpty) {
+        _symbolController.text = config.symbolFilter.join(', ');
+      } else if (_symbolController.text.trim().isEmpty) {
+        _symbolController.text = 'SPY';
+      }
       _initialCapitalController.text =
           (config.initialCapital ?? 10000.0).toString();
       _tradeQuantityController.text = config.tradeQuantity.toString();
@@ -520,6 +683,14 @@ class BacktestRunTabState extends State<BacktestRunTab> {
       _enableDynamicPositionSizing = config.enableDynamicPositionSizing;
       _riskPerTradeController.text = (config.riskPerTrade * 100).toString();
       _atrMultiplierController.text = config.atrMultiplier.toString();
+      _maxPositionSizeController.text = config.maxPositionSize.toString();
+      _maxPortfolioConcentrationController.text =
+          (config.maxPortfolioConcentration * 100).toStringAsFixed(
+              (config.maxPortfolioConcentration * 100) % 1 == 0 ? 0 : 1);
+      _totalCapitalBudgetPercentController.text =
+          (config.totalCapitalBudgetPercent * 100).toStringAsFixed(
+              (config.totalCapitalBudgetPercent * 100) % 1 == 0 ? 0 : 1);
+      _dailyTradeLimitController.text = config.dailyTradeLimit.toString();
       _exitStages = List.from(config.exitStages);
       _customIndicators = List.from(config.customIndicators);
 
@@ -534,6 +705,24 @@ class BacktestRunTabState extends State<BacktestRunTab> {
       _enableEarningsBlackoutGate = config.enableEarningsBlackoutGate;
       _gexExitThresholdController.text =
           (config.gexExitThreshold / 1e6).toString();
+
+      _enableGexStructuralStops = config.enableGexStructuralStops;
+      _enableTrailingPeakStop = config.enableTrailingPeakStop;
+      _trailingPeakStopPercentController.text =
+          config.trailingPeakStopPercent.toString();
+      _enableTimeThetaStop = config.enableTimeThetaStop;
+      _minDteStopDaysController.text = config.minDteStopDays.toString();
+      _stalledSessionsStopLimitController.text =
+          config.stalledSessionsStopLimit.toString();
+      _enableMacroRegimeStop = config.enableMacroRegimeStop;
+      _enableCatastrophicStop = config.enableCatastrophicStop;
+      _catastrophicStopPercentController.text =
+          config.catastrophicStopPercent.toString();
+      _dynamicAtrStopsEnabled = config.dynamicAtrStopsEnabled;
+      _atrStopMultiplierController.text = config.atrStopMultiplier.toString();
+      _atrProfitMultiplierController.text =
+          config.atrProfitMultiplier.toString();
+      _atrRatchetEnabled = config.atrRatchetEnabled;
     });
 
     // Switch to Run tab
@@ -548,7 +737,11 @@ class BacktestRunTabState extends State<BacktestRunTab> {
   void _loadFromTemplate(TradeStrategyTemplate template) {
     setState(() {
       _loadedTemplate = template;
-      _symbolController.text = template.config.symbolFilter.join(', ');
+      if (template.config.symbolFilter.isNotEmpty) {
+        _symbolController.text = template.config.symbolFilter.join(', ');
+      } else if (_symbolController.text.trim().isEmpty) {
+        _symbolController.text = 'SPY';
+      }
       _initialCapitalController.text =
           (template.config.initialCapital ?? 10000.0).toString();
       _tradeQuantityController.text = template.config.tradeQuantity.toString();
@@ -590,6 +783,20 @@ class BacktestRunTabState extends State<BacktestRunTab> {
       _riskPerTradeController.text =
           (template.config.riskPerTrade * 100).toString();
       _atrMultiplierController.text = template.config.atrMultiplier.toString();
+      _maxPositionSizeController.text =
+          template.config.maxPositionSize.toString();
+      _maxPortfolioConcentrationController.text =
+          (template.config.maxPortfolioConcentration * 100).toStringAsFixed(
+              (template.config.maxPortfolioConcentration * 100) % 1 == 0
+                  ? 0
+                  : 1);
+      _totalCapitalBudgetPercentController.text =
+          (template.config.totalCapitalBudgetPercent * 100).toStringAsFixed(
+              (template.config.totalCapitalBudgetPercent * 100) % 1 == 0
+                  ? 0
+                  : 1);
+      _dailyTradeLimitController.text =
+          template.config.dailyTradeLimit.toString();
       _exitStages = List.from(template.config.exitStages);
       _customIndicators = List.from(template.config.customIndicators);
 
@@ -605,6 +812,26 @@ class BacktestRunTabState extends State<BacktestRunTab> {
       _enableEarningsBlackoutGate = template.config.enableEarningsBlackoutGate;
       _gexExitThresholdController.text =
           (template.config.gexExitThreshold / 1e6).toString();
+
+      _enableGexStructuralStops = template.config.enableGexStructuralStops;
+      _enableTrailingPeakStop = template.config.enableTrailingPeakStop;
+      _trailingPeakStopPercentController.text =
+          template.config.trailingPeakStopPercent.toString();
+      _enableTimeThetaStop = template.config.enableTimeThetaStop;
+      _minDteStopDaysController.text =
+          template.config.minDteStopDays.toString();
+      _stalledSessionsStopLimitController.text =
+          template.config.stalledSessionsStopLimit.toString();
+      _enableMacroRegimeStop = template.config.enableMacroRegimeStop;
+      _enableCatastrophicStop = template.config.enableCatastrophicStop;
+      _catastrophicStopPercentController.text =
+          template.config.catastrophicStopPercent.toString();
+      _dynamicAtrStopsEnabled = template.config.dynamicAtrStopsEnabled;
+      _atrStopMultiplierController.text =
+          template.config.atrStopMultiplier.toString();
+      _atrProfitMultiplierController.text =
+          template.config.atrProfitMultiplier.toString();
+      _atrRatchetEnabled = template.config.atrRatchetEnabled;
     });
   }
 
@@ -1007,61 +1234,19 @@ class BacktestRunTabState extends State<BacktestRunTab> {
     );
   }
 
-  TradeStrategyConfig _createConfigFromState() {
-    final symbols = _symbolController.text
-        .toUpperCase()
-        .split(',')
-        .map((e) => e.trim())
-        .where((e) => e.isNotEmpty)
-        .toList();
-
-    return TradeStrategyConfig(
-      symbolFilter: symbols.isEmpty ? ['SPY'] : symbols,
-      startDate: _startDate,
-      endDate: _endDate,
-      initialCapital:
-          double.tryParse(_initialCapitalController.text.replaceAll(',', '')) ??
-              10000.0,
-      interval: _interval,
-      enabledIndicators: _enabledIndicators,
-      tradeQuantity: int.tryParse(_tradeQuantityController.text) ?? 1,
-      takeProfitPercent: double.tryParse(_takeProfitController.text) ?? 5.0,
-      stopLossPercent: double.tryParse(_stopLossController.text) ?? 2.0,
-      trailingStopEnabled: _trailingStopEnabled,
-      trailingStopPercent: double.tryParse(_trailingStopController.text) ?? 1.0,
-      rsiPeriod: int.tryParse(_rsiPeriodController.text) ?? 14,
-      smaPeriodFast: int.tryParse(_smaFastController.text) ?? 10,
-      smaPeriodSlow: int.tryParse(_smaSlowController.text) ?? 30,
-      marketIndexSymbol:
-          _marketIndexController.text.trim().toUpperCase().isEmpty
-              ? 'SPY'
-              : _marketIndexController.text.trim().toUpperCase(),
-      minSignalStrength:
-          double.tryParse(_minSignalStrengthController.text) ?? 50.0,
-      requireAllIndicatorsGreen: _requireAllIndicatorsGreen,
-      timeBasedExitEnabled: _timeBasedExitEnabled,
-      timeBasedExitMinutes: int.tryParse(_timeBasedExitController.text) ?? 120,
-      marketCloseExitEnabled: _marketCloseExitEnabled,
-      marketCloseExitMinutes:
-          int.tryParse(_marketCloseExitController.text) ?? 15,
-      enablePartialExits: _enablePartialExits,
-      enableDynamicPositionSizing: _enableDynamicPositionSizing,
-      riskPerTrade:
-          (double.tryParse(_riskPerTradeController.text) ?? 1.0) / 100.0,
-      atrMultiplier: double.tryParse(_atrMultiplierController.text) ?? 2.0,
-      rsiExitEnabled: _rsiExitEnabled,
-      rsiExitThreshold:
-          double.tryParse(_rsiExitThresholdController.text) ?? 70.0,
-      signalStrengthExitEnabled: _signalStrengthExitEnabled,
-      signalStrengthExitThreshold:
-          double.tryParse(_signalStrengthExitThresholdController.text) ?? 30.0,
-      exitStages: _exitStages,
-      customIndicators: _customIndicators,
-    );
-  }
+  TradeStrategyConfig _createConfigFromState() => getStrategyConfig();
 
   Future<void> _runBacktest() async {
-    if (!_formKey.currentState!.validate()) return;
+    if (!_formKey.currentState!.validate()) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Please fix the highlighted fields above before running a simulation.',
+          ),
+        ),
+      );
+      return;
+    }
 
     final config = _createConfigFromState();
 
@@ -1202,6 +1387,48 @@ class BacktestRunTabState extends State<BacktestRunTab> {
                           ],
                         ),
                       ],
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _buildTextField(
+                              _maxPositionSizeController,
+                              'Max Position Size',
+                              helperText: 'Max shares per trade',
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: _buildTextField(
+                              _dailyTradeLimitController,
+                              'Daily Trade Limit',
+                              helperText: 'Max entries per day',
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _buildTextField(
+                              _maxPortfolioConcentrationController,
+                              'Max Concentration',
+                              suffixText: '%',
+                              helperText: 'Max % in one trade',
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: _buildTextField(
+                              _totalCapitalBudgetPercentController,
+                              'Capital Budget',
+                              suffixText: '%',
+                              helperText: 'Max % of capital',
+                            ),
+                          ),
+                        ],
+                      ),
                     ],
                   ),
                   _BacktestConfigSection(
@@ -1242,6 +1469,18 @@ class BacktestRunTabState extends State<BacktestRunTab> {
                         onAddCustomIndicator: _addCustomIndicator,
                         onEditCustomIndicator: _editCustomIndicator,
                         onRemoveCustomIndicator: _removeCustomIndicator,
+                      ),
+                      const SizedBox(height: 16),
+                      RegimeGateTogglesSection(
+                        enableGexGammaFlipGate: _enableGexGammaFlipGate,
+                        enableSmartMoneyGate: _enableSmartMoneyGate,
+                        enableEarningsBlackoutGate: _enableEarningsBlackoutGate,
+                        onGexGammaFlipChanged: (val) =>
+                            setState(() => _enableGexGammaFlipGate = val),
+                        onSmartMoneyChanged: (val) =>
+                            setState(() => _enableSmartMoneyGate = val),
+                        onEarningsBlackoutChanged: (val) =>
+                            setState(() => _enableEarningsBlackoutGate = val),
                       ),
                     ],
                   ),
@@ -1297,19 +1536,40 @@ class BacktestRunTabState extends State<BacktestRunTab> {
                             setState(() => _gexExitEnabled = val),
                         onExitStagesChanged: (stages) =>
                             setState(() => _exitStages = stages),
+                        enableGexStructuralStops: _enableGexStructuralStops,
+                        enableTrailingPeakStop: _enableTrailingPeakStop,
+                        trailingPeakStopPercentController:
+                            _trailingPeakStopPercentController,
+                        enableTimeThetaStop: _enableTimeThetaStop,
+                        minDteStopDaysController: _minDteStopDaysController,
+                        stalledSessionsStopLimitController:
+                            _stalledSessionsStopLimitController,
+                        enableMacroRegimeStop: _enableMacroRegimeStop,
+                        enableCatastrophicStop: _enableCatastrophicStop,
+                        catastrophicStopPercentController:
+                            _catastrophicStopPercentController,
+                        onGexStructuralStopsChanged: (val) =>
+                            setState(() => _enableGexStructuralStops = val),
+                        onTrailingPeakStopChanged: (val) =>
+                            setState(() => _enableTrailingPeakStop = val),
+                        onTimeThetaStopChanged: (val) =>
+                            setState(() => _enableTimeThetaStop = val),
+                        onMacroRegimeStopChanged: (val) =>
+                            setState(() => _enableMacroRegimeStop = val),
+                        onCatastrophicStopChanged: (val) =>
+                            setState(() => _enableCatastrophicStop = val),
+                        dynamicAtrStopsEnabled: _dynamicAtrStopsEnabled,
+                        atrStopMultiplierController:
+                            _atrStopMultiplierController,
+                        atrProfitMultiplierController:
+                            _atrProfitMultiplierController,
+                        atrRatchetEnabled: _atrRatchetEnabled,
+                        onDynamicAtrStopsChanged: (val) =>
+                            setState(() => _dynamicAtrStopsEnabled = val),
+                        onAtrRatchetChanged: (val) =>
+                            setState(() => _atrRatchetEnabled = val),
                       ),
                     ],
-                  ),
-                  RegimeGateTogglesSection(
-                    enableGexGammaFlipGate: _enableGexGammaFlipGate,
-                    enableSmartMoneyGate: _enableSmartMoneyGate,
-                    enableEarningsBlackoutGate: _enableEarningsBlackoutGate,
-                    onGexGammaFlipChanged: (val) =>
-                        setState(() => _enableGexGammaFlipGate = val),
-                    onSmartMoneyChanged: (val) =>
-                        setState(() => _enableSmartMoneyGate = val),
-                    onEarningsBlackoutChanged: (val) =>
-                        setState(() => _enableEarningsBlackoutGate = val),
                   ),
                   const SizedBox(height: 24),
                   _buildStartButton(provider),

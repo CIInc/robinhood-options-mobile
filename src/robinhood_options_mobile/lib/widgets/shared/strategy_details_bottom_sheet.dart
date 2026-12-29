@@ -49,6 +49,11 @@ class StrategyDetailsBottomSheet extends StatelessWidget {
       'parabolicSar': 'Parabolic SAR',
       'pivotPoints': 'Pivot Points',
       'fibonacci': 'Fibonacci',
+      'chaikinMoneyFlow': 'Chaikin Money Flow',
+      'roc': 'ROC',
+      'donchian': 'Donchian Channels',
+      'keltner': 'Keltner Channels',
+      'mfi': 'MFI',
       'gammaExposure': 'GEX',
     };
     return names[key] ?? key;
@@ -746,6 +751,11 @@ class StrategyDetailsBottomSheet extends StatelessWidget {
       'parabolicSar': 'Parabolic SAR',
       'pivotPoints': 'Pivot Points',
       'fibonacci': 'Fibonacci',
+      'chaikinMoneyFlow': 'Chaikin Money Flow',
+      'roc': 'ROC',
+      'donchian': 'Donchian Channels',
+      'keltner': 'Keltner Channels',
+      'mfi': 'MFI',
       'gammaExposure': 'GEX',
     };
     return names[key] ?? key;

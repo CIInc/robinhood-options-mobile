@@ -64,6 +64,23 @@ interface BacktestParams {
   earningsBlackoutDays?: number;
   earningsTimestamps?: number[];
   skipBaselineComparison?: boolean;
+  // 5-Tier Sequential Exit Stop Priority Queue
+  enableGexStructuralStops?: boolean;
+  enableTimeThetaStop?: boolean;
+  stalledSessionsStopLimit?: number;
+  enableMacroRegimeStop?: boolean;
+  enableCatastrophicStop?: boolean;
+  catastrophicStopPercent?: number;
+  // Volatility-Adaptive Dynamic ATR Stops & Profit Ratchet
+  dynamicAtrStopsEnabled?: boolean;
+  atrStopMultiplier?: number;
+  atrProfitMultiplier?: number;
+  atrRatchetEnabled?: boolean;
+  // Portfolio Risk Caps
+  maxPositionSize?: number;
+  maxPortfolioConcentration?: number;
+  totalCapitalBudgetPercent?: number;
+  dailyTradeLimit?: number;
 }
 
 export interface RegimeGateConfig {
@@ -227,6 +244,9 @@ interface Position {
   entryTimestamp: Date;
   executedExitStages: number[]; // Indices of exit stages already executed
   entryRegime?: MarketRegimeType;
+  entryAtr?: number;
+  barsHeld?: number;
+  highestProfitPercent?: number;
 }
 
 interface EquityPoint {
@@ -857,6 +877,53 @@ export const runBacktest = onCall({
             Math.max(1, Math.min(10, Math.floor(
               request.data.earningsBlackoutDays
             ))) : 3,
+        enableGexStructuralStops:
+          request.data.enableGexStructuralStops === true,
+        enableTimeThetaStop: request.data.enableTimeThetaStop === true,
+        stalledSessionsStopLimit:
+          typeof request.data.stalledSessionsStopLimit === "number" &&
+          Number.isFinite(request.data.stalledSessionsStopLimit) &&
+          request.data.stalledSessionsStopLimit > 0 ?
+            Math.floor(request.data.stalledSessionsStopLimit) : 10,
+        enableMacroRegimeStop: request.data.enableMacroRegimeStop === true,
+        enableCatastrophicStop: request.data.enableCatastrophicStop === true,
+        catastrophicStopPercent:
+          typeof request.data.catastrophicStopPercent === "number" &&
+          Number.isFinite(request.data.catastrophicStopPercent) &&
+          request.data.catastrophicStopPercent > 0 ?
+            request.data.catastrophicStopPercent : 50,
+        dynamicAtrStopsEnabled: request.data.dynamicAtrStopsEnabled === true,
+        atrStopMultiplier:
+          typeof request.data.atrStopMultiplier === "number" &&
+          Number.isFinite(request.data.atrStopMultiplier) &&
+          request.data.atrStopMultiplier > 0 ?
+            request.data.atrStopMultiplier : 1.5,
+        atrProfitMultiplier:
+          typeof request.data.atrProfitMultiplier === "number" &&
+          Number.isFinite(request.data.atrProfitMultiplier) &&
+          request.data.atrProfitMultiplier > 0 ?
+            request.data.atrProfitMultiplier : 3.0,
+        atrRatchetEnabled: request.data.atrRatchetEnabled !== false,
+        maxPositionSize:
+          typeof request.data.maxPositionSize === "number" &&
+          Number.isFinite(request.data.maxPositionSize) &&
+          request.data.maxPositionSize > 0 ?
+            Math.floor(request.data.maxPositionSize) : undefined,
+        maxPortfolioConcentration:
+          typeof request.data.maxPortfolioConcentration === "number" &&
+          Number.isFinite(request.data.maxPortfolioConcentration) &&
+          request.data.maxPortfolioConcentration > 0 ?
+            Math.min(1, request.data.maxPortfolioConcentration) : undefined,
+        totalCapitalBudgetPercent:
+          typeof request.data.totalCapitalBudgetPercent === "number" &&
+          Number.isFinite(request.data.totalCapitalBudgetPercent) &&
+          request.data.totalCapitalBudgetPercent > 0 ?
+            Math.min(1, request.data.totalCapitalBudgetPercent) : undefined,
+        dailyTradeLimit:
+          typeof request.data.dailyTradeLimit === "number" &&
+          Number.isFinite(request.data.dailyTradeLimit) &&
+          request.data.dailyTradeLimit > 0 ?
+            Math.floor(request.data.dailyTradeLimit) : undefined,
       });
     }));
 
@@ -1083,7 +1150,23 @@ async function runBacktestSimulation(
     earningsBlackoutDays = 3,
     earningsTimestamps = [],
     skipBaselineComparison = false,
+    enableGexStructuralStops = false,
+    enableTimeThetaStop = false,
+    stalledSessionsStopLimit = 10,
+    enableMacroRegimeStop = false,
+    enableCatastrophicStop = false,
+    catastrophicStopPercent = 50,
+    dynamicAtrStopsEnabled = false,
+    atrStopMultiplier = 1.5,
+    atrProfitMultiplier = 3.0,
+    atrRatchetEnabled = true,
+    maxPositionSize,
+    maxPortfolioConcentration,
+    totalCapitalBudgetPercent,
+    dailyTradeLimit,
   } = params;
+
+  const tradesByDay: Record<string, number> = {};
 
   let skippedByGex = 0;
   let skippedBySmartMoney = 0;
@@ -1273,25 +1356,99 @@ async function runBacktestSimulation(
         if (!position) continue; // Skip rest of loop if position closed
       }
 
-      // Take profit
+      // Take profit / Stop loss (static or volatility-adaptive ATR)
       const profitPercent =
         ((close - position.entryPrice) / position.entryPrice) * 100;
-      if (profitPercent >= takeProfitPercent) {
-        exitReason = "Take Profit";
+      position.barsHeld = (position.barsHeld || 0) + 1;
+      if (profitPercent > (position.highestProfitPercent ?? -Infinity)) {
+        position.highestProfitPercent = profitPercent;
       }
 
-      // Stop loss
-      if (!exitReason && profitPercent <= -stopLossPercent) {
-        exitReason = "Stop Loss";
+      let effectiveTakeProfit = takeProfitPercent;
+      let effectiveStopLoss = stopLossPercent;
+      if (
+        dynamicAtrStopsEnabled &&
+        position.entryAtr !== undefined &&
+        position.entryAtr > 0
+      ) {
+        const entryAtrPct = (position.entryAtr / position.entryPrice) * 100;
+        let ratchetScale = 1.0;
+        const liveAtr = multiIndicatorResult.indicators.atr?.value;
+        if (
+          atrRatchetEnabled &&
+          liveAtr !== undefined &&
+          liveAtr !== null &&
+          liveAtr > 0
+        ) {
+          ratchetScale = Math.max(
+            0.65,
+            Math.min(1.5, liveAtr / position.entryAtr)
+          );
+        }
+        effectiveTakeProfit = entryAtrPct * atrProfitMultiplier * ratchetScale;
+        effectiveStopLoss = entryAtrPct * atrStopMultiplier * ratchetScale;
       }
 
-      // Trailing stop
+      // Stop 5: Hard Catastrophic Stop (highest loss severity)
+      if (
+        !exitReason &&
+        enableCatastrophicStop &&
+        catastrophicStopPercent > 0 &&
+        profitPercent <= -catastrophicStopPercent
+      ) {
+        exitReason = `Catastrophic Stop (-${catastrophicStopPercent}%)`;
+      }
+
+      // Stop 1: GEX Structural Stop
+      if (!exitReason && (enableGexStructuralStops || gexExitEnabled)) {
+        const gex = multiIndicatorResult.indicators.gammaExposure?.value;
+        if (gex !== undefined && gex !== null && gex < gexExitThreshold) {
+          exitReason = `GEX Structural Stop ($${(gex / 1e6).toFixed(1)}M)`;
+        }
+      }
+
+      // Stop 2: Trailing Stop (single price-based rule; matches Auto-Trading)
       if (!exitReason && trailingStopEnabled) {
         const drawdownFromHigh =
           ((highestPriceInPosition - close) / highestPriceInPosition) * 100;
-        if (drawdownFromHigh >= trailingStopPercent) {
-          exitReason = "Trailing Stop";
+        if (
+          close > position.entryPrice &&
+          drawdownFromHigh >= trailingStopPercent
+        ) {
+          exitReason = `Trailing Stop (${trailingStopPercent}%)`;
         }
+      }
+
+      // Stop 3: Time & Theta / Stalled Sessions Stop
+      if (
+        !exitReason &&
+        enableTimeThetaStop &&
+        stalledSessionsStopLimit > 0 &&
+        position.barsHeld >= stalledSessionsStopLimit &&
+        profitPercent <= 0
+      ) {
+        exitReason = `Stalled Session Stop (${position.barsHeld} bars)`;
+      }
+
+      // Stop 4: Macro Regime Stop
+      if (
+        !exitReason &&
+        enableMacroRegimeStop &&
+        currentRegime === "BEAR_HIGH_VOL"
+      ) {
+        exitReason = "Macro Regime Stop (Bear High-Vol)";
+      }
+
+      // Take profit
+      if (!exitReason && profitPercent >= effectiveTakeProfit) {
+        exitReason = dynamicAtrStopsEnabled ?
+          "Dynamic ATR Take Profit" : "Take Profit";
+      }
+
+      // Stop loss
+      if (!exitReason && profitPercent <= -effectiveStopLoss) {
+        exitReason = dynamicAtrStopsEnabled ?
+          "Dynamic ATR Stop Loss" : "Stop Loss";
       }
 
       // Time-Based Exit
@@ -1458,6 +1615,16 @@ async function runBacktestSimulation(
       }
 
       if (shouldEnter) {
+        const tradeDay = isoTimestamp.slice(0, 10);
+        if (
+          dailyTradeLimit !== undefined &&
+          (tradesByDay[tradeDay] || 0) >= dailyTradeLimit
+        ) {
+          shouldEnter = false;
+        }
+      }
+
+      if (shouldEnter) {
         // Enter position
         const entryPrice = close;
         let quantity = tradeQuantity;
@@ -1473,9 +1640,28 @@ async function runBacktestSimulation(
           }
         }
 
+        // Portfolio Risk Caps
+        if (maxPositionSize !== undefined && quantity > maxPositionSize) {
+          quantity = maxPositionSize;
+        }
+        const budgetCaps: number[] = [capital];
+        if (maxPortfolioConcentration !== undefined) {
+          budgetCaps.push(capital * maxPortfolioConcentration);
+        }
+        if (totalCapitalBudgetPercent !== undefined) {
+          budgetCaps.push(capital * totalCapitalBudgetPercent);
+        }
+        const maxNotional = Math.min(...budgetCaps);
+        const maxSharesByBudget = Math.floor(maxNotional / entryPrice);
+        if (quantity > maxSharesByBudget) {
+          quantity = maxSharesByBudget;
+        }
+
         const entryCost = entryPrice * quantity;
 
         if (entryCost <= capital && quantity > 0) {
+          const tradeDay = isoTimestamp.slice(0, 10);
+          tradesByDay[tradeDay] = (tradesByDay[tradeDay] || 0) + 1;
           capital -= entryCost;
           position = {
             entryPrice,
@@ -1483,6 +1669,9 @@ async function runBacktestSimulation(
             entryTimestamp: timestamp,
             executedExitStages: [],
             entryRegime: currentRegime,
+            entryAtr: multiIndicatorResult.indicators.atr?.value ?? undefined,
+            barsHeld: 0,
+            highestProfitPercent: 0,
           };
           initialPositionQuantity = quantity;
           highestPriceInPosition = entryPrice;
