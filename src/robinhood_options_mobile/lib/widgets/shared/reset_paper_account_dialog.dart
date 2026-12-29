@@ -87,17 +87,19 @@ class _ResetPaperAccountDialogState extends State<_ResetPaperAccountDialog> {
   double? _selectedPreset;
 
   static final _currencyFmt = NumberFormat.simpleCurrency(decimalDigits: 0);
+  static final _inputWholeFmt = NumberFormat('#,##0', 'en_US');
+  static final _inputDecimalFmt = NumberFormat('#,##0.00', 'en_US');
+
+  String _formatCapital(double amount) => amount == amount.roundToDouble()
+      ? _inputWholeFmt.format(amount)
+      : _inputDecimalFmt.format(amount);
 
   @override
   void initState() {
     super.initState();
     final initial = widget.initialCapital;
     _selectedPreset = _kCapitalPresets.contains(initial) ? initial : null;
-    _controller = TextEditingController(
-      text: initial == initial.roundToDouble()
-          ? initial.toStringAsFixed(0)
-          : initial.toStringAsFixed(2),
-    );
+    _controller = TextEditingController(text: _formatCapital(initial));
   }
 
   @override
@@ -118,7 +120,7 @@ class _ResetPaperAccountDialogState extends State<_ResetPaperAccountDialog> {
   void _selectPreset(double amount) {
     setState(() {
       _selectedPreset = amount;
-      _controller.text = amount.toStringAsFixed(0);
+      _controller.text = _formatCapital(amount);
     });
     _formKey.currentState?.validate();
   }

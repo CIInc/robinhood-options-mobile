@@ -24,9 +24,12 @@ The Paper Trading Dashboard offers a comprehensive view of your simulated portfo
 
 ### 1. Portfolio Overview
 *   **Total Equity:** Real-time value of cash + positions.
+*   **Intraday Chart (`1H` / `1D`):** Reconstructs an intraday curve from your current stock holdings' 5-minute bars (holding options, futures, and any unavailable symbol steady at current value and aligning the final point with live equity). Multi-day views use daily equity snapshots stored in Firestore (authenticated) or locally on-device (guest mode).
 *   **P&L:** Total Profit/Loss since inception (or last reset).
 *   **Day P&L:** Daily change in value.
 *   **Buying Power:** Differentiates between paper and real account buying power during order placement.
+
+![Paper trading intraday 1D portfolio chart](images/paper-trading/intraday_1d_portfolio_chart.png)
 
 ### 2. AI-Powered Analysis
 Tap the **Analytics (Magic Wand/Chart)** icon to trigger an AI analysis of your paper portfolio.

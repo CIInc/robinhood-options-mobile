@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:google_sign_in/google_sign_in.dart';
+import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import 'package:robinhood_options_mobile/constants.dart';
 import 'package:robinhood_options_mobile/enums.dart';
@@ -1429,7 +1430,7 @@ class _UserWidgetState extends State<UserWidget> {
                                                       title: const Text(
                                                           'Paper Account'),
                                                       subtitle: Text(
-                                                        'Cash: \$${paperStore.cashBalance.toStringAsFixed(2)} • $posCount open position${posCount == 1 ? '' : 's'}',
+                                                        'Cash: ${NumberFormat.simpleCurrency().format(paperStore.cashBalance)} • $posCount open position${posCount == 1 ? '' : 's'}',
                                                       ),
                                                       trailing:
                                                           OutlinedButton.icon(
