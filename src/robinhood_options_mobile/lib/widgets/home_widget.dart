@@ -2615,6 +2615,46 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
                   disableNavigation: isAggregateMode,
                 ),
               ),
+            if (widget.brokerageUser!.source == BrokerageSource.paper)
+              Consumer<PaperTradingStore>(
+                builder: (context, paperStore, child) {
+                  final mapped = paperStore.futuresPositions
+                      .map((fp) => <String, dynamic>{
+                            'contractId': fp.contractId,
+                            'symbol': fp.symbol,
+                            'rootSymbol': fp.symbol,
+                            'contract': <String, dynamic>{
+                              'symbol': fp.symbol,
+                              'rootSymbol': fp.symbol,
+                              'displaySymbol': fp.symbol,
+                              'multiplier': fp.multiplier,
+                            },
+                            'quantity': fp.quantity,
+                            'avgTradePrice': fp.avgPrice,
+                            'lastTradePrice': fp.lastPrice,
+                            'multiplier': fp.multiplier,
+                            'openPnlCalc': fp.openPnl,
+                            'dayPnlCalc': 0.0,
+                            'notionalValue': fp.lastPrice *
+                                fp.quantity.abs() *
+                                fp.multiplier,
+                          })
+                      .toList();
+                  return FuturesPositionsWidget(
+                    widget.brokerageUser!,
+                    widget.service!,
+                    mapped,
+                    analytics: widget.analytics,
+                    observer: widget.observer,
+                    generativeService: widget.generativeService,
+                    user: widget.user,
+                    userDocRef: widget.userDoc,
+                    showList: false,
+                    chartRowLimit: _overviewChartRowLimit,
+                    disableNavigation: isAggregateMode,
+                  );
+                },
+              ),
             Consumer<OptionPositionStore>(
               builder: (context, store, child) {
                 final selectedAccount =

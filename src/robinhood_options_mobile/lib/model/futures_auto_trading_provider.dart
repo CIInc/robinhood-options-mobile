@@ -665,8 +665,11 @@ class FuturesAutoTradingProvider with ChangeNotifier {
       if (isPaperMode) {
         for (final pos in paperStore.futuresPositions) {
           portfolioState[pos.contractId] = {
+            'symbol': pos.symbol,
             'quantity': pos.quantity,
-            'price': pos.lastPrice * pos.multiplier,
+            'price': pos.avgPrice,
+            'avgPrice': pos.avgPrice,
+            'lastPrice': pos.lastPrice,
             'multiplier': pos.multiplier,
           };
         }
@@ -675,13 +678,19 @@ class FuturesAutoTradingProvider with ChangeNotifier {
           if (pos is Map && pos['contractId'] != null) {
             final qty =
                 double.tryParse(pos['quantity']?.toString() ?? '0') ?? 0;
-            final price =
-                double.tryParse(pos['lastTradePrice']?.toString() ?? '0') ??
-                    double.tryParse(pos['avgTradePrice']?.toString() ?? '0') ??
+            final avg =
+                double.tryParse(pos['avgTradePrice']?.toString() ?? '0') ??
+                    double.tryParse(pos['lastTradePrice']?.toString() ?? '0') ??
                     0;
             portfolioState[pos['contractId'].toString()] = {
+              'symbol':
+                  (pos['symbol'] ?? pos['rootSymbol'] ?? pos['contractId'])
+                      .toString(),
               'quantity': qty,
-              'price': price,
+              'price': avg,
+              'avgPrice': avg,
+              'multiplier':
+                  double.tryParse(pos['multiplier']?.toString() ?? '1') ?? 1.0,
             };
           }
         }
@@ -716,50 +725,93 @@ class FuturesAutoTradingProvider with ChangeNotifier {
           .where((e) => e.value is Map && (e.value as Map)['quantity'] != 0)
           .toList();
 
+      if (activePositionEntries.isEmpty) {
+        _log('📊 No futures positions to monitor for SL/TP');
+      }
+
       for (final entry in activePositionEntries) {
         final contractId = entry.key;
         final positionData = entry.value as Map;
         final qty = (positionData['quantity'] as num).toDouble();
+        if (qty == 0) continue;
         final avgPrice = (positionData['price'] as num).toDouble();
+        final displayLabel = (positionData['symbol'] ?? contractId).toString();
 
         // Check if we should exit this position
         bool shouldExit = isNearingSessionClose;
         String exitReason = 'Session Close Auto-Exit';
+        double? lastPrice;
 
         if (!shouldExit) {
-          // Get current market price (from quote store or call backend)
-          // Optimization: many of these prices are already in QuoteStore.
+          // Prefer cached quote; fall back to live quoteService fetch instead
+          // of silently comparing avgPrice against itself.
           if (!context.mounted) return;
           final quoteStore = Provider.of<QuoteStore>(context, listen: false);
           final quote = quoteStore.items.cast<Quote?>().firstWhere(
-                (q) => q?.symbol == contractId,
+                (q) => q?.symbol == contractId || q?.symbol == displayLabel,
                 orElse: () => null,
               );
-          final lastPrice = (quote?.lastTradePrice ?? avgPrice).toDouble();
+          lastPrice = quote?.lastTradePrice?.toDouble();
+          if ((lastPrice == null || !lastPrice.isFinite || lastPrice <= 0) &&
+              quoteUser != null) {
+            try {
+              lastPrice = await quoteService.getFuturesQuote(
+                quoteUser,
+                contractId,
+              );
+            } catch (e) {
+              _log('⚠️ SL/TP live quote fetch failed for $displayLabel: $e');
+            }
+          }
+          if (lastPrice == null || !lastPrice.isFinite || lastPrice <= 0) {
+            _log(
+              '⚠️ SL/TP skipped for $displayLabel: no live quote available',
+            );
+            continue;
+          }
+
+          double? lossThreshold;
+          double? profitThreshold;
 
           // Stop Loss Check
           if (strategy.stopLossPct > 0) {
-            final lossThreshold = qty > 0
+            lossThreshold = qty > 0
                 ? avgPrice * (1 - strategy.stopLossPct / 100)
                 : avgPrice * (1 + strategy.stopLossPct / 100);
             if ((qty > 0 && lastPrice <= lossThreshold) ||
                 (qty < 0 && lastPrice >= lossThreshold)) {
               shouldExit = true;
-              exitReason = 'Stop Loss ($lastPrice <= $lossThreshold)';
+              exitReason =
+                  'Stop Loss (${lastPrice.toStringAsFixed(2)} vs ${lossThreshold.toStringAsFixed(2)})';
             }
           }
 
           // Take Profit Check
-          if (strategy.takeProfitPct > 0) {
-            final profitThreshold = qty > 0
+          if (!shouldExit && strategy.takeProfitPct > 0) {
+            profitThreshold = qty > 0
                 ? avgPrice * (1 + strategy.takeProfitPct / 100)
                 : avgPrice * (1 - strategy.takeProfitPct / 100);
             if ((qty > 0 && lastPrice >= profitThreshold) ||
                 (qty < 0 && lastPrice <= profitThreshold)) {
               shouldExit = true;
-              exitReason = 'Take Profit ($lastPrice >= $profitThreshold)';
+              exitReason =
+                  'Take Profit (${lastPrice.toStringAsFixed(2)} vs ${profitThreshold.toStringAsFixed(2)})';
             }
           }
+
+          final movePct = avgPrice > 0
+              ? ((lastPrice - avgPrice) / avgPrice) * 100.0 * (qty > 0 ? 1 : -1)
+              : 0.0;
+          final slText = lossThreshold != null
+              ? 'SL \$${lossThreshold.toStringAsFixed(2)}'
+              : 'SL off';
+          final tpText = profitThreshold != null
+              ? 'TP \$${profitThreshold.toStringAsFixed(2)}'
+              : 'TP off';
+          _log(
+            '🛡️ SL/TP $displayLabel: \$${lastPrice.toStringAsFixed(2)} '
+            '($slText · $tpText · ${movePct >= 0 ? '+' : ''}${movePct.toStringAsFixed(2)}%)',
+          );
 
           // Trailing Stop Check (initial tracking)
           if (strategy.trailingStopEnabled) {
@@ -779,13 +831,18 @@ class FuturesAutoTradingProvider with ChangeNotifier {
         }
 
         if (shouldExit) {
-          _log('🛑 Risk Exit for $contractId: $exitReason');
+          final exitFillPrice =
+              (lastPrice != null && lastPrice.isFinite && lastPrice > 0)
+                  ? lastPrice
+                  : avgPrice;
+          _log('🛑 Risk Exit for $displayLabel: $exitReason');
           final exitOrder = {
             'contractId': contractId,
-            'symbol': contractId,
+            'contractLabel': displayLabel,
+            'symbol': displayLabel,
             'action': qty > 0 ? 'SELL' : 'BUY',
             'quantity': qty.abs(),
-            'price': avgPrice, // Execution price will be market
+            'price': exitFillPrice,
             'multiplier':
                 (positionData['multiplier'] as num?)?.toDouble() ?? 1.0,
             'timestamp': DateTime.now().toIso8601String(),
@@ -1396,15 +1453,32 @@ class FuturesAutoTradingProvider with ChangeNotifier {
     required PaperTradingStore paperStore,
   }) async {
     if (isPaperMode) {
+      await paperStore.ensureLoaded();
+      final contractId = (order['contractId'] ?? '').toString();
+      final symbol =
+          (order['contractLabel'] ?? order['symbol'] ?? contractId).toString();
+      final qty = order['quantity'] is num
+          ? (order['quantity'] as num).toInt()
+          : int.tryParse(order['quantity']?.toString() ?? '') ?? 0;
+      final price = order['price'] is num
+          ? (order['price'] as num).toDouble()
+          : double.tryParse(order['price']?.toString() ?? '') ?? 0.0;
+      final multiplier = order['multiplier'] is num
+          ? (order['multiplier'] as num).toDouble()
+          : double.tryParse(order['multiplier']?.toString() ?? '') ?? 1.0;
+      if (contractId.isEmpty || qty <= 0 || price <= 0) {
+        _log('⚠️ Skipping invalid paper futures trade for $symbol');
+        return;
+      }
       paperStore.applyFuturesTrade(
-        contractId: order['contractId'] as String,
-        symbol: order['symbol'] as String,
+        contractId: contractId,
+        symbol: symbol,
         side: order['action'] == 'SELL' ? 'sell' : 'buy',
-        quantity: (order['quantity'] as num).toInt(),
-        price: (order['price'] as num).toDouble(),
-        multiplier: (order['multiplier'] as num).toDouble(),
+        quantity: qty,
+        price: price,
+        multiplier: multiplier > 0 ? multiplier : 1.0,
       );
-      _log('🧪 Paper futures trade executed: ${order['contractId']}');
+      _log('🧪 Paper futures trade executed: $symbol ($qty @ $price)');
       return;
     }
 

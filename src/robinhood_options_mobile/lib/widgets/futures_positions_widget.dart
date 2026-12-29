@@ -141,7 +141,11 @@ class _FuturesPositionsWidgetState extends State<FuturesPositionsWidget> {
                     position['contractId'] ??
                     'Other')
                 .toString()
-            : (position['contractId'] ?? 'Other').toString();
+            : (position['rootSymbol'] ??
+                    position['symbol'] ??
+                    position['contractId'] ??
+                    'Other')
+                .toString();
     return symbol.split(':').first;
   }
 

@@ -2246,7 +2246,11 @@ class PaperService implements IBrokerageService {
   @override
   Future<List<dynamic>> getFuturesOrders(
       BrokerageUser user, String account) async {
-    return [];
+    final engine = await _engine();
+    return engine.history
+        .where((h) => (h['type'] ?? '').toString().toUpperCase() == 'FUTURES')
+        .map((h) => Map<String, dynamic>.from(h))
+        .toList();
   }
 
   @override
