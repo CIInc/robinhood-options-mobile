@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.76.9] - 2026-12-29
+
+### Fixed
+- fix(paper): remove fake chart series and return latest paper history snapshots ([#725](https://github.com/CIInc/robinhood-options-mobile/pull/725))
+
 ## [0.76.8] - 2026-12-29
 
 ### Fixed
