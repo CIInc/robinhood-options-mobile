@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.76.5] - 2026-12-29
+
 ### Added
 - **Strategy Portfolio Blender Enhancements ([#687](https://github.com/CIInc/robinhood-options-mobile/issues/687), [#718](https://github.com/CIInc/robinhood-options-mobile/pull/718), [docs](docs/strategy-portfolio-blender.md)):** Live `Consumer<BacktestingProvider>` saved-runs blending (`History → Blend Runs` chip, empty-run filtering, `Demo ↔ Back to Saved` toggle, inline legend, Y-axis crosshair, diversification deltas, clean short labels).
 - **Auto-Trading ↔ Backtesting Parity ([#718](https://github.com/CIInc/robinhood-options-mobile/pull/718), [docs](docs/backtesting.md)):** Wired the 5-Tier Sequential Exit Stop Priority Queue, Dynamic ATR Stops & Ratchet, and Portfolio Risk Caps (`maxPositionSize`, `maxPortfolioConcentration`, `totalCapitalBudgetPercent`, `dailyTradeLimit`) end-to-end across `backtesting_widget.dart` and `functions/src/backtesting.ts`; surfaced `RegimeGateTogglesSection` inside **Entry Strategies** on both `AgenticTradingSettingsWidget` and `BacktestingWidget`.
