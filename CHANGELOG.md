@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.76.7] - 2026-12-29
+
+### Fixed
+- fix(event-study): guard _percent parsing against null and non-finite values (#721) ([#723](https://github.com/CIInc/robinhood-options-mobile/pull/723))
+- fix(carry-trade): guard capital, fix sign/comma formatting & humanize RISK_OFF (#720) ([#722](https://github.com/CIInc/robinhood-options-mobile/pull/722))
+
 ## [0.76.6] - 2026-12-29
 
 ### Added
