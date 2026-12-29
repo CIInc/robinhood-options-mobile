@@ -408,20 +408,39 @@ class _FuturesApprovalsWidgetState extends State<FuturesApprovalsWidget>
   }) async {
     if (_isBatchProcessing || orders.isEmpty) return;
     setState(() => _isBatchProcessing = true);
+    final messenger = ScaffoldMessenger.of(context);
     try {
-      for (final order in List<Map<String, dynamic>>.from(orders)) {
-        if (!mounted) break;
-        if (approve) {
-          if (widget.service == null) continue;
-          await provider.approvePendingOrder(
-            order: order,
-            context: context,
-            brokerageService: widget.service!,
-            userDocRef: widget.userDocRef,
-          );
-        } else {
-          await provider.rejectPendingOrder(order, widget.userDocRef);
-        }
+      if (approve) {
+        if (widget.service == null) return;
+        final result = await provider.batchApproveOrders(
+          orders: orders,
+          context: context,
+          brokerageService: widget.service!,
+          userDocRef: widget.userDocRef,
+        );
+        if (!mounted) return;
+        messenger.showSnackBar(
+          SnackBar(
+            behavior: SnackBarBehavior.floating,
+            content: Text(
+              'Batch approved ${result.approvedCount}/${result.totalRequested}'
+              '${result.failedCount > 0 ? ' (${result.failedCount} failed)' : ''}'
+              '${result.droppedCount > 0 ? ' (${result.droppedCount} skipped)' : ''}',
+            ),
+          ),
+        );
+      } else {
+        await provider.batchRejectOrders(
+          orders: orders,
+          userDocRef: widget.userDocRef,
+        );
+        if (!mounted) return;
+        messenger.showSnackBar(
+          SnackBar(
+            behavior: SnackBarBehavior.floating,
+            content: Text('Rejected ${orders.length} futures proposal(s).'),
+          ),
+        );
       }
     } finally {
       if (mounted) setState(() => _isBatchProcessing = false);

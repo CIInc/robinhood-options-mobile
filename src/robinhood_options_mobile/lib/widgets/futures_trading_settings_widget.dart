@@ -12,9 +12,11 @@ import 'package:robinhood_options_mobile/model/paper_trading_store.dart';
 import 'package:robinhood_options_mobile/model/user.dart';
 import 'package:robinhood_options_mobile/services/agentic_trading_run_journal.dart';
 import 'package:robinhood_options_mobile/services/ibrokerage_service.dart';
+import 'package:robinhood_options_mobile/services/strategy_drift_monitor_service.dart';
 import 'package:robinhood_options_mobile/model/agentic_trading_config.dart';
 import 'package:robinhood_options_mobile/model/agentic_trading_provider.dart';
 import 'package:robinhood_options_mobile/widgets/backtesting_widget.dart';
+import 'package:robinhood_options_mobile/widgets/factor_collinearity_heatmap_widget.dart';
 import 'package:robinhood_options_mobile/widgets/futures_approvals_widget.dart';
 import 'package:robinhood_options_mobile/widgets/futures_proposal_detail_widget.dart';
 import 'package:robinhood_options_mobile/widgets/futures_signals_widget.dart';
@@ -1746,6 +1748,37 @@ class _FuturesTradingSettingsWidgetState
                                 ),
                               ],
                             ),
+                            const SizedBox(height: 8),
+                            SizedBox(
+                              width: double.infinity,
+                              child: OutlinedButton.icon(
+                                onPressed: () async {
+                                  final result =
+                                      await provider.runDryRunCycle();
+                                  if (!mounted) return;
+                                  await showDialog<void>(
+                                    context: context,
+                                    builder: (dialogCtx) => AlertDialog(
+                                      title: const Text('Futures Dry-Run'),
+                                      content: Text(result.summary),
+                                      actions: [
+                                        TextButton(
+                                          onPressed: () =>
+                                              Navigator.pop(dialogCtx),
+                                          child: const Text('Close'),
+                                        ),
+                                      ],
+                                    ),
+                                  );
+                                },
+                                icon: const Icon(Icons.science_outlined,
+                                    size: 16),
+                                label: const Text('Dry-Run Simulation'),
+                                style: OutlinedButton.styleFrom(
+                                  visualDensity: VisualDensity.compact,
+                                ),
+                              ),
+                            ),
                           ],
                         ),
                     ],
@@ -3438,6 +3471,160 @@ class _FuturesTradingSettingsWidgetState
           _allowContractRollover,
           (value) => setState(() => _allowContractRollover = value),
           icon: Icons.calendar_today,
+        ),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          dense: true,
+          leading: const Icon(Icons.grid_on_outlined, size: 18),
+          title: const Text(
+            'Signal Collinearity Heatmap',
+            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+          ),
+          subtitle: const Text(
+            'Check overlapping factor clusters across indicators',
+            style: TextStyle(fontSize: 11),
+          ),
+          trailing: const Icon(Icons.chevron_right, size: 18),
+          onTap: () {
+            final provider = Provider.of<FuturesAutoTradingProvider>(
+              context,
+              listen: false,
+            );
+            FactorCollinearityHeatmapWidget.showSheet(
+              context,
+              enabledIndicators:
+                  provider.config.strategyConfig.enabledIndicators,
+              symbol: provider.config.strategyConfig.marketIndexSymbol,
+            );
+          },
+        ),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          dense: true,
+          leading: const Icon(Icons.public_outlined, size: 18),
+          title: const Text(
+            'Macro Regime Assessment',
+            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+          ),
+          subtitle: Builder(
+            builder: (ctx) {
+              final cached = Provider.of<FuturesAutoTradingProvider>(ctx)
+                  .cachedMacroAssessment;
+              final status = cached?['regime'] ?? cached?['status'];
+              return Text(
+                status != null
+                    ? 'Cached regime: $status (tap to refresh)'
+                    : 'Tap to fetch live macro regime assessment',
+                style: const TextStyle(fontSize: 11),
+              );
+            },
+          ),
+          trailing: const Icon(Icons.refresh, size: 18),
+          onTap: () async {
+            final provider = Provider.of<FuturesAutoTradingProvider>(
+              context,
+              listen: false,
+            );
+            final messenger = ScaffoldMessenger.of(context);
+            await provider.loadCachedMacroAssessment();
+            final data = await provider.fetchMacroAssessment();
+            if (!mounted) return;
+            messenger.showSnackBar(
+              SnackBar(
+                behavior: SnackBarBehavior.floating,
+                content: Text(
+                  data != null
+                      ? 'Macro assessment updated (${data['regime'] ?? data['status'] ?? 'OK'})'
+                      : 'Unable to refresh macro assessment.',
+                ),
+              ),
+            );
+          },
+        ),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          dense: true,
+          leading: const Icon(Icons.analytics_outlined, size: 18),
+          title: const Text(
+            'Execution Drift Audit',
+            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+          ),
+          subtitle: Builder(
+            builder: (ctx) {
+              final report = Provider.of<FuturesAutoTradingProvider>(ctx)
+                  .latestDriftReport;
+              return Text(
+                report != null
+                    ? '${report.statusLabel} (Δ win ${report.winRateDeltaPercent.toStringAsFixed(1)}%)'
+                    : 'Compare realized fills vs baseline thresholds',
+                style: const TextStyle(fontSize: 11),
+              );
+            },
+          ),
+          trailing: const Icon(Icons.chevron_right, size: 18),
+          onTap: () async {
+            final provider = Provider.of<FuturesAutoTradingProvider>(
+              context,
+              listen: false,
+            );
+            final messenger = ScaffoldMessenger.of(context);
+            final report = await provider.evaluateDriftAndAutoDemote(
+              baseline: const DriftBaselineMetrics(
+                label: 'Futures Baseline',
+                winRatePercent: 55.0,
+                profitFactor: 1.4,
+                maxDrawdownPercent: 10.0,
+              ),
+              userDocRef: widget.userDocRef,
+            );
+            if (!mounted) return;
+            messenger.showSnackBar(
+              SnackBar(
+                behavior: SnackBarBehavior.floating,
+                content: Text(
+                  report != null
+                      ? 'Drift check: ${report.statusLabel} '
+                          '(${report.realized.completedTrades} closed trades)'
+                      : 'No closed futures trades to evaluate yet.',
+                ),
+              ),
+            );
+          },
+        ),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          dense: true,
+          leading: const Icon(Icons.summarize_outlined, size: 18),
+          title: const Text(
+            'Daily Summary & Exit Status',
+            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+          ),
+          subtitle: const Text(
+            'Log summary & inspect last session-close exit record',
+            style: TextStyle(fontSize: 11),
+          ),
+          trailing: const Icon(Icons.chevron_right, size: 18),
+          onTap: () async {
+            final provider = Provider.of<FuturesAutoTradingProvider>(
+              context,
+              listen: false,
+            );
+            final messenger = ScaffoldMessenger.of(context);
+            await provider.sendDailySummary(widget.userDocRef);
+            final latest = await provider.loadLatestSessionCloseExitStatus(
+              widget.userDocRef,
+            );
+            if (!mounted) return;
+            final statusText = latest?['status']?.toString() ?? 'none recorded';
+            messenger.showSnackBar(
+              SnackBar(
+                behavior: SnackBarBehavior.floating,
+                content: Text(
+                  'Summary logged · Last session-close exit: $statusText',
+                ),
+              ),
+            );
+          },
         ),
         ListTile(
           contentPadding: EdgeInsets.zero,
