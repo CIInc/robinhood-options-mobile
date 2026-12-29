@@ -15,6 +15,10 @@ import 'package:robinhood_options_mobile/main.dart';
 import 'package:robinhood_options_mobile/constants.dart';
 import 'package:robinhood_options_mobile/model/brokerage_user_store.dart';
 import 'package:robinhood_options_mobile/model/agentic_trading_provider.dart';
+import 'package:robinhood_options_mobile/model/futures_auto_trading_provider.dart';
+import 'package:robinhood_options_mobile/model/paper_trading_store.dart';
+import 'package:robinhood_options_mobile/widgets/futures_approvals_widget.dart';
+import 'package:robinhood_options_mobile/widgets/futures_proposal_detail_widget.dart';
 import 'package:robinhood_options_mobile/model/instrument_store.dart';
 import 'package:robinhood_options_mobile/model/option_event_store.dart';
 import 'package:robinhood_options_mobile/model/option_order_store.dart';
@@ -369,6 +373,82 @@ class _HistoryPageState extends State<HistoryPage>
     }
   }
 
+  Widget _buildFuturesHistoryTab(BuildContext context) {
+    final isPaper = widget.brokerageUser?.source == BrokerageSource.paper;
+    return Consumer2<PaperTradingStore, FuturesAutoTradingProvider>(
+      builder: (context, paperStore, futuresProvider, _) {
+        final rawItems = isPaper
+            ? paperStore.history
+                .where((h) =>
+                    (h['type'] ?? '').toString().toUpperCase() == 'FUTURES')
+                .map((h) => Map<String, dynamic>.from(h))
+                .toList()
+            : List<Map<String, dynamic>>.from(futuresProvider.autoTradeHistory);
+        rawItems.sort((a, b) {
+          final tA = DateTime.tryParse(a['timestamp']?.toString() ?? '') ??
+              DateTime.fromMillisecondsSinceEpoch(0);
+          final tB = DateTime.tryParse(b['timestamp']?.toString() ?? '') ??
+              DateTime.fromMillisecondsSinceEpoch(0);
+          return tB.compareTo(tA);
+        });
+
+        if (rawItems.isEmpty) {
+          return Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.candlestick_chart_outlined,
+                    size: 48,
+                    color: Theme.of(context).colorScheme.outline,
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    'No futures orders yet',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Executed futures orders will appear here.',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }
+
+        return ListView.builder(
+          padding: const EdgeInsets.all(16),
+          itemCount: rawItems.length,
+          itemBuilder: (context, index) {
+            final item = rawItems[index];
+            return FuturesPendingOrderCard(
+              order: item,
+              defaultPaperMode: isPaper,
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => FuturesProposalDetailWidget(
+                    order: item,
+                    userDocRef: widget.userDoc,
+                    service: widget.service,
+                    isPending: false,
+                    defaultPaperMode: isPaper,
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
   Widget _buildAggregateBanner(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
@@ -444,7 +524,7 @@ class _HistoryPageState extends State<HistoryPage>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 6, vsync: this);
+    _tabController = TabController(length: 7, vsync: this);
     widget.analytics.logScreenView(screenName: 'History');
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -1182,6 +1262,7 @@ class _HistoryPageState extends State<HistoryPage>
                           Tab(text: 'Stocks'),
                           Tab(text: 'Options'),
                           Tab(text: 'Combos'),
+                          Tab(text: 'Futures'),
                           Tab(text: 'Income'),
                           Tab(text: 'Activity'),
                         ],
@@ -2172,6 +2253,7 @@ class _HistoryPageState extends State<HistoryPage>
                   );
                 },
               ),
+              _buildFuturesHistoryTab(context),
               CustomScrollView(
                 slivers: [
                   if (widget.brokerageUser != null && widget.service != null)

@@ -79,6 +79,7 @@ import 'package:robinhood_options_mobile/widgets/lists_widget.dart';
 import 'package:robinhood_options_mobile/widgets/group_watchlist_detail_widget.dart';
 import 'package:robinhood_options_mobile/widgets/agentic_trading_settings_widget.dart';
 import 'package:robinhood_options_mobile/widgets/automated_trading_approvals_widget.dart';
+import 'package:robinhood_options_mobile/widgets/futures_approvals_widget.dart';
 import 'package:robinhood_options_mobile/services/paper_service.dart';
 import 'package:robinhood_options_mobile/services/public_service.dart';
 import 'package:robinhood_options_mobile/widgets/tab_navigation.dart';
@@ -635,6 +636,23 @@ class _NavigationStatefulWidgetState extends State<NavigationStatefulWidget>
           ),
         );
       }
+    } else if (data['type'] == 'futures_approval' ||
+        data['type'] == 'futures_pending_approval') {
+      final userStore = Provider.of<BrokerageUserStore>(context, listen: false);
+      final brokerageUser =
+          userStore.currentUser ?? userStore.items.firstOrNull;
+      service = brokerageUser != null ? _getService(brokerageUser) : service;
+
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) => FuturesApprovalsWidget(
+            user: user,
+            userDocRef: userDoc,
+            service: service,
+          ),
+        ),
+      );
     } else if (data['type'] == 'agentic_approval' ||
         data['type'] == 'auto_trade_approval' ||
         data['type'] == 'pending_approval') {
