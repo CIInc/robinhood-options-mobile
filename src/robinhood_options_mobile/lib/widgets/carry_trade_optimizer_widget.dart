@@ -56,7 +56,7 @@ class _CarryTradeOptimizerWidgetState extends State<CarryTradeOptimizerWidget>
     _tabController = TabController(length: 3, vsync: this);
     _capitalController.addListener(() {
       final val = double.tryParse(_capitalController.text.replaceAll(',', ''));
-      if (val != null && val > 0 && val != _capital) {
+      if (val != null && val.isFinite && val > 0 && val != _capital) {
         setState(() {
           _capital = val;
         });
@@ -628,7 +628,7 @@ class _CarryTradeOptimizerWidgetState extends State<CarryTradeOptimizerWidget>
                               ),
                             ),
                             Text(
-                              '${pair.dailySwapPer10k >= 0 ? '+' : ''}\$${pair.dailySwapPer10k.toStringAsFixed(2)} / day',
+                              '${pair.dailySwapPer10k > 0 ? '+' : ''}${formatCurrency.format(pair.dailySwapPer10k)} / day',
                               style: const TextStyle(
                                 fontSize: 15,
                                 fontWeight: FontWeight.bold,
@@ -842,7 +842,7 @@ class _CarryTradeOptimizerWidgetState extends State<CarryTradeOptimizerWidget>
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        '+${blendedYield.toStringAsFixed(2)}% / yr',
+                        '${blendedYield > 0 ? '+' : ''}${blendedYield.toStringAsFixed(2)}% / yr',
                         style: const TextStyle(
                           fontSize: 18,
                           fontWeight: FontWeight.bold,
@@ -876,7 +876,7 @@ class _CarryTradeOptimizerWidgetState extends State<CarryTradeOptimizerWidget>
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        '+\$${totalDailyCarry.toStringAsFixed(2)} / day',
+                        '${totalDailyCarry > 0 ? '+' : ''}${formatCurrency.format(totalDailyCarry)} / day',
                         style: const TextStyle(
                           fontSize: 18,
                           fontWeight: FontWeight.bold,
@@ -912,7 +912,7 @@ class _CarryTradeOptimizerWidgetState extends State<CarryTradeOptimizerWidget>
                         textAlign: TextAlign.center,
                       ),
                       Text(
-                        '+${formatCurrency.format(totalDailyCarry * 30)}',
+                        '${totalDailyCarry > 0 ? '+' : ''}${formatCurrency.format(totalDailyCarry * 30)}',
                         style: const TextStyle(fontWeight: FontWeight.bold),
                       ),
                     ],
@@ -928,7 +928,7 @@ class _CarryTradeOptimizerWidgetState extends State<CarryTradeOptimizerWidget>
                         textAlign: TextAlign.center,
                       ),
                       Text(
-                        '+${formatCurrency.format(totalAnnualCarry)}',
+                        '${totalAnnualCarry > 0 ? '+' : ''}${formatCurrency.format(totalAnnualCarry)}',
                         style: const TextStyle(fontWeight: FontWeight.bold),
                       ),
                     ],
@@ -981,14 +981,14 @@ class _CarryTradeOptimizerWidgetState extends State<CarryTradeOptimizerWidget>
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   Text(
-                    '+\$${alloc.expectedDailyCarry.toStringAsFixed(2)}/d',
+                    '${alloc.expectedDailyCarry > 0 ? '+' : ''}${formatCurrency.format(alloc.expectedDailyCarry)}/d',
                     style: const TextStyle(
                       fontWeight: FontWeight.bold,
                       color: Colors.green,
                     ),
                   ),
                   Text(
-                    '+${alloc.pair.recommendedYield.toStringAsFixed(2)}%',
+                    '${alloc.pair.recommendedYield > 0 ? '+' : ''}${alloc.pair.recommendedYield.toStringAsFixed(2)}%',
                     style: theme.textTheme.bodySmall,
                   ),
                 ],
@@ -1111,7 +1111,7 @@ class _CarryTradeOptimizerWidgetState extends State<CarryTradeOptimizerWidget>
                 ),
                 SizedBox(height: 4),
                 Text(
-                  'De-risk or exit carry trades whenever the Macro Assessment shifts into RISK_OFF regime.',
+                  'De-risk or exit carry trades whenever the Macro Assessment shifts into Risk Off regime.',
                 ),
               ],
             ),
