@@ -117,8 +117,7 @@ void main() {
       expect(find.text('Stop 1: GEX Structural Stop'), findsOneWidget);
 
       // Verify Tier 2
-      expect(find.text('Stop 2: Trailing Peak Drawdown'), findsOneWidget);
-      expect(find.text('Trailing Peak Drawdown'), findsOneWidget);
+      expect(find.text('Stop 2: Trailing Stop'), findsOneWidget);
 
       // Verify Tier 3
       expect(find.text('Stop 3: Time & Theta Decay Stop'), findsOneWidget);
@@ -142,7 +141,7 @@ void main() {
       expect(find.text('Partial Exits'), findsOneWidget);
 
       // Ensure no duplicate cards
-      expect(find.text('Trailing Stop'), findsNothing);
+      expect(find.text('Stop 2: Trailing Peak Drawdown'), findsNothing);
       expect(find.text('GEX Exit'), findsNothing);
 
       // Test toggling Stop 1
