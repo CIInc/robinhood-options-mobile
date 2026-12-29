@@ -5,6 +5,10 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
+import 'package:robinhood_options_mobile/model/agentic_trading_config.dart';
+import 'package:robinhood_options_mobile/model/agentic_trading_provider.dart';
+import 'package:robinhood_options_mobile/model/brokerage_user_store.dart';
+import 'package:robinhood_options_mobile/services/agentic_trading_brokerage_service_factory.dart';
 import 'package:robinhood_options_mobile/constants.dart';
 import 'package:robinhood_options_mobile/enums.dart';
 import 'package:robinhood_options_mobile/main.dart';
@@ -259,15 +263,36 @@ class _FutureInstrumentWidgetState extends State<FutureInstrumentWidget> {
     final requestedSpan = _chartDateSpan;
     final requestedBounds = _chartBounds;
     final inst = _ensureChartInstrument(pos);
-    final future = widget.service.getFuturesHistoricals(
-      widget.brokerageUser,
+    var quoteUser = widget.brokerageUser;
+    var quoteService = widget.service;
+    if (widget.brokerageUser.source == BrokerageSource.paper) {
+      final userStore = Provider.of<BrokerageUserStore>(context, listen: false);
+      final resolved = AgenticTradingProvider.resolvePaperQuoteUser(
+        userStore: userStore,
+        source: PaperQuoteSource.selectedBrokerage,
+      );
+      if (resolved != null) {
+        final resolvedSvc =
+            AgenticTradingBrokerageServiceFactory.forSource(resolved.source);
+        if (resolvedSvc != null) {
+          quoteUser = resolved;
+          quoteService = resolvedSvc;
+        }
+      }
+    }
+    final future = quoteService.getFuturesHistoricals(
+      quoteUser,
       contractId.toString(),
       chartBoundsFilter: requestedBounds,
       chartDateSpanFilter: requestedSpan,
     );
     _futureHistoricals = future;
     future.then((data) {
-      if (!mounted || data == null) return;
+      if (!mounted) return;
+      if (data == null) {
+        setState(() => _futureHistoricals = null);
+        return;
+      }
       final prevClose =
           double.tryParse(pos['previousClosePrice']?.toString() ?? '');
       final openPrice = data.historicals.isNotEmpty
@@ -357,7 +382,9 @@ class _FutureInstrumentWidgetState extends State<FutureInstrumentWidget> {
     }
 
     if (displaySymbol == '—') {
-      displaySymbol = pos['contractId']?.toString() ?? '—';
+      displaySymbol =
+          (pos['rootSymbol'] ?? pos['symbol'] ?? pos['contractId'] ?? '—')
+              .toString();
     }
 
     quantity = double.tryParse(pos['quantity']?.toString() ?? '0') ?? 0.0;

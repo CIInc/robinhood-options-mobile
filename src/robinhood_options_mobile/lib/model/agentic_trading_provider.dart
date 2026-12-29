@@ -28,7 +28,8 @@ import 'package:robinhood_options_mobile/model/option_position_store.dart';
 import 'package:robinhood_options_mobile/model/paper_trading_store.dart';
 import 'package:robinhood_options_mobile/model/strategy_archetype.dart';
 import 'package:robinhood_options_mobile/model/earnings_iv_crush_model.dart';
-import 'package:robinhood_options_mobile/services/auto_trading_safety_guard.dart';
+import 'package:robinhood_options_mobile/services/entry_quote_evaluator.dart';
+import 'package:robinhood_options_mobile/services/market_close_exit_tracker.dart';
 import 'package:robinhood_options_mobile/services/earnings_blackout_service.dart';
 import 'package:robinhood_options_mobile/services/macro_event_blackout_service.dart';
 import 'package:robinhood_options_mobile/services/sector_velocity_service.dart';
@@ -667,7 +668,8 @@ class AgenticTradingProvider with ChangeNotifier {
   DateTime? _dailyTradeCountResetDate;
   bool _emergencyStopActivated = false;
   bool _emergencyStopWritePending = false;
-  final Set<String> _claimedMarketCloseExitIds = {};
+  final MarketCloseExitTracker _marketCloseExitTracker =
+      MarketCloseExitTracker();
   Map<String, dynamic>? _latestMarketCloseExitStatus;
   final List<Map<String, dynamic>> _autoTradeHistory = [];
   String? _loadingAutoTradeHistoryPath;
@@ -2370,26 +2372,20 @@ class AgenticTradingProvider with ChangeNotifier {
   static String marketCloseExitStatusDocId(
     Map<String, dynamic> trade,
     DateTime tradingDate,
-  ) {
-    final date = MarketHours.calendarDateKey(tradingDate);
-    return '${date}_${automatedTradeDocId(trade)}';
-  }
+  ) =>
+      MarketCloseExitTracker.statusDocId(
+        tradeDocId: automatedTradeDocId(trade),
+        tradingDate: tradingDate,
+      );
 
   Future<void> loadLatestMarketCloseExitStatus(
       DocumentReference? userDocRef) async {
     if (userDocRef == null) return;
-    try {
-      final snapshot = await userDocRef
-          .collection('agentic_trading_exit_status')
-          .orderBy('updatedAt', descending: true)
-          .limit(1)
-          .get();
-      _latestMarketCloseExitStatus =
-          snapshot.docs.isEmpty ? null : snapshot.docs.first.data();
-      notifyListeners();
-    } catch (error) {
-      _log('Failed to load market-close exit status: $error');
-    }
+    _latestMarketCloseExitStatus = await _marketCloseExitTracker.loadLatest(
+      userDocRef,
+      onLog: _log,
+    );
+    notifyListeners();
   }
 
   Future<bool> claimMarketCloseExitAttempt({
@@ -2398,55 +2394,18 @@ class AgenticTradingProvider with ChangeNotifier {
     required DateTime tradingDate,
     required int quantity,
   }) async {
-    final id = marketCloseExitStatusDocId(trade, tradingDate);
-    final record = <String, dynamic>{
-      'symbol': trade['symbol'],
-      'tradeId': automatedTradeDocId(trade),
-      'tradingDate': MarketHours.calendarDateKey(tradingDate),
-      'status': 'attempted',
-      'quantity': quantity,
-      'paperMode': trade['paperMode'] == true,
-      'attemptedAt': FieldValue.serverTimestamp(),
-      'updatedAt': FieldValue.serverTimestamp(),
-    };
-    if (userDocRef == null) {
-      if (!_claimedMarketCloseExitIds.add(id)) return false;
-      _latestMarketCloseExitStatus = {
-        ...record,
-        'status': 'attempted',
-        'updatedAt': DateTime.now().toIso8601String(),
-      };
-      notifyListeners();
-      return true;
-    }
-    try {
-      final statusRef =
-          userDocRef.collection('agentic_trading_exit_status').doc(id);
-      final claimed = await userDocRef.firestore.runTransaction<bool>(
-        (transaction) async {
-          final snapshot = await transaction.get(statusRef);
-          if (snapshot.exists) return false;
-          transaction.set(statusRef, record);
-          return true;
-        },
-      );
-      if (!claimed) return false;
-      _claimedMarketCloseExitIds.add(id);
-      _latestMarketCloseExitStatus = {
-        ...record,
-        'status': 'attempted',
-        'updatedAt': DateTime.now().toIso8601String(),
-      };
-      notifyListeners();
-      return true;
-    } on FirebaseException catch (error) {
-      if (error.code == 'already-exists' || error.code == '6') return false;
-      _log('Failed to claim market-close exit attempt: $error');
-      return false;
-    } catch (error) {
-      _log('Failed to claim market-close exit attempt: $error');
-      return false;
-    }
+    final claimed = await _marketCloseExitTracker.claimAttempt(
+      userDocRef: userDocRef,
+      trade: trade,
+      tradeDocId: automatedTradeDocId(trade),
+      tradingDate: tradingDate,
+      quantity: quantity,
+      onLog: _log,
+    );
+    if (claimed == null) return false;
+    _latestMarketCloseExitStatus = claimed;
+    notifyListeners();
+    return true;
   }
 
   Future<void> updateMarketCloseExitStatus({
@@ -2456,32 +2415,16 @@ class AgenticTradingProvider with ChangeNotifier {
     required String status,
     String? message,
   }) async {
-    final id = marketCloseExitStatusDocId(trade, tradingDate);
-    final data = <String, dynamic>{
-      'status': status,
-      'updatedAt': FieldValue.serverTimestamp(),
-      if (status == 'completed') 'completedAt': FieldValue.serverTimestamp(),
-      if (message != null) 'message': message,
-    };
-    if (userDocRef != null) {
-      try {
-        await userDocRef
-            .collection('agentic_trading_exit_status')
-            .doc(id)
-            .set(data, SetOptions(merge: true));
-      } catch (error) {
-        _log('Failed to update market-close exit status: $error');
-      }
-    }
-    _latestMarketCloseExitStatus = {
-      ...?_latestMarketCloseExitStatus,
-      ...data,
-      'status': status,
-      'symbol': trade['symbol'],
-      'tradingDate': MarketHours.calendarDateKey(tradingDate),
-      if (message != null) 'message': message,
-      'updatedAt': DateTime.now().toIso8601String(),
-    };
+    _latestMarketCloseExitStatus = await _marketCloseExitTracker.updateStatus(
+      userDocRef: userDocRef,
+      trade: trade,
+      tradeDocId: automatedTradeDocId(trade),
+      tradingDate: tradingDate,
+      status: status,
+      previousStatus: _latestMarketCloseExitStatus,
+      message: message,
+      onLog: _log,
+    );
     notifyListeners();
   }
 
@@ -2491,62 +2434,25 @@ class AgenticTradingProvider with ChangeNotifier {
     required Map<String, dynamic> trade,
     required DateTime tradingDate,
   }) async {
-    final id = marketCloseExitStatusDocId(trade, tradingDate);
-    if (userDocRef == null) return false;
-    final statusRef =
-        userDocRef.collection('agentic_trading_exit_status').doc(id);
-    try {
-      final changed = await userDocRef.firestore.runTransaction<bool>(
-        (transaction) async {
-          final snapshot = await transaction.get(statusRef);
-          final currentStatus = snapshot.data()?['status'];
-          if (currentStatus == 'completed' || currentStatus == 'missed') {
-            return false;
-          }
-          transaction.set(
-              statusRef,
-              {
-                'symbol': trade['symbol'],
-                'tradeId': automatedTradeDocId(trade),
-                'tradingDate': MarketHours.calendarDateKey(tradingDate),
-                'status': 'missed',
-                'quantity': trade['quantity'],
-                'paperMode': trade['paperMode'] == true,
-                'message': currentStatus == 'attempted'
-                    ? 'An exit was attempted but not confirmed before market close.'
-                    : 'No exit cycle was confirmed before market close.',
-                'updatedAt': FieldValue.serverTimestamp(),
-              },
-              SetOptions(merge: true));
-          return true;
-        },
-      );
-      if (!changed) return false;
-      final message = 'No confirmed market-close exit was recorded.';
-      _latestMarketCloseExitStatus = {
-        'symbol': trade['symbol'],
-        'tradeId': automatedTradeDocId(trade),
-        'tradingDate': MarketHours.calendarDateKey(tradingDate),
-        'status': 'missed',
-        'quantity': trade['quantity'],
-        'paperMode': trade['paperMode'] == true,
-        'message': message,
-        'updatedAt': DateTime.now().toIso8601String(),
-      };
-      notifyListeners();
-      if (_config.notifyOnMissedExit) {
-        unawaited(_sendTradeNotification(
-          userDocRef,
-          'missed_exit',
-          symbol: trade['symbol'] as String?,
-          quantity: (trade['quantity'] as num?)?.toInt(),
-        ));
-      }
-      return true;
-    } catch (error) {
-      _log('Failed to mark market-close exit missed: $error');
-      return false;
+    final missed = await _marketCloseExitTracker.markMissed(
+      userDocRef: userDocRef,
+      trade: trade,
+      tradeDocId: automatedTradeDocId(trade),
+      tradingDate: tradingDate,
+      onLog: _log,
+    );
+    if (missed == null) return false;
+    _latestMarketCloseExitStatus = missed;
+    notifyListeners();
+    if (_config.notifyOnMissedExit) {
+      unawaited(_sendTradeNotification(
+        userDocRef,
+        'missed_exit',
+        symbol: trade['symbol'] as String?,
+        quantity: (trade['quantity'] as num?)?.toInt(),
+      ));
     }
+    return true;
   }
 
   Future<void> _reconcileMissedMarketCloseExits({
@@ -3326,13 +3232,14 @@ class AgenticTradingProvider with ChangeNotifier {
   }
 
   /// Widest gap between a stored price and the live quote that still allows an entry.
-  static const double maxEntryPriceDeviation = 0.03;
+  static const double maxEntryPriceDeviation =
+      EntryQuoteEvaluator.defaultMaxEntryPriceDeviation;
 
   @visibleForTesting
   static bool isEntryPriceStale(double price, double livePrice) =>
-      AutoTradingSafetyGuard.isLiveQuoteDeviationBlocked(
-        signalPrice: livePrice,
-        livePrice: price,
+      EntryQuoteEvaluator.isEntryPriceStale(
+        price,
+        livePrice,
         maxDeviationFraction: maxEntryPriceDeviation,
       );
 
@@ -3341,57 +3248,25 @@ class AgenticTradingProvider with ChangeNotifier {
     required DateTime? updatedAt,
     required double? price,
     DateTime? now,
-  }) {
-    if (updatedAt == null || price == null || !price.isFinite || price <= 0) {
-      return false;
-    }
-    final age = (now ?? DateTime.now()).difference(updatedAt);
-    return age >= Duration.zero && age <= const Duration(minutes: 5);
-  }
+  }) =>
+      EntryQuoteEvaluator.isQuoteFresh(
+        updatedAt: updatedAt,
+        price: price,
+        now: now,
+      );
 
   @visibleForTesting
   static double? executablePriceFromQuote({
     required Quote quote,
     required bool isBuy,
-  }) {
-    final sidePrice = isBuy ? quote.askPrice : quote.bidPrice;
-    if (sidePrice != null && sidePrice.isFinite && sidePrice > 0) {
-      return sidePrice;
-    }
-    final lastTradePrice = quote.lastTradePrice;
-    if (lastTradePrice != null &&
-        lastTradePrice.isFinite &&
-        lastTradePrice > 0) {
-      return lastTradePrice;
-    }
-    final extendedHoursPrice = quote.lastExtendedHoursTradePrice;
-    return extendedHoursPrice != null &&
-            extendedHoursPrice.isFinite &&
-            extendedHoursPrice > 0
-        ? extendedHoursPrice
-        : null;
-  }
+  }) =>
+      EntryQuoteEvaluator.executablePriceFromQuote(
+        quote: quote,
+        isBuy: isBuy,
+      );
 
-  double _extractFillPrice(String responseBody, double fallbackPrice) {
-    try {
-      final decoded = jsonDecode(responseBody);
-      if (decoded is Map) {
-        for (final key in const ['average_price', 'averagePrice', 'price']) {
-          final raw = decoded[key];
-          if (raw is num && raw.isFinite && raw > 0) {
-            return raw.toDouble();
-          }
-          if (raw is String) {
-            final parsed = double.tryParse(raw);
-            if (parsed != null && parsed.isFinite && parsed > 0) {
-              return parsed;
-            }
-          }
-        }
-      }
-    } catch (_) {}
-    return fallbackPrice;
-  }
+  double _extractFillPrice(String responseBody, double fallbackPrice) =>
+      EntryQuoteEvaluator.extractFillPrice(responseBody, fallbackPrice);
 
   ({double? stopLossPrice, double? takeProfitPrice}) _computeSuggestedBracket({
     required double entryPrice,
@@ -5395,24 +5270,7 @@ class AgenticTradingProvider with ChangeNotifier {
             _log('🚨 $symbol triggered Stop 1 Structural Stop: $exitReason');
           }
 
-          // --- STOP 2: Trailing Volatility / Peak Profit Drawdown Stop ---
-          if (!shouldExit && _config.strategyConfig.enableTrailingPeakStop) {
-            final trailPeakPercent =
-                _config.strategyConfig.trailingPeakStopPercent;
-            if (newHighestProfit >= 5.0) {
-              final giveback = newHighestProfit - profitLossPercent;
-              if (giveback >= trailPeakPercent) {
-                shouldExit = true;
-                exitReason =
-                    'Stop 2: Trailing Peak Drawdown ($trailPeakPercent% giveback from peak +${newHighestProfit.toStringAsFixed(1)}%)';
-                quantityToSell = buyQuantity;
-                _log(
-                    '📉 $symbol triggered Stop 2 Trailing Peak Stop: $exitReason');
-              }
-            }
-          }
-
-          // Trailing stop price check: Dynamic ATR trailing stop takes precedence when enabled
+          // --- STOP 2: Trailing Stop (Dynamic ATR takes precedence when enabled) ---
           if (!shouldExit && _config.strategyConfig.trailingStopEnabled) {
             if (_config.strategyConfig.dynamicAtrStopsEnabled &&
                 dynamicAtrTrailStopPrice != null) {

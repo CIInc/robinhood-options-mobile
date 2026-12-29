@@ -15,6 +15,42 @@ class FactorCollinearityHeatmapWidget extends StatefulWidget {
     this.symbol = 'SPY',
   });
 
+  /// Opens the Signal Collinearity heatmap in a scrollable bottom sheet.
+  static Future<void> showSheet(
+    BuildContext context, {
+    Map<String, bool>? enabledIndicators,
+    String symbol = 'SPY',
+    IndicatorCollinearityResult? analysis,
+    Map<String, double>? indicatorWinRates,
+  }) {
+    return showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      useSafeArea: true,
+      builder: (sheetContext) {
+        return DraggableScrollableSheet(
+          expand: false,
+          initialChildSize: 0.78,
+          minChildSize: 0.45,
+          maxChildSize: 0.95,
+          builder: (_, scrollController) {
+            return SingleChildScrollView(
+              controller: scrollController,
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+              child: FactorCollinearityHeatmapWidget(
+                analysis: analysis,
+                enabledIndicators: enabledIndicators,
+                indicatorWinRates: indicatorWinRates,
+                symbol: symbol,
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
   @override
   State<FactorCollinearityHeatmapWidget> createState() =>
       _FactorCollinearityHeatmapWidgetState();
@@ -304,8 +340,8 @@ class _FactorCollinearityHeatmapWidgetState
             const SizedBox(width: 8),
             Expanded(
               child: Text(
-                'Multicollinearity Warning: ${warnings.length} active ${warnings.length == 1 ? 'pair' : 'pairs'} '
-                'exceed |r| > 0.80 (e.g. ${top.labelA} & ${top.labelB}: '
+                'Multicollinearity Warning: ${warnings.length} active ${warnings.length == 1 ? 'pair exceeds' : 'pairs exceed'} '
+                '|r| > 0.80 (e.g. ${top.labelA} & ${top.labelB}: '
                 '${top.correlation.toStringAsFixed(2)}).',
                 style: theme.textTheme.bodySmall?.copyWith(
                   fontWeight: FontWeight.w600,

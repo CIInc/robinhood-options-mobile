@@ -1,4 +1,8 @@
+import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:robinhood_options_mobile/model/account.dart';
+import 'package:robinhood_options_mobile/model/futures_auto_trading_provider.dart';
+import 'package:robinhood_options_mobile/services/futures_entry_guard.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:robinhood_options_mobile/model/agentic_trading_config.dart';
 import 'package:robinhood_options_mobile/model/futures_strategy_config.dart';
@@ -141,6 +145,12 @@ void main() {
       await tester.tap(find.text('Dynamic ATR TP/SL'));
       await tester.pumpAndSettle();
       expect(config.strategyConfig.dynamicAtrStopsEnabled, isTrue);
+
+      await tester.ensureVisible(find.text('Catastrophic Stop (Tier 5)'));
+      await tester.tap(find.text('Catastrophic Stop (Tier 5)'));
+      await tester.pumpAndSettle();
+      expect(config.strategyConfig.enableCatastrophicStop, isTrue);
+      expect(find.text('Daily Trade Limit'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   });
@@ -185,6 +195,96 @@ void main() {
         isFalse,
       );
       expect(
+        AutoTradingSafetyGuard.isLiveAccountPinMatched(
+          pinnedAccount: '241',
+          activeAccountId: 'RH-5QR24141',
+        ),
+        isFalse,
+      );
+      expect(
+        AutoTradingSafetyGuard.isLiveAccountPinMatched(
+          pinnedAccount: 'schwab',
+          activeAccountId: 'schwab:acct-99',
+        ),
+        isTrue,
+      );
+      expect(
+        AutoTradingSafetyGuard.isQuoteDeviationBlockedFailClosed(
+          signalPrice: 0,
+          livePrice: 100.0,
+        ),
+        isTrue,
+      );
+      expect(
+        AutoTradingSafetyGuard.isQuoteDeviationBlockedFailClosed(
+          signalPrice: 100.0,
+          livePrice: double.nan,
+        ),
+        isTrue,
+      );
+      expect(
+        AutoTradingSafetyGuard.isQuoteDeviationBlockedFailClosed(
+          signalPrice: 100.0,
+          livePrice: 101.0,
+        ),
+        isFalse,
+      );
+      expect(
+        FuturesAutoTradingProvider.resolveAccountEquity(
+          Account(
+            'https://api.robinhood.com/accounts/1/',
+            5000,
+            '12345',
+            'margin',
+            20000,
+            'option_level_3',
+            0,
+            0,
+            0,
+            totalValue: 12500,
+          ),
+        ),
+        12500,
+      );
+      expect(
+        FuturesAutoTradingProvider.resolveAccountEquity(
+          Account(
+            'https://api.robinhood.com/accounts/2/',
+            5000,
+            '12346',
+            'margin',
+            20000,
+            'option_level_3',
+            0,
+            0,
+            0,
+          ),
+        ),
+        5000,
+      );
+      expect(
+        FuturesEntryGuard.parseContractMonth('/MNQH27:XCME'),
+        DateTime.utc(2027, 3, 1),
+      );
+      expect(
+        FuturesEntryGuard.evaluate(
+          contractLabel: '/1OZG27:XCEC',
+          now: DateTime.utc(2027, 1, 29),
+          allowContractRollover: false,
+        ).allowed,
+        isFalse,
+      );
+      expect(
+        FuturesEntryGuard.evaluate(
+          contractLabel: '/MNQH27:XCME',
+          now: DateTime.utc(2026, 12, 28),
+          allowContractRollover: false,
+          usedMargin: 8000,
+          totalEquity: 10000,
+        ).allowed,
+        isFalse,
+      );
+      expect(
         AutoTradingSafetyGuard.resolveCollaredLimitPrice(
           action: 'BUY',
           referencePrice: 5000.0,
@@ -224,5 +324,129 @@ void main() {
     );
     final parsed = FuturesTradingConfig.fromJson(config.toJson());
     expect(parsed.tradingMode, TradingMode.reasoning);
+  });
+
+  group('5-tier exits & idempotent execution claims', () {
+    test('evaluateTieredExit prioritizes Catastrophic, Macro, then Stalled',
+        () {
+      final strategy = FuturesStrategyConfig(
+        enableCatastrophicStop: true,
+        catastrophicStopPercent: 30.0,
+        enableMacroRegimeStop: true,
+        enableTimeThetaStop: true,
+        stalledSessionsStopLimit: 5,
+      );
+      expect(
+        FuturesAutoTradingProvider.evaluateTieredExit(
+          strategy: strategy,
+          movePct: -35.0,
+          isRiskOff: true,
+          stalledCycles: 10,
+        ),
+        contains('Catastrophic Stop'),
+      );
+      expect(
+        FuturesAutoTradingProvider.evaluateTieredExit(
+          strategy: strategy,
+          movePct: -5.0,
+          isRiskOff: true,
+          stalledCycles: 10,
+        ),
+        contains('Macro Regime Stop'),
+      );
+      expect(
+        FuturesAutoTradingProvider.evaluateTieredExit(
+          strategy: strategy,
+          movePct: -1.0,
+          isRiskOff: false,
+          stalledCycles: 5,
+        ),
+        contains('Stalled Session Stop'),
+      );
+      expect(
+        FuturesAutoTradingProvider.evaluateTieredExit(
+          strategy: strategy,
+          movePct: 2.0,
+          isRiskOff: false,
+          stalledCycles: 2,
+        ),
+        isNull,
+      );
+    });
+
+    test('FuturesStrategyConfig round-trips 5-tier exit settings', () {
+      final strategy = FuturesStrategyConfig(
+        enableTimeThetaStop: true,
+        stalledSessionsStopLimit: 8,
+        enableMacroRegimeStop: true,
+        enableCatastrophicStop: true,
+        catastrophicStopPercent: 40.0,
+        dailyTradeLimit: 6,
+      );
+      final parsed = FuturesStrategyConfig.fromJson(strategy.toJson());
+      expect(parsed.enableTimeThetaStop, isTrue);
+      expect(parsed.stalledSessionsStopLimit, 8);
+      expect(parsed.enableMacroRegimeStop, isTrue);
+      expect(parsed.enableCatastrophicStop, isTrue);
+      expect(parsed.catastrophicStopPercent, 40.0);
+      expect(parsed.dailyTradeLimit, 6);
+    });
+
+    test('cycle lease and execution claim prevent duplicate execution',
+        () async {
+      final firestore = FakeFirebaseFirestore();
+      final userDocRef = firestore.collection('user').doc('u1');
+      final now = DateTime.utc(2026, 12, 28, 12, 0);
+
+      expect(
+        await FuturesAutoTradingProvider.claimCycleLease(
+          userDocRef: userDocRef,
+          cycleId: 'c1',
+          now: now,
+        ),
+        isTrue,
+      );
+      expect(
+        await FuturesAutoTradingProvider.claimCycleLease(
+          userDocRef: userDocRef,
+          cycleId: 'c2',
+          now: now.add(const Duration(minutes: 1)),
+        ),
+        isFalse,
+      );
+      await FuturesAutoTradingProvider.releaseCycleLease(
+        userDocRef: userDocRef,
+        cycleId: 'c1',
+      );
+      expect(
+        await FuturesAutoTradingProvider.claimCycleLease(
+          userDocRef: userDocRef,
+          cycleId: 'c2',
+          now: now.add(const Duration(minutes: 1)),
+        ),
+        isTrue,
+      );
+
+      expect(
+        await FuturesAutoTradingProvider.claimFuturesSignalExecution(
+          userDocRef: userDocRef,
+          contractId: '/1OZG27:XCEC',
+          action: 'BUY',
+          interval: '1h',
+          timestamp: '2026-12-28T12:00',
+        ),
+        isTrue,
+      );
+      expect(
+        await FuturesAutoTradingProvider.claimFuturesSignalExecution(
+          userDocRef: userDocRef,
+          contractId: '/1OZG27:XCEC',
+          action: 'BUY',
+          interval: '1h',
+          timestamp: '2026-12-28T12:00',
+        ),
+        isFalse,
+      );
+    });
   });
 }

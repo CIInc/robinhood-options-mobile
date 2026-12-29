@@ -5,10 +5,13 @@ import 'package:provider/provider.dart';
 import 'package:robinhood_options_mobile/enums.dart';
 import 'package:robinhood_options_mobile/model/agentic_trading_provider.dart';
 import 'package:robinhood_options_mobile/model/brokerage_user_store.dart';
+import 'package:robinhood_options_mobile/model/futures_auto_trading_provider.dart';
 import 'package:robinhood_options_mobile/model/user.dart';
 import 'package:robinhood_options_mobile/services/ibrokerage_service.dart';
 import 'package:robinhood_options_mobile/widgets/agentic_trading_settings_widget.dart';
 import 'package:robinhood_options_mobile/widgets/automated_trading_approvals_widget.dart';
+import 'package:robinhood_options_mobile/widgets/futures_approvals_widget.dart';
+import 'package:robinhood_options_mobile/widgets/futures_trading_settings_widget.dart';
 
 /// A reusable badge widget that displays the current auto-trade status.
 ///
@@ -84,9 +87,14 @@ class _AutoTradeStatusBadgeWidgetState extends State<AutoTradeStatusBadgeWidget>
     return widget.userAvatar;
   }
 
-  void _handleLongPress(BuildContext context, AgenticTradingProvider provider) {
+  void _handleLongPress(
+    BuildContext context,
+    AgenticTradingProvider? provider,
+    FuturesAutoTradingProvider? futuresProvider,
+  ) {
     HapticFeedback.heavyImpact();
-    final isEmergencyStop = provider.emergencyStopActivated;
+    final isEmergencyStop = (provider?.emergencyStopActivated ?? false) ||
+        (futuresProvider?.emergencyStopActivated ?? false);
 
     showDialog(
       context: context,
@@ -107,13 +115,27 @@ class _AutoTradeStatusBadgeWidgetState extends State<AutoTradeStatusBadgeWidget>
             onPressed: () async {
               Navigator.pop(context);
               if (isEmergencyStop) {
-                await provider.deactivateEmergencyStop(
-                  userDocRef: widget.userDocRef,
-                );
+                if (provider?.emergencyStopActivated ?? false) {
+                  await provider!.deactivateEmergencyStop(
+                    userDocRef: widget.userDocRef,
+                  );
+                }
+                if (futuresProvider?.emergencyStopActivated ?? false) {
+                  futuresProvider!.deactivateEmergencyStop(
+                    userDocRef: widget.userDocRef,
+                  );
+                }
               } else {
-                await provider.activateEmergencyStop(
-                  userDocRef: widget.userDocRef,
-                );
+                if (provider?.config.autoTradeEnabled ?? false) {
+                  await provider!.activateEmergencyStop(
+                    userDocRef: widget.userDocRef,
+                  );
+                }
+                if (futuresProvider?.config.autoTradeEnabled ?? false) {
+                  futuresProvider!.activateEmergencyStop(
+                    userDocRef: widget.userDocRef,
+                  );
+                }
               }
             },
             child: Text(isEmergencyStop ? 'Resume' : 'STOP TRADING'),
@@ -121,6 +143,66 @@ class _AutoTradeStatusBadgeWidgetState extends State<AutoTradeStatusBadgeWidget>
         ],
       ),
     );
+  }
+
+  void _handleBadgeTap(
+    BuildContext context,
+    AgenticTradingProvider? provider,
+    FuturesAutoTradingProvider? futuresProvider,
+  ) {
+    HapticFeedback.lightImpact();
+    if (widget.user == null || widget.userDocRef == null) return;
+
+    final stockPending = provider?.pendingOrders.length ?? 0;
+    final futuresPending = futuresProvider?.pendingOrders.length ?? 0;
+    final stockEnabled = provider?.config.autoTradeEnabled ?? false;
+    final futuresEnabled = futuresProvider?.config.autoTradeEnabled ?? false;
+
+    if (stockPending > 0) {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) => AutomatedTradingApprovalsWidget(
+            user: widget.user!,
+            userDocRef: widget.userDocRef!,
+            service: widget.service,
+          ),
+        ),
+      );
+    } else if (futuresPending > 0) {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) => FuturesApprovalsWidget(
+            user: widget.user!,
+            userDocRef: widget.userDocRef!,
+            service: widget.service,
+          ),
+        ),
+      );
+    } else if (stockEnabled) {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) => AgenticTradingSettingsWidget(
+            user: widget.user!,
+            userDocRef: widget.userDocRef!,
+            service: widget.service,
+          ),
+        ),
+      );
+    } else if (futuresEnabled) {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) => FuturesTradingSettingsWidget(
+            user: widget.user!,
+            userDocRef: widget.userDocRef!,
+            service: widget.service,
+          ),
+        ),
+      );
+    }
   }
 
   @override
@@ -132,7 +214,18 @@ class _AutoTradeStatusBadgeWidgetState extends State<AutoTradeStatusBadgeWidget>
       provider = null;
     }
 
-    if (provider == null) {
+    FuturesAutoTradingProvider? futuresProvider;
+    try {
+      futuresProvider = Provider.of<FuturesAutoTradingProvider>(context);
+    } catch (_) {
+      futuresProvider = null;
+    }
+
+    final stocksEnabled = provider?.config.autoTradeEnabled ?? false;
+    final futuresEnabled = futuresProvider?.config.autoTradeEnabled ?? false;
+    final anyEnabled = stocksEnabled || futuresEnabled;
+
+    if (!anyEnabled) {
       final avatar = _effectiveUserAvatar(context);
       if (avatar != null) {
         return IconButton(
@@ -144,24 +237,10 @@ class _AutoTradeStatusBadgeWidgetState extends State<AutoTradeStatusBadgeWidget>
       return const SizedBox.shrink();
     }
 
-    final agenticTradingProvider = provider;
-    final config = agenticTradingProvider.config;
-    final autoTradeEnabled = config.autoTradeEnabled;
-
-    if (!autoTradeEnabled) {
-      final avatar = _effectiveUserAvatar(context);
-      if (avatar != null) {
-        return IconButton(
-          icon: avatar,
-          tooltip: 'Profile',
-          onPressed: widget.onProfileTap,
-        );
-      }
-      return const SizedBox.shrink();
-    }
-
-    final isAutoTrading = agenticTradingProvider.showAutoTradingVisual;
-    final isEmergencyStop = agenticTradingProvider.emergencyStopActivated;
+    final isAutoTrading = (provider?.showAutoTradingVisual ?? false) ||
+        (futuresProvider?.isAutoTrading ?? false);
+    final isEmergencyStop = (provider?.emergencyStopActivated ?? false) ||
+        (futuresProvider?.emergencyStopActivated ?? false);
 
     // Animation logic
     final shouldAnimate = isAutoTrading || isEmergencyStop;
@@ -188,12 +267,18 @@ class _AutoTradeStatusBadgeWidgetState extends State<AutoTradeStatusBadgeWidget>
       _wasActive = false;
     }
 
-    final status = _getStatusAttributes(context, agenticTradingProvider);
+    final status = _getStatusAttributes(
+      context,
+      provider,
+      futuresProvider,
+    );
 
     // Calculate progress for countdown if in waiting state
     double? progressValue;
     if (status.title == 'Auto On') {
-      final countdown = agenticTradingProvider.autoTradeCountdownSeconds;
+      final countdown = stocksEnabled
+          ? (provider?.autoTradeCountdownSeconds ?? 0)
+          : (futuresProvider?.autoTradeCountdownSeconds ?? 0);
       // Assuming 5 minute cycle (300 seconds)
       progressValue = (300.0 - countdown) / 300.0;
       if (progressValue < 0) progressValue = 0;
@@ -203,7 +288,8 @@ class _AutoTradeStatusBadgeWidgetState extends State<AutoTradeStatusBadgeWidget>
     if (widget.userAvatar != null) {
       return _buildCombinedBadge(
         context,
-        agenticTradingProvider,
+        provider,
+        futuresProvider,
         status,
         isAutoTrading,
         isEmergencyStop,
@@ -213,7 +299,8 @@ class _AutoTradeStatusBadgeWidgetState extends State<AutoTradeStatusBadgeWidget>
 
     return _buildStandaloneBadge(
       context,
-      agenticTradingProvider,
+      provider,
+      futuresProvider,
       status,
       isAutoTrading,
       isEmergencyStop,
@@ -223,7 +310,8 @@ class _AutoTradeStatusBadgeWidgetState extends State<AutoTradeStatusBadgeWidget>
 
   Widget _buildCombinedBadge(
     BuildContext context,
-    AgenticTradingProvider agenticTradingProvider,
+    AgenticTradingProvider? agenticTradingProvider,
+    FuturesAutoTradingProvider? futuresProvider,
     _StatusAttributes status,
     bool isAutoTrading,
     bool isEmergencyStop,
@@ -444,40 +532,16 @@ class _AutoTradeStatusBadgeWidgetState extends State<AutoTradeStatusBadgeWidget>
                       child: Tooltip(
                         message: status.tooltip,
                         child: InkWell(
-                          onTap: () {
-                            HapticFeedback.lightImpact();
-                            if (widget.user != null &&
-                                widget.userDocRef != null) {
-                              if (agenticTradingProvider
-                                  .pendingOrders.isNotEmpty) {
-                                Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (context) =>
-                                        AutomatedTradingApprovalsWidget(
-                                      user: widget.user!,
-                                      userDocRef: widget.userDocRef!,
-                                      service: widget.service,
-                                    ),
-                                  ),
-                                );
-                              } else {
-                                Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (context) =>
-                                        AgenticTradingSettingsWidget(
-                                      user: widget.user!,
-                                      userDocRef: widget.userDocRef!,
-                                      service: widget.service,
-                                    ),
-                                  ),
-                                );
-                              }
-                            }
-                          },
-                          onLongPress: () =>
-                              _handleLongPress(context, agenticTradingProvider),
+                          onTap: () => _handleBadgeTap(
+                            context,
+                            agenticTradingProvider,
+                            futuresProvider,
+                          ),
+                          onLongPress: () => _handleLongPress(
+                            context,
+                            agenticTradingProvider,
+                            futuresProvider,
+                          ),
                           borderRadius: const BorderRadius.horizontal(
                             right: Radius.circular(20),
                           ),
@@ -500,7 +564,8 @@ class _AutoTradeStatusBadgeWidgetState extends State<AutoTradeStatusBadgeWidget>
 
   Widget _buildStandaloneBadge(
     BuildContext context,
-    AgenticTradingProvider agenticTradingProvider,
+    AgenticTradingProvider? agenticTradingProvider,
+    FuturesAutoTradingProvider? futuresProvider,
     _StatusAttributes status,
     bool isAutoTrading,
     bool isEmergencyStop,
@@ -521,36 +586,16 @@ class _AutoTradeStatusBadgeWidgetState extends State<AutoTradeStatusBadgeWidget>
             onTapUp: (_) => setState(() => _isPressed = false),
             onTapCancel: () => setState(() => _isPressed = false),
             child: InkWell(
-              onTap: () {
-                HapticFeedback.lightImpact();
-                if (widget.user != null && widget.userDocRef != null) {
-                  if (agenticTradingProvider.pendingOrders.isNotEmpty) {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => AutomatedTradingApprovalsWidget(
-                          user: widget.user!,
-                          userDocRef: widget.userDocRef!,
-                          service: widget.service,
-                        ),
-                      ),
-                    );
-                  } else {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => AgenticTradingSettingsWidget(
-                          user: widget.user!,
-                          userDocRef: widget.userDocRef!,
-                          service: widget.service,
-                        ),
-                      ),
-                    );
-                  }
-                }
-              },
-              onLongPress: () =>
-                  _handleLongPress(context, agenticTradingProvider),
+              onTap: () => _handleBadgeTap(
+                context,
+                agenticTradingProvider,
+                futuresProvider,
+              ),
+              onLongPress: () => _handleLongPress(
+                context,
+                agenticTradingProvider,
+                futuresProvider,
+              ),
               borderRadius: BorderRadius.circular(20),
               child: AnimatedBuilder(
                 animation: _animationController,
@@ -685,33 +730,53 @@ class _AutoTradeStatusBadgeWidgetState extends State<AutoTradeStatusBadgeWidget>
   }
 
   _StatusAttributes _getStatusAttributes(
-      BuildContext context, AgenticTradingProvider provider) {
+    BuildContext context,
+    AgenticTradingProvider? provider,
+    FuturesAutoTradingProvider? futuresProvider,
+  ) {
     final isLight = Theme.of(context).brightness == Brightness.light;
-    final isAutoTrading = provider.showAutoTradingVisual;
-    final emergencyStop = provider.emergencyStopActivated;
-    final dailyCount = provider.dailyTradeCount;
-    final dailyLimit = provider.config.strategyConfig.dailyTradeLimit;
-    final countdownSeconds = provider.autoTradeCountdownSeconds;
+    final stocksEnabled = provider?.config.autoTradeEnabled ?? false;
+    final isAutoTrading = (provider?.showAutoTradingVisual ?? false) ||
+        (futuresProvider?.isAutoTrading ?? false);
+    final emergencyStop = (provider?.emergencyStopActivated ?? false) ||
+        (futuresProvider?.emergencyStopActivated ?? false);
+    final stockPending = provider?.pendingOrders.length ?? 0;
+    final futuresPending = futuresProvider?.pendingOrders.length ?? 0;
+    final totalPending = stockPending + futuresPending;
+    final dailyCount = provider?.dailyTradeCount ?? 0;
+    final dailyLimit = provider?.config.strategyConfig.dailyTradeLimit ?? 0;
+    final countdownSeconds = stocksEnabled
+        ? (provider?.autoTradeCountdownSeconds ?? 0)
+        : (futuresProvider?.autoTradeCountdownSeconds ?? 0);
 
     if (emergencyStop) {
+      final bothStopped = (provider?.emergencyStopActivated ?? false) &&
+          (futuresProvider?.emergencyStopActivated ?? false);
+      final engineLabel = bothStopped
+          ? 'Stocks & Futures'
+          : ((futuresProvider?.emergencyStopActivated ?? false)
+              ? 'Futures'
+              : 'Stocks');
       return _StatusAttributes(
         title: 'Stopped',
         subtitle: 'EMERGENCY',
         color: isLight ? Colors.red.shade700 : Colors.red,
         icon: Icons.stop_circle,
-        tooltip: 'Emergency Stop Active\nLong press to resume',
+        tooltip: '$engineLabel Emergency Stop Active\nLong press to resume',
       );
-    } else if (provider.pendingOrders.isNotEmpty) {
-      final pendingCount = provider.pendingOrders.length;
+    } else if (totalPending > 0) {
+      final breakdown = stockPending > 0 && futuresPending > 0
+          ? ' ($stockPending stocks, $futuresPending futures)'
+          : (futuresPending > 0 ? ' (futures)' : '');
       return _StatusAttributes(
         title: 'Review',
-        subtitle: '$pendingCount PENDING',
+        subtitle: '$totalPending PENDING',
         color: isLight ? Colors.amber.shade900 : Colors.amber,
         icon: Icons.pending_actions,
         tooltip:
-            '$pendingCount Trade Proposal${pendingCount == 1 ? "" : "s"} Awaiting Approval\nTap to review',
+            '$totalPending Trade Proposal${totalPending == 1 ? "" : "s"}$breakdown Awaiting Approval\nTap to review',
       );
-    } else if (dailyCount >= dailyLimit) {
+    } else if (stocksEnabled && dailyLimit > 0 && dailyCount >= dailyLimit) {
       return _StatusAttributes(
         title: 'Done',
         subtitle: '$dailyCount/$dailyLimit',
@@ -721,12 +786,17 @@ class _AutoTradeStatusBadgeWidgetState extends State<AutoTradeStatusBadgeWidget>
             'Daily Trade Limit Reached\nTrades Today: $dailyCount/$dailyLimit',
       );
     } else if (isAutoTrading) {
+      final subtitle = stocksEnabled && dailyLimit > 0
+          ? '$dailyCount/$dailyLimit'
+          : 'FUTURES';
       return _StatusAttributes(
         title: 'Trading',
-        subtitle: '$dailyCount/$dailyLimit',
+        subtitle: subtitle,
         color: isLight ? Colors.green.shade700 : Colors.green,
         icon: Icons.play_circle,
-        tooltip: 'Auto-Trading Active\nTrades Today: $dailyCount/$dailyLimit',
+        tooltip: stocksEnabled && dailyLimit > 0
+            ? 'Auto-Trading Active\nTrades Today: $dailyCount/$dailyLimit'
+            : 'Futures Auto-Trading Active',
       );
     } else {
       final minutes = countdownSeconds ~/ 60;
@@ -738,8 +808,9 @@ class _AutoTradeStatusBadgeWidgetState extends State<AutoTradeStatusBadgeWidget>
         subtitle: timeStr,
         color: isLight ? Colors.orange.shade800 : Colors.amber,
         icon: Icons.schedule,
-        tooltip:
-            'Auto-Trade Enabled\nNext Check: $timeStr\nTrades Today: $dailyCount/$dailyLimit',
+        tooltip: stocksEnabled && dailyLimit > 0
+            ? 'Auto-Trade Enabled\nNext Check: $timeStr\nTrades Today: $dailyCount/$dailyLimit'
+            : 'Futures Auto-Trade Enabled\nNext Check: $timeStr',
       );
     }
   }

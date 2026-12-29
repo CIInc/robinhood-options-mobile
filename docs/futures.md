@@ -177,5 +177,27 @@ Before extending futures logic:
 1. No API keys or secrets in Dart; use Firebase Functions for secure calls.
 2. Add unit tests for new calculations (especially margin, realized P&L).
 3. Maintain consistent naming (snake_case files, UpperCamelCase classes).
+## Futures Auto-Trading Approvals, Details & Performance Parity
+
+Futures Auto-Trading now matches Stocks Auto-Trading across proposal review, execution diagnostics, performance analytics, and pre-entry risk controls:
+
+- **Dedicated Approvals Sub-View (`FuturesApprovalsWidget`):** Accessible from **Trading Monitoring** (`All & History →` / `Recent Approvals & History →`) and the Home card (`FuturesAutoTradingCardWidget`). Provides **`Pending (N)`** and **`History`** tabs, **`ALL` / `BUY` / `SELL`** filter chips, **`Reject All` / `Approve All`** batch actions, emergency-stop lockouts, and muted **`REJECTED`** pills on declined proposals.
+- **Proposal Detail View (`FuturesProposalDetailWidget`):** Tap any card (preview, Pending, or History) to inspect the full italicized signal rationale, contract label, signal proxy (`yahooSymbol` when different), interval, multiplier, estimated notional, execution mode, selectable monospace Contract ID, RiskGuard assessment, and sticky **`Reject` / `Approve`** actions for pending items.
+- **Performance View (`FuturesTradingPerformanceWidget`):** 2-tab **`Stats` | `History`** layout (no redundant Activity Log tab), **`All Time` / `Today` / `7D` / `30D`** timeframe chips, **`Performance Summary`** hero card, **`Cumulative P&L Trend`** line & **`Win / Loss Distribution`** donut charts (`community_charts_flutter`), **`Trade Breakdown`**, **`Best & Worst Trades`**, **`Latest Cycle Diagnostics`** expandable card on `History`, and `AccountStore.showBalances` masking.
+- **Safety & Signal Hardening:**
+  - `FuturesEntryGuard` (`lib/services/futures_entry_guard.dart`) blocks entries within 5 days of CME/COMEX/NYMEX month-code or explicit expiry when `allowContractRollover` is `false`, and blocks live entries when margin utilization hits `>= 75%`.
+  - `resolveFuturesConsensusSignal` in `functions/src/agentic-futures-trading.ts` honors configured `minSignalStrength` below the default `70/30` consensus band while keeping exact `50/50` ties as `HOLD`.
+  - Persists trailing-stop `_highWaterMarks` in `SharedPreferences`, uses `totalValue`-first equity math in `riskBreaker.evaluateRisk`, resolves `quoteService` via `AgenticTradingBrokerageServiceFactory.forSource`, and falls back to configured `contractIds` when a brokerage returns no futures metadata.
+  - Records rejected proposals to `futures_auto_trade_history` and stores `contractLabel` as the primary order `symbol` (retaining `yahooSymbol` as metadata).
+
+![Futures Auto-Trading Trading Monitoring](images/auto-trading-backtesting/futures-monitoring.png)
+*Trading Monitoring showing resolved `Quotes: Robinhood`, active contract roots strip (`5 active: MNQH27, MESH27, 1...`), single-line `Last Trade`, `Recent Approvals & History`, and `Activity Log`.*
+
+![Futures Approvals Sub-View](images/auto-trading-backtesting/futures-approvals.png)
+*Dedicated `Futures Approvals` sub-view with `Pending` / `History` tabs, action filter chips, batch `Reject All` / `Approve All` actions, and styled proposal cards.*
+
+![Futures Proposal Detail View](images/auto-trading-backtesting/futures-proposal-detail.png)
+*`FuturesProposalDetailWidget` showing signal rationale, contract details, multiplier, estimated notional, mode, and selectable Contract ID.*
+
 ## Summary
 Futures support now delivers enriched contract context with transparent Open P&L and Day P&L calculations, and futures auto-trading extends the platform with configurable automated execution.

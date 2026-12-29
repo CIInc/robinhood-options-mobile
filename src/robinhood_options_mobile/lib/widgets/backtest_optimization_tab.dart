@@ -60,6 +60,8 @@ class _BacktestOptimizationTabState extends State<BacktestOptimizationTab>
   double _progress = 0.0;
   String _statusMessage = '';
   int _estimatedCombinations = 0;
+  double? _minSharpeHaircut;
+  bool _overfittingWarning = false;
 
   @override
   void initState() {
@@ -289,6 +291,35 @@ class _BacktestOptimizationTabState extends State<BacktestOptimizationTab>
                   key: _resultsKey,
                   style: const TextStyle(
                       fontSize: 18, fontWeight: FontWeight.bold)),
+              if (_overfittingWarning && _minSharpeHaircut != null) ...[
+                const SizedBox(height: 8),
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: Colors.amber.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      color: Colors.amber.withValues(alpha: 0.4),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.warning_amber_rounded,
+                          color: Colors.amber, size: 18),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Multiple-testing warning: with '
+                          '${_optimizationResults.length} combos evaluated, '
+                          'prefer out-of-sample Sharpe ≥ '
+                          '${_minSharpeHaircut!.toStringAsFixed(2)}.',
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
               const SizedBox(height: 8),
               _buildResultsList(),
             ],
@@ -558,80 +589,65 @@ class _BacktestOptimizationTabState extends State<BacktestOptimizationTab>
         throw Exception("No combinations generated. Check your ranges.");
       }
 
-      if (combinations.length > 50) {
-        final confirm = await showDialog<bool>(
-          context: context,
-          builder: (ctx) => AlertDialog(
-            title: const Text('Warning'),
-            content: Text(
-                'You are about to run ${combinations.length} backtests. This may take a while. Continue?'),
-            actions: [
-              TextButton(
-                  onPressed: () => Navigator.pop(ctx, false),
-                  child: const Text('Cancel')),
-              TextButton(
-                  onPressed: () => Navigator.pop(ctx, true),
-                  child: const Text('Continue')),
-            ],
-          ),
+      if (combinations.length > 100) {
+        throw Exception(
+          "Maximum 100 combinations allowed per server-side sweep "
+          "(requested ${combinations.length}). Narrow your ranges.",
         );
-        if (confirm != true) {
-          setState(() {
-            _isOptimizing = false;
-            _statusMessage = 'Cancelled.';
-          });
-          return;
-        }
       }
 
       setState(() {
-        _statusMessage = 'Running ${combinations.length} backtests...';
+        _minSharpeHaircut = null;
+        _overfittingWarning = false;
+        _statusMessage =
+            'Running server-side sweep (${combinations.length} combos)...';
       });
 
-      int completed = 0;
-      int failed = 0;
-      String? lastError;
-      int batchSize = 3; // Small batch size to avoid overwhelming client/server
+      final baseConfig = _resolveBaseConfig();
+      final payload = <String, dynamic>{
+        ...baseConfig.toJson(),
+        'symbol': _symbolController.text.trim().toUpperCase(),
+        'initialCapital':
+            double.tryParse(_initialCapitalController.text) ?? 10000,
+        'tradeQuantity': int.tryParse(_tradeQuantityController.text) ?? 1,
+        'takeProfitStart': tpStart,
+        'takeProfitEnd': tpEnd,
+        'takeProfitStep': tpStep,
+        'stopLossStart': slStart,
+        'stopLossEnd': slEnd,
+        'stopLossStep': slStep,
+        'rsiPeriodStart': rsiStart,
+        'rsiPeriodEnd': rsiEnd,
+        'rsiPeriodStep': rsiStep,
+      };
 
-      for (int i = 0; i < combinations.length; i += batchSize) {
-        if (!mounted || !_isOptimizing) break;
+      final callable = FirebaseFunctions.instance.httpsCallable(
+        'optimizeBacktest',
+        options: HttpsCallableOptions(timeout: const Duration(seconds: 300)),
+      );
+      final response = await callable.call(payload);
+      if (!mounted) return;
 
-        final batch = combinations.skip(i).take(batchSize);
-        List<Future<BacktestResult?>> batchFutures = [];
-
-        for (final combo in batch) {
-          batchFutures.add(_runSingleBacktest(combo).catchError((e) {
-            lastError = e.toString();
-            return null;
-          }));
-        }
-
-        final results = await Future.wait(batchFutures);
-
-        if (!mounted) return;
-
-        setState(() {
-          for (var result in results) {
-            if (result != null) {
-              _optimizationResults.add(result);
-            } else {
-              failed++;
-            }
-          }
-          // Sort by net profit descending
-          _optimizationResults
-              .sort((a, b) => b.totalReturn.compareTo(a.totalReturn));
-          completed += results.length;
-          _progress = completed / combinations.length;
-          _statusMessage =
-              'Running... $completed / ${combinations.length} (Failed: $failed)${lastError != null ? " Last Error: $lastError" : ""}';
-        });
-      }
+      final data = Map<String, dynamic>.from(response.data as Map);
+      final rawResults = (data['results'] as List?) ?? const [];
+      final parsed = rawResults
+          .map((item) =>
+              BacktestResult.fromJson(Map<String, dynamic>.from(item as Map)))
+          .toList();
+      final haircut = (data['minSharpeHaircut'] as num?)?.toDouble();
+      final overfitWarn = data['overfittingWarning'] == true;
 
       setState(() {
+        _optimizationResults = parsed;
+        _minSharpeHaircut = haircut;
+        _overfittingWarning = overfitWarn;
+        _progress = 1.0;
         _isOptimizing = false;
-        _statusMessage =
-            'Optimization complete. Ran $completed tests. Failed: $failed.';
+        final warnSuffix = overfitWarn && haircut != null
+            ? ' • Overfitting risk: require Sharpe ≥ ${haircut.toStringAsFixed(2)}'
+            : '';
+        _statusMessage = 'Sweep complete. Evaluated ${parsed.length} combos '
+            '(ranked by out-of-sample return).$warnSuffix';
       });
 
       // Scroll to top of results
@@ -654,97 +670,34 @@ class _BacktestOptimizationTabState extends State<BacktestOptimizationTab>
     }
   }
 
-  Future<BacktestResult?> _runSingleBacktest(
-      Map<String, dynamic> params) async {
-    try {
-      // Get base config from Run tab or use defaults
-      TradeStrategyConfig baseConfig;
-      if (widget.prefilledConfig != null) {
-        baseConfig = widget.prefilledConfig!;
-      } else if (widget.runTabKey?.currentState != null) {
-        baseConfig = widget.runTabKey!.currentState!.getStrategyConfig();
-      } else {
-        // Fallback if Run tab state is not available
-        baseConfig = TradeStrategyConfig(
-          startDate: DateTime.now().subtract(const Duration(days: 365)),
-          endDate: DateTime.now(),
-          symbolFilter: ['SPY'],
-          enabledIndicators: {
-            'priceMovement': true,
-            'momentum': true,
-            'marketDirection': true,
-            'volume': true,
-            'macd': true,
-            'bollingerBands': true,
-            'stochastic': true,
-            'atr': true,
-            'obv': true,
-            'vwap': true,
-            'adx': true,
-            'williamsR': true,
-            'ichimoku': true,
-            'cci': true,
-            'parabolicSar': true,
-          }, // Default all enabled for accuracy
-        );
-      }
-
-      final config = TradeStrategyConfig(
-        startDate: baseConfig.startDate,
-        endDate: baseConfig.endDate,
-        symbolFilter: [_symbolController.text],
-        initialCapital:
-            double.tryParse(_initialCapitalController.text) ?? 10000,
-        tradeQuantity: int.tryParse(_tradeQuantityController.text) ?? 1,
-
-        // Optimized Parameters
-        takeProfitPercent: params['takeProfit'],
-        stopLossPercent: params['stopLoss'],
-        rsiPeriod: params['rsiPeriod'],
-
-        // Inherited Parameters
-        interval: baseConfig.interval,
-        trailingStopEnabled: baseConfig.trailingStopEnabled,
-        trailingStopPercent: baseConfig.trailingStopPercent,
-        smaPeriodFast: baseConfig.smaPeriodFast,
-        smaPeriodSlow: baseConfig.smaPeriodSlow,
-        marketIndexSymbol: baseConfig.marketIndexSymbol,
-        enabledIndicators: baseConfig.enabledIndicators,
-        minSignalStrength: baseConfig.minSignalStrength,
-        requireAllIndicatorsGreen: baseConfig.requireAllIndicatorsGreen,
-        timeBasedExitEnabled: baseConfig.timeBasedExitEnabled,
-        timeBasedExitMinutes: baseConfig.timeBasedExitMinutes,
-        marketCloseExitEnabled: baseConfig.marketCloseExitEnabled,
-        marketCloseExitMinutes: baseConfig.marketCloseExitMinutes,
-        enablePartialExits: baseConfig.enablePartialExits,
-        enableDynamicPositionSizing: baseConfig.enableDynamicPositionSizing,
-        riskPerTrade: baseConfig.riskPerTrade,
-        atrMultiplier: baseConfig.atrMultiplier,
-        exitStages: baseConfig.exitStages,
-        customIndicators: baseConfig.customIndicators,
-        rsiExitEnabled: baseConfig.rsiExitEnabled,
-        rsiExitThreshold: baseConfig.rsiExitThreshold,
-        signalStrengthExitEnabled: baseConfig.signalStrengthExitEnabled,
-        signalStrengthExitThreshold: baseConfig.signalStrengthExitThreshold,
-        gexExitEnabled: baseConfig.gexExitEnabled,
-        gexExitThreshold: baseConfig.gexExitThreshold,
-      );
-
-      final callable = FirebaseFunctions.instance.httpsCallable(
-        'runBacktest',
-        options: HttpsCallableOptions(timeout: const Duration(seconds: 300)),
-      );
-      final response = await callable.call(config.toJson());
-
-      if (response.data != null) {
-        final resultData = Map<String, dynamic>.from(response.data as Map);
-        return BacktestResult.fromJson(resultData);
-      }
-    } catch (e) {
-      debugPrint("Backtest error: $e");
-      // Re-throw to be caught by the caller for stats
-      throw Exception("Backtest failed: $e");
+  TradeStrategyConfig _resolveBaseConfig() {
+    if (widget.prefilledConfig != null) {
+      return widget.prefilledConfig!;
     }
-    return null;
+    if (widget.runTabKey?.currentState != null) {
+      return widget.runTabKey!.currentState!.getStrategyConfig();
+    }
+    return TradeStrategyConfig(
+      startDate: DateTime.now().subtract(const Duration(days: 365)),
+      endDate: DateTime.now(),
+      symbolFilter: [_symbolController.text.trim().toUpperCase()],
+      enabledIndicators: {
+        'priceMovement': true,
+        'momentum': true,
+        'marketDirection': true,
+        'volume': true,
+        'macd': true,
+        'bollingerBands': true,
+        'stochastic': true,
+        'atr': true,
+        'obv': true,
+        'vwap': true,
+        'adx': true,
+        'williamsR': true,
+        'ichimoku': true,
+        'cci': true,
+        'parabolicSar': true,
+      },
+    );
   }
 }

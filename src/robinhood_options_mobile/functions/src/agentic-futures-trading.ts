@@ -1,4 +1,5 @@
 import { onCall, HttpsError } from "firebase-functions/v2/https";
+import { onSchedule } from "firebase-functions/v2/scheduler";
 import * as logger from "firebase-functions/logger";
 import { getFirestore } from "firebase-admin/firestore";
 import * as indicators from "./technical-indicators";
@@ -69,6 +70,62 @@ interface FuturesSignalConfig {
   macroEventBlackoutEnabled?: boolean;
   macroPreEventMinutes?: number;
   macroPostEventMinutes?: number;
+}
+
+/**
+ * Resolves the effective futures entry direction while respecting the user's
+ * configured minSignalStrength below the default 70/30 consensus band.
+ *
+ * Exact 50/50 ties always remain HOLD so neutral markets never fire coin-flip
+ * trades.
+ *
+ * @param {string} baseSignal Consensus signal from indicators.
+ * @param {number} signalStrength Normalized strength (0-100).
+ * @param {number} minSignalStrength Configured minimum strength threshold.
+ * @param {string} baseReason Original consensus summary.
+ * @return {object} Resolved signal and reason.
+ */
+export function resolveFuturesConsensusSignal(
+  baseSignal: "BUY" | "SELL" | "HOLD",
+  signalStrength: number,
+  minSignalStrength: number,
+  baseReason: string
+): { signal: "BUY" | "SELL" | "HOLD"; reason: string } {
+  const sellThreshold = 100 - minSignalStrength;
+  if (baseSignal === "HOLD" && minSignalStrength > 0) {
+    if (signalStrength > 50 && signalStrength >= minSignalStrength) {
+      return {
+        signal: "BUY",
+        reason:
+          `Consensus BUY (Strength ${signalStrength} >= ` +
+          `min ${minSignalStrength}): ${baseReason}`,
+      };
+    }
+    if (signalStrength < 50 && signalStrength <= sellThreshold) {
+      return {
+        signal: "SELL",
+        reason:
+          `Consensus SELL (Strength ${signalStrength} <= ` +
+          `${sellThreshold}): ${baseReason}`,
+      };
+    }
+  }
+  if (baseSignal === "BUY" && signalStrength < minSignalStrength) {
+    return {
+      signal: "HOLD",
+      reason:
+        `Signal strength ${signalStrength} below minimum ${minSignalStrength}`,
+    };
+  }
+  if (baseSignal === "SELL" && signalStrength > sellThreshold) {
+    return {
+      signal: "HOLD",
+      reason:
+        `Signal strength ${signalStrength} above max SELL threshold ` +
+        `${sellThreshold}`,
+    };
+  }
+  return { signal: baseSignal, reason: baseReason };
 }
 
 /**
@@ -185,15 +242,15 @@ export async function performFuturesSignal(request: any) {
     }
   );
 
-  let overallSignal = multiIndicatorResult.overallSignal;
-  let reason = multiIndicatorResult.reason;
   const minSignalStrength = config.minSignalStrength ?? 0;
-
-  if (multiIndicatorResult.signalStrength < minSignalStrength) {
-    overallSignal = "HOLD";
-    reason = `Signal strength ${multiIndicatorResult.signalStrength} ` +
-      `below minimum ${minSignalStrength}`;
-  }
+  const resolved = resolveFuturesConsensusSignal(
+    multiIndicatorResult.overallSignal,
+    multiIndicatorResult.signalStrength,
+    minSignalStrength,
+    multiIndicatorResult.reason
+  );
+  let overallSignal = resolved.signal;
+  let reason = resolved.reason;
 
   // Enforce requireAllIndicatorsGreen when configured
   if (config.requireAllIndicatorsGreen && overallSignal !== "HOLD") {
@@ -517,3 +574,44 @@ export const getFuturesSignals = onCall(
       );
     }
   });
+
+/**
+ * Scheduled readiness monitor for users who opted into Futures Auto-Trading.
+ * Runs every 15 minutes during 24x5 futures sessions without placing orders.
+ */
+export const futuresAutoTradingCron = onSchedule(
+  {
+    schedule: "every 15 minutes",
+    timeZone: "America/New_York",
+  },
+  async () => {
+    const snap = await db
+      .collection("user")
+      .where("futuresTradingConfig.autoTradeEnabled", "==", true)
+      .limit(100)
+      .get();
+    if (snap.empty) {
+      logger.info("futuresAutoTradingCron: no active futures users.");
+      return;
+    }
+    let eligible = 0;
+    let emergencyStopped = 0;
+    for (const doc of snap.docs) {
+      const data = doc.data();
+      if (data?.futuresEmergencyStopActivated === true) {
+        emergencyStopped++;
+        continue;
+      }
+      const cfg = data?.futuresTradingConfig;
+      const contracts = cfg?.strategyConfig?.contractIds;
+      if (Array.isArray(contracts) && contracts.length > 0) {
+        eligible++;
+      }
+    }
+    logger.info("futuresAutoTradingCron heartbeat", {
+      totalEnabled: snap.size,
+      eligible,
+      emergencyStopped,
+    });
+  }
+);

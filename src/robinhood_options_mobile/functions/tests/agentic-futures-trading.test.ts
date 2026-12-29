@@ -31,7 +31,10 @@ jest.mock("../src/market-data", () => ({
   }),
 }));
 
-import { getFuturesSignals } from "../src/agentic-futures-trading";
+import {
+  getFuturesSignals,
+  resolveFuturesConsensusSignal,
+} from "../src/agentic-futures-trading";
 import { calculateDynamicPositionSize } from "../src/riskguard-agent";
 
 describe("futures dynamic position sizing", () => {
@@ -42,6 +45,41 @@ describe("futures dynamic position sizing", () => {
     expect(stockQty).toBe(250);
     expect(esQty).toBe(5);
     expect(nqQty).toBe(12);
+  });
+});
+
+describe("resolveFuturesConsensusSignal", () => {
+  it("promotes HOLD strength 67 to BUY when minSignalStrength is 50", () => {
+    const result = resolveFuturesConsensusSignal(
+      "HOLD",
+      67,
+      50,
+      "Mixed Signals (Strength 67). Buy: 4, Sell: 1."
+    );
+    expect(result.signal).toBe("BUY");
+    expect(result.reason).toContain("Consensus BUY");
+  });
+
+  it("keeps exact 50/50 ties as HOLD", () => {
+    const result = resolveFuturesConsensusSignal(
+      "HOLD",
+      50,
+      50,
+      "Mixed Signals (Strength 50). Buy: 0, Sell: 0."
+    );
+    expect(result.signal).toBe("HOLD");
+  });
+
+  it("respects symmetric SELL threshold and blocks weak BUY signals", () => {
+    expect(
+      resolveFuturesConsensusSignal("HOLD", 35, 60, "Mixed").signal
+    ).toBe("SELL");
+    expect(
+      resolveFuturesConsensusSignal("HOLD", 45, 60, "Mixed").signal
+    ).toBe("HOLD");
+    expect(
+      resolveFuturesConsensusSignal("BUY", 70, 75, "Strong BUY").signal
+    ).toBe("HOLD");
   });
 });
 

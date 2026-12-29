@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:robinhood_options_mobile/model/custom_indicator_config.dart';
 import 'package:robinhood_options_mobile/services/indicator_collinearity_service.dart';
+import 'package:robinhood_options_mobile/widgets/factor_collinearity_heatmap_widget.dart';
 import 'package:robinhood_options_mobile/widgets/indicator_documentation_widget.dart';
 
 class IndicatorMetadata {
@@ -27,6 +28,7 @@ class EntryStrategiesWidget extends StatelessWidget {
   final VoidCallback onAddCustomIndicator;
   final Function(CustomIndicatorConfig) onEditCustomIndicator;
   final Function(CustomIndicatorConfig) onRemoveCustomIndicator;
+  final String collinearitySymbol;
 
   static const Map<String, IndicatorMetadata> indicatorMetadata = {
     'priceMovement': IndicatorMetadata('Price Movement',
@@ -104,6 +106,7 @@ class EntryStrategiesWidget extends StatelessWidget {
     required this.onAddCustomIndicator,
     required this.onEditCustomIndicator,
     required this.onRemoveCustomIndicator,
+    this.collinearitySymbol = 'SPY',
   });
 
   Widget _buildSubsectionTitle(BuildContext context, String title) {
@@ -681,8 +684,8 @@ class EntryStrategiesWidget extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Collinearity Alert: ${warnings.length} active ${warnings.length == 1 ? 'pair' : 'pairs'} '
-                      'exceed |r| > 0.80 (e.g. ${top.labelA} & ${top.labelB}: '
+                      'Collinearity Alert: ${warnings.length} active ${warnings.length == 1 ? 'pair exceeds' : 'pairs exceed'} '
+                      '|r| > 0.80 (e.g. ${top.labelA} & ${top.labelB}: '
                       '${top.correlation.toStringAsFixed(2)}). Prefer 1 factor per '
                       'cluster to avoid signal inflation.',
                       style: theme.textTheme.bodySmall?.copyWith(
@@ -693,26 +696,50 @@ class EntryStrategiesWidget extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 6),
-                    TextButton.icon(
-                      onPressed: () {
-                        final toDisable = IndicatorCollinearityService
-                            .suggestPrunedIndicators(
-                          enabledIndicators,
-                          baseline,
-                        );
-                        for (final key in toDisable) {
-                          onToggleIndicator(key, false);
-                        }
-                      },
-                      icon: const Icon(Icons.auto_fix_high, size: 15),
-                      label: const Text('Keep Best Orthogonal'),
-                      style: TextButton.styleFrom(
-                        visualDensity: VisualDensity.compact,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 4,
+                    Wrap(
+                      spacing: 4,
+                      runSpacing: 2,
+                      children: [
+                        TextButton.icon(
+                          onPressed: () {
+                            final toDisable = IndicatorCollinearityService
+                                .suggestPrunedIndicators(
+                              enabledIndicators,
+                              baseline,
+                            );
+                            for (final key in toDisable) {
+                              onToggleIndicator(key, false);
+                            }
+                          },
+                          icon: const Icon(Icons.auto_fix_high, size: 15),
+                          label: const Text('Keep Best'),
+                          style: TextButton.styleFrom(
+                            visualDensity: VisualDensity.compact,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
+                          ),
                         ),
-                      ),
+                        TextButton.icon(
+                          onPressed: () {
+                            FactorCollinearityHeatmapWidget.showSheet(
+                              context,
+                              enabledIndicators: enabledIndicators,
+                              symbol: collinearitySymbol,
+                            );
+                          },
+                          icon: const Icon(Icons.grid_on_rounded, size: 15),
+                          label: const Text('View Heatmap'),
+                          style: TextButton.styleFrom(
+                            visualDensity: VisualDensity.compact,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),

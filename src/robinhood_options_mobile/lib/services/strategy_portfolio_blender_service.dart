@@ -26,6 +26,34 @@ class StrategyEquitySeries {
     required this.points,
   });
 
+  static const List<String> _months = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ];
+
+  static String _formatRange(DateTime start, DateTime end) {
+    final sMon = _months[start.month - 1];
+    final eMon = _months[end.month - 1];
+    final yr = end.year % 100;
+    if (start.year == end.year && start.month == end.month) {
+      return "$sMon '$yr";
+    }
+    if (start.year == end.year) {
+      return "$sMon–$eMon '$yr";
+    }
+    return "$sMon '${start.year % 100}–$eMon '$yr";
+  }
+
   /// Converts a saved [BacktestResult] into a normalized [StrategyEquitySeries].
   factory StrategyEquitySeries.fromBacktestResult(
     BacktestResult result, {
@@ -36,9 +64,6 @@ class StrategyEquitySeries {
     final symLabel = result.config.symbolFilter.isNotEmpty
         ? result.config.symbolFilter.first.toUpperCase()
         : 'Multi';
-    final label = (rawName != null && rawName.isNotEmpty)
-        ? rawName
-        : (fallbackLabel ?? '$symLabel Strategy');
 
     final parsed = <StrategyEquityPoint>[];
     for (final row in result.equityCurve) {
@@ -51,6 +76,14 @@ class StrategyEquitySeries {
       }
     }
     parsed.sort((a, b) => a.date.compareTo(b.date));
+
+    final rangeSuffix = parsed.length >= 2
+        ? ' · ${_formatRange(parsed.first.date, parsed.last.date)}'
+        : '';
+    final label = (rawName != null && rawName.isNotEmpty)
+        ? rawName
+        : (fallbackLabel ?? '$symLabel$rangeSuffix');
+
     return StrategyEquitySeries(id: id, label: label, points: parsed);
   }
 
@@ -85,6 +118,8 @@ class BlendedPortfolioResult {
   final double maxDrawdownPercent;
   final double sharpeRatio;
   final double sortinoRatio;
+  final double avgIndividualMaxDrawdownPercent;
+  final double bestIndividualSharpeRatio;
   final List<List<double>> correlationMatrix;
   final double maxOffDiagonalCorrelation;
   final bool hasShortOverlapWarning;
@@ -103,6 +138,8 @@ class BlendedPortfolioResult {
     required this.maxDrawdownPercent,
     required this.sharpeRatio,
     required this.sortinoRatio,
+    required this.avgIndividualMaxDrawdownPercent,
+    required this.bestIndividualSharpeRatio,
     required this.correlationMatrix,
     required this.maxOffDiagonalCorrelation,
     required this.hasShortOverlapWarning,
@@ -111,6 +148,13 @@ class BlendedPortfolioResult {
   });
 
   int get overlapDays => alignedDates.length;
+
+  /// Positive when blended max drawdown is smaller than average individual.
+  double get drawdownReductionPercent =>
+      avgIndividualMaxDrawdownPercent - maxDrawdownPercent;
+
+  /// Positive when blended Sharpe beats the best single selected strategy.
+  double get sharpeDeltaVsBest => sharpeRatio - bestIndividualSharpeRatio;
 }
 
 /// Deterministic on-device multi-strategy backtest combiner and return
@@ -254,15 +298,46 @@ class StrategyPortfolioBlenderService {
         : 0.0;
 
     // Max drawdown % over blended curve.
-    double peak = blendedCurve.first;
-    double maxDdPct = 0.0;
-    for (final v in blendedCurve) {
-      if (v > peak) peak = v;
-      if (peak > 0) {
-        final dd = ((peak - v) / peak) * 100.0;
-        if (dd > maxDdPct) maxDdPct = dd;
+    double computeMaxDd(List<double> curve) {
+      double pk = curve.first;
+      double ddMax = 0.0;
+      for (final v in curve) {
+        if (v > pk) pk = v;
+        if (pk > 0) {
+          final dd = ((pk - v) / pk) * 100.0;
+          if (dd > ddMax) ddMax = dd;
+        }
+      }
+      return ddMax;
+    }
+
+    final maxDdPct = computeMaxDd(blendedCurve);
+
+    // Individual drawdown & Sharpe benchmarks for diversification comparison.
+    double ddSum = 0.0;
+    double bestIndSharpe = double.negativeInfinity;
+    for (var sIdx = 0; sIdx < strategies.length; sIdx++) {
+      final curve = individualCurves[strategies[sIdx].id]!;
+      ddSum += computeMaxDd(curve);
+      final rets = returnSeries[sIdx];
+      if (rets.isNotEmpty) {
+        final mu = rets.reduce((a, b) => a + b) / rets.length;
+        double sq = 0.0;
+        for (final r in rets) {
+          final d = r - mu;
+          sq += d * d;
+        }
+        final v = rets.length > 1 ? sq / (rets.length - 1) : 0.0;
+        final sd = math.sqrt(math.max(0.0, v));
+        final sr = sd > 1e-12
+            ? ((mu - dailyRf) / sd) * math.sqrt(_tradingDaysPerYear)
+            : 0.0;
+        if (sr > bestIndSharpe) bestIndSharpe = sr;
       }
     }
+    final avgIndMaxDd =
+        strategies.isNotEmpty ? ddSum / strategies.length : maxDdPct;
+    if (!bestIndSharpe.isFinite) bestIndSharpe = 0.0;
 
     // Pairwise Pearson return correlation matrix.
     final k = strategies.length;
@@ -307,6 +382,8 @@ class StrategyPortfolioBlenderService {
       maxDrawdownPercent: maxDdPct.isFinite ? maxDdPct : 0.0,
       sharpeRatio: sharpe.isFinite ? sharpe : 0.0,
       sortinoRatio: sortino.isFinite ? sortino : 0.0,
+      avgIndividualMaxDrawdownPercent: avgIndMaxDd.isFinite ? avgIndMaxDd : 0.0,
+      bestIndividualSharpeRatio: bestIndSharpe.isFinite ? bestIndSharpe : 0.0,
       correlationMatrix: corr,
       maxOffDiagonalCorrelation: maxOffDiag.isFinite ? maxOffDiag : 0.0,
       hasShortOverlapWarning: hasShortOverlap,

@@ -132,6 +132,7 @@ export const pruneNotificationDeliveryMetrics =
 export const cronDiagnostics = cronDiagnosticsFuncs.cronDiagnostics;
 export const signalDiagnostics = signalDiagnosticsFuncs.signalDiagnostics;
 export const runBacktest = backtesting.runBacktest;
+export const optimizeBacktest = backtesting.optimizeBacktest;
 export const getOptionsFlow = optionsFlow.getOptionsFlow;
 export const createOptionAlert = optionsFlow.createOptionAlert;
 export const getOptionAlerts = optionsFlow.getOptionAlerts;
@@ -153,6 +154,7 @@ export const getIndicatorCollinearity =
 export const macroAssessmentCronJob = macroAgent.macroAssessmentCron;
 export const getQuotes = marketData.getQuotesCall;
 export const getFuturesSignals = futuresTrading.getFuturesSignals;
+export const futuresAutoTradingCron = futuresTrading.futuresAutoTradingCron;
 export const createGroupWatchlist =
   groupWatchlists.createGroupWatchlist;
 export const deleteGroupWatchlist =

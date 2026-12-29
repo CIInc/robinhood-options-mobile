@@ -110,6 +110,14 @@ class FuturesStrategyConfig {
   final bool enablePartialExits;
   final List<ExitStage> exitStages;
 
+  // 5-Tier Sequential Exit Stops (parity with Stocks Auto-Trading)
+  final bool enableTimeThetaStop;
+  final int stalledSessionsStopLimit;
+  final bool enableMacroRegimeStop;
+  final bool enableCatastrophicStop;
+  final double catastrophicStopPercent;
+  final int dailyTradeLimit;
+
   FuturesStrategyConfig({
     this.interval = '1h',
     this.tradeQuantity = 1,
@@ -150,6 +158,12 @@ class FuturesStrategyConfig {
     this.atrProfitMultiplier = 3.0,
     this.enablePartialExits = false,
     this.exitStages = const [],
+    this.enableTimeThetaStop = false,
+    this.stalledSessionsStopLimit = 10,
+    this.enableMacroRegimeStop = false,
+    this.enableCatastrophicStop = false,
+    this.catastrophicStopPercent = 50.0,
+    this.dailyTradeLimit = 10,
   })  : enabledIndicators = {
           'priceMovement': true,
           'momentum': true,
@@ -214,6 +228,12 @@ class FuturesStrategyConfig {
     double? atrProfitMultiplier,
     bool? enablePartialExits,
     List<ExitStage>? exitStages,
+    bool? enableTimeThetaStop,
+    int? stalledSessionsStopLimit,
+    bool? enableMacroRegimeStop,
+    bool? enableCatastrophicStop,
+    double? catastrophicStopPercent,
+    int? dailyTradeLimit,
   }) {
     return FuturesStrategyConfig(
       interval: interval ?? this.interval,
@@ -267,6 +287,16 @@ class FuturesStrategyConfig {
       atrProfitMultiplier: atrProfitMultiplier ?? this.atrProfitMultiplier,
       enablePartialExits: enablePartialExits ?? this.enablePartialExits,
       exitStages: exitStages ?? List<ExitStage>.from(this.exitStages),
+      enableTimeThetaStop: enableTimeThetaStop ?? this.enableTimeThetaStop,
+      stalledSessionsStopLimit:
+          stalledSessionsStopLimit ?? this.stalledSessionsStopLimit,
+      enableMacroRegimeStop:
+          enableMacroRegimeStop ?? this.enableMacroRegimeStop,
+      enableCatastrophicStop:
+          enableCatastrophicStop ?? this.enableCatastrophicStop,
+      catastrophicStopPercent:
+          catastrophicStopPercent ?? this.catastrophicStopPercent,
+      dailyTradeLimit: dailyTradeLimit ?? this.dailyTradeLimit,
     );
   }
 
@@ -341,6 +371,17 @@ class FuturesStrategyConfig {
                   ExitStage.fromJson(Map<String, dynamic>.from(e as Map)))
               .toList() ??
           const [],
+      enableTimeThetaStop: json['enableTimeThetaStop'] as bool? ?? false,
+      stalledSessionsStopLimit:
+          ((json['stalledSessionsStopLimit'] as num?)?.toInt() ?? 10)
+              .clamp(1, 200),
+      enableMacroRegimeStop: json['enableMacroRegimeStop'] as bool? ?? false,
+      enableCatastrophicStop: json['enableCatastrophicStop'] as bool? ?? false,
+      catastrophicStopPercent:
+          ((json['catastrophicStopPercent'] as num?)?.toDouble() ?? 50.0)
+              .clamp(1.0, 99.0),
+      dailyTradeLimit:
+          ((json['dailyTradeLimit'] as num?)?.toInt() ?? 10).clamp(1, 200),
     );
   }
 
@@ -385,6 +426,12 @@ class FuturesStrategyConfig {
       'atrProfitMultiplier': atrProfitMultiplier,
       'enablePartialExits': enablePartialExits,
       'exitStages': exitStages.map((s) => s.toJson()).toList(),
+      'enableTimeThetaStop': enableTimeThetaStop,
+      'stalledSessionsStopLimit': stalledSessionsStopLimit,
+      'enableMacroRegimeStop': enableMacroRegimeStop,
+      'enableCatastrophicStop': enableCatastrophicStop,
+      'catastrophicStopPercent': catastrophicStopPercent,
+      'dailyTradeLimit': dailyTradeLimit,
     };
   }
 }

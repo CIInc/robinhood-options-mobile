@@ -18,13 +18,38 @@ class AutoTradingSafetyGuard {
 
   /// Returns `true` when [livePrice] deviates from [signalPrice] by more than
   /// [maxDeviationFraction]. Returns `false` if [signalPrice] is non-positive
-  /// or [livePrice] is non-positive.
+  /// or [livePrice] is non-positive (use [isQuoteDeviationBlockedFailClosed]
+  /// when invalid/missing prices must block execution).
   static bool isLiveQuoteDeviationBlocked({
     required double signalPrice,
     required double livePrice,
     double maxDeviationFraction = defaultMaxQuoteDeviation,
   }) {
-    if (signalPrice <= 0 || livePrice <= 0) return false;
+    if (!signalPrice.isFinite ||
+        !livePrice.isFinite ||
+        signalPrice <= 0 ||
+        livePrice <= 0) {
+      return false;
+    }
+    final deviation = (livePrice - signalPrice).abs() / signalPrice;
+    return deviation > maxDeviationFraction;
+  }
+
+  /// Fail-closed variant of [isLiveQuoteDeviationBlocked] that blocks
+  /// execution whenever either price is non-finite or non-positive, or when
+  /// the live quote deviates from [signalPrice] by more than
+  /// [maxDeviationFraction].
+  static bool isQuoteDeviationBlockedFailClosed({
+    required double signalPrice,
+    required double livePrice,
+    double maxDeviationFraction = defaultMaxQuoteDeviation,
+  }) {
+    if (!signalPrice.isFinite ||
+        !livePrice.isFinite ||
+        signalPrice <= 0 ||
+        livePrice <= 0) {
+      return true;
+    }
     final deviation = (livePrice - signalPrice).abs() / signalPrice;
     return deviation > maxDeviationFraction;
   }
@@ -65,16 +90,21 @@ class AutoTradingSafetyGuard {
 
   /// Validates that [activeAccountId] matches [pinnedAccount] when a live
   /// account pin is configured. Returns `true` when no pin is set.
+  ///
+  /// Matches either the full normalized identifier (e.g. `public:pub-acc-1` or
+  /// `RH-5QR24141`) or a brokerage prefix pin (e.g. `schwab` matching
+  /// `schwab:12345`), preventing accidental substring collisions.
   static bool isLiveAccountPinMatched({
     required String? pinnedAccount,
     required String? activeAccountId,
   }) {
-    final pin = pinnedAccount?.trim();
+    final pin = pinnedAccount?.trim().toLowerCase();
     if (pin == null || pin.isEmpty) return true;
-    final active = activeAccountId?.trim();
+    final active = activeAccountId?.trim().toLowerCase();
     if (active == null || active.isEmpty) return false;
-    return active.toLowerCase() == pin.toLowerCase() ||
-        active.toLowerCase().contains(pin.toLowerCase());
+    if (active == pin) return true;
+    if (!pin.contains(':') && active.startsWith('$pin:')) return true;
+    return false;
   }
 
   /// Computes a collared limit price around [referencePrice] to protect live

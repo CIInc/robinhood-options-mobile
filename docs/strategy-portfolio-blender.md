@@ -13,7 +13,7 @@ The **Strategy Portfolio Blender** (`StrategyPortfolioBlenderService` + `Strateg
 - **Risk-Adjusted Metrics & Zero-Variance Safety:** Computes Total Return, Annualized Volatility, Max Drawdown, Sharpe Ratio, and Sortino Ratio (`0%` risk-free rate, annualized `×√252`), guarded against `NaN`/`Infinity` on flat curves.
 - **Pairwise Return Correlation Matrix:** Displays a color-coded symmetric Pearson correlation table across daily returns to expose redundant strategies.
 - **Explicit Sample-Size & Correlation Caveats:** Warns clearly when overlapping history is under 30 days or when off-diagonal return correlation reaches `r ≥ 0.75`.
-- **Interactive Demo Fallback:** Inside **Backtesting → Strategy Portfolio Blender**, automatically uses up to 5 saved runs from `BacktestingProvider.backtestHistory` when available (`Saved` badge), or 3 deterministic 90-day curves (`Momentum Breakout`, `Mean Reversion`, `Options Income`) when fewer than 2 saved runs exist (`Demo` badge).
+- **Interactive Demo Fallback:** Inside **Backtesting → History → Blend Runs**, automatically uses all saved runs from `BacktestingProvider.backtestHistory` when 2+ runs exist (`Saved` badge with `Demo` toggle), or 3 deterministic 90-day curves (`Momentum Breakout`, `Mean Reversion`, `Options Income`) when fewer than 2 saved runs exist (`Demo` badge).
 
 ---
 
@@ -21,7 +21,15 @@ The **Strategy Portfolio Blender** (`StrategyPortfolioBlenderService` + `Strateg
 
 ![Strategy Portfolio Blender Card](images/strategy-portfolio-blender/strategy-blender.png)
 
-*Interactive `StrategyPortfolioBlenderCard` rendered in Demo Mode inside **Backtesting**, showing strategy filter chips, `Equal Weight` reset, allocation sliders, overlaid base-100 blended vs. individual equity curves, risk-adjusted metrics, and pairwise correlation matrix.*
+*Interactive `StrategyPortfolioBlenderCard` rendered in Demo Mode inside **Backtesting → History → Blend Runs**, showing strategy filter chips, `Equal Weight` reset, allocation sliders, inline curve legend, right-edge Y-axis labels, diversification delta badges, and pairwise correlation matrix.*
+
+![Backtesting History Tab with Blend Runs Chip](images/strategy-portfolio-blender/history-blend-runs.png)
+
+*The **`Blend Runs`** action chip placed directly inside **Backtesting → History** alongside status filters.*
+
+![Strategy Portfolio Blender with Saved SPY Runs](images/strategy-portfolio-blender/strategy-blender-saved.png)
+
+*Live Demo Mode capture blending three saved `SPY` runs (`Options Income Harvester`, `Momentum Breakout`, and `SPY · Dec '25–Dec '26`) at 33% equal weight, filtering out empty legacy runs and rendering clean short legend labels (`SPY Dec.`).*
 
 ---
 

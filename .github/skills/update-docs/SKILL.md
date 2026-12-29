@@ -50,7 +50,7 @@ Optional parameters:
    - Any task touching `lib/widgets/`, screen layouts, charts, sheets, or native widget views **must** complete this step before documentation reconciliation is considered done — never defer a UI task as "standalone / pending."
    - Capture sanitized, PII-free multi-state screenshots from the running simulator/device (using Demo Mode or redacted views; mount standalone widgets into a live route or Demo Mode preview if not yet reachable) under `docs/images/<feature-slug>/` covering key user states (primary view, interactive filters/modals, and masked/empty/error states). Keep raw temporary artifacts untracked.
    - Visually inspect every captured PNG (`read_file`) for truncation, contrast, masking, and narrow-viewport fit.
-   - Embed the committed screenshots in `docs/<feature>.md` with descriptive captions and UI callouts, and embed their `raw.githubusercontent.com` URLs in both the PR description and a comment on the linked GitHub issue.
+   - Embed the committed screenshots in `docs/<feature>.md` with descriptive captions and UI callouts, and embed their `raw.githubusercontent.com` URLs in both the PR description and the linked GitHub issue (updating the issue description directly and/or adding a comment).
    - **Privacy & PII Gate:** Always remove, mask, or blur out account numbers, real balances, user avatars/emails, tokens, or PII before committing or posting.
    - Non-UI/backend-only tasks are exempt only with an explicit justification in the completion report.
 

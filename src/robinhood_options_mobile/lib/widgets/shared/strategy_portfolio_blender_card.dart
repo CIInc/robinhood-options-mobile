@@ -4,8 +4,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:robinhood_options_mobile/services/strategy_portfolio_blender_service.dart';
 
 /// Interactive multi-strategy backtest combiner with weight sliders, overlaid
-/// blended vs. individual equity curves, risk-adjusted metrics, and pairwise
-/// return correlation matrix.
+/// blended vs. individual equity curves, risk-adjusted metrics, diversification
+/// delta vs. individual strategies, and pairwise return correlation matrix.
 class StrategyPortfolioBlenderCard extends StatefulWidget {
   final List<StrategyEquitySeries>? strategies;
   final bool isDemoData;
@@ -36,6 +36,16 @@ class _StrategyPortfolioBlenderCardState
   late Map<String, double> _weights;
   bool _usingDemo = false;
   bool _forceDemo = false;
+  int? _inspectedIndex;
+
+  List<StrategyEquitySeries> _validSavedStrategies() {
+    final provided = widget.strategies;
+    if (provided == null) return const [];
+    return provided.where((s) => s.points.length >= 2).toList(growable: false);
+  }
+
+  bool get _hasSavedStrategies =>
+      _validSavedStrategies().length >= 2 && !widget.isDemoData;
 
   @override
   void initState() {
@@ -65,9 +75,9 @@ class _StrategyPortfolioBlenderCardState
   }
 
   void _initStrategies() {
-    final provided = widget.strategies;
-    if (!_forceDemo && provided != null && provided.length >= 2) {
-      _available = provided;
+    final valid = _validSavedStrategies();
+    if (!_forceDemo && valid.length >= 2) {
+      _available = valid;
       _usingDemo = widget.isDemoData;
     } else {
       _available = StrategyPortfolioBlenderService.demoStrategies();
@@ -75,6 +85,7 @@ class _StrategyPortfolioBlenderCardState
     }
     _selectedIds = _available.take(3).map((s) => s.id).toSet();
     _weights = {for (final s in _available) s.id: 1.0};
+    _inspectedIndex = null;
   }
 
   void _toggleDemoPreview() {
@@ -90,6 +101,34 @@ class _StrategyPortfolioBlenderCardState
     });
   }
 
+  void _updateInspection(Offset pos, double width, int len) {
+    if (len < 2 || width <= 0) return;
+    final plotW = math.max(1.0, width - _BlendedEquityPainter.labelPad);
+    final fraction = (pos.dx / plotW).clamp(0.0, 1.0);
+    final idx = (fraction * (len - 1)).round().clamp(0, len - 1);
+    if (idx != _inspectedIndex) {
+      setState(() => _inspectedIndex = idx);
+    }
+  }
+
+  String _formatDate(DateTime d) {
+    const m = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+    return '${m[d.month - 1]} ${d.day}';
+  }
+
   void _showInfoDialog(BuildContext context) {
     showDialog<void>(
       context: context,
@@ -100,6 +139,8 @@ class _StrategyPortfolioBlenderCardState
           'their overlapping UTC date intersection, rebalanced daily with '
           'your normalized allocation weights.\n\n'
           '• Sharpe & Sortino assume a 0% risk-free rate (annualized ×√252).\n'
+          '• Diversification chips compare Blended Max DD vs. average '
+          'individual Max DD and Blended Sharpe vs. best individual Sharpe.\n'
           '• Warnings appear when overlapping history is under 30 days or '
           'when pairwise return correlation reaches r ≥ 0.75.\n\n'
           'All calculations run on-device. Metrics are descriptive historical '
@@ -127,6 +168,11 @@ class _StrategyPortfolioBlenderCardState
       strategies: selected,
       rawWeights: _weights,
     );
+    final inspectedIdx = (_inspectedIndex != null &&
+            blended != null &&
+            _inspectedIndex! < blended.blendedCurve.length)
+        ? _inspectedIndex
+        : null;
 
     final semanticsLabel = blended == null
         ? 'Strategy Portfolio Blender. Select at least 2 overlapping strategies.'
@@ -165,22 +211,39 @@ class _StrategyPortfolioBlenderCardState
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: scheme.surfaceContainerHighest,
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: Text(
-                      _usingDemo ? 'Demo' : 'Saved',
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w600,
-                        color: scheme.onSurfaceVariant,
+                  if (_hasSavedStrategies)
+                    ActionChip(
+                      label: Text(
+                        _forceDemo ? 'Back to Saved' : 'Demo',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      visualDensity: VisualDensity.compact,
+                      padding: EdgeInsets.zero,
+                      labelPadding: const EdgeInsets.symmetric(horizontal: 6),
+                      onPressed: _toggleDemoPreview,
+                    )
+                  else
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: scheme.surfaceContainerHighest,
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        _usingDemo ? 'Demo' : 'Saved',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w600,
+                          color: scheme.onSurfaceVariant,
+                        ),
                       ),
                     ),
-                  ),
                   IconButton(
                     icon: const Icon(Icons.info_outline, size: 18),
                     tooltip: 'About Strategy Blender',
@@ -224,6 +287,7 @@ class _StrategyPortfolioBlenderCardState
                           } else {
                             _selectedIds.remove(s.id);
                           }
+                          _inspectedIndex = null;
                         });
                       },
                     );
@@ -252,18 +316,20 @@ class _StrategyPortfolioBlenderCardState
                           color: scheme.onSurfaceVariant,
                         ),
                       ),
-                      const SizedBox(height: 8),
-                      OutlinedButton.icon(
-                        onPressed: _toggleDemoPreview,
-                        icon: const Icon(Icons.auto_graph_rounded, size: 16),
-                        label: const Text('Preview Demo Curves'),
-                      ),
+                      if (_hasSavedStrategies) ...[
+                        const SizedBox(height: 8),
+                        OutlinedButton.icon(
+                          onPressed: _toggleDemoPreview,
+                          icon: const Icon(Icons.auto_graph_rounded, size: 16),
+                          label: const Text('Preview Demo Curves'),
+                        ),
+                      ],
                     ],
                   ),
                 )
               else ...[
                 // Weight sliders
-                for (var i = 0; i < selected.length; i++) ...[
+                for (var i = 0; i < selected.length; i++)
                   Builder(
                     builder: (context) {
                       final s = selected[i];
@@ -316,30 +382,115 @@ class _StrategyPortfolioBlenderCardState
                       );
                     },
                   ),
-                ],
-                // Blended vs Individual Chart
-                const SizedBox(height: 4),
-                SizedBox(
-                  height: 112,
-                  width: double.infinity,
-                  child: CustomPaint(
-                    painter: _BlendedEquityPainter(
-                      blendedCurve: blended.blendedCurve,
-                      individualCurves: selected
-                          .map(
-                              (s) => blended.individualCurves[s.id] ?? const [])
-                          .toList(),
-                      individualColors: List.generate(
-                        selected.length,
-                        (i) {
-                          final origIdx = _available
-                              .indexWhere((a) => a.id == selected[i].id);
-                          return _palette[
-                              (origIdx >= 0 ? origIdx : i) % _palette.length];
-                        },
+                // Inline curve legend + inspection readout
+                const SizedBox(height: 2),
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                            width: 12, height: 2.5, color: scheme.primary),
+                        const SizedBox(width: 4),
+                        Text(
+                          'Blended',
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
+                    for (var i = 0; i < selected.length; i++)
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            width: 7,
+                            height: 7,
+                            decoration: BoxDecoration(
+                              color: _palette[(_available.indexWhere(
+                                    (a) => a.id == selected[i].id,
+                                  )) %
+                                  _palette.length],
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            _CorrelationMatrixTable.shortLabel(
+                              selected[i].label,
+                            ),
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              fontSize: 10,
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
                       ),
-                      blendedColor: scheme.primary,
-                      gridColor: scheme.outlineVariant,
+                  ],
+                ),
+                if (inspectedIdx != null) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    '${_formatDate(blended.alignedDates[inspectedIdx])}: '
+                    'Blended ${(blended.blendedCurve[inspectedIdx] - 100.0) >= 0 ? "+" : ""}'
+                    '${(blended.blendedCurve[inspectedIdx] - 100.0).toStringAsFixed(1)}% '
+                    '(tap chart to clear)',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: scheme.primary,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 4),
+                LayoutBuilder(
+                  builder: (ctx, constraints) => GestureDetector(
+                    onTapDown: (d) => _updateInspection(
+                      d.localPosition,
+                      constraints.maxWidth,
+                      blended.blendedCurve.length,
+                    ),
+                    onHorizontalDragUpdate: (d) => _updateInspection(
+                      d.localPosition,
+                      constraints.maxWidth,
+                      blended.blendedCurve.length,
+                    ),
+                    onTap: () {
+                      if (_inspectedIndex != null) {
+                        setState(() => _inspectedIndex = null);
+                      }
+                    },
+                    child: SizedBox(
+                      height: 116,
+                      width: double.infinity,
+                      child: CustomPaint(
+                        painter: _BlendedEquityPainter(
+                          blendedCurve: blended.blendedCurve,
+                          individualCurves: selected
+                              .map(
+                                (s) =>
+                                    blended.individualCurves[s.id] ?? const [],
+                              )
+                              .toList(),
+                          individualColors: List.generate(
+                            selected.length,
+                            (i) {
+                              final origIdx = _available
+                                  .indexWhere((a) => a.id == selected[i].id);
+                              return _palette[(origIdx >= 0 ? origIdx : i) %
+                                  _palette.length];
+                            },
+                          ),
+                          inspectedIndex: inspectedIdx,
+                          blendedColor: scheme.primary,
+                          gridColor: scheme.outlineVariant,
+                          labelColor: scheme.onSurfaceVariant,
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -380,6 +531,26 @@ class _StrategyPortfolioBlenderCardState
                     _StatItem(
                       label: 'Overlap',
                       value: '${blended.overlapDays}d',
+                    ),
+                  ],
+                ),
+                // Diversification benefit callout vs individual strategies
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    _DeltaBadge(
+                      label: 'DD vs Avg Ind.',
+                      value:
+                          '${blended.drawdownReductionPercent >= 0 ? "-" : "+"}${blended.drawdownReductionPercent.abs().toStringAsFixed(1)}pp',
+                      isPositive: blended.drawdownReductionPercent >= 0,
+                    ),
+                    _DeltaBadge(
+                      label: 'Sharpe vs Best',
+                      value:
+                          '${blended.sharpeDeltaVsBest >= 0 ? "+" : ""}${blended.sharpeDeltaVsBest.toStringAsFixed(2)}',
+                      isPositive: blended.sharpeDeltaVsBest >= 0,
                     ),
                   ],
                 ),
@@ -451,6 +622,43 @@ class _StrategyPortfolioBlenderCardState
   }
 }
 
+class _DeltaBadge extends StatelessWidget {
+  final String label;
+  final String value;
+  final bool isPositive;
+
+  const _DeltaBadge({
+    required this.label,
+    required this.value,
+    required this.isPositive,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final fg = isPositive
+        ? (isDark ? Colors.green.shade300 : Colors.green.shade800)
+        : (isDark ? Colors.orange.shade300 : Colors.orange.shade900);
+    final bg = (isPositive ? Colors.green : Colors.orange)
+        .withValues(alpha: isDark ? 0.16 : 0.10);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Text(
+        '$label: $value',
+        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+              color: fg,
+              fontWeight: FontWeight.w600,
+              fontSize: 10.5,
+            ),
+      ),
+    );
+  }
+}
+
 class _StatItem extends StatelessWidget {
   final String label;
   final String value;
@@ -495,9 +703,18 @@ class _CorrelationMatrixTable extends StatelessWidget {
     required this.matrix,
   });
 
-  String _shortLabel(String s) {
+  static String shortLabel(String s) {
     final trimmed = s.trim();
-    final parts = trimmed.split(RegExp(r'\s+'));
+    final parts = trimmed
+        .split(RegExp(r'\s+'))
+        .where((p) => p.isNotEmpty && p != '·' && p != '-' && p != '–')
+        .toList();
+    if (parts.isEmpty) return trimmed;
+    if (parts.length >= 2 && parts[0].length <= 4 && parts[1].isNotEmpty) {
+      final combined =
+          '${parts[0]} ${parts[1].substring(0, math.min(3, parts[1].length))}.';
+      if (combined.length <= 10) return combined;
+    }
     final first = parts.first;
     if (first.length <= 8) return first;
     return '${first.substring(0, 7)}.';
@@ -522,23 +739,27 @@ class _CorrelationMatrixTable extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Table(
-      defaultColumnWidth: const FixedColumnWidth(68),
+      defaultColumnWidth: const FixedColumnWidth(72),
       defaultVerticalAlignment: TableCellVerticalAlignment.middle,
       children: [
         TableRow(
           children: [
             const SizedBox(height: 24),
             for (final label in labels)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
-                child: Text(
-                  _shortLabel(label),
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w600,
+              Tooltip(
+                message: label,
+                child: Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
+                  child: Text(
+                    shortLabel(label),
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w600,
+                    ),
+                    overflow: TextOverflow.ellipsis,
                   ),
-                  overflow: TextOverflow.ellipsis,
                 ),
               ),
           ],
@@ -546,31 +767,38 @@ class _CorrelationMatrixTable extends StatelessWidget {
         for (var i = 0; i < labels.length; i++)
           TableRow(
             children: [
-              Padding(
-                padding: const EdgeInsets.only(right: 4),
-                child: Text(
-                  _shortLabel(labels[i]),
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w600,
+              Tooltip(
+                message: labels[i],
+                child: Padding(
+                  padding: const EdgeInsets.only(right: 4),
+                  child: Text(
+                    shortLabel(labels[i]),
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w600,
+                    ),
+                    overflow: TextOverflow.ellipsis,
                   ),
-                  overflow: TextOverflow.ellipsis,
                 ),
               ),
               for (var j = 0; j < labels.length; j++)
-                Container(
-                  margin: const EdgeInsets.all(2),
-                  padding: const EdgeInsets.symmetric(vertical: 6),
-                  decoration: BoxDecoration(
-                    color: _cellColor(context, matrix[i][j], i == j),
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: Text(
-                    matrix[i][j].toStringAsFixed(2),
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      fontSize: 11,
-                      fontWeight: i == j ? FontWeight.w500 : FontWeight.w700,
+                Tooltip(
+                  message:
+                      '${labels[i]} vs ${labels[j]}: r = ${matrix[i][j].toStringAsFixed(3)}',
+                  child: Container(
+                    margin: const EdgeInsets.all(2),
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    decoration: BoxDecoration(
+                      color: _cellColor(context, matrix[i][j], i == j),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      matrix[i][j].toStringAsFixed(2),
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        fontSize: 11,
+                        fontWeight: i == j ? FontWeight.w500 : FontWeight.w700,
+                      ),
                     ),
                   ),
                 ),
@@ -582,24 +810,33 @@ class _CorrelationMatrixTable extends StatelessWidget {
 }
 
 class _BlendedEquityPainter extends CustomPainter {
+  static const double labelPad = 42.0;
+
   final List<double> blendedCurve;
   final List<List<double>> individualCurves;
   final List<Color> individualColors;
+  final int? inspectedIndex;
   final Color blendedColor;
   final Color gridColor;
+  final Color labelColor;
 
   const _BlendedEquityPainter({
     required this.blendedCurve,
     required this.individualCurves,
     required this.individualColors,
+    this.inspectedIndex,
     required this.blendedColor,
     required this.gridColor,
+    required this.labelColor,
   });
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (blendedCurve.length < 2 || size.width <= 0 || size.height <= 0) return;
+    if (blendedCurve.length < 2 || size.width <= labelPad || size.height <= 0) {
+      return;
+    }
 
+    final plotWidth = size.width - labelPad;
     double minV = blendedCurve.first;
     double maxV = blendedCurve.first;
     void scan(List<double> c) {
@@ -615,25 +852,55 @@ class _BlendedEquityPainter extends CustomPainter {
     }
     final range = math.max(1e-3, maxV - minV);
     double yFor(double v) =>
-        size.height - ((v - minV) / range) * (size.height - 8) - 4;
+        size.height - ((v - minV) / range) * (size.height - 12) - 6;
 
-    // Baseline grid at 100
-    if (100.0 >= minV && 100.0 <= maxV) {
-      final y100 = yFor(100.0);
-      canvas.drawLine(
-        Offset(0, y100),
-        Offset(size.width, y100),
-        Paint()
-          ..color = gridColor.withValues(alpha: 0.5)
-          ..strokeWidth = 1.0,
+    void drawAxisLabel(double v, {bool drawLine = false}) {
+      final y = yFor(v);
+      if (drawLine) {
+        canvas.drawLine(
+          Offset(0, y),
+          Offset(plotWidth, y),
+          Paint()
+            ..color = gridColor.withValues(alpha: 0.5)
+            ..strokeWidth = 1.0,
+        );
+      }
+      final pct = v - 100.0;
+      final text = '${pct > 0.05 ? "+" : ""}${pct.toStringAsFixed(0)}%';
+      final tp = TextPainter(
+        text: TextSpan(
+          text: text,
+          style: TextStyle(
+            color: labelColor,
+            fontSize: 9,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      tp.paint(
+        canvas,
+        Offset(
+          plotWidth + 6,
+          (y - tp.height / 2)
+              .clamp(0.0, math.max(0.0, size.height - tp.height)),
+        ),
       );
+    }
+
+    drawAxisLabel(maxV);
+    if (100.0 >= minV && 100.0 <= maxV) {
+      drawAxisLabel(100.0, drawLine: true);
+    }
+    if ((maxV - minV) > 2.0) {
+      drawAxisLabel(minV);
     }
 
     void drawLine(List<double> c, Color color, double strokeW) {
       if (c.length < 2) return;
       final path = Path();
       for (var i = 0; i < c.length; i++) {
-        final x = size.width * (i / (c.length - 1));
+        final x = plotWidth * (i / (c.length - 1));
         final y = yFor(c[i]);
         if (i == 0) {
           path.moveTo(x, y);
@@ -660,12 +927,33 @@ class _BlendedEquityPainter extends CustomPainter {
       );
     }
     drawLine(blendedCurve, blendedColor, 2.5);
+
+    if (inspectedIndex != null &&
+        inspectedIndex! >= 0 &&
+        inspectedIndex! < blendedCurve.length) {
+      final ix = plotWidth * (inspectedIndex! / (blendedCurve.length - 1));
+      final iy = yFor(blendedCurve[inspectedIndex!]);
+      canvas.drawLine(
+        Offset(ix, 0),
+        Offset(ix, size.height),
+        Paint()
+          ..color = labelColor.withValues(alpha: 0.5)
+          ..strokeWidth = 1.0,
+      );
+      canvas.drawCircle(
+        Offset(ix, iy),
+        4.0,
+        Paint()..color = blendedColor,
+      );
+    }
   }
 
   @override
   bool shouldRepaint(covariant _BlendedEquityPainter oldDelegate) {
     return oldDelegate.blendedCurve != blendedCurve ||
         oldDelegate.individualCurves != individualCurves ||
-        oldDelegate.blendedColor != blendedColor;
+        oldDelegate.inspectedIndex != inspectedIndex ||
+        oldDelegate.blendedColor != blendedColor ||
+        oldDelegate.labelColor != labelColor;
   }
 }

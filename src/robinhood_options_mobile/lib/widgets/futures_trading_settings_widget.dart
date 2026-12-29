@@ -12,8 +12,13 @@ import 'package:robinhood_options_mobile/model/paper_trading_store.dart';
 import 'package:robinhood_options_mobile/model/user.dart';
 import 'package:robinhood_options_mobile/services/agentic_trading_run_journal.dart';
 import 'package:robinhood_options_mobile/services/ibrokerage_service.dart';
+import 'package:robinhood_options_mobile/services/strategy_drift_monitor_service.dart';
 import 'package:robinhood_options_mobile/model/agentic_trading_config.dart';
+import 'package:robinhood_options_mobile/model/agentic_trading_provider.dart';
 import 'package:robinhood_options_mobile/widgets/backtesting_widget.dart';
+import 'package:robinhood_options_mobile/widgets/factor_collinearity_heatmap_widget.dart';
+import 'package:robinhood_options_mobile/widgets/futures_approvals_widget.dart';
+import 'package:robinhood_options_mobile/widgets/futures_proposal_detail_widget.dart';
 import 'package:robinhood_options_mobile/widgets/futures_signals_widget.dart';
 import 'package:robinhood_options_mobile/widgets/futures_trading_performance_widget.dart';
 import 'package:robinhood_options_mobile/widgets/shared/futures_parity_settings_section.dart';
@@ -918,10 +923,6 @@ class _FuturesTradingSettingsWidgetState
                   ),
                   const SizedBox(height: 16),
                 ],
-                if (provider.pendingOrders.isNotEmpty) ...[
-                  _buildPendingOrders(provider),
-                  const SizedBox(height: 16),
-                ],
                 if (_uiMode == AgenticTradingUiMode.quantPro)
                   ElevatedButton.icon(
                     onPressed: _saveConfig,
@@ -974,7 +975,9 @@ class _FuturesTradingSettingsWidgetState
       final isRejected =
           last['rejected'] == true || last['status'] == 'rejected';
       final sym =
-          (last['contractId'] ?? last['symbol'] ?? '').toString().toUpperCase();
+          (last['contractLabel'] ?? last['symbol'] ?? last['contractId'] ?? '')
+              .toString()
+              .toUpperCase();
       if (isRejected) {
         lastActionLabel = 'Last Action';
         lastTradeStr = 'REJ $sym'.trim();
@@ -1000,11 +1003,34 @@ class _FuturesTradingSettingsWidgetState
     final engineLabel =
         _tradingMode == TradingMode.reasoning ? 'AI Reasoning' : 'Systematic';
     final quoteSourceLabel = switch (_paperQuoteSource) {
-      PaperQuoteSource.selectedBrokerage => 'Active Brokerage',
+      PaperQuoteSource.selectedBrokerage => (() {
+          final resolved = AgenticTradingProvider.resolvePaperQuoteUser(
+            userStore: Provider.of<BrokerageUserStore>(context, listen: false),
+            source: _paperQuoteSource,
+          );
+          if (resolved == null) return 'Active Brokerage';
+          return switch (resolved.source) {
+            BrokerageSource.robinhood => 'Robinhood',
+            BrokerageSource.schwab => 'Schwab',
+            BrokerageSource.public => 'Public.com',
+            _ => resolved.source.name,
+          };
+        })(),
       PaperQuoteSource.robinhood => 'Robinhood',
       PaperQuoteSource.schwab => 'Schwab',
       PaperQuoteSource.public => 'Public.com',
     };
+    final activeContractIds = provider.config.strategyConfig.contractIds;
+    final contractCount = activeContractIds.length;
+    final contractPreview = activeContractIds
+        .take(5)
+        .map((id) => id.replaceFirst('/', '').split(':').first)
+        .join(', ');
+    final contractSummary = contractCount == 0
+        ? 'No contracts'
+        : contractCount > 5
+            ? '$contractPreview +${contractCount - 5}'
+            : contractPreview;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1119,7 +1145,7 @@ class _FuturesTradingSettingsWidgetState
                 ),
                 subtitle: Text(
                   _autoTradeEnabled
-                      ? '$activeTemplateName • $engineLabel'
+                      ? '$activeTemplateName\n$engineLabel'
                       : 'Paused • ${_paperTradingMode ? 'Paper Mode' : 'Live Mode'}',
                   style: TextStyle(
                     fontSize: 13,
@@ -1459,6 +1485,53 @@ class _FuturesTradingSettingsWidgetState
                         ),
                       ],
                     ),
+                    const SizedBox(height: 10),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: colorScheme.surface.withValues(alpha: 0.45),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: colorScheme.outlineVariant
+                              .withValues(alpha: 0.35),
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.layers_outlined,
+                            size: 14,
+                            color: colorScheme.onSurfaceVariant,
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              '$contractCount active: $contractSummary',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: colorScheme.onSurfaceVariant,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            'Quotes: $quoteSourceLabel',
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: colorScheme.primary,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                     if (_autoTradeEnabled) ...[
                       const SizedBox(height: 14),
                       if (provider.emergencyStopActivated)
@@ -1675,6 +1748,37 @@ class _FuturesTradingSettingsWidgetState
                                 ),
                               ],
                             ),
+                            const SizedBox(height: 8),
+                            SizedBox(
+                              width: double.infinity,
+                              child: OutlinedButton.icon(
+                                onPressed: () async {
+                                  final result =
+                                      await provider.runDryRunCycle();
+                                  if (!mounted) return;
+                                  await showDialog<void>(
+                                    context: context,
+                                    builder: (dialogCtx) => AlertDialog(
+                                      title: const Text('Futures Dry-Run'),
+                                      content: Text(result.summary),
+                                      actions: [
+                                        TextButton(
+                                          onPressed: () =>
+                                              Navigator.pop(dialogCtx),
+                                          child: const Text('Close'),
+                                        ),
+                                      ],
+                                    ),
+                                  );
+                                },
+                                icon: const Icon(Icons.science_outlined,
+                                    size: 16),
+                                label: const Text('Dry-Run Simulation'),
+                                style: OutlinedButton.styleFrom(
+                                  visualDensity: VisualDensity.compact,
+                                ),
+                              ),
+                            ),
                           ],
                         ),
                     ],
@@ -1685,57 +1789,7 @@ class _FuturesTradingSettingsWidgetState
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
                 child: Column(
                   children: [
-                    Material(
-                      color: colorScheme.surfaceContainerHighest
-                          .withValues(alpha: 0.35),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                        side: BorderSide(
-                          color:
-                              colorScheme.outlineVariant.withValues(alpha: 0.4),
-                        ),
-                      ),
-                      clipBehavior: Clip.antiAlias,
-                      child: ListTile(
-                        dense: true,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        leading: Container(
-                          padding: const EdgeInsets.all(6),
-                          decoration: BoxDecoration(
-                            color: colorScheme.primary.withValues(alpha: 0.1),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Icon(
-                            Icons.history_toggle_off,
-                            size: 16,
-                            color: colorScheme.primary,
-                          ),
-                        ),
-                        title: Text(
-                          'Background Activity & Journal',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: colorScheme.onSurface,
-                          ),
-                        ),
-                        subtitle: Text(
-                          'Inspect on-device execution & audit records',
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                        trailing: Icon(
-                          Icons.chevron_right,
-                          size: 18,
-                          color: colorScheme.onSurfaceVariant,
-                        ),
-                        onTap: _showBackgroundDiagnosticsSheet,
-                      ),
-                    ),
+                    _buildPendingOrders(provider),
                     const SizedBox(height: 8),
                     Container(
                       decoration: BoxDecoration(
@@ -1816,11 +1870,16 @@ class _FuturesTradingSettingsWidgetState
         children: [
           Icon(icon, size: 20, color: theme.colorScheme.onSurfaceVariant),
           const SizedBox(height: 4),
-          Text(
-            value,
-            style: theme.textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.bold,
-              color: color,
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              value,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.bold,
+                color: color,
+              ),
             ),
           ),
           Text(
@@ -3413,6 +3472,175 @@ class _FuturesTradingSettingsWidgetState
           (value) => setState(() => _allowContractRollover = value),
           icon: Icons.calendar_today,
         ),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          dense: true,
+          leading: const Icon(Icons.grid_on_outlined, size: 18),
+          title: const Text(
+            'Signal Collinearity Heatmap',
+            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+          ),
+          subtitle: const Text(
+            'Check overlapping factor clusters across indicators',
+            style: TextStyle(fontSize: 11),
+          ),
+          trailing: const Icon(Icons.chevron_right, size: 18),
+          onTap: () {
+            final provider = Provider.of<FuturesAutoTradingProvider>(
+              context,
+              listen: false,
+            );
+            FactorCollinearityHeatmapWidget.showSheet(
+              context,
+              enabledIndicators:
+                  provider.config.strategyConfig.enabledIndicators,
+              symbol: provider.config.strategyConfig.marketIndexSymbol,
+            );
+          },
+        ),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          dense: true,
+          leading: const Icon(Icons.public_outlined, size: 18),
+          title: const Text(
+            'Macro Regime Assessment',
+            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+          ),
+          subtitle: Builder(
+            builder: (ctx) {
+              final cached = Provider.of<FuturesAutoTradingProvider>(ctx)
+                  .cachedMacroAssessment;
+              final status = cached?['regime'] ?? cached?['status'];
+              return Text(
+                status != null
+                    ? 'Cached regime: $status (tap to refresh)'
+                    : 'Tap to fetch live macro regime assessment',
+                style: const TextStyle(fontSize: 11),
+              );
+            },
+          ),
+          trailing: const Icon(Icons.refresh, size: 18),
+          onTap: () async {
+            final provider = Provider.of<FuturesAutoTradingProvider>(
+              context,
+              listen: false,
+            );
+            final messenger = ScaffoldMessenger.of(context);
+            await provider.loadCachedMacroAssessment();
+            final data = await provider.fetchMacroAssessment();
+            if (!mounted) return;
+            messenger.showSnackBar(
+              SnackBar(
+                behavior: SnackBarBehavior.floating,
+                content: Text(
+                  data != null
+                      ? 'Macro assessment updated (${data['regime'] ?? data['status'] ?? 'OK'})'
+                      : 'Unable to refresh macro assessment.',
+                ),
+              ),
+            );
+          },
+        ),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          dense: true,
+          leading: const Icon(Icons.analytics_outlined, size: 18),
+          title: const Text(
+            'Execution Drift Audit',
+            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+          ),
+          subtitle: Builder(
+            builder: (ctx) {
+              final report = Provider.of<FuturesAutoTradingProvider>(ctx)
+                  .latestDriftReport;
+              return Text(
+                report != null
+                    ? '${report.statusLabel} (Δ win ${report.winRateDeltaPercent.toStringAsFixed(1)}%)'
+                    : 'Compare realized fills vs baseline thresholds',
+                style: const TextStyle(fontSize: 11),
+              );
+            },
+          ),
+          trailing: const Icon(Icons.chevron_right, size: 18),
+          onTap: () async {
+            final provider = Provider.of<FuturesAutoTradingProvider>(
+              context,
+              listen: false,
+            );
+            final messenger = ScaffoldMessenger.of(context);
+            final report = await provider.evaluateDriftAndAutoDemote(
+              baseline: const DriftBaselineMetrics(
+                label: 'Futures Baseline',
+                winRatePercent: 55.0,
+                profitFactor: 1.4,
+                maxDrawdownPercent: 10.0,
+              ),
+              userDocRef: widget.userDocRef,
+            );
+            if (!mounted) return;
+            messenger.showSnackBar(
+              SnackBar(
+                behavior: SnackBarBehavior.floating,
+                content: Text(
+                  report != null
+                      ? 'Drift check: ${report.statusLabel} '
+                          '(${report.realized.completedTrades} closed trades)'
+                      : 'No closed futures trades to evaluate yet.',
+                ),
+              ),
+            );
+          },
+        ),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          dense: true,
+          leading: const Icon(Icons.summarize_outlined, size: 18),
+          title: const Text(
+            'Daily Summary & Exit Status',
+            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+          ),
+          subtitle: const Text(
+            'Log summary & inspect last session-close exit record',
+            style: TextStyle(fontSize: 11),
+          ),
+          trailing: const Icon(Icons.chevron_right, size: 18),
+          onTap: () async {
+            final provider = Provider.of<FuturesAutoTradingProvider>(
+              context,
+              listen: false,
+            );
+            final messenger = ScaffoldMessenger.of(context);
+            await provider.sendDailySummary(widget.userDocRef);
+            final latest = await provider.loadLatestSessionCloseExitStatus(
+              widget.userDocRef,
+            );
+            if (!mounted) return;
+            final statusText = latest?['status']?.toString() ?? 'none recorded';
+            messenger.showSnackBar(
+              SnackBar(
+                behavior: SnackBarBehavior.floating,
+                content: Text(
+                  'Summary logged · Last session-close exit: $statusText',
+                ),
+              ),
+            );
+          },
+        ),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          dense: true,
+          leading: const Icon(Icons.history_toggle_off, size: 18),
+          title: const Text(
+            'Background Activity & Journal',
+            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+          ),
+          subtitle: const Text(
+            'Inspect on-device execution & audit records',
+            style: TextStyle(fontSize: 11),
+          ),
+          trailing: const Icon(Icons.chevron_right, size: 18),
+          onTap: _showBackgroundDiagnosticsSheet,
+        ),
       ],
     );
   }
@@ -3769,41 +3997,191 @@ class _FuturesTradingSettingsWidgetState
   }
 
   Widget _buildPendingOrders(FuturesAutoTradingProvider provider) {
-    return _buildSection(
-      title: 'Pending Approvals',
-      icon: Icons.pending_actions,
-      children: [
-        ...provider.pendingOrders.map((order) => Card(
-              margin: const EdgeInsets.only(bottom: 8),
-              child: ListTile(
-                title: Text(
-                    '${order['symbol'] ?? order['contractId'] ?? 'Contract'} ${order['action'] ?? order['side'] ?? ''}'
-                        .trim()),
-                subtitle: Text(
-                  'Qty: ${order['quantity'] ?? '?'} @ ${order['price'] ?? '?'}'
-                  '${(order['reason'] ?? (order['proposal'] as Map?)?['reason']) != null ? '\nReason: ${order['reason'] ?? (order['proposal'] as Map?)?['reason']}' : ''}',
-                ),
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    IconButton(
-                      icon: const Icon(Icons.close, color: Colors.red),
-                      onPressed: () =>
-                          provider.rejectPendingOrder(order, widget.userDocRef),
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.check, color: Colors.green),
-                      onPressed: () => provider.approvePendingOrder(
-                        order: order,
-                        context: context,
-                        brokerageService: widget.service,
-                        userDocRef: widget.userDocRef,
-                      ),
-                    ),
-                  ],
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    if (provider.pendingOrders.isEmpty) {
+      return Card(
+        elevation: 0,
+        margin: const EdgeInsets.only(bottom: 12),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(
+            color: colorScheme.outlineVariant.withValues(alpha: 0.5),
+          ),
+        ),
+        child: ListTile(
+          dense: true,
+          leading: Icon(
+            Icons.history,
+            size: 18,
+            color: colorScheme.onSurfaceVariant,
+          ),
+          title: const Text(
+            'Recent Approvals & History',
+            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+          ),
+          subtitle: Text(
+            'Review past futures proposals and executions',
+            style: TextStyle(
+              fontSize: 11,
+              color: colorScheme.onSurfaceVariant,
+            ),
+          ),
+          trailing: const Icon(Icons.chevron_right, size: 18),
+          onTap: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (context) => FuturesApprovalsWidget(
+                  user: widget.user,
+                  userDocRef: widget.userDocRef,
+                  service: widget.service,
+                  initialTabIndex: 1,
                 ),
               ),
-            )),
+            );
+          },
+        ),
+      );
+    }
+
+    final sortedOrders = List<Map<String, dynamic>>.from(provider.pendingOrders)
+      ..sort((a, b) {
+        final tA = DateTime.tryParse(a['timestamp']?.toString() ?? '') ??
+            DateTime.fromMillisecondsSinceEpoch(0);
+        final tB = DateTime.tryParse(b['timestamp']?.toString() ?? '') ??
+            DateTime.fromMillisecondsSinceEpoch(0);
+        return tB.compareTo(tA);
+      });
+    final latestOrder = sortedOrders.first;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Icon(
+              Icons.pending_actions,
+              size: 16,
+              color: colorScheme.tertiary,
+            ),
+            const SizedBox(width: 6),
+            Text(
+              'Pending Approvals',
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.bold,
+                color: colorScheme.onSurface,
+              ),
+            ),
+            const SizedBox(width: 6),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1.5),
+              decoration: BoxDecoration(
+                color: colorScheme.tertiaryContainer,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Text(
+                '${sortedOrders.length}',
+                style: TextStyle(
+                  color: colorScheme.onTertiaryContainer,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 11,
+                ),
+              ),
+            ),
+            const Spacer(),
+            TextButton.icon(
+              style: TextButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                foregroundColor: colorScheme.primary,
+              ),
+              icon: const Icon(Icons.history, size: 14),
+              label: const Text(
+                'All & History',
+                style: TextStyle(fontSize: 12),
+              ),
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => FuturesApprovalsWidget(
+                      user: widget.user,
+                      userDocRef: widget.userDocRef,
+                      service: widget.service,
+                    ),
+                  ),
+                );
+              },
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        if (provider.emergencyStopActivated)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(
+              'Emergency stop is active. Pending orders cannot be approved.',
+              style: TextStyle(
+                color: colorScheme.error,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        FuturesPendingOrderCard(
+          order: latestOrder,
+          defaultPaperMode: _paperTradingMode,
+          emergencyStopActive: provider.emergencyStopActivated,
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => FuturesProposalDetailWidget(
+                order: latestOrder,
+                userDocRef: widget.userDocRef,
+                service: widget.service,
+                isPending: true,
+                defaultPaperMode: _paperTradingMode,
+              ),
+            ),
+          ),
+          onReject: () =>
+              provider.rejectPendingOrder(latestOrder, widget.userDocRef),
+          onApprove: () => provider.approvePendingOrder(
+            order: latestOrder,
+            context: context,
+            brokerageService: widget.service,
+            userDocRef: widget.userDocRef,
+          ),
+        ),
+        if (sortedOrders.length > 1)
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => FuturesApprovalsWidget(
+                      user: widget.user,
+                      userDocRef: widget.userDocRef,
+                      service: widget.service,
+                    ),
+                  ),
+                );
+              },
+              style: TextButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 0),
+              ),
+              child: Text(
+                '+ ${sortedOrders.length - 1} more pending →',
+                style: const TextStyle(fontSize: 12),
+              ),
+            ),
+          ),
+        const SizedBox(height: 12),
       ],
     );
   }

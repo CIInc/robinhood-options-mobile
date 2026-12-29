@@ -185,6 +185,13 @@ class TradeStrategyConfig {
   final bool
       atrRatchetEnabled; // default: true (compression widen / expansion tighten)
 
+  // Backtest Execution Realism & Friction
+  final double commissionPerOrder;
+  final double commissionPerShare;
+  final double slippageBps;
+  final String fillMode; // 'close' | 'nextOpen'
+  final bool intraBarStopsEnabled;
+
   // Added copyWith method to support usage in AgenticTradingConfig
   TradeStrategyConfig copyWith({
     DateTime? startDate,
@@ -257,6 +264,11 @@ class TradeStrategyConfig {
     double? atrStopMultiplier,
     double? atrProfitMultiplier,
     bool? atrRatchetEnabled,
+    double? commissionPerOrder,
+    double? commissionPerShare,
+    double? slippageBps,
+    String? fillMode,
+    bool? intraBarStopsEnabled,
   }) {
     return TradeStrategyConfig(
       startDate: startDate ?? this.startDate,
@@ -358,6 +370,11 @@ class TradeStrategyConfig {
       atrStopMultiplier: atrStopMultiplier ?? this.atrStopMultiplier,
       atrProfitMultiplier: atrProfitMultiplier ?? this.atrProfitMultiplier,
       atrRatchetEnabled: atrRatchetEnabled ?? this.atrRatchetEnabled,
+      commissionPerOrder: commissionPerOrder ?? this.commissionPerOrder,
+      commissionPerShare: commissionPerShare ?? this.commissionPerShare,
+      slippageBps: slippageBps ?? this.slippageBps,
+      fillMode: fillMode ?? this.fillMode,
+      intraBarStopsEnabled: intraBarStopsEnabled ?? this.intraBarStopsEnabled,
     );
   }
 
@@ -432,6 +449,11 @@ class TradeStrategyConfig {
     this.atrStopMultiplier = 1.5,
     this.atrProfitMultiplier = 3.0,
     this.atrRatchetEnabled = true,
+    this.commissionPerOrder = 0.0,
+    this.commissionPerShare = 0.0,
+    this.slippageBps = 0.0,
+    this.fillMode = 'close',
+    this.intraBarStopsEnabled = false,
   })  : positionSizingMode = positionSizingMode ??
             (enableDynamicPositionSizing
                 ? PositionSizingMode.dynamicRisk
@@ -543,6 +565,11 @@ class TradeStrategyConfig {
         'atrStopMultiplier': atrStopMultiplier,
         'atrProfitMultiplier': atrProfitMultiplier,
         'atrRatchetEnabled': atrRatchetEnabled,
+        'commissionPerOrder': commissionPerOrder,
+        'commissionPerShare': commissionPerShare,
+        'slippageBps': slippageBps,
+        'fillMode': fillMode,
+        'intraBarStopsEnabled': intraBarStopsEnabled,
       };
 
   factory TradeStrategyConfig.fromJson(Map<String, dynamic> json) =>
@@ -664,6 +691,13 @@ class TradeStrategyConfig {
         atrProfitMultiplier:
             (json['atrProfitMultiplier'] as num?)?.toDouble() ?? 3.0,
         atrRatchetEnabled: json['atrRatchetEnabled'] as bool? ?? true,
+        commissionPerOrder:
+            (json['commissionPerOrder'] as num?)?.toDouble() ?? 0.0,
+        commissionPerShare:
+            (json['commissionPerShare'] as num?)?.toDouble() ?? 0.0,
+        slippageBps: (json['slippageBps'] as num?)?.toDouble() ?? 0.0,
+        fillMode: json['fillMode'] == 'nextOpen' ? 'nextOpen' : 'close',
+        intraBarStopsEnabled: json['intraBarStopsEnabled'] as bool? ?? false,
       );
 
   Map<String, String> getDifferences(TradeStrategyConfig other) {
@@ -810,6 +844,11 @@ class TradeStrategyConfig {
     check('ATR Profit Multiplier', other.atrProfitMultiplier,
         atrProfitMultiplier);
     check('ATR Volatility Ratchet', other.atrRatchetEnabled, atrRatchetEnabled);
+    check('Commission / Order', other.commissionPerOrder, commissionPerOrder);
+    check('Commission / Share', other.commissionPerShare, commissionPerShare);
+    check('Slippage (bps)', other.slippageBps, slippageBps);
+    check('Fill Mode', other.fillMode, fillMode);
+    check('Intra-Bar Stops', other.intraBarStopsEnabled, intraBarStopsEnabled);
 
     return diffs;
   }

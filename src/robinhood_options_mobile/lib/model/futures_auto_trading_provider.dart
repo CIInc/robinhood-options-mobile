@@ -5,7 +5,9 @@ import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:robinhood_options_mobile/enums.dart';
+import 'package:robinhood_options_mobile/model/account.dart';
 import 'package:robinhood_options_mobile/model/account_store.dart';
 import 'package:robinhood_options_mobile/model/agentic_trading_provider.dart';
 import 'package:robinhood_options_mobile/model/future_historicals.dart';
@@ -18,10 +20,15 @@ import 'package:robinhood_options_mobile/model/futures_strategy_config.dart';
 import 'package:robinhood_options_mobile/model/quote.dart';
 import 'package:robinhood_options_mobile/model/quote_store.dart';
 import 'package:robinhood_options_mobile/services/agentic_approval_notification_service.dart';
+import 'package:robinhood_options_mobile/services/agentic_trading_background_service.dart';
+import 'package:robinhood_options_mobile/services/agentic_trading_brokerage_service_factory.dart';
 import 'package:robinhood_options_mobile/services/agentic_trading_run_journal.dart';
 import 'package:robinhood_options_mobile/services/auto_trading_safety_guard.dart';
+import 'package:robinhood_options_mobile/services/futures_entry_guard.dart';
 import 'package:robinhood_options_mobile/services/futures_market_data_service.dart';
+import 'package:robinhood_options_mobile/services/market_close_exit_tracker.dart';
 import 'package:robinhood_options_mobile/services/risk_circuit_breaker_service.dart';
+import 'package:robinhood_options_mobile/services/strategy_drift_monitor_service.dart';
 
 class FuturesAutoTradingProvider with ChangeNotifier {
   final FirebaseAnalytics _analytics;
@@ -49,8 +56,585 @@ class FuturesAutoTradingProvider with ChangeNotifier {
   final List<Map<String, dynamic>> _pendingOrders = [];
   final List<String> _activityLog = [];
   final Map<String, Map<String, dynamic>> _latestSignals = {};
+  static const String _highWaterMarksPrefsKey =
+      'futures_trailing_high_water_marks_v1';
+  static const String _emergencyStopPrefsKey = 'futures_emergency_stop_v1';
+  bool _emergencyStopLoaded = false;
   final Map<String, double> _highWaterMarks = {}; // Tracking for Trailing Stop
+  bool _highWaterMarksLoaded = false;
   final Map<String, Set<int>> _executedExitStages = {};
+  final Map<String, int> _stalledCyclesByContract = {};
+  final Set<String> _inFlightApprovalIds = {};
+  final MarketCloseExitTracker _sessionCloseExitTracker =
+      MarketCloseExitTracker(collectionName: 'futures_trading_exit_status');
+  static const String _macroCachePrefsKey = 'futures_macro_assessment_v1';
+  Map<String, dynamic>? _cachedMacroAssessment;
+  Map<String, dynamic>? get cachedMacroAssessment => _cachedMacroAssessment;
+  ExecutionDriftReport? _latestDriftReport;
+  ExecutionDriftReport? get latestDriftReport => _latestDriftReport;
+
+  /// Number of non-rejected Futures trades executed on the current local day.
+  int get dailyTradeCount {
+    final now = DateTime.now();
+    var count = 0;
+    for (final entry in _autoTradeHistory) {
+      if (entry['rejected'] == true || entry['status'] == 'rejected') continue;
+      final ts = DateTime.tryParse(entry['timestamp']?.toString() ?? '');
+      if (ts != null &&
+          ts.year == now.year &&
+          ts.month == now.month &&
+          ts.day == now.day) {
+        count++;
+      }
+    }
+    return count;
+  }
+
+  /// Whether the configured daily entry trade cap has been reached.
+  bool get isDailyTradeLimitReached {
+    final limit = _config.strategyConfig.dailyTradeLimit;
+    return limit > 0 && dailyTradeCount >= limit;
+  }
+
+  /// Loads cached macro regime assessment from [SharedPreferences].
+  Future<void> loadCachedMacroAssessment() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_macroCachePrefsKey);
+      if (raw != null && raw.isNotEmpty) {
+        final decoded = jsonDecode(raw);
+        if (decoded is Map) {
+          _cachedMacroAssessment = Map<String, dynamic>.from(decoded);
+          notifyListeners();
+        }
+      }
+    } catch (e) {
+      debugPrint('Failed to load cached futures macro assessment: $e');
+    }
+  }
+
+  /// Fetches and caches the current macro regime assessment from backend
+  /// `getMacroAssessment` callable (falling back to cached state on failure).
+  Future<Map<String, dynamic>?> fetchMacroAssessment() async {
+    try {
+      final callable =
+          FirebaseFunctions.instance.httpsCallable('getMacroAssessment');
+      final result = await callable.call({
+        'marketIndexSymbol': _config.strategyConfig.marketIndexSymbol,
+      });
+      if (result.data is Map) {
+        final data = Map<String, dynamic>.from(result.data as Map);
+        _cachedMacroAssessment = data;
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString(_macroCachePrefsKey, jsonEncode(data));
+        notifyListeners();
+        return data;
+      }
+    } catch (e) {
+      _log('⚠️ Macro assessment fetch failed: $e');
+    }
+    return _cachedMacroAssessment;
+  }
+
+  /// Evaluates realized Futures execution drift against [baseline] and
+  /// optionally auto-demotes live mode to Paper when drifting.
+  Future<ExecutionDriftReport?> evaluateDriftAndAutoDemote({
+    required DriftBaselineMetrics baseline,
+    DocumentReference? userDocRef,
+    double initialCapital = 10000.0,
+  }) async {
+    final realized = StrategyDriftMonitorService.computeRealizedMetrics(
+      _autoTradeHistory,
+      paperMode: _config.paperTradingMode,
+      initialCapital: initialCapital,
+    );
+    final report = StrategyDriftMonitorService.evaluateDrift(
+      realized,
+      baseline,
+    );
+    _latestDriftReport = report;
+    if (report.isDrifting &&
+        !_config.paperTradingMode &&
+        _config.autoDemoteToPaperOnDrift) {
+      _log(
+        '🛡️ Execution drift detected (${report.statusLabel}); '
+        'auto-demoting Futures Auto-Trading to Paper mode.',
+      );
+      final demoted = _config.copyWith(paperTradingMode: true);
+      if (userDocRef != null) {
+        await updateConfig(demoted, userDocRef);
+      } else {
+        _config = demoted;
+      }
+    }
+    notifyListeners();
+    return report;
+  }
+
+  /// Non-mutating pre-flight simulation mirroring Stocks' `runDryRunCycle`.
+  Future<DryRunSimulationResult> runDryRunCycle() async {
+    final contracts = _config.strategyConfig.contractIds;
+    final qualified = <String>[];
+    for (final entry in _latestSignals.entries) {
+      final signal = entry.value['signal']?.toString().toUpperCase();
+      final strength =
+          (entry.value['signalStrength'] as num?)?.toDouble() ?? 0.0;
+      if ((signal == 'BUY' || signal == 'SELL') &&
+          strength >= _config.strategyConfig.minSignalStrength) {
+        qualified.add((entry.value['contractLabel'] ?? entry.key).toString());
+      }
+    }
+    final riskGuardStatus = _emergencyStopActivated
+        ? 'EMERGENCY_STOP'
+        : (isDailyTradeLimitReached
+            ? 'DAILY_LIMIT_REACHED'
+            : (_config.strategyConfig.skipRiskGuard ? 'DISABLED' : 'READY'));
+    return DryRunSimulationResult(
+      success: !_emergencyStopActivated,
+      signalsEvaluated: _latestSignals.length,
+      qualifiedSignals: qualified.length,
+      qualifiedSymbols: qualified,
+      riskGuardStatus: riskGuardStatus,
+      summary:
+          'Evaluated ${contracts.length} contract(s), ${_latestSignals.length} cached signal(s), '
+          '${qualified.length} qualified. Guard: $riskGuardStatus.',
+      timestamp: DateTime.now(),
+    );
+  }
+
+  /// Dispatches trade-lifecycle notifications & analytics honoring config flags.
+  Future<void> _sendTradeNotification({
+    required String eventType,
+    required Map<String, dynamic> order,
+  }) async {
+    final shouldNotify = switch (eventType) {
+      'buy' => _config.notifyOnBuy,
+      'take_profit' => _config.notifyOnTakeProfit,
+      'stop_loss' => _config.notifyOnStopLoss,
+      'daily_summary' => _config.notifyDailySummary,
+      _ => false,
+    };
+    if (!shouldNotify) return;
+    final label =
+        (order['contractLabel'] ?? order['symbol'] ?? order['contractId'] ?? '')
+            .toString();
+    _log('🔔 Notification [$eventType]: $label');
+    try {
+      await _analytics.logEvent(
+        name: 'futures_trade_notification',
+        parameters: {'event_type': eventType, 'contract': label},
+      );
+    } catch (_) {}
+  }
+
+  /// Records and notifies an end-of-day Futures auto-trading summary.
+  Future<void> sendDailySummary(DocumentReference? userDocRef) async {
+    if (!_config.notifyDailySummary) return;
+    final tradesToday = dailyTradeCount;
+    final pendingCount = _pendingOrders.length;
+    await _sendTradeNotification(
+      eventType: 'daily_summary',
+      order: {
+        'contractLabel': 'Daily Summary',
+        'tradesToday': tradesToday,
+        'pendingApprovals': pendingCount,
+      },
+    );
+    _log(
+      '📊 Futures daily summary: $tradesToday trade(s) today, '
+      '$pendingCount pending approval(s).',
+    );
+    if (userDocRef != null) {
+      try {
+        await userDocRef.collection('futures_daily_summaries').add({
+          'tradesToday': tradesToday,
+          'pendingApprovals': pendingCount,
+          'paperMode': _config.paperTradingMode,
+          'timestamp': FieldValue.serverTimestamp(),
+        });
+      } catch (e) {
+        _log('⚠️ Failed to persist futures daily summary: $e');
+      }
+    }
+  }
+
+  /// Loads the latest persisted session-close exit status record.
+  Future<Map<String, dynamic>?> loadLatestSessionCloseExitStatus(
+    DocumentReference? userDocRef,
+  ) =>
+      _sessionCloseExitTracker.loadLatest(userDocRef, onLog: _log);
+
+  /// Atomically claims a session-close exit attempt for [trade].
+  Future<bool> claimSessionCloseExitAttempt({
+    required DocumentReference? userDocRef,
+    required Map<String, dynamic> trade,
+    required String tradeDocId,
+    required DateTime tradingDate,
+    required int quantity,
+  }) async {
+    final claimed = await _sessionCloseExitTracker.claimAttempt(
+      userDocRef: userDocRef,
+      trade: trade,
+      tradeDocId: tradeDocId,
+      tradingDate: tradingDate,
+      quantity: quantity,
+      onLog: _log,
+    );
+    return claimed != null;
+  }
+
+  /// Marks any missed session-close exits from prior sessions.
+  Future<int> reconcileMissedSessionCloseExits({
+    required DocumentReference? userDocRef,
+    required List<Map<String, dynamic>> openTrades,
+    DateTime? now,
+  }) async {
+    final effectiveNow = now ?? DateTime.now();
+    var missedCount = 0;
+    for (final trade in openTrades) {
+      final id =
+          (trade['firestoreId'] ?? trade['id'] ?? trade['contractId'] ?? '')
+              .toString();
+      if (id.isEmpty) continue;
+      final result = await _sessionCloseExitTracker.markMissed(
+        userDocRef: userDocRef,
+        trade: trade,
+        tradeDocId: id,
+        tradingDate: effectiveNow,
+        onLog: _log,
+      );
+      if (result != null) missedCount++;
+    }
+    return missedCount;
+  }
+
+  /// Approves multiple pending Futures proposals and returns a summary result.
+  Future<BatchApprovalResult> batchApproveOrders({
+    required List<Map<String, dynamic>> orders,
+    required BuildContext context,
+    required dynamic brokerageService,
+    required DocumentReference? userDocRef,
+  }) async {
+    final successful = <String>[];
+    final failed = <String>[];
+    var dropped = 0;
+    for (final order in List<Map<String, dynamic>>.from(orders)) {
+      if (!_pendingOrders.contains(order)) {
+        dropped++;
+        continue;
+      }
+      if (!context.mounted) {
+        dropped++;
+        continue;
+      }
+      final label = (order['contractLabel'] ??
+              order['symbol'] ??
+              order['contractId'] ??
+              'Contract')
+          .toString();
+      final beforeLen = _pendingOrders.length;
+      await approvePendingOrder(
+        order: order,
+        context: context,
+        brokerageService: brokerageService,
+        userDocRef: userDocRef,
+      );
+      if (_pendingOrders.length < beforeLen) {
+        successful.add(label);
+      } else {
+        failed.add(label);
+      }
+    }
+    return BatchApprovalResult(
+      totalRequested: orders.length,
+      approvedCount: successful.length,
+      failedCount: failed.length,
+      droppedCount: dropped,
+      successfulSymbols: successful,
+      failedSymbols: failed,
+    );
+  }
+
+  /// Rejects multiple pending Futures proposals in sequence.
+  Future<void> batchRejectOrders({
+    required List<Map<String, dynamic>> orders,
+    required DocumentReference? userDocRef,
+  }) async {
+    for (final order in List<Map<String, dynamic>>.from(orders)) {
+      if (!_pendingOrders.contains(order)) continue;
+      await rejectPendingOrder(order, userDocRef);
+    }
+  }
+
+  static const Duration cycleLeaseDuration = Duration(minutes: 5);
+
+  /// Generates a deterministic Firestore document ID for idempotent Futures
+  /// execution claims, mirroring Stock Auto-Trading.
+  @visibleForTesting
+  static String futuresExecutionClaimDocId({
+    required String contractId,
+    required String action,
+    required String interval,
+    String? timestamp,
+  }) {
+    final ts = timestamp ?? DateTime.now().toIso8601String().substring(0, 16);
+    final raw = '${contractId}_${action.toUpperCase()}_${interval}_$ts';
+    return raw.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
+  }
+
+  /// Acquires a Firestore cycle lease so overlapping timers or manual `Run Now`
+  /// triggers cannot run concurrent Futures auto-trade cycles.
+  @visibleForTesting
+  static Future<bool> claimCycleLease({
+    required DocumentReference? userDocRef,
+    required String cycleId,
+    DateTime? now,
+    void Function(String)? onError,
+  }) async {
+    if (userDocRef == null) return true;
+    final effectiveNow = now ?? DateTime.now();
+    final leaseRef =
+        userDocRef.collection('futures_auto_trading_locks').doc('active_cycle');
+    try {
+      return await userDocRef.firestore.runTransaction<bool>((tx) async {
+        final snapshot = await tx.get(leaseRef);
+        final data = snapshot.data();
+        final expiresAtRaw = data?['expiresAt']?.toString();
+        final expiresAt =
+            expiresAtRaw != null ? DateTime.tryParse(expiresAtRaw) : null;
+        if (expiresAt != null &&
+            expiresAt.isAfter(effectiveNow) &&
+            data?['cycleId'] != cycleId) {
+          return false;
+        }
+        tx.set(
+          leaseRef,
+          {
+            'cycleId': cycleId,
+            'acquiredAt': effectiveNow.toIso8601String(),
+            'expiresAt': effectiveNow.add(cycleLeaseDuration).toIso8601String(),
+          },
+          SetOptions(merge: true),
+        );
+        return true;
+      });
+    } catch (e) {
+      onError?.call('⚠️ Failed to claim futures cycle lease: $e');
+      return false;
+    }
+  }
+
+  /// Releases the Firestore cycle lease held by [cycleId].
+  @visibleForTesting
+  static Future<void> releaseCycleLease({
+    required DocumentReference? userDocRef,
+    required String cycleId,
+    void Function(String)? onError,
+  }) async {
+    if (userDocRef == null) return;
+    final leaseRef =
+        userDocRef.collection('futures_auto_trading_locks').doc('active_cycle');
+    try {
+      await userDocRef.firestore.runTransaction<void>((tx) async {
+        final snapshot = await tx.get(leaseRef);
+        if (snapshot.data()?['cycleId'] == cycleId) {
+          tx.delete(leaseRef);
+        }
+      });
+    } catch (e) {
+      onError?.call('⚠️ Failed to release futures cycle lease: $e');
+    }
+  }
+
+  /// Claims a single Futures signal/order execution inside a Firestore
+  /// transaction so duplicate triggers cannot double-submit the same order.
+  @visibleForTesting
+  static Future<bool> claimFuturesSignalExecution({
+    required DocumentReference? userDocRef,
+    required String contractId,
+    required String action,
+    required String interval,
+    String? timestamp,
+    void Function(String)? onError,
+  }) async {
+    if (userDocRef == null) return true;
+    final claimId = futuresExecutionClaimDocId(
+      contractId: contractId,
+      action: action,
+      interval: interval,
+      timestamp: timestamp,
+    );
+    final claimRef = userDocRef
+        .collection('futures_auto_trading_execution_claims')
+        .doc(claimId);
+    try {
+      return await userDocRef.firestore.runTransaction<bool>((tx) async {
+        final snapshot = await tx.get(claimRef);
+        final existing = snapshot.data();
+        final status = existing?['status'];
+        if (status == 'attempted' ||
+            status == 'completed' ||
+            status == 'unknown') {
+          return false;
+        }
+        tx.set(
+          claimRef,
+          {
+            'contractId': contractId,
+            'action': action.toUpperCase(),
+            'interval': interval,
+            'status': 'attempted',
+            'attemptedAt': FieldValue.serverTimestamp(),
+            'attemptCount': ((existing?['attemptCount'] as num?) ?? 0) + 1,
+            if (!snapshot.exists) 'createdAt': FieldValue.serverTimestamp(),
+          },
+          SetOptions(merge: true),
+        );
+        return true;
+      });
+    } catch (e) {
+      onError
+          ?.call('⚠️ Failed to claim futures signal execution; skipping: $e');
+      return false;
+    }
+  }
+
+  /// Updates the lifecycle status (`completed` / `failed` / `unknown`) of a
+  /// previously claimed Futures execution.
+  @visibleForTesting
+  static Future<void> updateFuturesSignalExecutionClaim({
+    required DocumentReference? userDocRef,
+    required String contractId,
+    required String action,
+    required String interval,
+    String? timestamp,
+    required String status,
+    String? message,
+    void Function(String)? onError,
+  }) async {
+    if (userDocRef == null) return;
+    final claimId = futuresExecutionClaimDocId(
+      contractId: contractId,
+      action: action,
+      interval: interval,
+      timestamp: timestamp,
+    );
+    try {
+      await userDocRef
+          .collection('futures_auto_trading_execution_claims')
+          .doc(claimId)
+          .set(
+        {
+          'status': status,
+          'updatedAt': FieldValue.serverTimestamp(),
+          if (status == 'completed')
+            'completedAt': FieldValue.serverTimestamp(),
+          if (message != null) 'message': message,
+        },
+        SetOptions(merge: true),
+      );
+    } catch (e) {
+      onError?.call('⚠️ Failed to update futures execution claim: $e');
+    }
+  }
+
+  /// Evaluates Tiers 3–5 of the 5-tier sequential exit hierarchy for Futures:
+  /// - Tier 5: Hard Catastrophic Stop (`movePct <= -catastrophicStopPercent`)
+  /// - Tier 4: Macro Regime Stop (`enableMacroRegimeStop && isRiskOff`)
+  /// - Tier 3: Stalled Session / Time Stop (`stalledCycles >= limit`)
+  /// Returns the exit reason string when triggered, or `null` otherwise.
+  @visibleForTesting
+  static String? evaluateTieredExit({
+    required FuturesStrategyConfig strategy,
+    required double movePct,
+    required bool isRiskOff,
+    required int stalledCycles,
+  }) {
+    if (strategy.enableCatastrophicStop &&
+        strategy.catastrophicStopPercent > 0 &&
+        movePct <= -strategy.catastrophicStopPercent) {
+      return 'Catastrophic Stop '
+          '(${movePct.toStringAsFixed(2)}% <= '
+          '-${strategy.catastrophicStopPercent.toStringAsFixed(1)}%)';
+    }
+    if (strategy.enableMacroRegimeStop && isRiskOff) {
+      return 'Macro Regime Stop (Defensive/Risk-Off market regime)';
+    }
+    if (strategy.enableTimeThetaStop &&
+        strategy.stalledSessionsStopLimit > 0 &&
+        stalledCycles >= strategy.stalledSessionsStopLimit) {
+      return 'Stalled Session Stop '
+          '($stalledCycles >= ${strategy.stalledSessionsStopLimit} cycles)';
+    }
+    return null;
+  }
+
+  /// Resolves true account equity for risk-breaker drawdown math, preferring
+  /// net liquidation value (`totalValue`), then `portfolioCash`, and falling
+  /// back to `buyingPower` only when equity fields are absent.
+  @visibleForTesting
+  static double resolveAccountEquity(Account? account) {
+    final total = account?.totalValue;
+    if (total != null && total.isFinite && total > 0) return total;
+    final cash = account?.portfolioCash;
+    if (cash != null && cash.isFinite && cash > 0) return cash;
+    final bp = account?.buyingPower;
+    return (bp != null && bp.isFinite && bp > 0) ? bp : 0.0;
+  }
+
+  @visibleForTesting
+  Map<String, double> get debugHighWaterMarks =>
+      Map<String, double>.unmodifiable(_highWaterMarks);
+
+  /// Loads persisted trailing-stop high-water marks from [SharedPreferences].
+  Future<void> loadHighWaterMarks() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_highWaterMarksPrefsKey);
+      if (raw != null && raw.isNotEmpty) {
+        final decoded = jsonDecode(raw);
+        if (decoded is Map) {
+          _highWaterMarks.clear();
+          decoded.forEach((key, value) {
+            final numVal = value is num
+                ? value.toDouble()
+                : double.tryParse(value?.toString() ?? '');
+            if (numVal != null && numVal.isFinite && numVal > 0) {
+              _highWaterMarks[key.toString()] = numVal;
+            }
+          });
+        }
+      }
+      _highWaterMarksLoaded = true;
+    } catch (e) {
+      debugPrint('Failed to load futures high-water marks: $e');
+    }
+  }
+
+  Future<void> _saveHighWaterMarks() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        _highWaterMarksPrefsKey,
+        jsonEncode(_highWaterMarks),
+      );
+    } catch (e) {
+      debugPrint('Failed to persist futures high-water marks: $e');
+    }
+  }
+
+  void _updateHighWaterMark(String contractId, double value) {
+    if (!value.isFinite || value <= 0) return;
+    if (_highWaterMarks[contractId] == value) return;
+    _highWaterMarks[contractId] = value;
+    unawaited(_saveHighWaterMarks());
+  }
+
+  void _removeHighWaterMark(String contractId) {
+    if (_highWaterMarks.remove(contractId) != null) {
+      unawaited(_saveHighWaterMarks());
+    }
+  }
 
   /// Live-quote deviation threshold (%) matching Stock Auto-Trading BUY guard.
   static const double maxLiveQuoteDeviationPercent = 3.0;
@@ -250,6 +834,16 @@ class FuturesAutoTradingProvider with ChangeNotifier {
         parameters: {'error': e.toString()},
       );
     }
+    unawaited(
+      AgenticTradingBackgroundService.syncFuturesScheduling(
+        enabled: AgenticTradingBackgroundService
+            .canScheduleFuturesBackgroundAutoTrading(
+          autoTradeEnabled: newConfig.autoTradeEnabled,
+          hasContracts: newConfig.strategyConfig.contractIds.isNotEmpty,
+          hasQuoteSource: true,
+        ),
+      ),
+    );
     notifyListeners();
   }
 
@@ -286,9 +880,56 @@ class FuturesAutoTradingProvider with ChangeNotifier {
     notifyListeners();
   }
 
+  /// Loads persisted emergency stop state from SharedPreferences and Firestore.
+  Future<void> loadEmergencyStopState({DocumentReference? userDocRef}) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final localValue = prefs.getBool(_emergencyStopPrefsKey);
+      if (localValue != null) {
+        _emergencyStopActivated = localValue;
+      }
+      if (userDocRef != null) {
+        final snap = await userDocRef.get();
+        final data = snap.data() as Map<String, dynamic>?;
+        final remoteValue = data?['futuresEmergencyStopActivated'];
+        if (remoteValue is bool) {
+          _emergencyStopActivated = remoteValue;
+          await prefs.setBool(_emergencyStopPrefsKey, remoteValue);
+        }
+      }
+      _emergencyStopLoaded = true;
+    } catch (e) {
+      debugPrint('Failed to load futures emergency stop state: $e');
+    }
+  }
+
+  Future<void> _persistEmergencyStop(
+    bool value, {
+    DocumentReference? userDocRef,
+  }) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_emergencyStopPrefsKey, value);
+    } catch (e) {
+      debugPrint('Failed to persist futures emergency stop locally: $e');
+    }
+    if (userDocRef != null) {
+      try {
+        await userDocRef.set(
+          {'futuresEmergencyStopActivated': value},
+          SetOptions(merge: true),
+        );
+      } catch (e) {
+        _log('⚠️ Failed to persist futures emergency stop to Firestore: $e');
+      }
+    }
+  }
+
   /// Activates emergency stop to halt all auto-trading
   void activateEmergencyStop({DocumentReference? userDocRef}) {
     _emergencyStopActivated = true;
+    _emergencyStopLoaded = true;
+    unawaited(_persistEmergencyStop(true, userDocRef: userDocRef));
     _analytics.logEvent(
       name: 'futures_auto_trading_emergency_stop',
       parameters: {'reason': 'manual_activation'},
@@ -298,8 +939,10 @@ class FuturesAutoTradingProvider with ChangeNotifier {
   }
 
   /// Deactivates emergency stop to resume auto-trading
-  void deactivateEmergencyStop() {
+  void deactivateEmergencyStop({DocumentReference? userDocRef}) {
     _emergencyStopActivated = false;
+    _emergencyStopLoaded = true;
+    unawaited(_persistEmergencyStop(false, userDocRef: userDocRef));
     _analytics.logEvent(
         name: 'futures_auto_trading_emergency_stop_deactivated');
     _log('▶️ Emergency stop deactivated');
@@ -461,18 +1104,41 @@ class FuturesAutoTradingProvider with ChangeNotifier {
       return;
     }
 
+    if (!_emergencyStopLoaded) {
+      await loadEmergencyStopState(userDocRef: userDocRef);
+      if (!context.mounted) return;
+    }
+
+    if (_emergencyStopActivated) {
+      _log('🛑 Emergency stop is active; skipping futures auto-trade cycle');
+      return;
+    }
+
     if (!_isInAllowedSession()) {
       _log('Futures auto-trade blocked by session rules');
       return;
     }
 
     final now = DateTime.now();
-    if (_lastAutoTradeTime != null) {
-      final cooldown = Duration(minutes: _config.autoTradeCooldownMinutes);
-      if (now.difference(_lastAutoTradeTime!) < cooldown) {
-        _log('Cooldown active, skipping cycle');
-        return;
-      }
+    final cooldown = Duration(minutes: _config.autoTradeCooldownMinutes);
+    final isEntryCooldownActive = _lastAutoTradeTime != null &&
+        now.difference(_lastAutoTradeTime!) < cooldown;
+    if (isEntryCooldownActive) {
+      _log('⏳ Entry cooldown active — monitoring open SL/TP only');
+    }
+
+    final cycleId = 'futures_${DateTime.now().microsecondsSinceEpoch}';
+    final leaseAcquired = await claimCycleLease(
+      userDocRef: userDocRef,
+      cycleId: cycleId,
+    );
+    if (!leaseAcquired) {
+      _log('⚠️ Futures auto-trade cycle lease held by another run; skipping');
+      return;
+    }
+    if (!context.mounted) {
+      await releaseCycleLease(userDocRef: userDocRef, cycleId: cycleId);
+      return;
     }
 
     _isAutoTrading = true;
@@ -493,6 +1159,15 @@ class FuturesAutoTradingProvider with ChangeNotifier {
               source: _config.paperQuoteSource,
             )
           : currentUser;
+      final quoteService = (isPaperMode &&
+              quoteUser != null &&
+              currentUser != null &&
+              quoteUser.source != currentUser.source)
+          ? (AgenticTradingBrokerageServiceFactory.forSource(
+                quoteUser.source,
+              ) ??
+              brokerageService)
+          : brokerageService;
       if (!isPaperMode && currentUser == null) {
         _log('❌ Missing brokerage user for live futures trading');
         return;
@@ -529,11 +1204,15 @@ class FuturesAutoTradingProvider with ChangeNotifier {
         return;
       }
 
+      if (!_highWaterMarksLoaded) {
+        await loadHighWaterMarks();
+      }
+
       final riskBreaker = _riskCircuitBreakerService;
       if (!isPaperMode && riskBreaker != null) {
         final primaryAccount =
             accountStore.items.isNotEmpty ? accountStore.items.first : null;
-        final equity = primaryAccount?.buyingPower ?? 0.0;
+        final equity = resolveAccountEquity(primaryAccount);
         var dayPnL = 0.0;
         for (final pos in futuresStore.items) {
           if (pos is Map) {
@@ -578,8 +1257,11 @@ class FuturesAutoTradingProvider with ChangeNotifier {
       if (isPaperMode) {
         for (final pos in paperStore.futuresPositions) {
           portfolioState[pos.contractId] = {
+            'symbol': pos.symbol,
             'quantity': pos.quantity,
-            'price': pos.lastPrice * pos.multiplier,
+            'price': pos.avgPrice,
+            'avgPrice': pos.avgPrice,
+            'lastPrice': pos.lastPrice,
             'multiplier': pos.multiplier,
           };
         }
@@ -588,13 +1270,19 @@ class FuturesAutoTradingProvider with ChangeNotifier {
           if (pos is Map && pos['contractId'] != null) {
             final qty =
                 double.tryParse(pos['quantity']?.toString() ?? '0') ?? 0;
-            final price =
-                double.tryParse(pos['lastTradePrice']?.toString() ?? '0') ??
-                    double.tryParse(pos['avgTradePrice']?.toString() ?? '0') ??
+            final avg =
+                double.tryParse(pos['avgTradePrice']?.toString() ?? '0') ??
+                    double.tryParse(pos['lastTradePrice']?.toString() ?? '0') ??
                     0;
             portfolioState[pos['contractId'].toString()] = {
+              'symbol':
+                  (pos['symbol'] ?? pos['rootSymbol'] ?? pos['contractId'])
+                      .toString(),
               'quantity': qty,
-              'price': price,
+              'price': avg,
+              'avgPrice': avg,
+              'multiplier':
+                  double.tryParse(pos['multiplier']?.toString() ?? '1') ?? 1.0,
             };
           }
         }
@@ -629,74 +1317,147 @@ class FuturesAutoTradingProvider with ChangeNotifier {
           .where((e) => e.value is Map && (e.value as Map)['quantity'] != 0)
           .toList();
 
+      if (activePositionEntries.isEmpty) {
+        _log('📊 No futures positions to monitor for SL/TP');
+      }
+
       for (final entry in activePositionEntries) {
         final contractId = entry.key;
         final positionData = entry.value as Map;
         final qty = (positionData['quantity'] as num).toDouble();
+        if (qty == 0) continue;
         final avgPrice = (positionData['price'] as num).toDouble();
+        final displayLabel = (positionData['symbol'] ?? contractId).toString();
 
         // Check if we should exit this position
         bool shouldExit = isNearingSessionClose;
         String exitReason = 'Session Close Auto-Exit';
+        double? lastPrice;
 
         if (!shouldExit) {
-          // Get current market price (from quote store or call backend)
-          // Optimization: many of these prices are already in QuoteStore.
+          // Prefer cached quote; fall back to live quoteService fetch instead
+          // of silently comparing avgPrice against itself.
           if (!context.mounted) return;
           final quoteStore = Provider.of<QuoteStore>(context, listen: false);
           final quote = quoteStore.items.cast<Quote?>().firstWhere(
-                (q) => q?.symbol == contractId,
+                (q) => q?.symbol == contractId || q?.symbol == displayLabel,
                 orElse: () => null,
               );
-          final lastPrice = (quote?.lastTradePrice ?? avgPrice).toDouble();
+          lastPrice = quote?.lastTradePrice?.toDouble();
+          if ((lastPrice == null || !lastPrice.isFinite || lastPrice <= 0) &&
+              quoteUser != null) {
+            try {
+              lastPrice = await quoteService.getFuturesQuote(
+                quoteUser,
+                contractId,
+              );
+            } catch (e) {
+              _log('⚠️ SL/TP live quote fetch failed for $displayLabel: $e');
+            }
+          }
+          if (lastPrice == null || !lastPrice.isFinite || lastPrice <= 0) {
+            _log(
+              '⚠️ SL/TP skipped for $displayLabel: no live quote available',
+            );
+            continue;
+          }
+
+          double? lossThreshold;
+          double? profitThreshold;
+
+          // Catastrophic Stop (Tier 5 hard safety floor — checked even during cooldown)
+          final movePct = avgPrice > 0
+              ? ((lastPrice - avgPrice) / avgPrice) * 100.0 * (qty > 0 ? 1 : -1)
+              : 0.0;
+          final catastrophicReason = evaluateTieredExit(
+            strategy: strategy,
+            movePct: movePct,
+            isRiskOff: false,
+            stalledCycles: 0,
+          );
+          if (catastrophicReason != null) {
+            shouldExit = true;
+            exitReason = catastrophicReason;
+          }
 
           // Stop Loss Check
-          if (strategy.stopLossPct > 0) {
-            final lossThreshold = qty > 0
+          if (!shouldExit && strategy.stopLossPct > 0) {
+            lossThreshold = qty > 0
                 ? avgPrice * (1 - strategy.stopLossPct / 100)
                 : avgPrice * (1 + strategy.stopLossPct / 100);
             if ((qty > 0 && lastPrice <= lossThreshold) ||
                 (qty < 0 && lastPrice >= lossThreshold)) {
               shouldExit = true;
-              exitReason = 'Stop Loss ($lastPrice <= $lossThreshold)';
+              exitReason =
+                  'Stop Loss (${lastPrice.toStringAsFixed(2)} vs ${lossThreshold.toStringAsFixed(2)})';
             }
           }
 
           // Take Profit Check
-          if (strategy.takeProfitPct > 0) {
-            final profitThreshold = qty > 0
+          if (!shouldExit && strategy.takeProfitPct > 0) {
+            profitThreshold = qty > 0
                 ? avgPrice * (1 + strategy.takeProfitPct / 100)
                 : avgPrice * (1 - strategy.takeProfitPct / 100);
             if ((qty > 0 && lastPrice >= profitThreshold) ||
                 (qty < 0 && lastPrice <= profitThreshold)) {
               shouldExit = true;
-              exitReason = 'Take Profit ($lastPrice >= $profitThreshold)';
+              exitReason =
+                  'Take Profit (${lastPrice.toStringAsFixed(2)} vs ${profitThreshold.toStringAsFixed(2)})';
             }
           }
 
-          // Trailing Stop Check (initial tracking)
+          final slText = lossThreshold != null
+              ? 'SL \$${lossThreshold.toStringAsFixed(2)}'
+              : 'SL off';
+          final tpText = profitThreshold != null
+              ? 'TP \$${profitThreshold.toStringAsFixed(2)}'
+              : 'TP off';
+          _log(
+            '🛡️ SL/TP $displayLabel: \$${lastPrice.toStringAsFixed(2)} '
+            '($slText · $tpText · ${movePct >= 0 ? '+' : ''}${movePct.toStringAsFixed(2)}%)',
+          );
+
+          // Trailing Stop Check (initial tracking) & Stalled Session tracking
+          final prevHighWater = _highWaterMarks[contractId];
+          final madeNewHigh = prevHighWater == null ||
+              (qty > 0 && lastPrice > prevHighWater) ||
+              (qty < 0 && lastPrice < prevHighWater);
+          if (madeNewHigh) {
+            _stalledCyclesByContract[contractId] = 0;
+          } else {
+            _stalledCyclesByContract[contractId] =
+                (_stalledCyclesByContract[contractId] ?? 0) + 1;
+          }
+
           if (strategy.trailingStopEnabled) {
-            _highWaterMarks[contractId] ??= avgPrice;
+            if (!_highWaterMarks.containsKey(contractId)) {
+              _updateHighWaterMark(contractId, avgPrice);
+            }
             if (qty > 0) {
               if (lastPrice > _highWaterMarks[contractId]!) {
-                _highWaterMarks[contractId] = lastPrice;
+                _updateHighWaterMark(contractId, lastPrice);
               }
             } else if (qty < 0) {
               if (lastPrice < _highWaterMarks[contractId]!) {
-                _highWaterMarks[contractId] = lastPrice;
+                _updateHighWaterMark(contractId, lastPrice);
               }
             }
           }
         }
 
         if (shouldExit) {
-          _log('🛑 Risk Exit for $contractId: $exitReason');
+          final exitFillPrice =
+              (lastPrice != null && lastPrice.isFinite && lastPrice > 0)
+                  ? lastPrice
+                  : avgPrice;
+          _log('🛑 Risk Exit for $displayLabel: $exitReason');
           final exitOrder = {
             'contractId': contractId,
-            'symbol': contractId,
+            'contractLabel': displayLabel,
+            'symbol': displayLabel,
             'action': qty > 0 ? 'SELL' : 'BUY',
             'quantity': qty.abs(),
-            'price': avgPrice, // Execution price will be market
+            'price': exitFillPrice,
             'multiplier':
                 (positionData['multiplier'] as num?)?.toDouble() ?? 1.0,
             'timestamp': DateTime.now().toIso8601String(),
@@ -716,7 +1477,7 @@ class FuturesAutoTradingProvider with ChangeNotifier {
           );
           await _recordHistory(exitOrder, userDocRef);
           _lastAutoTradeTime = DateTime.now();
-          _highWaterMarks.remove(contractId);
+          _removeHighWaterMark(contractId);
 
           // Update portfolioState locally so we don't try to open another one this cycle
           portfolioState[contractId] = {'quantity': 0, 'price': 0};
@@ -724,15 +1485,34 @@ class FuturesAutoTradingProvider with ChangeNotifier {
       }
       // --- END RISK MANAGEMENT ---
 
-      final contracts = quoteUser != null
-          ? await brokerageService.getFuturesContractsBySymbols(
+      if (isEntryCooldownActive) {
+        return;
+      }
+      if (isDailyTradeLimitReached) {
+        _log(
+          '⏸️ Daily trade limit reached '
+          '($dailyTradeCount/${_config.strategyConfig.dailyTradeLimit}) '
+          '— monitoring open SL/TP only',
+        );
+        return;
+      }
+
+      final fetchedContracts = quoteUser != null
+          ? await quoteService.getFuturesContractsBySymbols(
               quoteUser,
               contractIds,
             )
-          : contractIds.map((id) => {'id': id}).toList();
+          : const <dynamic>[];
+      final usedFallbackContracts = fetchedContracts.isEmpty;
+      final contracts = usedFallbackContracts
+          ? contractIds.map((id) => {'id': id, 'symbol': id}).toList()
+          : fetchedContracts;
 
-      final quoteSourceLabel =
-          quoteUser != null ? quoteUser.source.name.toUpperCase() : 'FALLBACK';
+      final quoteSourceLabel = (quoteUser != null && !usedFallbackContracts)
+          ? quoteUser.source.name.toUpperCase()
+          : (quoteUser != null
+              ? '${quoteUser.source.name.toUpperCase()}→FALLBACK'
+              : 'FALLBACK');
       _log(
         '▶️ Checking ${contracts.length} contract(s) '
         '(${isPaperMode ? 'PAPER · quotes: $quoteSourceLabel' : 'LIVE'})...',
@@ -765,7 +1545,7 @@ class FuturesAutoTradingProvider with ChangeNotifier {
             final span = (iv == '1d' || iv == '1wk' || iv == '1mo')
                 ? ChartDateSpan.year
                 : (iv == '1h' ? ChartDateSpan.month : ChartDateSpan.day);
-            final rhHistoricals = await brokerageService.getFuturesHistoricals(
+            final rhHistoricals = await quoteService.getFuturesHistoricals(
               quoteUser,
               contractId,
               chartDateSpanFilter: span,
@@ -955,7 +1735,34 @@ class FuturesAutoTradingProvider with ChangeNotifier {
           );
           if (atrExit != null) {
             _log('🛑 Dynamic ATR $atrExit for $contractLabel @ $currentPrice');
+            final exitOrder = {
+              'contractId': contractId,
+              'contractLabel': contractLabel,
+              'symbol': contractLabel,
+              'yahooSymbol': yahooSymbol,
+              'action': currentQty > 0 ? 'SELL' : 'BUY',
+              'quantity': currentQty.abs(),
+              'price': currentPrice,
+              'multiplier': multiplier,
+              'timestamp': DateTime.now().toIso8601String(),
+              'proposal': {
+                'action': currentQty > 0 ? 'SELL' : 'BUY',
+                'reason': 'Dynamic ATR $atrExit',
+              },
+            };
+            await _executeOrder(
+              order: exitOrder,
+              isPaperMode: isPaperMode,
+              brokerageService: brokerageService,
+              brokerageUser: currentUser,
+              futuresAccountId: futuresAccountId,
+              paperStore: paperStore,
+            );
+            await _recordHistory(exitOrder, userDocRef);
+            _lastAutoTradeTime = DateTime.now();
+            _removeHighWaterMark(contractId);
             _executedExitStages.remove(contractId);
+            portfolioState[contractId] = {'quantity': 0, 'price': 0};
             continue;
           }
         }
@@ -972,15 +1779,62 @@ class FuturesAutoTradingProvider with ChangeNotifier {
               contractId,
               () => <int>{},
             );
+            var remainingAbsQty = currentQty.abs().toInt();
             for (var s = 0; s < strategy.exitStages.length; s++) {
               final stage = strategy.exitStages[s];
-              if (!done.contains(s) && gainPct >= stage.profitTargetPercent) {
+              if (!done.contains(s) &&
+                  remainingAbsQty > 0 &&
+                  gainPct >= stage.profitTargetPercent) {
+                final exitQty =
+                    (remainingAbsQty * (stage.quantityPercent / 100.0))
+                        .floor()
+                        .clamp(1, remainingAbsQty);
                 done.add(s);
                 _log(
                   '🎯 Partial exit stage ${s + 1} for $contractLabel '
-                  '(${stage.quantityPercent.toStringAsFixed(0)}% @ '
+                  '($exitQty ctr / ${stage.quantityPercent.toStringAsFixed(0)}% @ '
                   '+${gainPct.toStringAsFixed(2)}%)',
                 );
+                final partialOrder = {
+                  'contractId': contractId,
+                  'contractLabel': contractLabel,
+                  'symbol': contractLabel,
+                  'yahooSymbol': yahooSymbol,
+                  'action': currentQty > 0 ? 'SELL' : 'BUY',
+                  'quantity': exitQty,
+                  'price': currentPrice,
+                  'multiplier': multiplier,
+                  'timestamp': DateTime.now().toIso8601String(),
+                  'proposal': {
+                    'action': currentQty > 0 ? 'SELL' : 'BUY',
+                    'reason':
+                        'Partial exit stage ${s + 1} (+${gainPct.toStringAsFixed(2)}%)',
+                  },
+                };
+                await _executeOrder(
+                  order: partialOrder,
+                  isPaperMode: isPaperMode,
+                  brokerageService: brokerageService,
+                  brokerageUser: currentUser,
+                  futuresAccountId: futuresAccountId,
+                  paperStore: paperStore,
+                );
+                await _recordHistory(partialOrder, userDocRef);
+                _lastAutoTradeTime = DateTime.now();
+                remainingAbsQty -= exitQty;
+                final signedRemaining = currentQty > 0
+                    ? remainingAbsQty.toDouble()
+                    : -remainingAbsQty.toDouble();
+                portfolioState[contractId] = {
+                  ...?((portfolioState[contractId] as Map?)
+                      ?.cast<String, dynamic>()),
+                  'quantity': signedRemaining,
+                  'price': entryPrice,
+                };
+                if (remainingAbsQty <= 0) {
+                  _removeHighWaterMark(contractId);
+                  _executedExitStages.remove(contractId);
+                }
               }
             }
           }
@@ -989,16 +1843,18 @@ class FuturesAutoTradingProvider with ChangeNotifier {
         if (currentQty != 0 &&
             strategy.trailingStopEnabled &&
             atrValue != null) {
-          _highWaterMarks[contractId] ??= currentPrice;
+          if (!_highWaterMarks.containsKey(contractId)) {
+            _updateHighWaterMark(contractId, currentPrice);
+          }
           final lastPrice = currentPrice;
 
           if (currentQty > 0) {
             if (lastPrice > _highWaterMarks[contractId]!) {
-              _highWaterMarks[contractId] = lastPrice;
+              _updateHighWaterMark(contractId, lastPrice);
             }
           } else if (currentQty < 0) {
             if (lastPrice < _highWaterMarks[contractId]!) {
-              _highWaterMarks[contractId] = lastPrice;
+              _updateHighWaterMark(contractId, lastPrice);
             }
           }
 
@@ -1013,7 +1869,9 @@ class FuturesAutoTradingProvider with ChangeNotifier {
                 '🛑 Trailing Stop triggered for $contractId @ $lastPrice (Trail Price: $trailPrice)');
             final exitOrder = {
               'contractId': contractId,
-              'symbol': yahooSymbol,
+              'contractLabel': contractLabel,
+              'symbol': contractLabel,
+              'yahooSymbol': yahooSymbol,
               'action': currentQty > 0 ? 'SELL' : 'BUY',
               'quantity': currentQty.abs(),
               'price': lastPrice,
@@ -1034,12 +1892,64 @@ class FuturesAutoTradingProvider with ChangeNotifier {
             );
             await _recordHistory(exitOrder, userDocRef);
             _lastAutoTradeTime = DateTime.now();
-            _highWaterMarks.remove(contractId);
+            _removeHighWaterMark(contractId);
             portfolioState[contractId] = {'quantity': 0, 'price': 0};
             continue; // Skip this contract for further actions this cycle
           }
         }
         // --- END TRAILING STOP LOGIC ---
+
+        // --- TIERED EXIT CHECK (Macro Regime / Stalled Session) ---
+        if (currentQty != 0) {
+          final isRiskOffForExit =
+              (data['marketRegime']?.toString().contains('BEAR') ?? false);
+          final entryPrice = (position?['price'] as num?)?.toDouble() ?? 0.0;
+          final movePct = entryPrice > 0 && currentPrice > 0
+              ? ((currentPrice - entryPrice) / entryPrice) *
+                  100.0 *
+                  (currentQty > 0 ? 1 : -1)
+              : 0.0;
+          final tieredExitReason = evaluateTieredExit(
+            strategy: strategy,
+            movePct: movePct,
+            isRiskOff: isRiskOffForExit,
+            stalledCycles: _stalledCyclesByContract[contractId] ?? 0,
+          );
+          if (tieredExitReason != null) {
+            _log('🛑 $tieredExitReason for $contractLabel @ $currentPrice');
+            final exitOrder = {
+              'contractId': contractId,
+              'contractLabel': contractLabel,
+              'symbol': contractLabel,
+              'yahooSymbol': yahooSymbol,
+              'action': currentQty > 0 ? 'SELL' : 'BUY',
+              'quantity': currentQty.abs(),
+              'price': currentPrice > 0 ? currentPrice : entryPrice,
+              'multiplier': multiplier,
+              'timestamp': DateTime.now().toIso8601String(),
+              'proposal': {
+                'action': currentQty > 0 ? 'SELL' : 'BUY',
+                'reason': tieredExitReason,
+              },
+            };
+            await _executeOrder(
+              order: exitOrder,
+              isPaperMode: isPaperMode,
+              brokerageService: brokerageService,
+              brokerageUser: currentUser,
+              futuresAccountId: futuresAccountId,
+              paperStore: paperStore,
+            );
+            await _recordHistory(exitOrder, userDocRef);
+            _lastAutoTradeTime = DateTime.now();
+            _removeHighWaterMark(contractId);
+            _executedExitStages.remove(contractId);
+            _stalledCyclesByContract.remove(contractId);
+            portfolioState[contractId] = {'quantity': 0, 'price': 0};
+            continue;
+          }
+        }
+        // --- END TIERED EXIT CHECK ---
 
         if (data['status'] != 'approved') {
           final status = data['status']?.toString() ?? 'skipped';
@@ -1074,10 +1984,34 @@ class FuturesAutoTradingProvider with ChangeNotifier {
         }
         // --- END POSITION MANAGEMENT ---
 
+        // Pre-entry expiration/First-Notice & margin utilization guard
+        final expiryRaw = contract['expirationDate'] ?? contract['expiryDate'];
+        final expiryDate = expiryRaw is String
+            ? DateTime.tryParse(expiryRaw)
+            : (expiryRaw is DateTime ? expiryRaw : null);
+        final primaryAcc =
+            accountStore.items.isNotEmpty ? accountStore.items.first : null;
+        final accountEq = resolveAccountEquity(primaryAcc);
+        final marginUsed = !isPaperMode && accountEq > 0
+            ? (accountEq - (primaryAcc?.buyingPower ?? accountEq))
+                .clamp(0.0, double.infinity)
+            : 0.0;
+        final guardResult = FuturesEntryGuard.evaluate(
+          contractLabel: contractLabel,
+          expiryDate: expiryDate,
+          allowContractRollover: strategy.allowContractRollover,
+          usedMargin: marginUsed,
+          totalEquity: accountEq,
+        );
+        if (!guardResult.allowed) {
+          _log('🛡️ Entry guard blocked $contractLabel: ${guardResult.reason}');
+          continue;
+        }
+
         double? liveContractPrice;
         if (quoteUser != null) {
           try {
-            liveContractPrice = await brokerageService.getFuturesQuote(
+            liveContractPrice = await quoteService.getFuturesQuote(
               quoteUser,
               contractId,
             );
@@ -1153,12 +2087,22 @@ class FuturesAutoTradingProvider with ChangeNotifier {
 
         final order = {
           'contractId': contractId,
-          'symbol': yahooSymbol,
+          'contractLabel': contractLabel,
+          'symbol': contractLabel,
+          'yahooSymbol': yahooSymbol,
           'action': action,
           'quantity': adjustedQty,
           'price': resolvedPrice,
           'multiplier': multiplier,
           'timestamp': DateTime.now().toIso8601String(),
+          if (multiIndicator != null) 'multiIndicatorResult': multiIndicator,
+          if (indicators != null) 'indicators': indicators,
+          if (multiIndicator?['signalStrength'] != null)
+            'signalStrength': multiIndicator!['signalStrength'],
+          if (data['reason'] != null) 'reason': data['reason'],
+          if (data['assessment'] != null) 'assessment': data['assessment'],
+          if (data['macroAssessment'] != null)
+            'macroAssessment': data['macroAssessment'],
           'proposal': {
             ...proposal,
             'quantity': adjustedQty,
@@ -1219,7 +2163,7 @@ class FuturesAutoTradingProvider with ChangeNotifier {
                   .showPendingApprovalNotification(
                 pendingOrder: {
                   ...order,
-                  'symbol': yahooSymbol,
+                  'symbol': contractLabel,
                   'paperMode': isPaperMode,
                 },
               ),
@@ -1235,6 +2179,10 @@ class FuturesAutoTradingProvider with ChangeNotifier {
             paperStore: paperStore,
           );
           await _recordHistory(order, userDocRef);
+          await _sendTradeNotification(
+            eventType: action == 'BUY' ? 'buy' : 'stop_loss',
+            order: order,
+          );
           _lastAutoTradeTime = DateTime.now();
           unawaited(
             AgenticTradingRunJournal.record(
@@ -1248,6 +2196,7 @@ class FuturesAutoTradingProvider with ChangeNotifier {
     } catch (e) {
       _log('❌ Futures auto-trade error: $e');
     } finally {
+      await releaseCycleLease(userDocRef: userDocRef, cycleId: cycleId);
       _isAutoTrading = false;
       notifyListeners();
     }
@@ -1262,15 +2211,32 @@ class FuturesAutoTradingProvider with ChangeNotifier {
     required PaperTradingStore paperStore,
   }) async {
     if (isPaperMode) {
+      await paperStore.ensureLoaded();
+      final contractId = (order['contractId'] ?? '').toString();
+      final symbol =
+          (order['contractLabel'] ?? order['symbol'] ?? contractId).toString();
+      final qty = order['quantity'] is num
+          ? (order['quantity'] as num).toInt()
+          : int.tryParse(order['quantity']?.toString() ?? '') ?? 0;
+      final price = order['price'] is num
+          ? (order['price'] as num).toDouble()
+          : double.tryParse(order['price']?.toString() ?? '') ?? 0.0;
+      final multiplier = order['multiplier'] is num
+          ? (order['multiplier'] as num).toDouble()
+          : double.tryParse(order['multiplier']?.toString() ?? '') ?? 1.0;
+      if (contractId.isEmpty || qty <= 0 || price <= 0) {
+        _log('⚠️ Skipping invalid paper futures trade for $symbol');
+        return;
+      }
       paperStore.applyFuturesTrade(
-        contractId: order['contractId'] as String,
-        symbol: order['symbol'] as String,
+        contractId: contractId,
+        symbol: symbol,
         side: order['action'] == 'SELL' ? 'sell' : 'buy',
-        quantity: (order['quantity'] as num).toInt(),
-        price: (order['price'] as num).toDouble(),
-        multiplier: (order['multiplier'] as num).toDouble(),
+        quantity: qty,
+        price: price,
+        multiplier: multiplier > 0 ? multiplier : 1.0,
       );
-      _log('🧪 Paper futures trade executed: ${order['contractId']}');
+      _log('🧪 Paper futures trade executed: $symbol ($qty @ $price)');
       return;
     }
 
@@ -1307,73 +2273,111 @@ class FuturesAutoTradingProvider with ChangeNotifier {
     required dynamic brokerageService,
     required DocumentReference? userDocRef,
   }) async {
+    final approvalKey = (order['firestoreId'] ??
+            '${order['contractId']}_${order['action']}_${order['timestamp']}')
+        .toString();
+    if (!_inFlightApprovalIds.add(approvalKey)) {
+      _log(
+          '⚠️ Approval already in progress for $approvalKey; ignoring duplicate');
+      return;
+    }
+
     final paperStore = Provider.of<PaperTradingStore>(context, listen: false);
     final userStore = Provider.of<BrokerageUserStore>(context, listen: false);
     final accountStore = Provider.of<AccountStore>(context, listen: false);
 
-    final isPaperMode = _config.paperTradingMode;
-    final futuresAccountId = !isPaperMode
-        ? await _resolveFuturesAccountId(
-            brokerageService: brokerageService,
-            brokerageUser: userStore.currentUser,
-            accountStore: accountStore,
-          )
-        : null;
+    try {
+      final isPaperMode = _config.paperTradingMode;
+      final futuresAccountId = !isPaperMode
+          ? await _resolveFuturesAccountId(
+              brokerageService: brokerageService,
+              brokerageUser: userStore.currentUser,
+              accountStore: accountStore,
+            )
+          : null;
 
-    if (!isPaperMode &&
-        !AutoTradingSafetyGuard.isLiveAccountPinMatched(
-          pinnedAccount: _config.liveAccountPin,
-          activeAccountId: futuresAccountId,
-        )) {
-      _log(
-        '🛡️ Live account pin mismatch on approval for ${order['contractId']}.',
-      );
-      return;
-    }
+      if (!isPaperMode &&
+          !AutoTradingSafetyGuard.isLiveAccountPinMatched(
+            pinnedAccount: _config.liveAccountPin,
+            activeAccountId: futuresAccountId,
+          )) {
+        _log(
+          '🛡️ Live account pin mismatch on approval for ${order['contractId']}.',
+        );
+        return;
+      }
 
-    if (!isPaperMode && userStore.currentUser != null) {
-      final contractId = order['contractId'] as String?;
-      final storedPrice = (order['price'] as num?)?.toDouble() ?? 0.0;
-      if (contractId != null && storedPrice > 0) {
-        try {
-          final livePrice = await brokerageService.getFuturesQuote(
-            userStore.currentUser,
-            contractId,
-          );
-          if (livePrice is double &&
-              isLiveQuoteDeviationBlocked(
-                signalPrice: storedPrice,
-                livePrice: livePrice,
-              )) {
-            _log(
-              '🛡️ Approval blocked for $contractId: live quote $livePrice '
-              'deviates >3% from stored price $storedPrice.',
+      if (!isPaperMode && userStore.currentUser != null) {
+        final contractId = order['contractId'] as String?;
+        final storedPrice = (order['price'] as num?)?.toDouble() ?? 0.0;
+        if (contractId != null && storedPrice > 0) {
+          try {
+            final livePrice = await brokerageService.getFuturesQuote(
+              userStore.currentUser,
+              contractId,
             );
+            if (livePrice is double &&
+                isLiveQuoteDeviationBlocked(
+                  signalPrice: storedPrice,
+                  livePrice: livePrice,
+                )) {
+              _log(
+                '🛡️ Approval blocked for $contractId: live quote $livePrice '
+                'deviates >3% from stored price $storedPrice.',
+              );
+              return;
+            }
+          } catch (e) {
+            _log('⚠️ Approval quote check failed for $contractId: $e');
             return;
           }
-        } catch (e) {
-          _log('⚠️ Approval quote check failed for $contractId: $e');
-          return;
         }
       }
-    }
 
-    await _executeOrder(
-      order: order,
-      isPaperMode: isPaperMode,
-      brokerageService: brokerageService,
-      brokerageUser: userStore.currentUser,
-      futuresAccountId: futuresAccountId,
-      paperStore: paperStore,
-    );
+      final claimed = await claimFuturesSignalExecution(
+        userDocRef: userDocRef,
+        contractId: (order['contractId'] ?? '').toString(),
+        action: (order['action'] ?? 'BUY').toString(),
+        interval:
+            (order['interval'] ?? _config.strategyConfig.interval).toString(),
+        timestamp: order['timestamp']?.toString(),
+      );
+      if (!claimed) {
+        _log(
+          '🛡️ Duplicate execution claim blocked approval for '
+          '${order['contractId']}.',
+        );
+        return;
+      }
 
-    _pendingOrders.remove(order);
-    if (userDocRef != null) {
-      await _removePendingOrderFromFirestore(userDocRef, order);
+      await _executeOrder(
+        order: order,
+        isPaperMode: isPaperMode,
+        brokerageService: brokerageService,
+        brokerageUser: userStore.currentUser,
+        futuresAccountId: futuresAccountId,
+        paperStore: paperStore,
+      );
+      await updateFuturesSignalExecutionClaim(
+        userDocRef: userDocRef,
+        contractId: (order['contractId'] ?? '').toString(),
+        action: (order['action'] ?? 'BUY').toString(),
+        interval:
+            (order['interval'] ?? _config.strategyConfig.interval).toString(),
+        timestamp: order['timestamp']?.toString(),
+        status: 'completed',
+      );
+
+      _pendingOrders.remove(order);
+      if (userDocRef != null) {
+        await _removePendingOrderFromFirestore(userDocRef, order);
+      }
+      await _recordHistory(order, userDocRef);
+      _lastAutoTradeTime = DateTime.now();
+      notifyListeners();
+    } finally {
+      _inFlightApprovalIds.remove(approvalKey);
     }
-    await _recordHistory(order, userDocRef);
-    _lastAutoTradeTime = DateTime.now();
-    notifyListeners();
   }
 
   Future<void> rejectPendingOrder(
@@ -1382,6 +2386,15 @@ class FuturesAutoTradingProvider with ChangeNotifier {
     if (userDocRef != null) {
       await _removePendingOrderFromFirestore(userDocRef, order);
     }
+    await _recordHistory(
+      {
+        ...order,
+        'status': 'rejected',
+        'rejected': true,
+        'rejectedAt': DateTime.now().toIso8601String(),
+      },
+      userDocRef,
+    );
     notifyListeners();
   }
 

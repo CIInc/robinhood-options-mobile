@@ -67,6 +67,11 @@ class BacktestingProvider with ChangeNotifier {
     String? templateName,
     Map<String, dynamic>? marketDataOverrides,
     double? contractMultiplier,
+    double commissionPerOrder = 0.0,
+    double commissionPerShare = 0.0,
+    double slippageBps = 0.0,
+    String fillMode = 'close',
+    bool intraBarStopsEnabled = false,
   }) async {
     if (_isRunning) {
       debugPrint('⚠️ Backtest already in progress');
@@ -101,12 +106,29 @@ class BacktestingProvider with ChangeNotifier {
 
       // Call Firebase Function to run backtest
       final callable = _functions.httpsCallable('runBacktest');
+      final effectiveCommOrder = commissionPerOrder > 0
+          ? commissionPerOrder
+          : config.commissionPerOrder;
+      final effectiveCommShare = commissionPerShare > 0
+          ? commissionPerShare
+          : config.commissionPerShare;
+      final effectiveSlippage =
+          slippageBps > 0 ? slippageBps : config.slippageBps;
+      final effectiveFillMode =
+          fillMode != 'close' ? fillMode : config.fillMode;
+      final effectiveIntraBar =
+          intraBarStopsEnabled || config.intraBarStopsEnabled;
       final payload = <String, dynamic>{
         ...config.toJson(),
         if (marketDataOverrides != null && marketDataOverrides.isNotEmpty)
           'marketDataOverrides': marketDataOverrides,
         if (contractMultiplier != null && contractMultiplier > 0)
           'contractMultiplier': contractMultiplier,
+        'commissionPerOrder': effectiveCommOrder,
+        'commissionPerShare': effectiveCommShare,
+        'slippageBps': effectiveSlippage,
+        'fillMode': effectiveFillMode,
+        'intraBarStopsEnabled': effectiveIntraBar,
       };
       final response = await callable.call(payload);
 

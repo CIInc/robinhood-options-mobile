@@ -27,7 +27,7 @@ The **Cointegrated Sector Pairs & Statistical Arbitrage (StatArb)** engine adds 
    - **Atomic Dual-Leg Rollback:** `AgenticTradingProvider.evaluateAndExecutePairsEntry` invokes `rollbackLegA` immediately if Leg B returns empty or throws, preventing unhedged directional exposure.
 
 4. **Interactive Dashboard & App-Wide Integrations (`PairsCointegrationMonitorWidget`)**
-   - **Backtesting & Auto-Trading Settings:** Embedded in `BacktestingWidget` (**Pairs Cointegration & StatArb Monitor**) and `AgenticTradingSettingsWidget` (Quant Pro **Backtesting** section).
+   - **Auto-Trading Settings:** Embedded in `AgenticTradingSettingsWidget` (Quant Pro **Backtesting** section). (Removed from `BacktestingWidget → Run` in favor of the dedicated **Search → Pairs Screener** page.)
    - **Portfolio & Risk Section (`RiskSectionPage`):** Holding-aware monitor using `PairsTradingService.prioritizeForHoldings` so pairs matching owned tickers appear first.
    - **Stock Detail Page (`InstrumentWidget`):** Compact **`Peer Spread · <pairId>`** card right below *Gamma Exposure* (when a matching pair exists) routing to `PairsScreenerPage(initialSymbol: ...)`.
    - **Search & Discovery (`SearchWidget` + `PairsScreenerPage`):** Dedicated **`Pairs Screener`** tile below *Carry Trade Optimizer*.
