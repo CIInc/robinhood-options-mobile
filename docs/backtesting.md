@@ -244,6 +244,16 @@ Returns:
 }
 ```
 
+## Execution Friction, OHLC Realism & Server-Side Optimization
+
+- **Execution Friction & Realistic Fills (`functions/src/backtesting.ts`):** Optional `commissionPerOrder`, `commissionPerShare`, `slippageBps` (clamped `[0, 500]`), `fillMode: "close" | "nextOpen"`, and worst-case `intraBarStopsEnabled` (tracking peaks via `barHigh`, checking stops on `barLow` before take-profit on `barHigh`, filling gap-down stops at `barOpen`). Persisted on `TradeStrategyConfig` and surfaced in `BacktestingWidget` → **Execution Settings**, with friction chips on `BacktestResultPage`.
+- **Server-Side Optimization Sweep (`optimizeBacktest`):** 2nd Gen `onCall({ invoker: "public", ... })` evaluating up to `100` `(takeProfitPercent, stopLossPercent, rsiPeriod)` combinations from a single OHLCV fetch, ranked by out-of-sample walk-forward return %, returning `minSharpeHaircut` and `overfittingWarning`. Wired into `BacktestOptimizationTab`.
+- **Conditional Signal Collinearity:** `FactorCollinearityHeatmapWidget.showSheet(...)` opens conditionally from **`Keep Best`** / **`View Heatmap`** buttons inside `EntryStrategiesWidget` (passing the active backtest symbol) and from cluster badges inside `IndicatorDocumentationWidget`.
+- **Modularization:** Extracted `BacktestResultPage` into `lib/widgets/backtest/backtest_result_page.dart` (`part` / `part of`), reducing `backtesting_widget.dart` from 5,004 to 2,645 lines.
+
+![Backtesting Entry Strategies with Conditional Collinearity Alert](images/auto-trading-backtesting/backtesting-collinearity-alert.png)
+*Conditional `Collinearity Alert` inside `Entry Strategies` with compact side-by-side `Keep Best` and `View Heatmap` actions.*
+
 ## Firestore Structure
 
 ### Backtest History
