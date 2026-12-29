@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import 'package:robinhood_options_mobile/model/futures_auto_trading_provider.dart';
 import 'package:robinhood_options_mobile/model/user.dart';
 import 'package:robinhood_options_mobile/services/ibrokerage_service.dart';
+import 'package:robinhood_options_mobile/widgets/futures_approvals_widget.dart';
 import 'package:robinhood_options_mobile/widgets/futures_trading_settings_widget.dart';
 
 class FuturesAutoTradingCardWidget extends StatelessWidget {
@@ -226,6 +227,65 @@ class FuturesAutoTradingCardWidget extends StatelessWidget {
                               ),
                             ],
                           ),
+                          if (provider.pendingOrders.isNotEmpty) ...[
+                            const SizedBox(height: 12),
+                            InkWell(
+                              borderRadius: BorderRadius.circular(10),
+                              onTap: (user == null || userDocRef == null)
+                                  ? null
+                                  : () {
+                                      Navigator.push(
+                                        context,
+                                        MaterialPageRoute(
+                                          builder: (context) =>
+                                              FuturesApprovalsWidget(
+                                            user: user,
+                                            userDocRef: userDocRef,
+                                            service: service,
+                                          ),
+                                        ),
+                                      );
+                                    },
+                              child: Container(
+                                width: double.infinity,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 8,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: colorScheme.tertiaryContainer
+                                      .withValues(alpha: 0.45),
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: Row(
+                                  children: [
+                                    Icon(
+                                      Icons.pending_actions,
+                                      size: 16,
+                                      color: colorScheme.tertiary,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        '${provider.pendingOrders.length} pending ${provider.pendingOrders.length == 1 ? 'approval' : 'approvals'}',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600,
+                                          color:
+                                              colorScheme.onTertiaryContainer,
+                                        ),
+                                      ),
+                                    ),
+                                    Icon(
+                                      Icons.chevron_right,
+                                      size: 18,
+                                      color: colorScheme.onTertiaryContainer,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
                           if (provider.activityLog.isNotEmpty) ...[
                             const SizedBox(height: 12),
                             Container(

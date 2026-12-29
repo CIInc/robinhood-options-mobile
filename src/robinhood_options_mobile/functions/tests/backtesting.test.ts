@@ -1,5 +1,12 @@
 import { HttpsError } from "firebase-functions/v2/https";
-import { aggregateEquityCurves, runBacktest } from "../src/backtesting";
+import {
+  aggregateEquityCurves,
+  applySlippage,
+  computeCommission,
+  optimizeBacktest,
+  resolveIntraBarFillPrice,
+  runBacktest,
+} from "../src/backtesting";
 
 describe("runBacktest authentication", () => {
   it("rejects unauthenticated requests", async () => {
@@ -130,5 +137,65 @@ describe("aggregateEquityCurves", () => {
         buyAndHoldEquity: 20250,
       },
     ]);
+  });
+});
+
+describe("backtesting execution friction helpers", () => {
+  it("applies adverse slippage symmetrically on BUY and SELL", () => {
+    expect(applySlippage(100, "BUY", 10)).toBeCloseTo(100.1, 6);
+    expect(applySlippage(100, "SELL", 10)).toBeCloseTo(99.9, 6);
+    expect(applySlippage(100, "BUY", 0)).toBe(100);
+    expect(applySlippage(100, "SELL", -5)).toBe(100);
+  });
+
+  it("clamps excessive slippage values to 500 bps", () => {
+    expect(applySlippage(100, "BUY", 1000)).toBeCloseTo(105, 6);
+  });
+
+  it("computes fixed and per-share commissions safely", () => {
+    expect(computeCommission(10, 1.0, 0.005)).toBeCloseTo(1.05, 6);
+    expect(computeCommission(0, 1.0, 0.01)).toBe(1.0);
+    expect(computeCommission(-5, -1, -0.1)).toBe(0);
+  });
+
+  it("handles gap-down stops conservatively in intra-bar fills", () => {
+    expect(resolveIntraBarFillPrice(95, 92, true)).toBe(92);
+    expect(resolveIntraBarFillPrice(95, 98, true)).toBe(95);
+    expect(resolveIntraBarFillPrice(110, 115, false)).toBe(110);
+  });
+});
+
+describe("optimizeBacktest authentication and validation", () => {
+  it("rejects unauthenticated requests", async () => {
+    const callFn = () => (optimizeBacktest as any).run({
+      auth: null,
+      data: {
+        symbol: "AAPL",
+        startDate: "2025-01-01",
+        endDate: "2025-06-01",
+      },
+    });
+    await expect(callFn()).rejects.toMatchObject({ code: "unauthenticated" });
+  });
+
+  it("rejects sweeps exceeding 100 parameter combinations", async () => {
+    const callFn = () => (optimizeBacktest as any).run({
+      auth: { uid: "user-123" },
+      data: {
+        symbol: "AAPL",
+        startDate: "2025-01-01",
+        endDate: "2025-06-01",
+        takeProfitStart: 1,
+        takeProfitEnd: 11,
+        takeProfitStep: 1,
+        stopLossStart: 1,
+        stopLossEnd: 11,
+        stopLossStep: 1,
+        rsiPeriodStart: 14,
+        rsiPeriodEnd: 14,
+        rsiPeriodStep: 2,
+      },
+    });
+    await expect(callFn()).rejects.toMatchObject({ code: "invalid-argument" });
   });
 });

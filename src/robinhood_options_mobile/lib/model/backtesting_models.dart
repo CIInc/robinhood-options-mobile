@@ -312,6 +312,12 @@ class BacktestResult {
   final List<RegimePerformanceAttribution> regimeAttribution;
   final WalkForwardValidationResult? walkForwardValidation;
   final RegimeGateCalibration? regimeGateCalibration;
+  final double totalCommissions;
+  final double totalSlippageCost;
+  final double? grossReturn;
+  final String fillMode;
+  final bool intraBarStopsEnabled;
+  final double slippageBps;
 
   BacktestResult({
     this.id,
@@ -344,6 +350,12 @@ class BacktestResult {
     this.regimeAttribution = const [],
     this.walkForwardValidation,
     this.regimeGateCalibration,
+    this.totalCommissions = 0.0,
+    this.totalSlippageCost = 0.0,
+    this.grossReturn,
+    this.fillMode = 'close',
+    this.intraBarStopsEnabled = false,
+    this.slippageBps = 0.0,
   });
 
   BacktestResult copyWith({
@@ -353,6 +365,12 @@ class BacktestResult {
     List<RegimePerformanceAttribution>? regimeAttribution,
     WalkForwardValidationResult? walkForwardValidation,
     RegimeGateCalibration? regimeGateCalibration,
+    double? totalCommissions,
+    double? totalSlippageCost,
+    double? grossReturn,
+    String? fillMode,
+    bool? intraBarStopsEnabled,
+    double? slippageBps,
   }) {
     return BacktestResult(
       id: id ?? this.id,
@@ -387,6 +405,12 @@ class BacktestResult {
           walkForwardValidation ?? this.walkForwardValidation,
       regimeGateCalibration:
           regimeGateCalibration ?? this.regimeGateCalibration,
+      totalCommissions: totalCommissions ?? this.totalCommissions,
+      totalSlippageCost: totalSlippageCost ?? this.totalSlippageCost,
+      grossReturn: grossReturn ?? this.grossReturn,
+      fillMode: fillMode ?? this.fillMode,
+      intraBarStopsEnabled: intraBarStopsEnabled ?? this.intraBarStopsEnabled,
+      slippageBps: slippageBps ?? this.slippageBps,
     );
   }
 
@@ -422,6 +446,12 @@ class BacktestResult {
           'walkForwardValidation': walkForwardValidation!.toJson(),
         if (regimeGateCalibration != null)
           'regimeGateCalibration': regimeGateCalibration!.toJson(),
+        'totalCommissions': totalCommissions,
+        'totalSlippageCost': totalSlippageCost,
+        if (grossReturn != null) 'grossReturn': grossReturn,
+        'fillMode': fillMode,
+        'intraBarStopsEnabled': intraBarStopsEnabled,
+        'slippageBps': slippageBps,
       };
 
   factory BacktestResult.fromJson(Map<String, dynamic> json, {String? id}) =>
@@ -489,5 +519,12 @@ class BacktestResult {
             ? RegimeGateCalibration.fromJson(
                 Map<String, dynamic>.from(json['regimeGateCalibration'] as Map))
             : null,
+        totalCommissions: (json['totalCommissions'] as num?)?.toDouble() ?? 0.0,
+        totalSlippageCost:
+            (json['totalSlippageCost'] as num?)?.toDouble() ?? 0.0,
+        grossReturn: (json['grossReturn'] as num?)?.toDouble(),
+        fillMode: json['fillMode'] as String? ?? 'close',
+        intraBarStopsEnabled: json['intraBarStopsEnabled'] as bool? ?? false,
+        slippageBps: (json['slippageBps'] as num?)?.toDouble() ?? 0.0,
       );
 }

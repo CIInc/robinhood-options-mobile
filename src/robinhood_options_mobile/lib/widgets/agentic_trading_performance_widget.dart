@@ -1402,152 +1402,213 @@ class _AgenticTradingPerformanceWidgetState
     ColorScheme colorScheme, {
     bool showBalances = true,
   }) {
+    final theme = Theme.of(context);
     final totalPnL = stats['totalPnL'] as double;
     final avgPnL = stats['avgPnL'] as double;
-    final pnlColor = totalPnL >= 0 ? Colors.green : colorScheme.error;
-    final avgColor = avgPnL >= 0 ? Colors.green : colorScheme.error;
+    final totalTrades = stats['totalTrades'] as int? ?? 0;
+    final wins = stats['wins'] as int? ?? 0;
+    final losses = stats['losses'] as int? ?? 0;
+    final closedCount = wins + losses;
+    final winRate = (stats['successRate'] as num?)?.toDouble() ?? 0.0;
+    final profitFactor = (stats['profitFactor'] as num?)?.toDouble() ?? 0.0;
+    final pnlColor = totalPnL >= 0 ? Colors.green : Colors.red;
+    final avgColor = avgPnL >= 0 ? Colors.green : Colors.red;
+    final pendingCount = Provider.of<AgenticTradingProvider>(
+      context,
+      listen: false,
+    ).pendingOrders.length;
 
-    return AnalyticsStyleCard(
+    return Container(
       key: const ValueKey('performance-summary-hero-card'),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.3),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: colorScheme.outlineVariant.withValues(alpha: 0.45),
+        ),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _buildCardHeader(
-            Icons.insights,
-            'Performance Summary',
-            colorScheme,
-            infoButtonKey: const ValueKey('perf-summary-info-btn'),
-            onInfo: () => _showMetricHelpDialog(
-              context,
-              title: 'Performance Summary',
-              icon: Icons.insights,
-              items: const [
-                (
-                  term: 'Net Realized P&L & Avg',
-                  meaning:
-                      'Total profit or loss from closed auto-trades in the selected filter, plus the average P&L per closed trade.',
-                ),
-                (
-                  term: 'Trades vs. Wins / Losses',
-                  meaning:
-                      'Trades includes both BUY entries and SELL exits. Only closed exits with realized P&L are counted in Wins and Losses.',
-                ),
-                (
-                  term: 'Win Rate',
-                  meaning:
-                      'Percentage of closed trades that ended in profit: Wins / (Wins + Losses). Open positions are not counted as losses.',
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: pnlColor.withValues(alpha: 0.08),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: pnlColor.withValues(alpha: 0.25)),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'NET REALIZED P&L',
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 0.6,
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.baseline,
-                  textBaseline: TextBaseline.alphabetic,
-                  children: [
-                    Expanded(
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                          _formatSignedCurrency(totalPnL, showBalances),
-                          style: TextStyle(
-                            fontSize: 28,
-                            fontWeight: FontWeight.bold,
-                            color: pnlColor,
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 8, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: avgColor.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Text(
-                        'Avg ${_formatSignedCurrency(avgPnL, showBalances)}',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: avgColor,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 14),
           Row(
             children: [
+              Icon(
+                Icons.summarize_outlined,
+                size: 17,
+                color: colorScheme.primary,
+              ),
+              const SizedBox(width: 6),
               Expanded(
-                child: _buildStatItem(
-                  'Trades',
-                  stats['totalTrades'].toString(),
-                  Icons.swap_horiz,
-                  colorScheme.primary,
+                child: Text(
+                  'Performance Summary',
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
               ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _buildStatItem(
-                  'Win Rate',
-                  _percentFormat.format(stats['successRate']),
-                  Icons.check_circle_outline,
-                  stats['successRate'] >= 0.5 ? Colors.green : Colors.orange,
+              IconButton(
+                key: const ValueKey('perf-summary-info-btn'),
+                icon: Icon(
+                  Icons.info_outline,
+                  size: 18,
+                  color: colorScheme.onSurfaceVariant,
+                ),
+                visualDensity: VisualDensity.compact,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(),
+                onPressed: () => _showMetricHelpDialog(
+                  context,
+                  title: 'Performance Summary',
+                  icon: Icons.insights,
+                  items: const [
+                    (
+                      term: 'Net Realized P&L & Avg',
+                      meaning:
+                          'Total profit or loss from closed auto-trades in the selected filter, plus the average P&L per closed trade.',
+                    ),
+                    (
+                      term: 'Trades vs. Wins / Losses',
+                      meaning:
+                          'Trades includes both BUY entries and SELL exits. Only closed exits with realized P&L are counted in Wins and Losses.',
+                    ),
+                    (
+                      term: 'Win Rate',
+                      meaning:
+                          'Percentage of closed trades that ended in profit: Wins / (Wins + Losses). Open positions are not counted as losses.',
+                    ),
+                  ],
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 12),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              _formatSignedCurrency(totalPnL, showBalances),
+              style: theme.textTheme.headlineMedium?.copyWith(
+                fontWeight: FontWeight.bold,
+                color: pnlColor,
+              ),
+            ),
+          ),
+          Text(
+            'Net Realized P&L',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const Divider(height: 22),
           Row(
             children: [
               Expanded(
-                child: _buildStatItem(
-                  (stats['wins'] as int) == 1 ? 'Win' : 'Wins',
-                  stats['wins'].toString(),
-                  Icons.trending_up,
-                  Colors.green,
+                child: _buildCompactStatTile(
+                  context,
+                  'Trades',
+                  '$totalTrades',
+                  Icons.swap_horiz,
                 ),
               ),
-              const SizedBox(width: 8),
               Expanded(
-                child: _buildStatItem(
-                  (stats['losses'] as int) == 1 ? 'Loss' : 'Losses',
-                  stats['losses'].toString(),
-                  Icons.trending_down,
-                  colorScheme.error,
+                child: _buildCompactStatTile(
+                  context,
+                  'Win Rate',
+                  closedCount > 0 ? _percentFormat.format(winRate) : '—',
+                  Icons.track_changes,
+                  valueColor: winRate >= 0.5 ? Colors.green : Colors.red,
+                ),
+              ),
+              Expanded(
+                child: _buildCompactStatTile(
+                  context,
+                  'Profit Factor',
+                  closedCount > 0
+                      ? (profitFactor >= 99.9 || profitFactor.isInfinite
+                          ? '∞'
+                          : profitFactor.toStringAsFixed(2))
+                      : '—',
+                  Icons.balance,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: _buildCompactStatTile(
+                  context,
+                  'Wins / Losses',
+                  '$wins / $losses',
+                  Icons.stacked_bar_chart,
+                ),
+              ),
+              Expanded(
+                child: _buildCompactStatTile(
+                  context,
+                  'Avg P&L',
+                  _formatSignedCurrency(avgPnL, showBalances),
+                  Icons.show_chart,
+                  valueColor: avgColor,
+                ),
+              ),
+              Expanded(
+                child: _buildCompactStatTile(
+                  context,
+                  'Pending',
+                  '$pendingCount',
+                  Icons.pending_actions,
                 ),
               ),
             ],
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildCompactStatTile(
+    BuildContext context,
+    String label,
+    String value,
+    IconData icon, {
+    Color? valueColor,
+  }) {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Icon(icon, size: 13, color: theme.colorScheme.onSurfaceVariant),
+            const SizedBox(width: 4),
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                  fontSize: 11,
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 2),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            value,
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.bold,
+              color: valueColor,
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -1629,37 +1690,6 @@ class _AgenticTradingPerformanceWidgetState
           ],
         ],
       ),
-    );
-  }
-
-  Widget _buildStatItem(
-    String label,
-    String value,
-    IconData icon,
-    Color color,
-  ) {
-    return Column(
-      children: [
-        Icon(icon, color: color, size: 32),
-        const SizedBox(height: 8),
-        Text(
-          value,
-          style: TextStyle(
-            fontSize: 24,
-            fontWeight: FontWeight.bold,
-            color: color,
-          ),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          label,
-          style: TextStyle(
-            fontSize: 12,
-            color: color.withValues(alpha: 0.7),
-          ),
-          textAlign: TextAlign.center,
-        ),
-      ],
     );
   }
 

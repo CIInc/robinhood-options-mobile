@@ -5,7 +5,9 @@ import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:robinhood_options_mobile/enums.dart';
+import 'package:robinhood_options_mobile/model/account.dart';
 import 'package:robinhood_options_mobile/model/account_store.dart';
 import 'package:robinhood_options_mobile/model/agentic_trading_provider.dart';
 import 'package:robinhood_options_mobile/model/future_historicals.dart';
@@ -18,8 +20,10 @@ import 'package:robinhood_options_mobile/model/futures_strategy_config.dart';
 import 'package:robinhood_options_mobile/model/quote.dart';
 import 'package:robinhood_options_mobile/model/quote_store.dart';
 import 'package:robinhood_options_mobile/services/agentic_approval_notification_service.dart';
+import 'package:robinhood_options_mobile/services/agentic_trading_brokerage_service_factory.dart';
 import 'package:robinhood_options_mobile/services/agentic_trading_run_journal.dart';
 import 'package:robinhood_options_mobile/services/auto_trading_safety_guard.dart';
+import 'package:robinhood_options_mobile/services/futures_entry_guard.dart';
 import 'package:robinhood_options_mobile/services/futures_market_data_service.dart';
 import 'package:robinhood_options_mobile/services/risk_circuit_breaker_service.dart';
 
@@ -49,8 +53,78 @@ class FuturesAutoTradingProvider with ChangeNotifier {
   final List<Map<String, dynamic>> _pendingOrders = [];
   final List<String> _activityLog = [];
   final Map<String, Map<String, dynamic>> _latestSignals = {};
+  static const String _highWaterMarksPrefsKey =
+      'futures_trailing_high_water_marks_v1';
   final Map<String, double> _highWaterMarks = {}; // Tracking for Trailing Stop
+  bool _highWaterMarksLoaded = false;
   final Map<String, Set<int>> _executedExitStages = {};
+
+  /// Resolves true account equity for risk-breaker drawdown math, preferring
+  /// net liquidation value (`totalValue`), then `portfolioCash`, and falling
+  /// back to `buyingPower` only when equity fields are absent.
+  @visibleForTesting
+  static double resolveAccountEquity(Account? account) {
+    final total = account?.totalValue;
+    if (total != null && total.isFinite && total > 0) return total;
+    final cash = account?.portfolioCash;
+    if (cash != null && cash.isFinite && cash > 0) return cash;
+    final bp = account?.buyingPower;
+    return (bp != null && bp.isFinite && bp > 0) ? bp : 0.0;
+  }
+
+  @visibleForTesting
+  Map<String, double> get debugHighWaterMarks =>
+      Map<String, double>.unmodifiable(_highWaterMarks);
+
+  /// Loads persisted trailing-stop high-water marks from [SharedPreferences].
+  Future<void> loadHighWaterMarks() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_highWaterMarksPrefsKey);
+      if (raw != null && raw.isNotEmpty) {
+        final decoded = jsonDecode(raw);
+        if (decoded is Map) {
+          _highWaterMarks.clear();
+          decoded.forEach((key, value) {
+            final numVal = value is num
+                ? value.toDouble()
+                : double.tryParse(value?.toString() ?? '');
+            if (numVal != null && numVal.isFinite && numVal > 0) {
+              _highWaterMarks[key.toString()] = numVal;
+            }
+          });
+        }
+      }
+      _highWaterMarksLoaded = true;
+    } catch (e) {
+      debugPrint('Failed to load futures high-water marks: $e');
+    }
+  }
+
+  Future<void> _saveHighWaterMarks() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        _highWaterMarksPrefsKey,
+        jsonEncode(_highWaterMarks),
+      );
+    } catch (e) {
+      debugPrint('Failed to persist futures high-water marks: $e');
+    }
+  }
+
+  void _updateHighWaterMark(String contractId, double value) {
+    if (!value.isFinite || value <= 0) return;
+    if (_highWaterMarks[contractId] == value) return;
+    _highWaterMarks[contractId] = value;
+    unawaited(_saveHighWaterMarks());
+  }
+
+  void _removeHighWaterMark(String contractId) {
+    if (_highWaterMarks.remove(contractId) != null) {
+      unawaited(_saveHighWaterMarks());
+    }
+  }
 
   /// Live-quote deviation threshold (%) matching Stock Auto-Trading BUY guard.
   static const double maxLiveQuoteDeviationPercent = 3.0;
@@ -493,6 +567,15 @@ class FuturesAutoTradingProvider with ChangeNotifier {
               source: _config.paperQuoteSource,
             )
           : currentUser;
+      final quoteService = (isPaperMode &&
+              quoteUser != null &&
+              currentUser != null &&
+              quoteUser.source != currentUser.source)
+          ? (AgenticTradingBrokerageServiceFactory.forSource(
+                quoteUser.source,
+              ) ??
+              brokerageService)
+          : brokerageService;
       if (!isPaperMode && currentUser == null) {
         _log('❌ Missing brokerage user for live futures trading');
         return;
@@ -529,11 +612,15 @@ class FuturesAutoTradingProvider with ChangeNotifier {
         return;
       }
 
+      if (!_highWaterMarksLoaded) {
+        await loadHighWaterMarks();
+      }
+
       final riskBreaker = _riskCircuitBreakerService;
       if (!isPaperMode && riskBreaker != null) {
         final primaryAccount =
             accountStore.items.isNotEmpty ? accountStore.items.first : null;
-        final equity = primaryAccount?.buyingPower ?? 0.0;
+        final equity = resolveAccountEquity(primaryAccount);
         var dayPnL = 0.0;
         for (final pos in futuresStore.items) {
           if (pos is Map) {
@@ -676,14 +763,16 @@ class FuturesAutoTradingProvider with ChangeNotifier {
 
           // Trailing Stop Check (initial tracking)
           if (strategy.trailingStopEnabled) {
-            _highWaterMarks[contractId] ??= avgPrice;
+            if (!_highWaterMarks.containsKey(contractId)) {
+              _updateHighWaterMark(contractId, avgPrice);
+            }
             if (qty > 0) {
               if (lastPrice > _highWaterMarks[contractId]!) {
-                _highWaterMarks[contractId] = lastPrice;
+                _updateHighWaterMark(contractId, lastPrice);
               }
             } else if (qty < 0) {
               if (lastPrice < _highWaterMarks[contractId]!) {
-                _highWaterMarks[contractId] = lastPrice;
+                _updateHighWaterMark(contractId, lastPrice);
               }
             }
           }
@@ -716,7 +805,7 @@ class FuturesAutoTradingProvider with ChangeNotifier {
           );
           await _recordHistory(exitOrder, userDocRef);
           _lastAutoTradeTime = DateTime.now();
-          _highWaterMarks.remove(contractId);
+          _removeHighWaterMark(contractId);
 
           // Update portfolioState locally so we don't try to open another one this cycle
           portfolioState[contractId] = {'quantity': 0, 'price': 0};
@@ -724,15 +813,22 @@ class FuturesAutoTradingProvider with ChangeNotifier {
       }
       // --- END RISK MANAGEMENT ---
 
-      final contracts = quoteUser != null
-          ? await brokerageService.getFuturesContractsBySymbols(
+      final fetchedContracts = quoteUser != null
+          ? await quoteService.getFuturesContractsBySymbols(
               quoteUser,
               contractIds,
             )
-          : contractIds.map((id) => {'id': id}).toList();
+          : const <dynamic>[];
+      final usedFallbackContracts = fetchedContracts.isEmpty;
+      final contracts = usedFallbackContracts
+          ? contractIds.map((id) => {'id': id, 'symbol': id}).toList()
+          : fetchedContracts;
 
-      final quoteSourceLabel =
-          quoteUser != null ? quoteUser.source.name.toUpperCase() : 'FALLBACK';
+      final quoteSourceLabel = (quoteUser != null && !usedFallbackContracts)
+          ? quoteUser.source.name.toUpperCase()
+          : (quoteUser != null
+              ? '${quoteUser.source.name.toUpperCase()}→FALLBACK'
+              : 'FALLBACK');
       _log(
         '▶️ Checking ${contracts.length} contract(s) '
         '(${isPaperMode ? 'PAPER · quotes: $quoteSourceLabel' : 'LIVE'})...',
@@ -765,7 +861,7 @@ class FuturesAutoTradingProvider with ChangeNotifier {
             final span = (iv == '1d' || iv == '1wk' || iv == '1mo')
                 ? ChartDateSpan.year
                 : (iv == '1h' ? ChartDateSpan.month : ChartDateSpan.day);
-            final rhHistoricals = await brokerageService.getFuturesHistoricals(
+            final rhHistoricals = await quoteService.getFuturesHistoricals(
               quoteUser,
               contractId,
               chartDateSpanFilter: span,
@@ -989,16 +1085,18 @@ class FuturesAutoTradingProvider with ChangeNotifier {
         if (currentQty != 0 &&
             strategy.trailingStopEnabled &&
             atrValue != null) {
-          _highWaterMarks[contractId] ??= currentPrice;
+          if (!_highWaterMarks.containsKey(contractId)) {
+            _updateHighWaterMark(contractId, currentPrice);
+          }
           final lastPrice = currentPrice;
 
           if (currentQty > 0) {
             if (lastPrice > _highWaterMarks[contractId]!) {
-              _highWaterMarks[contractId] = lastPrice;
+              _updateHighWaterMark(contractId, lastPrice);
             }
           } else if (currentQty < 0) {
             if (lastPrice < _highWaterMarks[contractId]!) {
-              _highWaterMarks[contractId] = lastPrice;
+              _updateHighWaterMark(contractId, lastPrice);
             }
           }
 
@@ -1013,7 +1111,9 @@ class FuturesAutoTradingProvider with ChangeNotifier {
                 '🛑 Trailing Stop triggered for $contractId @ $lastPrice (Trail Price: $trailPrice)');
             final exitOrder = {
               'contractId': contractId,
-              'symbol': yahooSymbol,
+              'contractLabel': contractLabel,
+              'symbol': contractLabel,
+              'yahooSymbol': yahooSymbol,
               'action': currentQty > 0 ? 'SELL' : 'BUY',
               'quantity': currentQty.abs(),
               'price': lastPrice,
@@ -1034,7 +1134,7 @@ class FuturesAutoTradingProvider with ChangeNotifier {
             );
             await _recordHistory(exitOrder, userDocRef);
             _lastAutoTradeTime = DateTime.now();
-            _highWaterMarks.remove(contractId);
+            _removeHighWaterMark(contractId);
             portfolioState[contractId] = {'quantity': 0, 'price': 0};
             continue; // Skip this contract for further actions this cycle
           }
@@ -1074,10 +1174,34 @@ class FuturesAutoTradingProvider with ChangeNotifier {
         }
         // --- END POSITION MANAGEMENT ---
 
+        // Pre-entry expiration/First-Notice & margin utilization guard
+        final expiryRaw = contract['expirationDate'] ?? contract['expiryDate'];
+        final expiryDate = expiryRaw is String
+            ? DateTime.tryParse(expiryRaw)
+            : (expiryRaw is DateTime ? expiryRaw : null);
+        final primaryAcc =
+            accountStore.items.isNotEmpty ? accountStore.items.first : null;
+        final accountEq = resolveAccountEquity(primaryAcc);
+        final marginUsed = !isPaperMode && accountEq > 0
+            ? (accountEq - (primaryAcc?.buyingPower ?? accountEq))
+                .clamp(0.0, double.infinity)
+            : 0.0;
+        final guardResult = FuturesEntryGuard.evaluate(
+          contractLabel: contractLabel,
+          expiryDate: expiryDate,
+          allowContractRollover: strategy.allowContractRollover,
+          usedMargin: marginUsed,
+          totalEquity: accountEq,
+        );
+        if (!guardResult.allowed) {
+          _log('🛡️ Entry guard blocked $contractLabel: ${guardResult.reason}');
+          continue;
+        }
+
         double? liveContractPrice;
         if (quoteUser != null) {
           try {
-            liveContractPrice = await brokerageService.getFuturesQuote(
+            liveContractPrice = await quoteService.getFuturesQuote(
               quoteUser,
               contractId,
             );
@@ -1153,7 +1277,9 @@ class FuturesAutoTradingProvider with ChangeNotifier {
 
         final order = {
           'contractId': contractId,
-          'symbol': yahooSymbol,
+          'contractLabel': contractLabel,
+          'symbol': contractLabel,
+          'yahooSymbol': yahooSymbol,
           'action': action,
           'quantity': adjustedQty,
           'price': resolvedPrice,
@@ -1219,7 +1345,7 @@ class FuturesAutoTradingProvider with ChangeNotifier {
                   .showPendingApprovalNotification(
                 pendingOrder: {
                   ...order,
-                  'symbol': yahooSymbol,
+                  'symbol': contractLabel,
                   'paperMode': isPaperMode,
                 },
               ),
@@ -1382,6 +1508,15 @@ class FuturesAutoTradingProvider with ChangeNotifier {
     if (userDocRef != null) {
       await _removePendingOrderFromFirestore(userDocRef, order);
     }
+    await _recordHistory(
+      {
+        ...order,
+        'status': 'rejected',
+        'rejected': true,
+        'rejectedAt': DateTime.now().toIso8601String(),
+      },
+      userDocRef,
+    );
     notifyListeners();
   }
 

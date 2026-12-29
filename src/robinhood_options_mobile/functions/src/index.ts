@@ -132,6 +132,7 @@ export const pruneNotificationDeliveryMetrics =
 export const cronDiagnostics = cronDiagnosticsFuncs.cronDiagnostics;
 export const signalDiagnostics = signalDiagnosticsFuncs.signalDiagnostics;
 export const runBacktest = backtesting.runBacktest;
+export const optimizeBacktest = backtesting.optimizeBacktest;
 export const getOptionsFlow = optionsFlow.getOptionsFlow;
 export const createOptionAlert = optionsFlow.createOptionAlert;
 export const getOptionAlerts = optionsFlow.getOptionAlerts;

@@ -72,6 +72,62 @@ interface FuturesSignalConfig {
 }
 
 /**
+ * Resolves the effective futures entry direction while respecting the user's
+ * configured minSignalStrength below the default 70/30 consensus band.
+ *
+ * Exact 50/50 ties always remain HOLD so neutral markets never fire coin-flip
+ * trades.
+ *
+ * @param {string} baseSignal Consensus signal from indicators.
+ * @param {number} signalStrength Normalized strength (0-100).
+ * @param {number} minSignalStrength Configured minimum strength threshold.
+ * @param {string} baseReason Original consensus summary.
+ * @return {object} Resolved signal and reason.
+ */
+export function resolveFuturesConsensusSignal(
+  baseSignal: "BUY" | "SELL" | "HOLD",
+  signalStrength: number,
+  minSignalStrength: number,
+  baseReason: string
+): { signal: "BUY" | "SELL" | "HOLD"; reason: string } {
+  const sellThreshold = 100 - minSignalStrength;
+  if (baseSignal === "HOLD" && minSignalStrength > 0) {
+    if (signalStrength > 50 && signalStrength >= minSignalStrength) {
+      return {
+        signal: "BUY",
+        reason:
+          `Consensus BUY (Strength ${signalStrength} >= ` +
+          `min ${minSignalStrength}): ${baseReason}`,
+      };
+    }
+    if (signalStrength < 50 && signalStrength <= sellThreshold) {
+      return {
+        signal: "SELL",
+        reason:
+          `Consensus SELL (Strength ${signalStrength} <= ` +
+          `${sellThreshold}): ${baseReason}`,
+      };
+    }
+  }
+  if (baseSignal === "BUY" && signalStrength < minSignalStrength) {
+    return {
+      signal: "HOLD",
+      reason:
+        `Signal strength ${signalStrength} below minimum ${minSignalStrength}`,
+    };
+  }
+  if (baseSignal === "SELL" && signalStrength > sellThreshold) {
+    return {
+      signal: "HOLD",
+      reason:
+        `Signal strength ${signalStrength} above max SELL threshold ` +
+        `${sellThreshold}`,
+    };
+  }
+  return { signal: baseSignal, reason: baseReason };
+}
+
+/**
  * Build and evaluate a futures signal from market data and config.
  * @param {any} request Callable request payload.
  * @return {Promise<object>} Signal evaluation result.
@@ -185,15 +241,15 @@ export async function performFuturesSignal(request: any) {
     }
   );
 
-  let overallSignal = multiIndicatorResult.overallSignal;
-  let reason = multiIndicatorResult.reason;
   const minSignalStrength = config.minSignalStrength ?? 0;
-
-  if (multiIndicatorResult.signalStrength < minSignalStrength) {
-    overallSignal = "HOLD";
-    reason = `Signal strength ${multiIndicatorResult.signalStrength} ` +
-      `below minimum ${minSignalStrength}`;
-  }
+  const resolved = resolveFuturesConsensusSignal(
+    multiIndicatorResult.overallSignal,
+    multiIndicatorResult.signalStrength,
+    minSignalStrength,
+    multiIndicatorResult.reason
+  );
+  let overallSignal = resolved.signal;
+  let reason = resolved.reason;
 
   // Enforce requireAllIndicatorsGreen when configured
   if (config.requireAllIndicatorsGreen && overallSignal !== "HOLD") {

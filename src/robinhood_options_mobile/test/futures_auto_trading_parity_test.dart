@@ -1,4 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:robinhood_options_mobile/model/account.dart';
+import 'package:robinhood_options_mobile/model/futures_auto_trading_provider.dart';
+import 'package:robinhood_options_mobile/services/futures_entry_guard.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:robinhood_options_mobile/model/agentic_trading_config.dart';
 import 'package:robinhood_options_mobile/model/futures_strategy_config.dart';
@@ -182,6 +185,96 @@ void main() {
           pinnedAccount: 'RH-5QR24141',
           activeAccountId: 'RH-99999999',
         ),
+        isFalse,
+      );
+      expect(
+        AutoTradingSafetyGuard.isLiveAccountPinMatched(
+          pinnedAccount: '241',
+          activeAccountId: 'RH-5QR24141',
+        ),
+        isFalse,
+      );
+      expect(
+        AutoTradingSafetyGuard.isLiveAccountPinMatched(
+          pinnedAccount: 'schwab',
+          activeAccountId: 'schwab:acct-99',
+        ),
+        isTrue,
+      );
+      expect(
+        AutoTradingSafetyGuard.isQuoteDeviationBlockedFailClosed(
+          signalPrice: 0,
+          livePrice: 100.0,
+        ),
+        isTrue,
+      );
+      expect(
+        AutoTradingSafetyGuard.isQuoteDeviationBlockedFailClosed(
+          signalPrice: 100.0,
+          livePrice: double.nan,
+        ),
+        isTrue,
+      );
+      expect(
+        AutoTradingSafetyGuard.isQuoteDeviationBlockedFailClosed(
+          signalPrice: 100.0,
+          livePrice: 101.0,
+        ),
+        isFalse,
+      );
+      expect(
+        FuturesAutoTradingProvider.resolveAccountEquity(
+          Account(
+            'https://api.robinhood.com/accounts/1/',
+            5000,
+            '12345',
+            'margin',
+            20000,
+            'option_level_3',
+            0,
+            0,
+            0,
+            totalValue: 12500,
+          ),
+        ),
+        12500,
+      );
+      expect(
+        FuturesAutoTradingProvider.resolveAccountEquity(
+          Account(
+            'https://api.robinhood.com/accounts/2/',
+            5000,
+            '12346',
+            'margin',
+            20000,
+            'option_level_3',
+            0,
+            0,
+            0,
+          ),
+        ),
+        5000,
+      );
+      expect(
+        FuturesEntryGuard.parseContractMonth('/MNQH27:XCME'),
+        DateTime.utc(2027, 3, 1),
+      );
+      expect(
+        FuturesEntryGuard.evaluate(
+          contractLabel: '/1OZG27:XCEC',
+          now: DateTime.utc(2027, 1, 29),
+          allowContractRollover: false,
+        ).allowed,
+        isFalse,
+      );
+      expect(
+        FuturesEntryGuard.evaluate(
+          contractLabel: '/MNQH27:XCME',
+          now: DateTime.utc(2026, 12, 28),
+          allowContractRollover: false,
+          usedMargin: 8000,
+          totalEquity: 10000,
+        ).allowed,
         isFalse,
       );
       expect(
