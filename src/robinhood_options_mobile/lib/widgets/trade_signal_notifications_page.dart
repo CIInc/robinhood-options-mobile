@@ -813,7 +813,8 @@ class _NotificationItem extends StatelessWidget {
                                   borderRadius: BorderRadius.circular(4),
                                 ),
                                 child: Text(
-                                  '\$${notification.price!.toStringAsFixed(2)}',
+                                  NumberFormat.simpleCurrency()
+                                      .format(notification.price!),
                                   style: theme.textTheme.bodySmall
                                       ?.copyWith(fontSize: 11),
                                 ),

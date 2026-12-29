@@ -90,9 +90,9 @@ Future<void> showCopyTradeDialog({
                   // Text('State: ${instrumentOrder.state}'),
                   Text('Quantity: ${finalQuantity.toStringAsFixed(2)}'),
                   Text(
-                      '${instrumentOrder.price != null ? '' : 'Limit '}Price: \$${instrumentOrder.averagePrice != null ? instrumentOrder.averagePrice!.toStringAsFixed(2) : price.toStringAsFixed(2)}'),
+                      '${instrumentOrder.price != null ? '' : 'Limit '}Price: ${NumberFormat.simpleCurrency().format(instrumentOrder.averagePrice != null ? instrumentOrder.averagePrice! : price)}'),
                   Text(
-                      'Est Total: \$${(finalQuantity * (instrumentOrder.averagePrice != null ? instrumentOrder.averagePrice! : price)).toStringAsFixed(2)}'),
+                      'Est Total: ${NumberFormat.simpleCurrency().format(finalQuantity * (instrumentOrder.averagePrice != null ? instrumentOrder.averagePrice! : price))}'),
                 ] else ...[
                   Builder(builder: (_) {
                     final leg = optionOrder!.legs.isNotEmpty
@@ -113,9 +113,10 @@ Future<void> showCopyTradeDialog({
                         Text(
                           'Contracts: ${finalQuantity.toStringAsFixed(0)}',
                         ),
-                        Text('Limit Price: \$${price.toStringAsFixed(2)}'),
                         Text(
-                            'Est Total: \$${(finalQuantity * 100 * price).toStringAsFixed(2)}'),
+                            'Limit Price: ${NumberFormat.simpleCurrency().format(price)}'),
+                        Text(
+                            'Est Total: ${NumberFormat.simpleCurrency().format(finalQuantity * 100 * price)}'),
                       ],
                     );
                   }),
@@ -278,7 +279,7 @@ Future<void> showCopyTradeDialog({
               SnackBar(
                 duration: const Duration(seconds: 5),
                 content: Text(
-                  'Order to $side ${finalQuantity.round()} shares of $symbol at \$${finalPrice.toStringAsFixed(2)} ${newOrder.state}',
+                  'Order to $side ${finalQuantity.round()} ${finalQuantity.round() == 1 ? 'share' : 'shares'} of $symbol at ${NumberFormat.simpleCurrency().format(finalPrice)} ${newOrder.state}',
                 ),
                 backgroundColor: Colors.green,
               ),
@@ -329,7 +330,7 @@ Future<void> showCopyTradeDialog({
             SnackBar(
               duration: const Duration(seconds: 5),
               content: Text(
-                'Order to $buySell ${finalQuantity.round()} contracts of $symbol at \$${finalPrice.toStringAsFixed(2)} ${newOrder.state}',
+                'Order to $buySell ${finalQuantity.round()} ${finalQuantity.round() == 1 ? 'contract' : 'contracts'} of $symbol at ${NumberFormat.simpleCurrency().format(finalPrice)} ${newOrder.state}',
               ),
               backgroundColor: Colors.green,
             ),

@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
-- **Multi-Strategy Backtest Portfolio Combiner & Correlation Blender ([#687](https://github.com/CIInc/robinhood-options-mobile/issues/687), [docs](docs/strategy-portfolio-blender.md)):** Added on-device `StrategyPortfolioBlenderService` (`lib/services/strategy_portfolio_blender_service.dart`) aligning saved backtest equity curves by UTC date intersection with weight normalization, zero-variance safe Sharpe/Sortino/volatility/max DD, pairwise return correlation matrix, and `<30d` overlap / `r>=0.75` correlation caveats; wired interactive `320px`-safe `StrategyPortfolioBlenderCard` into `BacktestingWidget` (`History → Blend Runs` chip, empty-run filtering, `Demo ↔ Back to Saved` toggle, inline legend, Y-axis crosshair, diversification deltas, clean short labels) with unit/widget tests (`test/strategy_portfolio_blender_test.dart`).
+- **Strategy Portfolio Blender Enhancements ([#687](https://github.com/CIInc/robinhood-options-mobile/issues/687), [#718](https://github.com/CIInc/robinhood-options-mobile/pull/718), [docs](docs/strategy-portfolio-blender.md)):** Live `Consumer<BacktestingProvider>` saved-runs blending (`History → Blend Runs` chip, empty-run filtering, `Demo ↔ Back to Saved` toggle, inline legend, Y-axis crosshair, diversification deltas, clean short labels).
 - **Auto-Trading ↔ Backtesting Parity ([#718](https://github.com/CIInc/robinhood-options-mobile/pull/718), [docs](docs/backtesting.md)):** Wired the 5-Tier Sequential Exit Stop Priority Queue, Dynamic ATR Stops & Ratchet, and Portfolio Risk Caps (`maxPositionSize`, `maxPortfolioConcentration`, `totalCapitalBudgetPercent`, `dailyTradeLimit`) end-to-end across `backtesting_widget.dart` and `functions/src/backtesting.ts`; surfaced `RegimeGateTogglesSection` inside **Entry Strategies** on both `AgenticTradingSettingsWidget` and `BacktestingWidget`.
 
 ### Changed
@@ -14,6 +14,15 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 - **Backtesting UI & Template Polish ([#718](https://github.com/CIInc/robinhood-options-mobile/pull/718)):** Preserved `Symbols` when loading templates with empty `symbolFilter`, added empty-indicator and validation-failure guards on `Start Simulation`, humanized indicator keys (`chaikinMoneyFlow`, `roc`, `donchian`, `keltner`, `mfi`, `pivotPoints`, `fibonacci`), fixed `_createConfigFromState()` drift, comma-formatted daily equity rows, and fixed singular/plural collinearity alert grammar.
+
+## [0.76.4] - 2026-12-28
+
+### Added
+- **Multi-Strategy Backtest Portfolio Combiner & Correlation Blender ([#687](https://github.com/CIInc/robinhood-options-mobile/issues/687), [docs](docs/strategy-portfolio-blender.md)):** Added on-device `StrategyPortfolioBlenderService` (`lib/services/strategy_portfolio_blender_service.dart`) aligning saved backtest equity curves by UTC date intersection with weight normalization, zero-variance safe Sharpe/Sortino/volatility/max DD, pairwise return correlation matrix, and `<30d` overlap / `r>=0.75` correlation caveats; wired interactive `320px`-safe `StrategyPortfolioBlenderCard` into `BacktestingWidget` with `Preview Demo Curves` fallback and unit/widget tests (`test/strategy_portfolio_blender_test.dart`).
+- feat(backtesting): add multi-strategy portfolio combiner & correlation blender (#687) ([#717](https://github.com/CIInc/robinhood-options-mobile/pull/717))
+
+### Fixed
+- fix(ui): format currency, pluralize copy trade qty, guard IV crush sign ([#716](https://github.com/CIInc/robinhood-options-mobile/pull/716))
 
 ## [0.76.3] - 2026-12-28
 
