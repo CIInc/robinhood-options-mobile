@@ -51,7 +51,7 @@ class FuturesStrategyDefaults {
           'Follows sustained directional moves using comprehensive technical indicators with high conviction requirements.',
       config: FuturesStrategyConfig(
         interval: '1h',
-        minSignalStrength: 70.0,
+        minSignalStrength: 55.0,
         requireAllIndicatorsGreen: false,
         contractIds: ['ES', 'NQ', 'YM'],
         tradeQuantity: 1,
@@ -121,7 +121,7 @@ class FuturesStrategyDefaults {
           'Targets volatility breakouts with volume confirmation and momentum acceleration.',
       config: FuturesStrategyConfig(
         interval: '30m',
-        minSignalStrength: 75.0,
+        minSignalStrength: 60.0,
         requireAllIndicatorsGreen: false,
         contractIds: ['ES', 'NQ', 'CL', 'GC'],
         tradeQuantity: 1,
@@ -173,8 +173,8 @@ class FuturesStrategyDefaults {
           'Exploits price extremes with RSI and Bollinger Band mean reversion signals.',
       config: FuturesStrategyConfig(
         interval: '1h',
-        minSignalStrength: 70.0,
-        requireAllIndicatorsGreen: true,
+        minSignalStrength: 55.0,
+        requireAllIndicatorsGreen: false,
         contractIds: ['ES', 'NQ', 'RTY'],
         tradeQuantity: 1,
         maxContracts: 2,
@@ -218,7 +218,7 @@ class FuturesStrategyDefaults {
           'Captures momentum fade and reversal patterns using multiple momentum indicators.',
       config: FuturesStrategyConfig(
         interval: '30m',
-        minSignalStrength: 75.0,
+        minSignalStrength: 60.0,
         requireAllIndicatorsGreen: false,
         contractIds: ['ES', 'NQ', 'YM', 'CL'],
         tradeQuantity: 1,
@@ -268,7 +268,7 @@ class FuturesStrategyDefaults {
           'Capitalizes on intraday session patterns with time-based execution windows.',
       config: FuturesStrategyConfig(
         interval: '15m',
-        minSignalStrength: 70.0,
+        minSignalStrength: 55.0,
         requireAllIndicatorsGreen: false,
         contractIds: ['ES', 'NQ', 'YM'],
         tradeQuantity: 1,

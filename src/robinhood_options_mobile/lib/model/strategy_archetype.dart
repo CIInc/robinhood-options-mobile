@@ -299,7 +299,7 @@ class StrategyArchetypes {
       riskPerTrade: 0.015,
       atrMultiplier: 2.0,
       takeProfitPercent: 15.0,
-      stopLossPercent: 18.0,
+      stopLossPercent: 9.0,
       trailingStopEnabled: true,
       trailingStopPercent: 4.0,
       maxPositionSize: 75,

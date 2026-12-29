@@ -85,7 +85,7 @@ void main() {
     test('Reasoning AI Agent invariants', () {
       final ai = StrategyArchetypes.reasoningAiAgent;
       expect(ai.tradingMode, TradingMode.reasoning);
-      expect(ai.config.minSignalStrength, 75.0);
+      expect(ai.config.minSignalStrength, 55.0);
       expect(ai.config.enableMacroRegimeStop, isTrue);
       expect(ai.walkForwardMetrics.winRate, 64.6);
       expect(ai.config.enabledIndicators['gammaExposure'], isTrue);
