@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.76.6] - 2026-12-29
+
+### Added
+- feat(paper): add Reset Paper Account UI dialog in profile settings ([#719](https://github.com/CIInc/robinhood-options-mobile/pull/719))
+
 ## [0.76.5] - 2026-12-29
 
 ### Added
