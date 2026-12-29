@@ -23,6 +23,7 @@ import 'package:robinhood_options_mobile/model/forex_holding_store.dart';
 import 'package:robinhood_options_mobile/model/futures_position_store.dart';
 import 'package:robinhood_options_mobile/model/option_position_store.dart';
 import 'package:robinhood_options_mobile/model/instrument_position_store.dart';
+import 'package:robinhood_options_mobile/model/paper_trading_store.dart';
 import 'package:robinhood_options_mobile/model/user.dart';
 import 'package:robinhood_options_mobile/model/user_info.dart';
 import 'package:robinhood_options_mobile/services/biometric_service.dart';
@@ -37,6 +38,7 @@ import 'package:robinhood_options_mobile/widgets/agentic_trading_settings_widget
 import 'package:robinhood_options_mobile/widgets/futures_trading_settings_widget.dart';
 import 'package:robinhood_options_mobile/widgets/more_menu_widget.dart';
 import 'package:robinhood_options_mobile/widgets/shared/live_brokerage_switch_confirmation.dart';
+import 'package:robinhood_options_mobile/widgets/shared/reset_paper_account_dialog.dart';
 import 'package:robinhood_options_mobile/widgets/trade_signal_notification_settings_widget.dart';
 import 'package:robinhood_options_mobile/widgets/custom_alerts_widget.dart';
 import 'package:robinhood_options_mobile/widgets/backtesting_widget.dart';
@@ -1403,7 +1405,66 @@ class _UserWidgetState extends State<UserWidget> {
                                                   )
                                                 : null,
                                             children: [
-                                              if (brokerageUser.userInfo !=
+                                              if (brokerageUser.source ==
+                                                      BrokerageSource.paper &&
+                                                  isCurrentUserProfileView) ...[
+                                                Consumer<PaperTradingStore>(
+                                                  builder: (context, paperStore,
+                                                      _) {
+                                                    final posCount = paperStore
+                                                            .positions.length +
+                                                        paperStore
+                                                            .optionPositions
+                                                            .length +
+                                                        paperStore
+                                                            .futuresPositions
+                                                            .length;
+                                                    return ListTile(
+                                                      leading: Icon(
+                                                        Icons.restart_alt,
+                                                        color: Theme.of(context)
+                                                            .colorScheme
+                                                            .error,
+                                                      ),
+                                                      title: const Text(
+                                                          'Paper Account'),
+                                                      subtitle: Text(
+                                                        'Cash: \$${paperStore.cashBalance.toStringAsFixed(2)} • $posCount open position${posCount == 1 ? '' : 's'}',
+                                                      ),
+                                                      trailing:
+                                                          OutlinedButton.icon(
+                                                        key: const ValueKey(
+                                                            'resetPaperAccountButton'),
+                                                        icon: const Icon(
+                                                          Icons.restart_alt,
+                                                          size: 16,
+                                                        ),
+                                                        label:
+                                                            const Text('Reset'),
+                                                        style: OutlinedButton
+                                                            .styleFrom(
+                                                          foregroundColor:
+                                                              Theme.of(context)
+                                                                  .colorScheme
+                                                                  .error,
+                                                          side: BorderSide(
+                                                            color: Theme.of(
+                                                                    context)
+                                                                .colorScheme
+                                                                .error,
+                                                          ),
+                                                        ),
+                                                        onPressed: () =>
+                                                            showResetPaperAccountDialog(
+                                                          context,
+                                                          store: paperStore,
+                                                        ),
+                                                      ),
+                                                    );
+                                                  },
+                                                ),
+                                              ] else if (brokerageUser
+                                                      .userInfo !=
                                                   null) ...[
                                                 Padding(
                                                   padding:
