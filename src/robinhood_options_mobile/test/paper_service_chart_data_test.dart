@@ -92,5 +92,43 @@ void main() {
       expect(filtered.length, 2);
       expect(filtered.first.beginsAt, DateTime(2026, 6, 1));
     });
+
+    test('anchor does not fabricate market value when source lacks it', () {
+      final now = DateTime(2026, 12, 20, 12, 0);
+      final points = [
+        EquityHistorical(
+          98000,
+          98000,
+          98000,
+          98000,
+          null,
+          null,
+          DateTime(2026, 12, 10),
+          0,
+          'regular',
+        ),
+        EquityHistorical(
+          97500,
+          97500,
+          97500,
+          97500,
+          null,
+          null,
+          now,
+          -500,
+          'regular',
+        ),
+      ];
+
+      final filtered = PaperService.filterHistoricalsForSpan(
+        points,
+        ChartDateSpan.day,
+        now,
+      );
+
+      expect(filtered.length, 2);
+      expect(filtered.first.openMarketValue, isNull);
+      expect(filtered.first.closeMarketValue, isNull);
+    });
   });
 }

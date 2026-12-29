@@ -870,8 +870,8 @@ class PaperService implements IBrokerageService {
           anchorEquity,
           anchorEquity,
           anchorEquity,
-          beforeCutoff.adjustedCloseEquity ?? anchorEquity,
-          beforeCutoff.closeEquity ?? anchorEquity,
+          beforeCutoff.closeMarketValue ?? beforeCutoff.openMarketValue,
+          beforeCutoff.closeMarketValue ?? beforeCutoff.openMarketValue,
           cutoff,
           0.0,
           beforeCutoff.session,
@@ -905,10 +905,10 @@ class PaperService implements IBrokerageService {
           ..add(EquityHistorical(
             balance, // adjustedOpenEquity
             balance, // adjustedCloseEquity
-            previousClose, // openEquity
+            balance, // openEquity (same as adjusted; paper has no separate series)
             balance, // closeEquity
-            balance,
-            balance,
+            null, // openMarketValue (not tracked separately in paper mode)
+            null, // closeMarketValue
             now,
             balance - previousClose, // netReturn vs previous close
             'regular',

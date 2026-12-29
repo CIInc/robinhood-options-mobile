@@ -2562,11 +2562,15 @@ class FirestoreService {
         .collection(userCollectionName)
         .doc(userId)
         .collection('paper_equity_history')
-        .orderBy('begins_at', descending: false)
+        .orderBy('begins_at', descending: true)
         .limit(limit)
         .get();
 
-    return querySnapshot.docs.map((doc) => doc.data()).toList();
+    return querySnapshot.docs
+        .map((doc) => doc.data())
+        .toList()
+        .reversed
+        .toList();
   }
 
   Stream<List<Map<String, dynamic>>> streamPaperOrders(String userId,
