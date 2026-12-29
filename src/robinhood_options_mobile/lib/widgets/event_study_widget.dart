@@ -119,8 +119,13 @@ class _EventStudyWidgetState extends State<EventStudyWidget> {
     }
   }
 
-  String _percent(dynamic value) =>
-      '${(double.parse(value.toString()) * 100).toStringAsFixed(2)}%';
+  String _percent(dynamic value) {
+    final parsed = value is num
+        ? value.toDouble()
+        : double.tryParse(value?.toString() ?? '');
+    if (parsed == null || !parsed.isFinite) return '—';
+    return '${(parsed * 100).toStringAsFixed(2)}%';
+  }
 
   void _setWindow(int preWindow, int postWindow) {
     setState(() {
