@@ -1285,6 +1285,14 @@ class FuturesAutoTradingProvider with ChangeNotifier {
           'price': resolvedPrice,
           'multiplier': multiplier,
           'timestamp': DateTime.now().toIso8601String(),
+          if (multiIndicator != null) 'multiIndicatorResult': multiIndicator,
+          if (indicators != null) 'indicators': indicators,
+          if (multiIndicator?['signalStrength'] != null)
+            'signalStrength': multiIndicator!['signalStrength'],
+          if (data['reason'] != null) 'reason': data['reason'],
+          if (data['assessment'] != null) 'assessment': data['assessment'],
+          if (data['macroAssessment'] != null)
+            'macroAssessment': data['macroAssessment'],
           'proposal': {
             ...proposal,
             'quantity': adjustedQty,

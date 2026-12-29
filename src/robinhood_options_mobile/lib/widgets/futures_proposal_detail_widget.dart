@@ -2,9 +2,12 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
+import 'package:robinhood_options_mobile/model/account_store.dart';
 import 'package:robinhood_options_mobile/model/futures_auto_trading_provider.dart';
 import 'package:robinhood_options_mobile/model/user.dart';
 import 'package:robinhood_options_mobile/services/ibrokerage_service.dart';
+import 'package:robinhood_options_mobile/widgets/portfolio/trade_lifecycle_timeline_card.dart';
+import 'package:robinhood_options_mobile/widgets/shared/trade_execution_detail_sheet.dart';
 
 /// Detailed inspection screen for a single Futures auto-trading proposal or
 /// historical execution, mirroring `AutomatedTradeProposalDetailWidget`.
@@ -65,9 +68,23 @@ class _FuturesProposalDetailWidgetState
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final provider = Provider.of<FuturesAutoTradingProvider>(context);
+    final showBalances = Provider.of<AccountStore>(context).showBalances;
     final order = widget.order;
     final proposal = order['proposal'] as Map<String, dynamic>?;
     final assessment = order['assessment'] as Map<String, dynamic>?;
+    final macroAssessment = (order['macroAssessment'] ??
+        proposal?['macroAssessment']) as Map<String, dynamic>?;
+    final macroStatus =
+        (macroAssessment?['status'] ?? order['macroStatus'])?.toString();
+    final macroReason =
+        (macroAssessment?['reason'] ?? order['macroReason'])?.toString();
+    final multiIndicator = (order['multiIndicatorResult'] ??
+        proposal?['multiIndicatorResult']) as Map<String, dynamic>?;
+    final rawIndicators = (order['indicators'] ??
+        multiIndicator?['indicators'] ??
+        proposal?['indicators']);
+    final indicators =
+        rawIndicators is Map ? Map<String, dynamic>.from(rawIndicators) : null;
 
     final symbol = (order['contractLabel'] ??
             order['symbol'] ??
@@ -100,6 +117,9 @@ class _FuturesProposalDetailWidgetState
     final confidence = (order['confidence'] ??
         proposal?['signalStrength'] ??
         proposal?['confidence']) as num?;
+    final signalStrength = (order['signalStrength'] ??
+        multiIndicator?['signalStrength'] ??
+        confidence) as num?;
     final interval = proposal?['interval']?.toString();
     final isPaper = order['isPaperMode'] == true ||
         order['paperMode'] == true ||
@@ -251,7 +271,7 @@ class _FuturesProposalDetailWidgetState
                 const SizedBox(height: 12),
                 Text(
                   '$qty ${qty == 1 ? 'contract' : 'contracts'} @ '
-                  '${price != null ? currencyFmt.format(price) : 'Market'}',
+                  '${price != null ? (showBalances ? currencyFmt.format(price) : '\$••••') : 'Market'}',
                   style: theme.textTheme.titleMedium?.copyWith(
                     fontWeight: FontWeight.w600,
                   ),
@@ -267,6 +287,14 @@ class _FuturesProposalDetailWidgetState
                 ],
               ],
             ),
+          ),
+
+          // 5-Stage Trade Lifecycle Audit Timeline (matches Stocks Proposal Details)
+          const SizedBox(height: 14),
+          TradeLifecycleTimelineCard(
+            trade: order,
+            isPendingProposal: widget.isPending,
+            showBalancesOverride: showBalances,
           ),
 
           // Signal Rationale Card
@@ -292,6 +320,173 @@ class _FuturesProposalDetailWidgetState
                 ),
               ),
             ),
+          ],
+
+          // Signal Intelligence (matches trade_execution_detail_sheet.dart)
+          if (signalStrength != null ||
+              (indicators != null && indicators.isNotEmpty)) ...[
+            const SizedBox(height: 16),
+            Text(
+              'Signal Intelligence',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+                color: colorScheme.onSurface,
+              ),
+            ),
+            const SizedBox(height: 12),
+            if (signalStrength != null) ...[
+              Builder(builder: (context) {
+                final score = signalStrength.toDouble().clamp(0.0, 100.0);
+                final gaugeColor = score >= 80
+                    ? Colors.green
+                    : (score >= 60 ? Colors.blue : Colors.orange);
+                return Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [
+                        colorScheme.primaryContainer.withValues(alpha: 0.1),
+                        colorScheme.surface,
+                      ],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: colorScheme.outlineVariant.withValues(alpha: 0.5),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      SizedBox(
+                        width: 60,
+                        height: 60,
+                        child: Stack(
+                          children: [
+                            Center(
+                              child: CircularProgressIndicator(
+                                value: score / 100.0,
+                                strokeWidth: 6,
+                                backgroundColor: colorScheme.outlineVariant
+                                    .withValues(alpha: 0.3),
+                                valueColor:
+                                    AlwaysStoppedAnimation<Color>(gaugeColor),
+                              ),
+                            ),
+                            Center(
+                              child: Text(
+                                '${score.round()}',
+                                style: const TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Signal Strength',
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.bold,
+                                color: colorScheme.onSurface,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              score >= 80
+                                  ? 'Strong alignment across multiple indicators.'
+                                  : score >= 60
+                                      ? 'Moderate consensus among active indicators.'
+                                      : 'Weak or mixed signals detected.',
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: colorScheme.onSurface
+                                    .withValues(alpha: 0.7),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              }),
+              const SizedBox(height: 16),
+            ],
+            if (indicators != null && indicators.isNotEmpty) ...[
+              Text(
+                'Active Indicators',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: colorScheme.onSurface.withValues(alpha: 0.7),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: indicators.entries.map((entry) {
+                  final rawVal = entry.value;
+                  String? signal;
+                  if (rawVal is Map) {
+                    signal = rawVal['signal']?.toString().toUpperCase();
+                  } else if (rawVal is String) {
+                    signal = rawVal.toUpperCase();
+                  }
+                  final isBullish = signal == 'BUY';
+                  final isBearish = signal == 'SELL';
+                  final chipColor = isBullish
+                      ? Colors.green
+                      : (isBearish ? Colors.red : Colors.grey);
+
+                  return Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: chipColor.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(
+                        color: chipColor.withValues(alpha: 0.3),
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          isBullish
+                              ? Icons.arrow_upward
+                              : (isBearish
+                                  ? Icons.arrow_downward
+                                  : Icons.remove),
+                          size: 14,
+                          color: chipColor,
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          TradeExecutionDetailSheet.formatIndicatorName(
+                            entry.key,
+                          ),
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                            color: chipColor.withValues(alpha: 0.9),
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                }).toList(),
+              ),
+            ],
           ],
 
           // Order & Contract Parameters Card
@@ -336,7 +531,7 @@ class _FuturesProposalDetailWidgetState
                   _buildMetricRow(
                     context,
                     'Est. Notional',
-                    currencyFmt.format(notional),
+                    showBalances ? currencyFmt.format(notional) : '\$••••',
                   ),
                 _buildMetricRow(
                   context,
@@ -379,12 +574,12 @@ class _FuturesProposalDetailWidgetState
             ),
           ),
 
-          // RiskGuard / Assessment Card (when present)
+          // RiskGuard & Portfolio Safety Card (when present)
           if (assessment != null && assessment.isNotEmpty) ...[
             const SizedBox(height: 16),
             _buildSectionHeader(
               context,
-              'RiskGuard Assessment',
+              'RiskGuard & Portfolio Safety',
               Icons.shield_outlined,
             ),
             const SizedBox(height: 8),
@@ -399,6 +594,7 @@ class _FuturesProposalDetailWidgetState
                 ),
               ),
               child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   if (assessment['approved'] != null)
                     _buildMetricRow(
@@ -418,6 +614,73 @@ class _FuturesProposalDetailWidgetState
                 ],
               ),
             ),
+          ],
+
+          // Macro Economic Assessment Card (when present)
+          if (macroStatus != null || macroRiskOff) ...[
+            const SizedBox(height: 16),
+            _buildSectionHeader(
+              context,
+              'Macro Economic Assessment',
+              Icons.public_rounded,
+            ),
+            const SizedBox(height: 8),
+            Builder(builder: (context) {
+              final effectiveStatus =
+                  macroStatus ?? (macroRiskOff ? 'RISK_OFF' : 'NEUTRAL');
+              final macroColor = effectiveStatus.toUpperCase() == 'RISK_ON'
+                  ? Colors.green
+                  : effectiveStatus.toUpperCase() == 'RISK_OFF'
+                      ? Colors.red
+                      : Colors.amber.shade700;
+              return Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: macroColor.withValues(alpha: 0.06),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: macroColor.withValues(alpha: 0.35),
+                  ),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      effectiveStatus.toUpperCase() == 'RISK_ON'
+                          ? Icons.trending_up
+                          : effectiveStatus.toUpperCase() == 'RISK_OFF'
+                              ? Icons.trending_down
+                              : Icons.remove,
+                      color: macroColor,
+                      size: 20,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Regime: $effectiveStatus',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              color: macroColor,
+                            ),
+                          ),
+                          if (macroReason != null &&
+                              macroReason.isNotEmpty) ...[
+                            const SizedBox(height: 4),
+                            Text(
+                              macroReason,
+                              style: theme.textTheme.bodySmall,
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }),
           ],
         ],
       ),

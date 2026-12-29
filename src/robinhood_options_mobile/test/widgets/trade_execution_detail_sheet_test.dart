@@ -198,7 +198,7 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Performance Summary'), findsOneWidget);
-      expect(find.text('+\$250.00'), findsOneWidget);
+      expect(find.text('+\$250.00'), findsNWidgets(2));
 
       // Verify in-app documentation (i) button opens Performance Summary help dialog
       await tester.tap(find.byKey(const ValueKey('perf-summary-info-btn')));
