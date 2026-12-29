@@ -48,4 +48,52 @@ void main() {
       findsWidgets,
     );
   });
+
+  testWidgets(
+      'CarryTradeOptimizerWidget ignores non-finite capital and humanizes Risk Off copy at 320px',
+      (WidgetTester tester) async {
+    await tester.binding.setSurfaceSize(const Size(320, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider<AgenticTradingProvider>(
+        create: (_) =>
+            AgenticTradingProvider(analytics: FakeFirebaseAnalytics()),
+        child: const MaterialApp(
+          home: CarryTradeOptimizerWidget(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Basket Builder'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField).first, 'Infinity');
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byWidgetPredicate(
+        (w) =>
+            w is Text &&
+            ((w.data ?? '').contains('Infinity') ||
+                (w.data ?? '').contains('NaN') ||
+                (w.data ?? '').contains('∞')),
+      ),
+      findsNothing,
+    );
+
+    await tester.tap(find.text('Unwind Risk'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.textContaining('Risk Off'),
+      300.0,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('RISK_OFF'), findsNothing);
+    expect(find.textContaining('Risk Off'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }
