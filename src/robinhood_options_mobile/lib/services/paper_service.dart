@@ -19,6 +19,7 @@ import 'package:robinhood_options_mobile/model/forex_quote.dart';
 import 'package:robinhood_options_mobile/model/fundamentals.dart';
 import 'package:robinhood_options_mobile/model/future_historicals.dart';
 import 'package:robinhood_options_mobile/model/instrument.dart';
+import 'package:robinhood_options_mobile/model/instrument_historical.dart';
 import 'package:robinhood_options_mobile/model/instrument_historicals.dart';
 import 'package:robinhood_options_mobile/model/instrument_historicals_store.dart';
 import 'package:robinhood_options_mobile/model/instrument_order.dart';
@@ -81,12 +82,20 @@ class PaperEquitySnapshot {
   /// Saved daily snapshots, ascending, without the live point.
   final List<EquityHistorical> equityHistoricals;
 
+  /// Current stock positions (signed quantity for shorts) for intraday reconstruction.
+  final List<InstrumentPosition> stockPositions;
+
+  /// Non-stock position value (options + futures) held constant across intraday bars.
+  final double otherPositionsValue;
+
   PaperEquitySnapshot({
     required this.cashBalance,
     required this.positionsValue,
     required this.initialCapital,
     required this.previousClose,
     required this.equityHistoricals,
+    this.stockPositions = const [],
+    this.otherPositionsValue = 0.0,
   });
 
   double get equity => cashBalance + positionsValue;
@@ -668,21 +677,25 @@ class PaperService implements IBrokerageService {
       for (var pos in engine.positions) {
         positionsValue += pos.marketValue;
       }
+      double otherPositionsValue = 0.0;
       for (var op in engine.optionPositions) {
         final value = op.marketValue != 0
             ? op.marketValue
             : (op.averageOpenPrice ?? 0) * (op.quantity ?? 0) * 100;
-        positionsValue += op.direction == 'credit' ? -value : value;
+        otherPositionsValue += op.direction == 'credit' ? -value : value;
       }
       for (var fp in engine.futuresPositions) {
-        positionsValue += fp.openPnl;
+        otherPositionsValue += fp.openPnl;
       }
+      positionsValue += otherPositionsValue;
       return PaperEquitySnapshot(
         cashBalance: cashBalance,
         positionsValue: positionsValue,
         initialCapital: initialCapital,
         previousClose: null,
         equityHistoricals: [],
+        stockPositions: List<InstrumentPosition>.from(engine.positions),
+        otherPositionsValue: otherPositionsValue,
       );
     }
 
@@ -752,6 +765,7 @@ class PaperService implements IBrokerageService {
 
     // Option positions: 100x multiplier, written (credit) positions are
     // liabilities; fall back to the open premium when no mark is available.
+    double otherPositionsValue = 0.0;
     if (data['optionPositions'] != null) {
       final optionPositions = (data['optionPositions'] as List)
           .map((e) => OptionAggregatePosition.fromJson(e))
@@ -760,7 +774,7 @@ class PaperService implements IBrokerageService {
         final value = op.marketValue != 0
             ? op.marketValue
             : (op.averageOpenPrice ?? 0) * (op.quantity ?? 0) * 100;
-        positionsValue += op.direction == 'credit' ? -value : value;
+        otherPositionsValue += op.direction == 'credit' ? -value : value;
       }
     }
 
@@ -771,9 +785,10 @@ class PaperService implements IBrokerageService {
               FuturesPaperPosition.fromJson(Map<String, dynamic>.from(e)))
           .toList();
       for (var fp in futuresPositions) {
-        positionsValue += fp.openPnl;
+        otherPositionsValue += fp.openPnl;
       }
     }
+    positionsValue += otherPositionsValue;
 
     // Saved daily snapshots (ascending); the last one from a prior day is
     // the previous close.
@@ -802,6 +817,8 @@ class PaperService implements IBrokerageService {
       initialCapital: initialCapital,
       previousClose: previousClose,
       equityHistoricals: equityHistoricals,
+      stockPositions: positions,
+      otherPositionsValue: otherPositionsValue,
     );
   }
 
@@ -882,6 +899,79 @@ class PaperService implements IBrokerageService {
     return inWindow.isNotEmpty ? inWindow : sorted;
   }
 
+  /// Reconstructs an intraday equity curve from current stock holdings'
+  /// intraday price bars. Assumes holdings were constant during the window,
+  /// carrying forward each symbol's latest price across aligned timestamps.
+  static List<EquityHistorical> buildIntradayEquityHistoricals({
+    required double cashBalance,
+    required double otherPositionsValue,
+    required List<({double quantity, List<InstrumentHistorical> bars})>
+        stockSeries,
+    double? previousClose,
+  }) {
+    if (stockSeries.isEmpty) return [];
+
+    // Build per-series timestamp -> price lookup and seed initial prices from
+    // each series' earliest valid bar so early timestamps never drop to 0.
+    final priceMaps = <Map<DateTime, double>>[];
+    final currentPrices = <double>[];
+    final timestamps = <DateTime>{};
+
+    for (final series in stockSeries) {
+      final sorted = series.bars
+          .where((b) =>
+              b.beginsAt != null && (b.closePrice ?? b.openPrice) != null)
+          .toList()
+        ..sort((a, b) => a.beginsAt!.compareTo(b.beginsAt!));
+      if (sorted.isEmpty) continue;
+
+      final byTime = <DateTime, double>{};
+      for (final bar in sorted) {
+        final price = bar.closePrice ?? bar.openPrice!;
+        byTime[bar.beginsAt!] = price;
+        timestamps.add(bar.beginsAt!);
+      }
+      priceMaps.add(byTime);
+      currentPrices.add(sorted.first.closePrice ?? sorted.first.openPrice!);
+    }
+
+    if (timestamps.isEmpty) return [];
+
+    final quantities = stockSeries
+        .where((s) => s.bars.any(
+            (b) => b.beginsAt != null && (b.closePrice ?? b.openPrice) != null))
+        .map((s) => s.quantity)
+        .toList();
+
+    final sortedTimes = timestamps.toList()..sort();
+    final result = <EquityHistorical>[];
+    for (final ts in sortedTimes) {
+      double stockValue = 0.0;
+      for (var i = 0; i < priceMaps.length; i++) {
+        final updated = priceMaps[i][ts];
+        if (updated != null) {
+          currentPrices[i] = updated;
+        }
+        stockValue += quantities[i] * currentPrices[i];
+      }
+      final equity = cashBalance + otherPositionsValue + stockValue;
+      result.add(
+        EquityHistorical(
+          equity,
+          equity,
+          equity,
+          equity,
+          null,
+          null,
+          ts,
+          previousClose != null ? equity - previousClose : 0.0,
+          'regular',
+        ),
+      );
+    }
+    return result;
+  }
+
   @override
   Future<PortfolioHistoricals> getPortfolioHistoricals(
       BrokerageUser user,
@@ -898,21 +988,107 @@ class PaperService implements IBrokerageService {
     final previousClose = snapshot.previousClose ?? balance;
     final now = DateTime.now();
 
+    // For intraday spans (1H / 1D), reconstruct a realistic curve from the
+    // current stock holdings' 5m bars when available.
+    List<EquityHistorical> baseHistoricals = snapshot.equityHistoricals;
+    final isIntradaySpan = chartDateSpanFilter == ChartDateSpan.hour ||
+        chartDateSpanFilter == ChartDateSpan.day;
+    if (isIntradaySpan && snapshot.stockPositions.isNotEmpty) {
+      final eligiblePositions = snapshot.stockPositions
+          .where((p) =>
+              (p.instrumentObj?.symbol ?? '').isNotEmpty &&
+              (p.quantity ?? 0) != 0)
+          .toList();
+      if (eligiblePositions.isNotEmpty) {
+        final fetchedSeries = await Future.wait(
+          eligiblePositions.map((pos) async {
+            final symbol = pos.instrumentObj!.symbol;
+            try {
+              final bars = await yahooService.getHistoricals(
+                symbol,
+                '1d',
+                '5m',
+              );
+              return (
+                quantity: pos.quantity!,
+                marketValue: pos.marketValue,
+                bars: bars,
+              );
+            } catch (e) {
+              debugPrint(
+                'Error fetching intraday paper chart bars for $symbol: $e',
+              );
+              return (
+                quantity: pos.quantity!,
+                marketValue: pos.marketValue,
+                bars: <InstrumentHistorical>[],
+              );
+            }
+          }),
+        );
+        // Any position without intraday bars is held constant at its current
+        // market value so a single failed symbol cannot distort the curve.
+        double adjustedOtherPositionsValue = snapshot.otherPositionsValue;
+        final validSeries =
+            <({double quantity, List<InstrumentHistorical> bars})>[];
+        for (final entry in fetchedSeries) {
+          final hasValidBar = entry.bars.any(
+            (b) => b.beginsAt != null && (b.closePrice ?? b.openPrice) != null,
+          );
+          if (hasValidBar) {
+            validSeries.add((quantity: entry.quantity, bars: entry.bars));
+          } else {
+            adjustedOtherPositionsValue += entry.marketValue;
+          }
+        }
+        final intraday = buildIntradayEquityHistoricals(
+          cashBalance: snapshot.cashBalance,
+          otherPositionsValue: adjustedOtherPositionsValue,
+          stockSeries: validSeries,
+          previousClose: snapshot.previousClose,
+        );
+        if (intraday.length >= 2) {
+          // Align the final intraday bar with live valuation so delayed 5m
+          // bars vs. live quotes never produce an artificial vertical cliff.
+          final lastEquity = intraday.last.adjustedCloseEquity ?? balance;
+          final liveOffset = balance - lastEquity;
+          if (liveOffset.abs() > 0.001) {
+            baseHistoricals = intraday.map((pt) {
+              final shifted =
+                  (pt.adjustedCloseEquity ?? lastEquity) + liveOffset;
+              return EquityHistorical(
+                shifted,
+                shifted,
+                shifted,
+                shifted,
+                null,
+                null,
+                pt.beginsAt,
+                pt.netReturn != null ? pt.netReturn! + liveOffset : null,
+                pt.session,
+              );
+            }).toList();
+          } else {
+            baseHistoricals = intraday;
+          }
+        }
+      }
+    }
+
     // Append the live valuation as the latest point, then filter to the
     // requested span so `1D` / `1W` / `1M` never show stale multi-month axes.
-    final rawHistoricals =
-        List<EquityHistorical>.from(snapshot.equityHistoricals)
-          ..add(EquityHistorical(
-            balance, // adjustedOpenEquity
-            balance, // adjustedCloseEquity
-            balance, // openEquity (same as adjusted; paper has no separate series)
-            balance, // closeEquity
-            null, // openMarketValue (not tracked separately in paper mode)
-            null, // closeMarketValue
-            now,
-            balance - previousClose, // netReturn vs previous close
-            'regular',
-          ));
+    final rawHistoricals = List<EquityHistorical>.from(baseHistoricals)
+      ..add(EquityHistorical(
+        balance, // adjustedOpenEquity
+        balance, // adjustedCloseEquity
+        balance, // openEquity (same as adjusted; paper has no separate series)
+        balance, // closeEquity
+        null, // openMarketValue (not tracked separately in paper mode)
+        null, // closeMarketValue
+        now,
+        balance - previousClose, // netReturn vs previous close
+        'regular',
+      ));
     final equityHistoricals = filterHistoricalsForSpan(
       rawHistoricals,
       chartDateSpanFilter,
@@ -925,13 +1101,19 @@ class PaperService implements IBrokerageService {
     final openEquity =
         firstPoint.adjustedOpenEquity ?? firstPoint.openEquity ?? balance;
 
+    final interval = switch (chartDateSpanFilter) {
+      ChartDateSpan.hour || ChartDateSpan.day => '5minute',
+      ChartDateSpan.year_5 || ChartDateSpan.all => 'week',
+      _ => 'day',
+    };
+
     final historicals = PortfolioHistoricals(
       openEquity, // adjustedOpenEquity
       previousClose, // adjustedPreviousCloseEquity
       openEquity, // openEquity
       previousClose, // previousCloseEquity
       DateTime.now().toIso8601String(),
-      '1day',
+      interval,
       convertChartSpanFilter(chartDateSpanFilter),
       convertChartBoundsFilter(chartBoundsFilter),
       balance - snapshot.initialCapital,

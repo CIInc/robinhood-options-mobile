@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:robinhood_options_mobile/enums.dart';
 import 'package:robinhood_options_mobile/model/equity_historical.dart';
+import 'package:robinhood_options_mobile/model/instrument_historical.dart';
 import 'package:robinhood_options_mobile/services/paper_service.dart';
 
 void main() {
@@ -129,6 +130,64 @@ void main() {
       expect(filtered.length, 2);
       expect(filtered.first.openMarketValue, isNull);
       expect(filtered.first.closeMarketValue, isNull);
+    });
+  });
+
+  group('PaperService.buildIntradayEquityHistoricals', () {
+    InstrumentHistorical bar(DateTime ts, double close) {
+      return InstrumentHistorical(
+        ts,
+        close,
+        close,
+        close,
+        close,
+        100,
+        'reg',
+        false,
+      );
+    }
+
+    test('aligns multi-symbol timestamps, carries forward, supports shorts',
+        () {
+      final t1 = DateTime(2026, 12, 29, 9, 30);
+      final t2 = DateTime(2026, 12, 29, 9, 35);
+      final t3 = DateTime(2026, 12, 29, 9, 40);
+
+      final result = PaperService.buildIntradayEquityHistoricals(
+        cashBalance: 10000,
+        otherPositionsValue: 500,
+        previousClose: 11000,
+        stockSeries: [
+          (quantity: 10, bars: [bar(t1, 100), bar(t3, 110)]),
+          (quantity: -5, bars: [bar(t2, 200), bar(t3, 210)]),
+        ],
+      );
+
+      expect(result.length, 3);
+      // t1: AAPL=100 (1000) + short seeded at 200 (-1000) + 10000 + 500 = 10500
+      expect(result[0].beginsAt, t1);
+      expect(result[0].adjustedCloseEquity, 10500);
+      expect(result[0].openEquity, 10500);
+      expect(result[0].openMarketValue, isNull);
+      expect(result[0].closeMarketValue, isNull);
+      // t2: AAPL carried at 100 (1000) + short=200 (-1000) + 10500 = 10500
+      expect(result[1].beginsAt, t2);
+      expect(result[1].adjustedCloseEquity, 10500);
+      // t3: AAPL=110 (1100) + short=210 (-1050) + 10500 = 10550
+      expect(result[2].beginsAt, t3);
+      expect(result[2].adjustedCloseEquity, 10550);
+      expect(result[2].netReturn, -450);
+    });
+
+    test('returns empty list when no valid intraday bars exist', () {
+      final result = PaperService.buildIntradayEquityHistoricals(
+        cashBalance: 50000,
+        otherPositionsValue: 0,
+        stockSeries: [
+          (quantity: 5, bars: []),
+        ],
+      );
+      expect(result, isEmpty);
     });
   });
 }
