@@ -329,6 +329,10 @@ class AgenticTradingBackgroundService {
     registerTask: _registerPeriodicTask,
     cancelTask: _cancelPeriodicTask,
   );
+  static final _futuresScheduleCoordinator = BackgroundTaskScheduleCoordinator(
+    registerTask: _registerFuturesPeriodicTask,
+    cancelTask: _cancelFuturesPeriodicTask,
+  );
 
   /// Queries iOS `BGTaskScheduler` / Background App Refresh or Android battery
   /// optimization readiness over [backgroundExecutionChannel].
@@ -448,6 +452,101 @@ class AgenticTradingBackgroundService {
   }) {
     if (!_isSupportedPlatform) return Future<void>.value();
     return _scheduleCoordinator.sync(enabled: enabled, force: force);
+  }
+
+  /// Registers or cancels the periodic 24x5 Futures Auto-Trading background
+  /// task (`futuresTaskName`).
+  static Future<void> syncFuturesScheduling({
+    required bool enabled,
+    bool force = false,
+  }) {
+    if (!_isSupportedPlatform) return Future<void>.value();
+    return _futuresScheduleCoordinator.sync(enabled: enabled, force: force);
+  }
+
+  static Future<void> _registerFuturesPeriodicTask() async {
+    try {
+      await Workmanager().registerPeriodicTask(
+        futuresTaskName,
+        futuresTaskName,
+        frequency: frequency,
+        existingWorkPolicy: ExistingPeriodicWorkPolicy.keep,
+        constraints: Constraints(networkType: NetworkType.connected),
+      );
+      await _recordLocalEvent(event: 'futures_schedule_registered');
+    } catch (error) {
+      await _recordLocalEvent(
+        event: 'futures_schedule_failed',
+        reason: error.runtimeType.toString(),
+      );
+      rethrow;
+    }
+  }
+
+  static Future<void> _cancelFuturesPeriodicTask() async {
+    await Workmanager().cancelByUniqueName(futuresTaskName);
+    await _recordLocalEvent(event: 'futures_schedule_cancelled');
+  }
+
+  /// Runs a lightweight background readiness & schedule check for Futures
+  /// Auto-Trading when woken by OS `Workmanager` / `BGTaskScheduler`.
+  static Future<bool> runFuturesOnce({
+    @visibleForTesting AgenticTradingBackgroundHarness? harness,
+  }) async {
+    await _recordLocalEvent(event: 'futures_run_started');
+    if (harness?.ensureFirebaseInitialized != null) {
+      await harness!.ensureFirebaseInitialized!();
+    } else if (Firebase.apps.isEmpty) {
+      await Firebase.initializeApp(
+        options: DefaultFirebaseOptions.currentPlatform,
+      );
+    }
+    final firebaseUser = harness?.loadFirebaseUser != null
+        ? await harness!.loadFirebaseUser!()
+        : await FirebaseAuth.instance
+            .authStateChanges()
+            .first
+            .timeout(const Duration(seconds: 10));
+    if (firebaseUser == null) {
+      await _recordLocalEvent(
+        event: 'futures_auth_missing',
+        reason: 'signed_out',
+      );
+      if (harness?.syncScheduling != null) {
+        await harness!.syncScheduling!(enabled: false);
+      } else {
+        await syncFuturesScheduling(enabled: false);
+      }
+      return true;
+    }
+    final firestoreService = FirestoreService(firestore: harness?.firestore);
+    final userSnapshot =
+        await firestoreService.userCollection.doc(firebaseUser.uid).get();
+    final user = userSnapshot.data();
+    final futuresConfig = user?.futuresTradingConfig;
+    final canSchedule = futuresConfig != null &&
+        canScheduleFuturesBackgroundAutoTrading(
+          autoTradeEnabled: futuresConfig.autoTradeEnabled,
+          hasContracts: futuresConfig.strategyConfig.contractIds.isNotEmpty,
+          hasQuoteSource: true,
+        );
+    if (!canSchedule) {
+      await _recordLocalEvent(
+        event: 'futures_cycle_blocked',
+        reason: futuresConfig == null ? 'config_missing' : 'not_eligible',
+      );
+      if (harness?.syncScheduling != null) {
+        await harness!.syncScheduling!(enabled: false);
+      } else {
+        await syncFuturesScheduling(enabled: false);
+      }
+      return true;
+    }
+    await _recordLocalEvent(
+      event: 'futures_background_heartbeat',
+      reason: 'contracts_${futuresConfig.strategyConfig.contractIds.length}',
+    );
+    return true;
   }
 
   static Future<void> _registerPeriodicTask() async {
@@ -929,6 +1028,27 @@ void agenticTradingBackgroundDispatcher() {
   WidgetsFlutterBinding.ensureInitialized();
   DartPluginRegistrant.ensureInitialized();
   Workmanager().executeTask((taskName, inputData) async {
+    if (taskName == AgenticTradingBackgroundService.futuresTaskName) {
+      await AgenticTradingBackgroundService._recordLocalEvent(
+        event: 'futures_task_received',
+      );
+      try {
+        final result = await AgenticTradingBackgroundService.runFuturesOnce();
+        await AgenticTradingBackgroundService._recordLocalEvent(
+          event: 'futures_task_finished',
+          reason: result ? 'success' : 'retry_requested',
+        );
+        return result;
+      } catch (error) {
+        await AgenticTradingBackgroundService._recordLocalEvent(
+          event: 'futures_task_failed',
+          reason:
+              AgenticTradingBackgroundService.diagnosticFailureReason(error),
+        );
+        debugPrint('Futures background cycle failed: $error');
+        return false;
+      }
+    }
     if (taskName != AgenticTradingBackgroundService.taskName) {
       await AgenticTradingBackgroundService._recordLocalEvent(
         event: 'task_ignored',

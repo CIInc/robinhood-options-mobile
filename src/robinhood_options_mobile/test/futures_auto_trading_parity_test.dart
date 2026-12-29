@@ -1,3 +1,4 @@
+import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:robinhood_options_mobile/model/account.dart';
 import 'package:robinhood_options_mobile/model/futures_auto_trading_provider.dart';
@@ -317,5 +318,127 @@ void main() {
     );
     final parsed = FuturesTradingConfig.fromJson(config.toJson());
     expect(parsed.tradingMode, TradingMode.reasoning);
+  });
+
+  group('5-tier exits & idempotent execution claims', () {
+    test('evaluateTieredExit prioritizes Catastrophic, Macro, then Stalled',
+        () {
+      final strategy = FuturesStrategyConfig(
+        enableCatastrophicStop: true,
+        catastrophicStopPercent: 30.0,
+        enableMacroRegimeStop: true,
+        enableTimeThetaStop: true,
+        stalledSessionsStopLimit: 5,
+      );
+      expect(
+        FuturesAutoTradingProvider.evaluateTieredExit(
+          strategy: strategy,
+          movePct: -35.0,
+          isRiskOff: true,
+          stalledCycles: 10,
+        ),
+        contains('Catastrophic Stop'),
+      );
+      expect(
+        FuturesAutoTradingProvider.evaluateTieredExit(
+          strategy: strategy,
+          movePct: -5.0,
+          isRiskOff: true,
+          stalledCycles: 10,
+        ),
+        contains('Macro Regime Stop'),
+      );
+      expect(
+        FuturesAutoTradingProvider.evaluateTieredExit(
+          strategy: strategy,
+          movePct: -1.0,
+          isRiskOff: false,
+          stalledCycles: 5,
+        ),
+        contains('Stalled Session Stop'),
+      );
+      expect(
+        FuturesAutoTradingProvider.evaluateTieredExit(
+          strategy: strategy,
+          movePct: 2.0,
+          isRiskOff: false,
+          stalledCycles: 2,
+        ),
+        isNull,
+      );
+    });
+
+    test('FuturesStrategyConfig round-trips 5-tier exit settings', () {
+      final strategy = FuturesStrategyConfig(
+        enableTimeThetaStop: true,
+        stalledSessionsStopLimit: 8,
+        enableMacroRegimeStop: true,
+        enableCatastrophicStop: true,
+        catastrophicStopPercent: 40.0,
+      );
+      final parsed = FuturesStrategyConfig.fromJson(strategy.toJson());
+      expect(parsed.enableTimeThetaStop, isTrue);
+      expect(parsed.stalledSessionsStopLimit, 8);
+      expect(parsed.enableMacroRegimeStop, isTrue);
+      expect(parsed.enableCatastrophicStop, isTrue);
+      expect(parsed.catastrophicStopPercent, 40.0);
+    });
+
+    test('cycle lease and execution claim prevent duplicate execution',
+        () async {
+      final firestore = FakeFirebaseFirestore();
+      final userDocRef = firestore.collection('user').doc('u1');
+      final now = DateTime.utc(2026, 12, 28, 12, 0);
+
+      expect(
+        await FuturesAutoTradingProvider.claimCycleLease(
+          userDocRef: userDocRef,
+          cycleId: 'c1',
+          now: now,
+        ),
+        isTrue,
+      );
+      expect(
+        await FuturesAutoTradingProvider.claimCycleLease(
+          userDocRef: userDocRef,
+          cycleId: 'c2',
+          now: now.add(const Duration(minutes: 1)),
+        ),
+        isFalse,
+      );
+      await FuturesAutoTradingProvider.releaseCycleLease(
+        userDocRef: userDocRef,
+        cycleId: 'c1',
+      );
+      expect(
+        await FuturesAutoTradingProvider.claimCycleLease(
+          userDocRef: userDocRef,
+          cycleId: 'c2',
+          now: now.add(const Duration(minutes: 1)),
+        ),
+        isTrue,
+      );
+
+      expect(
+        await FuturesAutoTradingProvider.claimFuturesSignalExecution(
+          userDocRef: userDocRef,
+          contractId: '/1OZG27:XCEC',
+          action: 'BUY',
+          interval: '1h',
+          timestamp: '2026-12-28T12:00',
+        ),
+        isTrue,
+      );
+      expect(
+        await FuturesAutoTradingProvider.claimFuturesSignalExecution(
+          userDocRef: userDocRef,
+          contractId: '/1OZG27:XCEC',
+          action: 'BUY',
+          interval: '1h',
+          timestamp: '2026-12-28T12:00',
+        ),
+        isFalse,
+      );
+    });
   });
 }

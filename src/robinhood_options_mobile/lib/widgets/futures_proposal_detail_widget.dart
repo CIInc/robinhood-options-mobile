@@ -38,6 +38,34 @@ class _FuturesProposalDetailWidgetState
 
   Future<void> _handleReject(FuturesAutoTradingProvider provider) async {
     if (_isProcessing) return;
+    final symbol = (widget.order['contractLabel'] ??
+            widget.order['symbol'] ??
+            widget.order['contractId'] ??
+            'Contract')
+        .toString();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        title: const Text('Reject Proposal?'),
+        content: Text(
+          'Rejecting will dismiss this $symbol futures proposal and log it '
+          'in your trading audit history.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogCtx, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            style: TextButton.styleFrom(foregroundColor: Colors.red),
+            onPressed: () => Navigator.pop(dialogCtx, true),
+            child: const Text('Reject'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
     setState(() => _isProcessing = true);
     try {
       await provider.rejectPendingOrder(widget.order, widget.userDocRef);
@@ -49,6 +77,50 @@ class _FuturesProposalDetailWidgetState
 
   Future<void> _handleApprove(FuturesAutoTradingProvider provider) async {
     if (_isProcessing || widget.service == null) return;
+    final order = widget.order;
+    final symbol = (order['contractLabel'] ??
+            order['symbol'] ??
+            order['contractId'] ??
+            'Contract')
+        .toString();
+    final action =
+        (order['action'] ?? order['side'] ?? 'BUY').toString().toUpperCase();
+    final rawQty = order['quantity'];
+    final qty = rawQty is num
+        ? rawQty.toInt()
+        : int.tryParse(rawQty?.toString() ?? '') ?? 1;
+    final rawPrice = order['price'];
+    final price = rawPrice is num
+        ? rawPrice.toDouble()
+        : double.tryParse(rawPrice?.toString() ?? '');
+    final modeLabel = provider.config.paperTradingMode ? 'paper' : 'live';
+    final priceLabel = price != null
+        ? ' at approx. ${NumberFormat.simpleCurrency().format(price)}'
+        : '';
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        title: Text('Approve $action Order?'),
+        content: Text(
+          'This will submit a $modeLabel $action order for $qty '
+          '${qty == 1 ? 'contract' : 'contracts'} of $symbol$priceLabel.\n\n'
+          'Are you sure you want to proceed?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogCtx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogCtx, true),
+            child: const Text('Approve & Execute'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
     setState(() => _isProcessing = true);
     try {
       await provider.approvePendingOrder(
