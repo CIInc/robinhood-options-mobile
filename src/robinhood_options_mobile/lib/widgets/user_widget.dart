@@ -1409,8 +1409,8 @@ class _UserWidgetState extends State<UserWidget> {
                                                       BrokerageSource.paper &&
                                                   isCurrentUserProfileView) ...[
                                                 Consumer<PaperTradingStore>(
-                                                  builder: (context, paperStore,
-                                                      _) {
+                                                  builder:
+                                                      (context, paperStore, _) {
                                                     final posCount = paperStore
                                                             .positions.length +
                                                         paperStore
