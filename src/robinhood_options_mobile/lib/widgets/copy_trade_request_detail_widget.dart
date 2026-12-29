@@ -386,7 +386,7 @@ class _CopyTradeRequestDetailWidgetState
                                   ),
                                   const SizedBox(width: 8),
                                   Text(
-                                    '$legType \$${leg.strikePrice?.toStringAsFixed(2) ?? "0.00"}',
+                                    '$legType ${NumberFormat.simpleCurrency().format(leg.strikePrice ?? 0.0)}',
                                     style: const TextStyle(
                                         fontWeight: FontWeight.w600),
                                   ),

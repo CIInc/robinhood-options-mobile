@@ -2,6 +2,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:firebase_auth/firebase_auth.dart' as firebase_auth;
+import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:robinhood_options_mobile/constants.dart';
 import 'package:robinhood_options_mobile/model/brokerage_user.dart';
@@ -752,7 +753,10 @@ class _TraderProfileWidgetState extends State<TraderProfileWidget> {
                         ),
                         trailing: Text(
                           privacy.showTradeAmounts
-                              ? '\$${((data['average_buy_price'] as num?)?.toDouble() ?? 0.0).toStringAsFixed(2)}'
+                              ? NumberFormat.simpleCurrency().format(
+                                  (data['average_buy_price'] as num?)
+                                          ?.toDouble() ??
+                                      0.0)
                               : '\$***',
                           style: const TextStyle(fontWeight: FontWeight.w600),
                         ),
