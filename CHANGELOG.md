@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.76.13] - 2026-12-30
+
+### Fixed
+- fix(ui): format currency and fix $-negative across 5 widgets ([#734](https://github.com/CIInc/robinhood-options-mobile/pull/734))
+
 ## [0.76.12] - 2026-12-30
 
 ### Fixed
