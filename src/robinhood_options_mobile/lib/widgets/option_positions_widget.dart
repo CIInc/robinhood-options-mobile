@@ -18,6 +18,7 @@ import 'package:robinhood_options_mobile/model/account_store.dart';
 import 'package:robinhood_options_mobile/model/dividend_store.dart';
 import 'package:robinhood_options_mobile/model/instrument.dart';
 import 'package:robinhood_options_mobile/model/instrument_order_store.dart';
+import 'package:robinhood_options_mobile/model/instrument_position_store.dart';
 import 'package:robinhood_options_mobile/model/instrument_store.dart';
 import 'package:robinhood_options_mobile/model/option_aggregate_position.dart';
 import 'package:robinhood_options_mobile/model/option_event_store.dart';
@@ -793,12 +794,28 @@ class _OptionPositionsWidgetState extends State<OptionPositionsWidget> {
       }
     }
 
+    final openOptionSymbols = widget.filteredOptionPositions
+        .where((p) => (p.quantity ?? 0).abs() > 0 && p.symbol.isNotEmpty)
+        .map((p) => p.symbol.trim().toUpperCase())
+        .toSet();
+    Set<String>? heldStockSymbols;
+    try {
+      final stockPositions = Provider.of<InstrumentPositionStore>(context);
+      heldStockSymbols = stockPositions.items
+          .where((p) => (p.quantity ?? 0).abs() > 0)
+          .map((p) => (p.instrumentObj?.symbol ?? '').trim().toUpperCase())
+          .where((s) => s.isNotEmpty)
+          .toSet();
+    } catch (_) {}
+
     final campaigns = OptionCampaignLedgerService.buildCampaigns(
       stockOrders: stockOrders.items,
       optionOrders: optionOrders.items,
       dividendItems: dividendStore.items,
       optionEvents: optionEvents.items,
       instrumentSymbols: symbolMap,
+      openOptionSymbols: openOptionSymbols,
+      heldStockSymbols: heldStockSymbols,
     );
     if (campaigns.isEmpty) return const SizedBox.shrink();
 

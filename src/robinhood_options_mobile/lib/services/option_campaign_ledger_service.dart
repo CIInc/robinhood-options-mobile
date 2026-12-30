@@ -26,16 +26,31 @@ class OptionCampaignLedgerService {
   /// When [wheelOnly] is `true` (default), pure buy-and-hold stock lots and
   /// standalone directional long options are excluded so only CSP, covered
   /// call, assignment, and roll campaigns appear.
+  ///
+  /// When [openOptionSymbols] / [heldStockSymbols] are provided from live
+  /// brokerage position stores, any campaign whose symbol is no longer held in
+  /// live positions is closed cleanly (handling missing `expirationDate` or
+  /// unrecorded close/exercise history).
   static List<OptionCampaign> buildCampaigns({
     required List<InstrumentOrder> stockOrders,
     required List<OptionOrder> optionOrders,
     List<dynamic> dividendItems = const [],
     List<OptionEvent> optionEvents = const [],
     Map<String, String> instrumentSymbols = const {},
+    Set<String>? openOptionSymbols,
+    Set<String>? heldStockSymbols,
     bool wheelOnly = true,
     DateTime? now,
   }) {
     final referenceDate = now ?? DateTime.now();
+    final normalizedOpenOptions = openOptionSymbols
+        ?.map(_normalizeSymbol)
+        .where((s) => s.isNotEmpty)
+        .toSet();
+    final normalizedHeldStocks = heldStockSymbols
+        ?.map(_normalizeSymbol)
+        .where((s) => s.isNotEmpty)
+        .toSet();
     final rawBySymbol = <String, List<_RawLedgerEntry>>{};
 
     // 1. Ingest filled stock orders (deduplicated by id).
@@ -172,6 +187,8 @@ class OptionCampaignLedgerService {
           items,
           referenceDate,
           wheelOnly: wheelOnly,
+          isOptionOpenLive: normalizedOpenOptions?.contains(symbol),
+          isStockHeldLive: normalizedHeldStocks?.contains(symbol),
         ),
       );
     }
@@ -243,6 +260,8 @@ class OptionCampaignLedgerService {
     List<_RawLedgerEntry> items,
     DateTime referenceDate, {
     required bool wheelOnly,
+    bool? isOptionOpenLive,
+    bool? isStockHeldLive,
   }) {
     final results = <OptionCampaign>[];
     _CampaignAccumulator? current;
@@ -484,8 +503,18 @@ class OptionCampaignLedgerService {
 
     if (current != null) {
       final lastExpiredAt = current!.expireLegsAsOf(referenceDate);
+      final noLiveOption = isOptionOpenLive == false;
+      final noLiveStock = isStockHeldLive == false;
+      final missingLiveHolding =
+          (noLiveOption && current!.shareCount.abs() <= 0.0001) ||
+              (noLiveOption && noLiveStock);
       if (lastExpiredAt != null && current!.isFlat && current!.hasActivity) {
         closeCurrent(lastExpiredAt);
+      } else if (missingLiveHolding && current!.hasActivity) {
+        final fallbackClose = current!.events.isNotEmpty
+            ? current!.events.last.timestamp
+            : current!.startedAt;
+        closeCurrent(lastExpiredAt ?? fallbackClose);
       } else {
         results.add(
           current!.toCampaign(

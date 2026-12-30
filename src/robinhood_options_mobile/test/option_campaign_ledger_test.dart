@@ -620,6 +620,47 @@ void main() {
       expect(campaigns.last.openCycleRisk, 0);
     });
 
+    test('closes stale CSP with missing expiration when symbol not open live',
+        () {
+      final campaigns = OptionCampaignLedgerService.buildCampaigns(
+        stockOrders: const [],
+        optionOrders: [
+          _optionOrder(
+            id: 'fit1',
+            symbol: 'FIT',
+            direction: 'credit',
+            premium: 25,
+            qty: 1,
+            date: DateTime(2020, 10, 1),
+            openingStrategy: 'short_put',
+            legs: [
+              OptionLeg(
+                'fitl1',
+                null,
+                'short',
+                'https://api.robinhood.com/options/fitl1/',
+                'open',
+                1,
+                'sell',
+                null, // Missing expirationDate from older broker order payload
+                6.5,
+                'put',
+                const [],
+              ),
+            ],
+          ),
+        ],
+        openOptionSymbols: const {},
+        heldStockSymbols: const {},
+        now: now,
+      );
+
+      expect(campaigns, hasLength(1));
+      expect(campaigns.first.isOpen, isFalse);
+      expect(campaigns.first.openCycleRisk, 0);
+      expect(campaigns.first.closedAt, DateTime(2020, 10, 1));
+    });
+
     test('computes CSP breakeven when no shares are assigned yet', () {
       final campaigns = OptionCampaignLedgerService.buildCampaigns(
         stockOrders: const [],
