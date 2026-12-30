@@ -4,8 +4,13 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.76.16] - 2026-12-30
+
 ### Added
 - **Portfolio-Scoped Morning & Weekly Intelligence Brief ([#686](https://github.com/CIInc/robinhood-options-mobile/issues/686), [docs](docs/portfolio-intelligence-brief.md)):** Added pure Dart on-device `PortfolioBriefService` and models (`portfolio_brief_models.dart`) aggregating held/watched movers, `7D`/`14D` catalysts (via `CatalystCalendarService`), Form 4/8-K/Congress disclosures, and scoped Action Center alerts with per-section provenance timestamps and `Fresh`/`Aging`/`Stale` tiers, plus opt-in anonymized Gemini prompt sanitization (`includeProfile: false, includePortfolio: false`); wired `320px`-safe `PortfolioBriefCard` and `PortfolioBriefSheet` into `InsightsSectionPage` with synced `Morning`/`Weekly` chips, fail-closed `AccountStore.showBalances` masking, consolidated `Semantics`, Demo Mode screenshots, and unit/widget tests (`test/portfolio_brief_test.dart`).
+
+### Added
+- feat(insights): add portfolio-scoped morning & weekly intelligence brief (#686) ([#737](https://github.com/CIInc/robinhood-options-mobile/pull/737))
 
 ## [0.76.15] - 2026-12-30
 
