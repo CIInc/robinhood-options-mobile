@@ -270,6 +270,18 @@ def normalize_topics(payload: dict, default_channel: str) -> list[dict]:
     return normalized
 
 
+def _parse_iso_date(value: str | None) -> datetime | None:
+    if not value or not isinstance(value, str):
+        return None
+    try:
+        dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt
+    except ValueError:
+        return None
+
+
 def build_brief(
     topics: list[dict],
     channel_label: str,
@@ -277,24 +289,68 @@ def build_brief(
     existing_path: str | None = None,
     merge: bool = False,
     brief_date: str | None = None,
+    prune_days: int = 14,
 ) -> dict:
-    """Assemble a full DeveloperConversationBrief JSON object."""
-    merged_topics = list(topics)
+    """Assemble a rolling DeveloperConversationBrief JSON with per-topic timeline.
+
+    - Matching `(channel, topic.lower())` entries keep the earliest `first_seen`,
+      bump `last_updated` to `brief_date`, and refresh summary/consensus/priority.
+    - Existing unmatched entries keep their own timestamps (falling back to the
+      previous top-level `brief_date` for legacy files) and are auto-pruned when
+      older than `prune_days` (set `prune_days=0` to disable).
+    - Output topics are sorted by `last_updated` descending.
+    """
+    effective_date = brief_date or datetime.now(timezone.utc).date().isoformat()
+    ref_dt = _parse_iso_date(effective_date) or datetime.now(timezone.utc)
+    cutoff_dt = (ref_dt - timedelta(days=prune_days)) if prune_days > 0 else None
+
+    merged_by_key: dict[tuple, dict] = {}
+    existing_brief_date: str | None = None
     if merge and existing_path and os.path.isfile(existing_path):
         with open(existing_path, "r", encoding="utf-8") as f:
             existing = json.load(f)
-        seen = {(t.get("channel"), t.get("topic", "").lower()) for t in merged_topics}
+        existing_brief_date = existing.get("brief_date")
         for prev in existing.get("topics", []):
+            if not isinstance(prev, dict):
+                continue
             key = (prev.get("channel"), str(prev.get("topic", "")).lower())
-            if key not in seen:
-                merged_topics.append(prev)
-                seen.add(key)
+            prev_copy = dict(prev)
+            first_seen = prev_copy.get("first_seen") or existing_brief_date or effective_date
+            last_updated = prev_copy.get("last_updated") or first_seen
+            prev_copy["first_seen"] = str(first_seen)
+            prev_copy["last_updated"] = str(last_updated)
+            merged_by_key[key] = prev_copy
+
+    # Insert/update newly compacted topics, preserving earlier first_seen on matches.
+    for item in topics:
+        t_copy = dict(item)
+        key = (t_copy.get("channel"), str(t_copy.get("topic", "")).lower())
+        prev = merged_by_key.get(key)
+        if prev is not None:
+            t_copy["first_seen"] = str(prev.get("first_seen") or effective_date)
+        else:
+            t_copy["first_seen"] = str(t_copy.get("first_seen") or effective_date)
+        t_copy["last_updated"] = str(t_copy.get("last_updated") or effective_date)
+        merged_by_key[key] = t_copy
+
+    merged_topics: list[dict] = []
+    for entry in merged_by_key.values():
+        if cutoff_dt is not None:
+            updated_dt = _parse_iso_date(entry.get("last_updated"))
+            if updated_dt is not None and updated_dt < cutoff_dt:
+                continue
+        merged_topics.append(entry)
+
+    merged_topics.sort(
+        key=lambda t: str(t.get("last_updated") or ""),
+        reverse=True,
+    )
 
     return {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "title": "DeveloperConversationBrief",
         "schema_version": "1.0.0",
-        "brief_date": brief_date or datetime.now(timezone.utc).date().isoformat(),
+        "brief_date": effective_date,
         "team": team,
         "channel": channel_label,
         "sanitized": True,
@@ -361,6 +417,12 @@ def main(argv=None) -> int:
     parser.add_argument("--channel", default="whatsapp-engineering")
     parser.add_argument("--team", default="Core Trading & Architecture")
     parser.add_argument("--since-days", type=int, default=7)
+    parser.add_argument(
+        "--prune-days",
+        type=int,
+        default=14,
+        help="Prune existing topics older than N days during --merge (0 disables).",
+    )
     parser.add_argument("--output", default=DEFAULT_OUTPUT)
     parser.add_argument("--merge", action="store_true")
     args = parser.parse_args(argv)
@@ -375,6 +437,7 @@ def main(argv=None) -> int:
             team=args.team,
             existing_path=args.output,
             merge=args.merge,
+            prune_days=args.prune_days,
         )
         write_and_validate_brief(brief, args.output)
         print(f"Validated and wrote {len(brief['topics'])} topic(s) to {args.output}")
@@ -404,6 +467,7 @@ def main(argv=None) -> int:
         team=args.team,
         existing_path=args.output,
         merge=args.merge,
+        prune_days=args.prune_days,
     )
     write_and_validate_brief(brief, args.output)
     print(f"Compacted, validated, and wrote {len(brief['topics'])} topic(s) to {args.output}")
