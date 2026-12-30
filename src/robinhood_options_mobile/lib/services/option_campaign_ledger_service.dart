@@ -31,6 +31,11 @@ class OptionCampaignLedgerService {
   /// brokerage position stores, any campaign whose symbol is no longer held in
   /// live positions is closed cleanly (handling missing `expirationDate` or
   /// unrecorded close/exercise history).
+  /// When [accountNumber] is provided, records whose non-empty account differs
+  /// are ignored as defense-in-depth against cross-account bleed.
+  ///
+  /// When [openingStockLots] is provided, open covered-call campaigns with no
+  /// tracked share buys seed an estimated opening lot from the live holding.
   static List<OptionCampaign> buildCampaigns({
     required List<InstrumentOrder> stockOrders,
     required List<OptionOrder> optionOrders,
@@ -39,10 +44,22 @@ class OptionCampaignLedgerService {
     Map<String, String> instrumentSymbols = const {},
     Set<String>? openOptionSymbols,
     Set<String>? heldStockSymbols,
+    Map<String, OptionCampaignOpeningLot>? openingStockLots,
+    String? accountNumber,
     bool wheelOnly = true,
     DateTime? now,
   }) {
     final referenceDate = now ?? DateTime.now();
+    final normalizedAccount = accountNumber?.trim();
+    bool matchesAccount(String? recordAccount) {
+      if (normalizedAccount == null || normalizedAccount.isEmpty) return true;
+      final acct = recordAccount?.trim() ?? '';
+      if (acct.isEmpty) return true;
+      return acct == normalizedAccount ||
+          acct.endsWith('/$normalizedAccount/') ||
+          acct.endsWith('/$normalizedAccount');
+    }
+
     final normalizedOpenOptions = openOptionSymbols
         ?.map(_normalizeSymbol)
         .where((s) => s.isNotEmpty)
@@ -51,12 +68,16 @@ class OptionCampaignLedgerService {
         ?.map(_normalizeSymbol)
         .where((s) => s.isNotEmpty)
         .toSet();
+    final normalizedOpeningLots = openingStockLots?.map(
+      (k, v) => MapEntry(_normalizeSymbol(k), v),
+    );
     final rawBySymbol = <String, List<_RawLedgerEntry>>{};
 
     // 1. Ingest filled stock orders (deduplicated by id).
     final seenStockOrderIds = <String>{};
     for (final order in stockOrders) {
       if (order.id.isNotEmpty && !seenStockOrderIds.add(order.id)) continue;
+      if (!matchesAccount(order.account)) continue;
       final qty = _filledStockQuantity(order);
       if (qty <= 0) continue;
       final price = order.averagePrice ?? order.price ?? 0.0;
@@ -83,6 +104,7 @@ class OptionCampaignLedgerService {
     final optionUrlToSymbol = <String, String>{};
     for (final order in optionOrders) {
       if (order.id.isNotEmpty && !seenOptionOrderIds.add(order.id)) continue;
+      if (!matchesAccount(order.account)) continue;
       final qty = _filledOptionQuantity(order);
       if (qty <= 0) continue;
       final symbol = _normalizeSymbol(order.chainSymbol);
@@ -109,6 +131,7 @@ class OptionCampaignLedgerService {
     final seenOptionEventIds = <String>{};
     for (final event in optionEvents) {
       if (event.id.isNotEmpty && !seenOptionEventIds.add(event.id)) continue;
+      if (!matchesAccount(event.account)) continue;
       final type = event.type.toLowerCase().trim();
       final state = event.state.toLowerCase().trim();
       if (type != 'assignment' && type != 'exercise') continue;
@@ -189,6 +212,7 @@ class OptionCampaignLedgerService {
           wheelOnly: wheelOnly,
           isOptionOpenLive: normalizedOpenOptions?.contains(symbol),
           isStockHeldLive: normalizedHeldStocks?.contains(symbol),
+          openingLot: normalizedOpeningLots?[symbol],
         ),
       );
     }
@@ -235,7 +259,7 @@ class OptionCampaignLedgerService {
       totalDividendCredits += c.netDividendCredits;
       totalOpenCycleRisk += c.openCycleRisk;
 
-      final yieldPct = c.annualizedCampaignYield;
+      final yieldPct = c.safeAnnualizedYield;
       if (yieldPct != null && c.capitalAtRisk > 0) {
         weightedYieldNumerator += yieldPct * c.capitalAtRisk;
         weightedYieldDenominator += c.capitalAtRisk;
@@ -255,6 +279,45 @@ class OptionCampaignLedgerService {
     );
   }
 
+  /// Exports [campaigns] as a CSV string explicitly watermarked as analytical
+  /// adjusted basis (not IRS Form 8949 tax cost basis).
+  static String exportToCsv(
+    List<OptionCampaign> campaigns, {
+    bool includeDisclaimer = true,
+  }) {
+    final buf = StringBuffer();
+    if (includeDisclaimer) {
+      buf.writeln('# $taxBasisDisclaimer');
+    }
+    buf.writeln(
+      'Symbol,Status,Phase,Started,Closed,Days,Shares,GrossBasis,'
+      'NetOptionPremium,DividendCredits,AdjustedBreakeven,OpenCycleRisk,'
+      'RollCount,CumulativeReturnPct,AnnualizedYieldPct,SeededOpeningLot',
+    );
+    for (final c in campaigns) {
+      String numOrEmpty(double? v) => v == null ? '' : v.toStringAsFixed(2);
+      buf.writeln([
+        c.symbol,
+        c.status.name,
+        c.phase.label,
+        c.startedAt.toIso8601String().split('T').first,
+        c.closedAt?.toIso8601String().split('T').first ?? '',
+        c.durationDays,
+        c.shareCount.toStringAsFixed(2),
+        c.grossStockBasis.toStringAsFixed(2),
+        c.netOptionPremium.toStringAsFixed(2),
+        c.netDividendCredits.toStringAsFixed(2),
+        numOrEmpty(c.effectiveAdjustedBreakeven),
+        c.openCycleRisk.toStringAsFixed(2),
+        c.rollCount,
+        numOrEmpty(c.cumulativeReturnPct),
+        numOrEmpty(c.safeAnnualizedYield),
+        c.hasSeededOpeningLot,
+      ].join(','));
+    }
+    return buf.toString();
+  }
+
   static List<OptionCampaign> _chainSymbolEntries(
     String symbol,
     List<_RawLedgerEntry> items,
@@ -262,6 +325,7 @@ class OptionCampaignLedgerService {
     required bool wheelOnly,
     bool? isOptionOpenLive,
     bool? isStockHeldLive,
+    OptionCampaignOpeningLot? openingLot,
   }) {
     final results = <OptionCampaign>[];
     _CampaignAccumulator? current;
@@ -288,7 +352,8 @@ class OptionCampaignLedgerService {
       campaignIndex++;
     }
 
-    for (final item in items) {
+    for (var i = 0; i < items.length; i++) {
+      final item = items[i];
       // Settle any short option legs whose expiration date passed before this
       // event so dead/expired cycles never stay open across years.
       if (current != null) {
@@ -495,7 +560,15 @@ class OptionCampaignLedgerService {
             contracts: qty,
           );
           if (acc.isFlat && acc.hasActivity) {
-            closeCurrent(item.timestamp);
+            final isPendingSyntheticRoll = _isFollowedBySyntheticRollOpen(
+              items: items,
+              currentIndex: i,
+              currentOrder: order,
+              currentQty: qty,
+            );
+            if (!isPendingSyntheticRoll) {
+              closeCurrent(item.timestamp);
+            }
           }
         }
       }
@@ -516,6 +589,13 @@ class OptionCampaignLedgerService {
             : current!.startedAt;
         closeCurrent(lastExpiredAt ?? fallbackClose);
       } else {
+        if (openingLot != null &&
+            openingLot.shares > 0 &&
+            openingLot.averageCost > 0 &&
+            current!.shareCount <= 0.0001 &&
+            current!.openShortCallContracts > 0) {
+          current!.seedOpeningLot(openingLot);
+        }
         results.add(
           current!.toCampaign(
             status: OptionCampaignStatus.open,
@@ -527,6 +607,42 @@ class OptionCampaignLedgerService {
     }
 
     return results;
+  }
+
+  static bool _isFollowedBySyntheticRollOpen({
+    required List<_RawLedgerEntry> items,
+    required int currentIndex,
+    required OptionOrder currentOrder,
+    required double currentQty,
+  }) {
+    final nextIndex = currentIndex + 1;
+    if (nextIndex >= items.length) return false;
+    final next = items[nextIndex];
+    final nextOrder = next.optionOrder;
+    if (nextOrder == null || _isRollOrder(nextOrder)) return false;
+    final curLeg =
+        currentOrder.legs.isNotEmpty ? currentOrder.legs.first : null;
+    final nextLeg = nextOrder.legs.isNotEmpty ? nextOrder.legs.first : null;
+    if (curLeg == null || nextLeg == null) return false;
+    final curType = curLeg.optionType.toLowerCase();
+    final nextType = nextLeg.optionType.toLowerCase();
+    if (curType != nextType || (curType != 'put' && curType != 'call')) {
+      return false;
+    }
+    final curEffect = curLeg.positionEffect?.toLowerCase() ?? '';
+    final curSide = curLeg.side?.toLowerCase() ?? '';
+    final nextEffect = nextLeg.positionEffect?.toLowerCase() ?? '';
+    final nextSide = nextLeg.side?.toLowerCase() ?? '';
+    final isCloseShort = (curEffect == 'close' ||
+            (curEffect.isEmpty && currentOrder.closingStrategy != null)) &&
+        curSide == 'buy';
+    final isOpenShort = (nextEffect == 'open' ||
+            (nextEffect.isEmpty && nextOrder.openingStrategy != null)) &&
+        nextSide == 'sell';
+    if (!isCloseShort || !isOpenShort) return false;
+    if ((next.quantity - currentQty).abs() > 0.0001) return false;
+    final gap = next.timestamp.difference(items[currentIndex].timestamp).abs();
+    return gap <= const Duration(hours: 2);
   }
 
   static double _filledStockQuantity(InstrumentOrder order) {
@@ -719,12 +835,53 @@ class _CampaignAccumulator {
 
   double realizedCashPnl = 0.0;
   double peakCapitalAtRisk = 0.0;
+  bool hasSeededOpeningLot = false;
+  OptionCampaignEvent? _lastShortClose;
 
   _CampaignAccumulator({
     required this.id,
     required this.symbol,
     required this.startedAt,
   });
+
+  int? nearestOpenShortLegDte(DateTime referenceDate) {
+    int? nearest;
+    final refDay =
+        DateTime(referenceDate.year, referenceDate.month, referenceDate.day);
+    for (final leg in _openShortLegs) {
+      final exp = leg.expirationDate;
+      if (exp == null) continue;
+      final expDay = DateTime(exp.year, exp.month, exp.day);
+      final dte = expDay.difference(refDay).inDays;
+      if (nearest == null || dte < nearest) {
+        nearest = dte;
+      }
+    }
+    return nearest;
+  }
+
+  void seedOpeningLot(OptionCampaignOpeningLot lot) {
+    if (lot.shares <= 0 || lot.averageCost <= 0) return;
+    final cost = lot.shares * lot.averageCost;
+    shareCount = lot.shares;
+    grossStockBasis = cost;
+    hasSeededOpeningLot = true;
+    events.insert(
+      0,
+      OptionCampaignEvent(
+        id: 'seed_$symbol',
+        timestamp: startedAt,
+        type: OptionCampaignEventType.stockBuy,
+        label:
+            'Est. opening lot (${OptionCampaignLedgerService._fmtQty(lot.shares)} sh @ '
+            '\$${lot.averageCost.toStringAsFixed(2)})',
+        cashFlow: 0.0,
+        shareDelta: lot.shares,
+        quantity: lot.shares,
+      ),
+    );
+    _recordPeakCapital();
+  }
 
   double get openShortPutContracts => _openShortLegs
       .where((l) => l.optionType == 'put')
@@ -915,17 +1072,30 @@ class _CampaignAccumulator {
         expirationDate: leg?.expirationDate,
         contracts: contracts,
       );
+      _maybePairSyntheticRoll(
+        event: event,
+        closeType: OptionCampaignEventType.cspClose,
+        signedPremium: signedPremium,
+        contracts: contracts,
+      );
     } else if (event.type == OptionCampaignEventType.cspClose) {
       _closeShortLeg(
         optionType: 'put',
         strike: leg?.strikePrice,
         contracts: contracts,
       );
+      _lastShortClose = event;
     } else if (event.type == OptionCampaignEventType.ccOpen) {
       _openShortLeg(
         optionType: 'call',
         strike: leg?.strikePrice ?? 0.0,
         expirationDate: leg?.expirationDate,
+        contracts: contracts,
+      );
+      _maybePairSyntheticRoll(
+        event: event,
+        closeType: OptionCampaignEventType.ccClose,
+        signedPremium: signedPremium,
         contracts: contracts,
       );
     } else if (event.type == OptionCampaignEventType.ccClose) {
@@ -934,8 +1104,26 @@ class _CampaignAccumulator {
         strike: leg?.strikePrice,
         contracts: contracts,
       );
+      _lastShortClose = event;
     }
     _recordPeakCapital();
+  }
+
+  /// Pairs a separate BTC followed by a matching STO within 2 hours as a roll.
+  void _maybePairSyntheticRoll({
+    required OptionCampaignEvent event,
+    required OptionCampaignEventType closeType,
+    required double signedPremium,
+    required double contracts,
+  }) {
+    final prev = _lastShortClose;
+    if (prev == null || prev.type != closeType) return;
+    final gap = event.timestamp.difference(prev.timestamp).abs();
+    if (gap > const Duration(hours: 2)) return;
+    if ((prev.quantity - contracts).abs() > 0.0001) return;
+    rollCount++;
+    totalRollCreditsDebits += prev.cashFlow + signedPremium;
+    _lastShortClose = null;
   }
 
   OptionCampaign toCampaign({
@@ -962,6 +1150,10 @@ class _CampaignAccumulator {
       realizedCampaignPnl: realizedCashPnl,
       capitalAtRisk: peakCapitalAtRisk,
       referenceDate: referenceDate,
+      nearestOpenShortLegDte: status == OptionCampaignStatus.open
+          ? nearestOpenShortLegDte(referenceDate)
+          : null,
+      hasSeededOpeningLot: hasSeededOpeningLot,
       events: List.unmodifiable(events),
     );
   }

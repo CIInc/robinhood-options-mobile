@@ -661,6 +661,252 @@ void main() {
       expect(campaigns.first.closedAt, DateTime(2020, 10, 1));
     });
 
+    test('filters by accountNumber and ignores cross-account orders', () {
+      final demoOrder = _optionOrder(
+        id: 'demo_lyft',
+        symbol: 'LYFT',
+        direction: 'credit',
+        premium: 67,
+        qty: 1,
+        date: DateTime(2026, 12, 10),
+        openingStrategy: 'short_put',
+        legs: [
+          _leg(
+            id: 'dl1',
+            optionType: 'put',
+            effect: 'open',
+            side: 'sell',
+            strike: 14,
+            exp: DateTime(2027, 1, 15),
+          ),
+        ],
+      );
+      final liveOrder = OptionOrder(
+        'live_1',
+        'chain_AMD',
+        'AMD',
+        null,
+        0,
+        'credit',
+        [
+          _leg(
+            id: 'll1',
+            optionType: 'put',
+            effect: 'open',
+            side: 'sell',
+            strike: 120,
+            exp: DateTime(2027, 1, 15),
+          ),
+        ],
+        0,
+        250,
+        250,
+        2.5,
+        1,
+        1,
+        'live_1',
+        'filled',
+        'gtc',
+        'immediate',
+        'limit',
+        null,
+        'short_put',
+        null,
+        null,
+        DateTime(2026, 12, 10),
+        DateTime(2026, 12, 10),
+        account: '5QR24141',
+      );
+      final demoWithAcct = OptionOrder(
+        demoOrder.id,
+        demoOrder.chainId,
+        demoOrder.chainSymbol,
+        null,
+        0,
+        demoOrder.direction,
+        demoOrder.legs,
+        0,
+        demoOrder.premium,
+        demoOrder.processedPremium,
+        demoOrder.price,
+        demoOrder.processedQuantity,
+        demoOrder.quantity,
+        demoOrder.refId,
+        demoOrder.state,
+        demoOrder.timeInForce,
+        demoOrder.trigger,
+        demoOrder.type,
+        null,
+        demoOrder.openingStrategy,
+        null,
+        null,
+        demoOrder.createdAt,
+        demoOrder.updatedAt,
+        account: '5DM12345',
+      );
+
+      final campaigns = OptionCampaignLedgerService.buildCampaigns(
+        stockOrders: const [],
+        optionOrders: [demoWithAcct, liveOrder],
+        accountNumber: '5QR24141',
+        now: now,
+      );
+
+      expect(campaigns, hasLength(1));
+      expect(campaigns.first.symbol, 'AMD');
+    });
+
+    test('seeds opening stock lot for pre-history covered calls', () {
+      final campaigns = OptionCampaignLedgerService.buildCampaigns(
+        stockOrders: const [],
+        optionOrders: [
+          _optionOrder(
+            id: 'cc_seed',
+            symbol: 'MSFT',
+            direction: 'credit',
+            premium: 200,
+            qty: 1,
+            date: DateTime(2026, 12, 1),
+            openingStrategy: 'short_call',
+            legs: [
+              _leg(
+                id: 'csl1',
+                optionType: 'call',
+                effect: 'open',
+                side: 'sell',
+                strike: 450,
+                exp: DateTime(2027, 1, 15),
+              ),
+            ],
+          ),
+        ],
+        openingStockLots: const {
+          'MSFT': OptionCampaignOpeningLot(shares: 100, averageCost: 420),
+        },
+        now: now,
+      );
+
+      expect(campaigns, hasLength(1));
+      final c = campaigns.first;
+      expect(c.hasSeededOpeningLot, isTrue);
+      expect(c.phase, OptionCampaignPhase.coveredCall);
+      expect(c.nearestOpenShortLegDte, 17);
+      // (42000 - 200) / 100 = 418.00
+      expect(c.effectiveAdjustedBreakeven, closeTo(418.0, 0.01));
+    });
+
+    test('pairs same-day separate BTC and STO orders as a synthetic roll', () {
+      final campaigns = OptionCampaignLedgerService.buildCampaigns(
+        stockOrders: const [],
+        optionOrders: [
+          _optionOrder(
+            id: 'r1',
+            symbol: 'SPY',
+            direction: 'credit',
+            premium: 300,
+            qty: 1,
+            date: DateTime(2026, 12, 1, 10, 0),
+            openingStrategy: 'short_put',
+            legs: [
+              _leg(
+                id: 'rl1',
+                optionType: 'put',
+                effect: 'open',
+                side: 'sell',
+                strike: 580,
+                exp: DateTime(2026, 12, 18),
+              ),
+            ],
+          ),
+          _optionOrder(
+            id: 'r2',
+            symbol: 'SPY',
+            direction: 'debit',
+            premium: 150,
+            qty: 1,
+            date: DateTime(2026, 12, 15, 11, 0),
+            closingStrategy: 'short_put',
+            legs: [
+              _leg(
+                id: 'rl2',
+                optionType: 'put',
+                effect: 'close',
+                side: 'buy',
+                strike: 580,
+                exp: DateTime(2026, 12, 18),
+              ),
+            ],
+          ),
+          _optionOrder(
+            id: 'r3',
+            symbol: 'SPY',
+            direction: 'credit',
+            premium: 260,
+            qty: 1,
+            date: DateTime(2026, 12, 15, 11, 15),
+            openingStrategy: 'short_put',
+            legs: [
+              _leg(
+                id: 'rl3',
+                optionType: 'put',
+                effect: 'open',
+                side: 'sell',
+                strike: 575,
+                exp: DateTime(2027, 1, 15),
+              ),
+            ],
+          ),
+        ],
+        now: now,
+      );
+
+      expect(campaigns, hasLength(1));
+      final c = campaigns.first;
+      expect(c.rollCount, 1);
+      expect(c.totalRollCreditsDebits, closeTo(110, 0.01));
+      expect(c.phase, OptionCampaignPhase.rolled);
+    });
+
+    test('guards short-duration yield and exports watermarked CSV', () {
+      final campaigns = OptionCampaignLedgerService.buildCampaigns(
+        stockOrders: const [],
+        optionOrders: [
+          _optionOrder(
+            id: 'sd1',
+            symbol: 'QQQ',
+            direction: 'credit',
+            premium: 200,
+            qty: 1,
+            date: DateTime(2026, 12, 27),
+            openingStrategy: 'short_put',
+            legs: [
+              _leg(
+                id: 'sdl1',
+                optionType: 'put',
+                effect: 'open',
+                side: 'sell',
+                strike: 500,
+                exp: DateTime(2027, 1, 15),
+              ),
+            ],
+          ),
+        ],
+        now: now,
+      );
+
+      final c = campaigns.first;
+      expect(c.isShortDuration, isTrue);
+      expect(c.safeAnnualizedYield, isNull);
+      expect(c.cumulativeReturnPct, closeTo(0.4, 0.01));
+
+      final summary = OptionCampaignLedgerService.buildSummary(campaigns);
+      expect(summary.weightedAnnualizedYield, isNull);
+
+      final csv = OptionCampaignLedgerService.exportToCsv(campaigns);
+      expect(csv, contains('Form 8949'));
+      expect(csv, contains('QQQ,open,CSP'));
+    });
+
     test('computes CSP breakeven when no shares are assigned yet', () {
       final campaigns = OptionCampaignLedgerService.buildCampaigns(
         stockOrders: const [],

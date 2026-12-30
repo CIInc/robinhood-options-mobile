@@ -21,6 +21,7 @@ import 'package:robinhood_options_mobile/model/instrument_order_store.dart';
 import 'package:robinhood_options_mobile/model/instrument_position_store.dart';
 import 'package:robinhood_options_mobile/model/instrument_store.dart';
 import 'package:robinhood_options_mobile/model/option_aggregate_position.dart';
+import 'package:robinhood_options_mobile/model/option_campaign_ledger_models.dart';
 import 'package:robinhood_options_mobile/model/option_event_store.dart';
 import 'package:robinhood_options_mobile/model/option_order_store.dart';
 import 'package:robinhood_options_mobile/model/brokerage_user.dart';
@@ -107,17 +108,22 @@ class _OptionPositionsWidgetState extends State<OptionPositionsWidget> {
       ValueNotifier<dynamic>(null);
   bool _loadingCampaignLedger = false;
   String? _campaignLedgerError;
+  String? _cachedLedgerKey;
+  List<OptionCampaign> _cachedWheelCampaigns = const [];
+  List<OptionCampaign> _cachedAllCampaigns = const [];
 
   Future<void> _loadCampaignLedgerData() async {
     if (_loadingCampaignLedger || widget.disableNavigation) return;
     InstrumentOrderStore? stockOrders;
     OptionOrderStore? optionOrders;
     DividendStore? dividendStore;
+    OptionEventStore? optionEvents;
     InstrumentStore? instrumentStore;
     try {
       stockOrders = Provider.of<InstrumentOrderStore>(context, listen: false);
       optionOrders = Provider.of<OptionOrderStore>(context, listen: false);
       dividendStore = Provider.of<DividendStore>(context, listen: false);
+      optionEvents = Provider.of<OptionEventStore>(context, listen: false);
       instrumentStore = Provider.of<InstrumentStore>(context, listen: false);
     } catch (_) {
       return;
@@ -142,6 +148,13 @@ class _OptionPositionsWidgetState extends State<OptionPositionsWidget> {
               widget.brokerageUser,
               stockOrders,
               instrumentStore,
+              userDoc: widget.userDocRef,
+            )
+            .drain<void>(),
+        widget.service
+            .streamOptionEvents(
+              widget.brokerageUser,
+              optionEvents,
               userDoc: widget.userDocRef,
             )
             .drain<void>(),
@@ -843,8 +856,12 @@ class _OptionPositionsWidgetState extends State<OptionPositionsWidget> {
     try {
       instrumentStore = Provider.of<InstrumentStore>(context, listen: false);
     } catch (_) {}
+    String? accountNumber;
     try {
-      showBalances = Provider.of<AccountStore>(context).showBalances;
+      final accountStore = Provider.of<AccountStore>(context);
+      showBalances = accountStore.showBalances;
+      accountNumber =
+          widget.disableNavigation ? null : accountStore.selectedAccountNumber;
     } catch (_) {}
 
     final symbolMap = <String, String>{};
@@ -860,24 +877,63 @@ class _OptionPositionsWidgetState extends State<OptionPositionsWidget> {
         .map((p) => p.symbol.trim().toUpperCase())
         .toSet();
     Set<String>? heldStockSymbols;
+    final openingStockLots = <String, OptionCampaignOpeningLot>{};
     try {
       final stockPositions = Provider.of<InstrumentPositionStore>(context);
-      heldStockSymbols = stockPositions.items
-          .where((p) => (p.quantity ?? 0).abs() > 0)
-          .map((p) => (p.instrumentObj?.symbol ?? '').trim().toUpperCase())
-          .where((s) => s.isNotEmpty)
-          .toSet();
+      heldStockSymbols = <String>{};
+      for (final p in stockPositions.items) {
+        final qty = p.quantity ?? 0;
+        final sym = (p.instrumentObj?.symbol ?? '').trim().toUpperCase();
+        if (sym.isEmpty || qty.abs() <= 0) continue;
+        heldStockSymbols.add(sym);
+        final avgCost = p.averageBuyPrice ?? 0;
+        if (qty > 0 && avgCost > 0) {
+          openingStockLots[sym] = OptionCampaignOpeningLot(
+            shares: qty,
+            averageCost: avgCost,
+          );
+        }
+      }
     } catch (_) {}
 
-    final campaigns = OptionCampaignLedgerService.buildCampaigns(
-      stockOrders: stockOrders.items,
-      optionOrders: optionOrders.items,
-      dividendItems: dividendStore.items,
-      optionEvents: optionEvents.items,
-      instrumentSymbols: symbolMap,
-      openOptionSymbols: openOptionSymbols,
-      heldStockSymbols: heldStockSymbols,
-    );
+    final cacheKey = [
+      accountNumber ?? '',
+      stockOrders.items.length,
+      optionOrders.items.length,
+      dividendStore.items.length,
+      optionEvents.items.length,
+      openOptionSymbols.length,
+      heldStockSymbols?.length ?? -1,
+    ].join('|');
+    if (_cachedLedgerKey != cacheKey) {
+      _cachedLedgerKey = cacheKey;
+      _cachedWheelCampaigns = OptionCampaignLedgerService.buildCampaigns(
+        stockOrders: stockOrders.items,
+        optionOrders: optionOrders.items,
+        dividendItems: dividendStore.items,
+        optionEvents: optionEvents.items,
+        instrumentSymbols: symbolMap,
+        openOptionSymbols: openOptionSymbols,
+        heldStockSymbols: heldStockSymbols,
+        openingStockLots: openingStockLots,
+        accountNumber: accountNumber,
+        wheelOnly: true,
+      );
+      _cachedAllCampaigns = OptionCampaignLedgerService.buildCampaigns(
+        stockOrders: stockOrders.items,
+        optionOrders: optionOrders.items,
+        dividendItems: dividendStore.items,
+        optionEvents: optionEvents.items,
+        instrumentSymbols: symbolMap,
+        openOptionSymbols: openOptionSymbols,
+        heldStockSymbols: heldStockSymbols,
+        openingStockLots: openingStockLots,
+        accountNumber: accountNumber,
+        wheelOnly: false,
+      );
+    }
+
+    final campaigns = _cachedWheelCampaigns;
     if (campaigns.isEmpty) {
       if (stockOrders.items.isNotEmpty || optionOrders.items.isNotEmpty) {
         return const SizedBox.shrink();
@@ -888,6 +944,7 @@ class _OptionPositionsWidgetState extends State<OptionPositionsWidget> {
 
     return OptionCampaignLedgerCard(
       campaigns: campaigns,
+      allCampaigns: _cachedAllCampaigns,
       showBalances: showBalances,
     );
   }

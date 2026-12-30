@@ -6,6 +6,47 @@ enum OptionCampaignStatus {
   closed,
 }
 
+/// High-level wheel cycle phase derived from campaign events and open legs.
+enum OptionCampaignPhase {
+  csp,
+  assigned,
+  coveredCall,
+  rolled,
+  closed,
+  other,
+}
+
+extension OptionCampaignPhaseLabel on OptionCampaignPhase {
+  String get label {
+    switch (this) {
+      case OptionCampaignPhase.csp:
+        return 'CSP';
+      case OptionCampaignPhase.assigned:
+        return 'Assigned';
+      case OptionCampaignPhase.coveredCall:
+        return 'Covered Call';
+      case OptionCampaignPhase.rolled:
+        return 'Rolled';
+      case OptionCampaignPhase.closed:
+        return 'Closed';
+      case OptionCampaignPhase.other:
+        return 'Options';
+    }
+  }
+}
+
+/// Optional live brokerage holding used as an estimated opening lot when
+/// covered calls are sold on shares purchased before order history begins.
+class OptionCampaignOpeningLot {
+  final double shares;
+  final double averageCost;
+
+  const OptionCampaignOpeningLot({
+    required this.shares,
+    required this.averageCost,
+  });
+}
+
 /// Type of ledger event chained inside an [OptionCampaign].
 enum OptionCampaignEventType {
   stockBuy,
@@ -135,6 +176,13 @@ class OptionCampaign {
   /// Reference date used to compute [durationDays] for open campaigns.
   final DateTime referenceDate;
 
+  /// Nearest days-to-expiration across currently open short option legs.
+  final int? nearestOpenShortLegDte;
+
+  /// True when an opening stock lot was seeded from live brokerage holdings
+  /// because pre-history share purchases were absent from order history.
+  final bool hasSeededOpeningLot;
+
   /// Chronologically ordered events chained into this campaign.
   final List<OptionCampaignEvent> events;
 
@@ -157,10 +205,32 @@ class OptionCampaign {
     required this.realizedCampaignPnl,
     required this.capitalAtRisk,
     required this.referenceDate,
+    this.nearestOpenShortLegDte,
+    this.hasSeededOpeningLot = false,
     required this.events,
   });
 
   bool get isOpen => status == OptionCampaignStatus.open;
+
+  /// True when the campaign spans fewer than 7 days (annualization caveat).
+  bool get isShortDuration => durationDays < 7;
+
+  /// Current wheel cycle phase for compact UI badges.
+  OptionCampaignPhase get phase {
+    if (!isOpen) return OptionCampaignPhase.closed;
+    if (openShortCallContracts > 0) return OptionCampaignPhase.coveredCall;
+    if (openShortPutContracts > 0) {
+      return rollCount > 0
+          ? OptionCampaignPhase.rolled
+          : OptionCampaignPhase.csp;
+    }
+    if (shareCount > 0 &&
+        events.any((e) => e.type == OptionCampaignEventType.cspAssignment)) {
+      return OptionCampaignPhase.assigned;
+    }
+    if (rollCount > 0) return OptionCampaignPhase.rolled;
+    return OptionCampaignPhase.other;
+  }
 
   /// True when this campaign contains at least one CSP, covered call,
   /// assignment, or roll event (excludes pure buy-and-hold stocks and
@@ -205,6 +275,13 @@ class OptionCampaign {
     return math.max(1, end.difference(startedAt).inDays);
   }
 
+  /// Cumulative credit return percentage on [capitalAtRisk].
+  double? get cumulativeReturnPct {
+    if (capitalAtRisk <= 0 || !capitalAtRisk.isFinite) return null;
+    final pct = (totalCreditsCollected / capitalAtRisk) * 100;
+    return pct.isFinite ? pct : null;
+  }
+
   /// Annualized campaign yield percentage based on [capitalAtRisk].
   /// Returns null when [capitalAtRisk] is zero or non-finite.
   double? get annualizedCampaignYield {
@@ -213,6 +290,10 @@ class OptionCampaign {
         (totalCreditsCollected / capitalAtRisk) * (365.0 / durationDays) * 100;
     return yieldPct.isFinite ? yieldPct : null;
   }
+
+  /// Annualized yield guarded against ultra-short (< 7 day) distortion.
+  double? get safeAnnualizedYield =>
+      isShortDuration ? null : annualizedCampaignYield;
 }
 
 /// Portfolio-level aggregate metrics across a list of [OptionCampaign]s.

@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:robinhood_options_mobile/model/option_campaign_ledger_models.dart';
@@ -6,12 +7,17 @@ import 'package:robinhood_options_mobile/services/option_campaign_ledger_service
 /// Responsive (320px-safe) summary card for options wheel & roll campaigns.
 class OptionCampaignLedgerCard extends StatelessWidget {
   final List<OptionCampaign> campaigns;
+
+  /// Optional unfiltered list (including directional long options) enabling
+  /// the `Wheel Only` / `All Options` toggle inside the sheet.
+  final List<OptionCampaign>? allCampaigns;
   final bool showBalances;
   final VoidCallback? onTap;
 
   const OptionCampaignLedgerCard({
     super.key,
     required this.campaigns,
+    this.allCampaigns,
     this.showBalances = true,
     this.onTap,
   });
@@ -61,6 +67,7 @@ class OptionCampaignLedgerCard extends StatelessWidget {
                 () => OptionCampaignLedgerSheet.show(
                       context,
                       campaigns: campaigns,
+                      allCampaigns: allCampaigns,
                       showBalances: showBalances,
                     ),
             child: Padding(
@@ -234,17 +241,20 @@ class OptionCampaignTickerBanner extends StatelessWidget {
 /// expandable event timelines.
 class OptionCampaignLedgerSheet extends StatefulWidget {
   final List<OptionCampaign> campaigns;
+  final List<OptionCampaign>? allCampaigns;
   final bool showBalances;
 
   const OptionCampaignLedgerSheet({
     super.key,
     required this.campaigns,
+    this.allCampaigns,
     this.showBalances = true,
   });
 
   static Future<void> show(
     BuildContext context, {
     required List<OptionCampaign> campaigns,
+    List<OptionCampaign>? allCampaigns,
     bool showBalances = true,
   }) {
     return showModalBottomSheet<void>(
@@ -255,6 +265,7 @@ class OptionCampaignLedgerSheet extends StatefulWidget {
         heightFactor: 0.85,
         child: OptionCampaignLedgerSheet(
           campaigns: campaigns,
+          allCampaigns: allCampaigns,
           showBalances: showBalances,
         ),
       ),
@@ -268,14 +279,18 @@ class OptionCampaignLedgerSheet extends StatefulWidget {
 
 class _OptionCampaignLedgerSheetState extends State<OptionCampaignLedgerSheet> {
   OptionCampaignStatus? _statusFilter;
+  bool _wheelOnly = true;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final currency = NumberFormat.simpleCurrency(decimalDigits: 2);
-    final filtered = _statusFilter == null
+    final source = (_wheelOnly || widget.allCampaigns == null)
         ? widget.campaigns
-        : widget.campaigns.where((c) => c.status == _statusFilter).toList();
+        : widget.allCampaigns!;
+    final filtered = _statusFilter == null
+        ? source
+        : source.where((c) => c.status == _statusFilter).toList();
 
     return SafeArea(
       child: Column(
@@ -286,13 +301,40 @@ class _OptionCampaignLedgerSheetState extends State<OptionCampaignLedgerSheet> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  'Options Campaign Ledger',
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Options Campaign Ledger',
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Copy CSV (Analytical Only)',
+                      icon: const Icon(Icons.file_download_outlined, size: 20),
+                      onPressed: filtered.isEmpty
+                          ? null
+                          : () async {
+                              final csv =
+                                  OptionCampaignLedgerService.exportToCsv(
+                                filtered,
+                              );
+                              await Clipboard.setData(ClipboardData(text: csv));
+                              if (!context.mounted) return;
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text(
+                                    'Copied campaign CSV (analytical only, not IRS Form 8949).',
+                                  ),
+                                ),
+                              );
+                            },
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: 4),
                 Container(
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
@@ -310,6 +352,7 @@ class _OptionCampaignLedgerSheetState extends State<OptionCampaignLedgerSheet> {
                 const SizedBox(height: 10),
                 Wrap(
                   spacing: 8,
+                  runSpacing: 6,
                   children: [
                     ChoiceChip(
                       label: const Text('All'),
@@ -330,6 +373,13 @@ class _OptionCampaignLedgerSheetState extends State<OptionCampaignLedgerSheet> {
                         () => _statusFilter = OptionCampaignStatus.closed,
                       ),
                     ),
+                    if (widget.allCampaigns != null)
+                      FilterChip(
+                        label: const Text('Wheel Only'),
+                        selected: _wheelOnly,
+                        onSelected: (selected) =>
+                            setState(() => _wheelOnly = selected),
+                      ),
                   ],
                 ),
               ],
@@ -391,9 +441,8 @@ class _CampaignExpansionCard extends StatelessWidget {
         showBalances ? currency.format(campaign.netDividendCredits) : '••••';
     final riskText =
         showBalances ? currency.format(campaign.openCycleRisk) : '••••';
-    final yieldText = campaign.annualizedCampaignYield != null
-        ? '${campaign.annualizedCampaignYield!.toStringAsFixed(1)}%'
-        : '—';
+    final yieldText = _fmtCampaignYield(campaign);
+    final dte = campaign.nearestOpenShortLegDte;
 
     return Card(
       elevation: 0,
@@ -406,19 +455,19 @@ class _CampaignExpansionCard extends StatelessWidget {
         expandedCrossAxisAlignment: CrossAxisAlignment.start,
         tilePadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
         childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-        title: Row(
+        title: Wrap(
+          spacing: 6,
+          runSpacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            Flexible(
-              child: Text(
-                campaign.symbol,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
+            Text(
+              campaign.symbol,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.w700,
               ),
             ),
-            const SizedBox(width: 8),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
               decoration: BoxDecoration(
@@ -428,12 +477,27 @@ class _CampaignExpansionCard extends StatelessWidget {
                 borderRadius: BorderRadius.circular(6),
               ),
               child: Text(
-                campaign.isOpen ? 'OPEN' : 'CLOSED',
+                campaign.phase.label.toUpperCase(),
                 style: theme.textTheme.labelSmall?.copyWith(
                   fontWeight: FontWeight.w700,
                 ),
               ),
             ),
+            if (campaign.isOpen && dte != null)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.surfaceContainerHighest,
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Text(
+                  '${dte}d DTE',
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
           ],
         ),
         subtitle: Padding(
@@ -528,6 +592,15 @@ class _MetricPill extends StatelessWidget {
       ],
     );
   }
+}
+
+String _fmtCampaignYield(OptionCampaign campaign) {
+  if (campaign.isShortDuration) {
+    final cum = campaign.cumulativeReturnPct;
+    return cum != null ? '${cum.toStringAsFixed(1)}% (<7d)' : '—';
+  }
+  final ann = campaign.safeAnnualizedYield;
+  return ann != null ? '${ann.toStringAsFixed(1)}%' : '—';
 }
 
 String _maskEventLabel(String label) {
