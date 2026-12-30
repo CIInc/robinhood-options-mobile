@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.76.14] - 2026-12-30
+
+### Fixed
+- fix(paper): load full per-symbol order history from paper_orders ([#735](https://github.com/CIInc/robinhood-options-mobile/pull/735))
+
 ## [0.76.13] - 2026-12-30
 
 ### Fixed
