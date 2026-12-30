@@ -503,7 +503,7 @@ class _CampaignExpansionCard extends StatelessWidget {
     final cushion = (spotPrice != null && be != null && showBalances)
         ? spotPrice! - be
         : null;
-    final timelineEvents = _collapseFractionalBuys(campaign.events);
+    final timelineRows = _collapseFractionalBuys(campaign.events, dateFmt);
 
     return Card(
       elevation: 0,
@@ -602,15 +602,15 @@ class _CampaignExpansionCard extends StatelessWidget {
           const SizedBox(height: 8),
           const Divider(height: 1),
           const SizedBox(height: 6),
-          for (final event in timelineEvents)
+          for (final row in timelineRows)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 3),
               child: Row(
                 children: [
                   Expanded(
                     child: Text(
-                      '${dateFmt.format(event.timestamp)} · '
-                      '${showBalances ? event.label : _maskEventLabel(event.label)}',
+                      '${row.dateLabel} · '
+                      '${showBalances ? row.event.label : _maskEventLabel(row.event.label)}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.bodySmall,
@@ -619,13 +619,13 @@ class _CampaignExpansionCard extends StatelessWidget {
                   const SizedBox(width: 8),
                   Text(
                     showBalances
-                        ? _fmtSignedCurrency(event.cashFlow, currency)
+                        ? _fmtSignedCurrency(row.event.cashFlow, currency)
                         : '••••',
                     style: theme.textTheme.bodySmall?.copyWith(
                       fontWeight: FontWeight.w600,
-                      color: !showBalances || event.cashFlow == 0
+                      color: !showBalances || row.event.cashFlow == 0
                           ? theme.colorScheme.onSurfaceVariant
-                          : (event.isCredit
+                          : (row.event.isCredit
                               ? Colors.green.shade600
                               : theme.colorScheme.error),
                     ),
@@ -670,17 +670,33 @@ class _MetricPill extends StatelessWidget {
   }
 }
 
-List<OptionCampaignEvent> _collapseFractionalBuys(
+class _TimelineRow {
+  final String dateLabel;
+  final OptionCampaignEvent event;
+
+  const _TimelineRow(this.dateLabel, this.event);
+}
+
+List<_TimelineRow> _collapseFractionalBuys(
   List<OptionCampaignEvent> events,
+  DateFormat dateFmt,
 ) {
-  final result = <OptionCampaignEvent>[];
+  final result = <_TimelineRow>[];
   final pendingFractional = <OptionCampaignEvent>[];
+  final monthFmt = DateFormat("MMM ''yy");
 
   void flushPending() {
     if (pendingFractional.isEmpty) return;
     if (pendingFractional.length == 1) {
-      result.add(pendingFractional.first);
+      final only = pendingFractional.first;
+      result.add(_TimelineRow(dateFmt.format(only.timestamp), only));
     } else {
+      final first = pendingFractional.first;
+      final last = pendingFractional.last;
+      final firstMonth = monthFmt.format(first.timestamp);
+      final lastMonth = monthFmt.format(last.timestamp);
+      final dateLabel =
+          firstMonth == lastMonth ? firstMonth : '$firstMonth–$lastMonth';
       final totalShares = pendingFractional.fold(
         0.0,
         (sum, e) => sum + e.shareDelta,
@@ -690,15 +706,18 @@ List<OptionCampaignEvent> _collapseFractionalBuys(
         (sum, e) => sum + e.cashFlow,
       );
       result.add(
-        OptionCampaignEvent(
-          id: 'grp_${pendingFractional.first.id}',
-          timestamp: pendingFractional.last.timestamp,
-          type: OptionCampaignEventType.stockBuy,
-          label: '${pendingFractional.length} fractional buys '
-              '(+${totalShares.toStringAsFixed(2)} sh)',
-          cashFlow: totalCash,
-          shareDelta: totalShares,
-          quantity: totalShares,
+        _TimelineRow(
+          dateLabel,
+          OptionCampaignEvent(
+            id: 'grp_${first.id}',
+            timestamp: last.timestamp,
+            type: OptionCampaignEventType.stockBuy,
+            label: '${pendingFractional.length} frac. buys '
+                '(+${totalShares.toStringAsFixed(2)} sh)',
+            cashFlow: totalCash,
+            shareDelta: totalShares,
+            quantity: totalShares,
+          ),
         ),
       );
     }
@@ -715,7 +734,7 @@ List<OptionCampaignEvent> _collapseFractionalBuys(
       pendingFractional.add(event);
     } else {
       flushPending();
-      result.add(event);
+      result.add(_TimelineRow(dateFmt.format(event.timestamp), event));
     }
   }
   flushPending();
