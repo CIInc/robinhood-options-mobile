@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.76.12] - 2026-12-30
+
+### Fixed
+- fix(gex): fix negative sign placement and missing commas (#731) ([#733](https://github.com/CIInc/robinhood-options-mobile/pull/733))
+- fix(whale-watch): scope counts & semantics to My Holdings filter (#730) ([#732](https://github.com/CIInc/robinhood-options-mobile/pull/732))
+
 ## [0.76.11] - 2026-12-30
 
 ### Added
