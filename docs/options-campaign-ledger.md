@@ -30,4 +30,11 @@ The **Options Campaign Ledger** is a deterministic, on-device analytics engine t
 
 ## Demo Mode Screenshots
 
-Fresh PII-free Demo Mode screenshots are pending (`DemoService` currently ships directional long-call option fixtures without CSP/CC wheel orders, so `wheelOnly: true` intentionally hides those fixtures). Re-capture with wheel/CSP/CC Demo fixtures before marking PR ready for review.
+### Portfolio Summary Card (`OptionPositionsWidget`)
+![Options Campaign Ledger summary card in Demo Mode](images/options-campaign-ledger/campaign-ledger-card.png)
+
+### Filterable Wheel & Roll Campaign Ledger Sheet (`All` / `Open` / `Closed`)
+![Options Campaign Ledger sheet in Demo Mode](images/options-campaign-ledger/campaign-ledger-sheet.png)
+
+### Expanded Campaign Event Timeline (`F`)
+![Expanded Options Campaign Ledger event timeline in Demo Mode](images/options-campaign-ledger/campaign-ledger-expanded.png)
