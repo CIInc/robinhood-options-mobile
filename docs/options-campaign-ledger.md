@@ -30,11 +30,14 @@ The **Options Campaign Ledger** is a deterministic, on-device analytics engine t
 
 ## Demo Mode Screenshots
 
+### On-Tap Load Prompt (Before History Is Hydrated)
+![Load Wheel & Roll Campaign Ledger prompt in Demo Mode](images/options-campaign-ledger/campaign-ledger-load-prompt.png)
+
 ### Portfolio Summary Card (`OptionPositionsWidget`)
 ![Options Campaign Ledger summary card in Demo Mode](images/options-campaign-ledger/campaign-ledger-card.png)
 
-### Filterable Wheel & Roll Campaign Ledger Sheet (`All` / `Open` / `Closed`)
+### Filterable Wheel & Roll Campaign Ledger Sheet (`All` / `Open` / `Closed` / `Wheel Only` + CSV Export)
 ![Options Campaign Ledger sheet in Demo Mode](images/options-campaign-ledger/campaign-ledger-sheet.png)
 
-### Expanded Campaign Event Timeline (`F`)
+### Expanded Wheel Campaign Timeline (`LYFT`)
 ![Expanded Options Campaign Ledger event timeline in Demo Mode](images/options-campaign-ledger/campaign-ledger-expanded.png)
