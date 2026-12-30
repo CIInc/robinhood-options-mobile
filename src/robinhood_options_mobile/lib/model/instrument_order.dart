@@ -33,8 +33,14 @@ class InstrumentOrder {
   final DateTime? createdAt;
   final DateTime? updatedAt;
   final Map<String, dynamic>? trailingPeg;
+  final String? placedAgent;
+  final String? dripDividendId;
 
   Instrument? instrumentObj;
+
+  bool get isDrip =>
+      (dripDividendId != null && dripDividendId!.isNotEmpty) ||
+      placedAgent?.toLowerCase() == 'drip';
 
   InstrumentOrder(
       this.id,
@@ -60,7 +66,9 @@ class InstrumentOrder {
       this.rejectReason,
       this.createdAt,
       this.updatedAt,
-      this.trailingPeg);
+      this.trailingPeg,
+      {this.placedAgent,
+      this.dripDividendId});
 
   InstrumentOrder.fromJson(dynamic json)
       : id = json['id']?.toString() ?? '',
@@ -85,6 +93,8 @@ class InstrumentOrder {
         quantity = parseDouble(json['quantity']),
         rejectReason = json['reject_reason'],
         trailingPeg = json['trailing_peg'],
+        placedAgent = json['placed_agent']?.toString(),
+        dripDividendId = json['drip_dividend_id']?.toString(),
         updatedAt = json['updated_at'] is Timestamp
             ? (json['updated_at'] as Timestamp).toDate()
             : (json['updated_at'] is String
@@ -189,6 +199,8 @@ class InstrumentOrder {
         quantity = (json['quantity'] as num?)?.toDouble() ?? 0.0,
         rejectReason = null,
         trailingPeg = null,
+        placedAgent = null,
+        dripDividendId = null,
         createdAt = json['enteredTime'] != null
             ? DateTime.tryParse(json['enteredTime'])
             : null,

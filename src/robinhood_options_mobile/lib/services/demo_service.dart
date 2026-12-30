@@ -40,6 +40,7 @@ import 'package:robinhood_options_mobile/model/option_historicals_store.dart';
 import 'package:robinhood_options_mobile/model/option_instrument.dart';
 import 'package:robinhood_options_mobile/model/option_instrument_store.dart';
 import 'package:robinhood_options_mobile/model/option_marketdata.dart';
+import 'package:robinhood_options_mobile/model/option_leg.dart';
 import 'package:robinhood_options_mobile/model/option_order.dart';
 import 'package:robinhood_options_mobile/model/option_order_store.dart';
 import 'package:robinhood_options_mobile/model/option_position_store.dart';
@@ -3046,6 +3047,12 @@ class DemoService implements IBrokerageService {
           */
       }
     }
+    for (final wheelStock in _buildDemoWheelStockOrders()) {
+      if (!list.any((e) => e.id == wheelStock.id)) {
+        list.add(wheelStock);
+        store.add(wheelStock);
+      }
+    }
     list.sort((a, b) => b.createdAt!.compareTo(a.createdAt!));
     yield list;
 
@@ -3481,8 +3488,172 @@ class DemoService implements IBrokerageService {
         yield list;
       }
     }
+    for (final wheelOpt in _buildDemoWheelOptionOrders()) {
+      if (!list.any((e) => e.id == wheelOpt.id)) {
+        list.add(wheelOpt);
+        store.add(wheelOpt);
+      }
+    }
     list.sort((a, b) => b.createdAt!.compareTo(a.createdAt!));
     yield list;
+  }
+
+  List<InstrumentOrder> _buildDemoWheelStockOrders() {
+    final now = DateTime.now();
+    final fBuyDate = now.subtract(const Duration(days: 45));
+    final order = InstrumentOrder(
+      'demo-wheel-stk-f-1',
+      'demo-wheel-stk-f-1',
+      'https://api.robinhood.com/orders/demo-wheel-stk-f-1/',
+      '5DM12345',
+      '',
+      null,
+      'https://api.robinhood.com/instruments/demo-f/',
+      'demo-f',
+      100,
+      11.0,
+      0,
+      'filled',
+      null,
+      'limit',
+      'buy',
+      'gtc',
+      'immediate',
+      11.0,
+      null,
+      100,
+      null,
+      fBuyDate,
+      fBuyDate,
+      null,
+    );
+    order.instrumentObj = Instrument.forSymbol(
+      'F',
+      instrumentUrl: 'https://api.robinhood.com/instruments/demo-f/',
+    );
+    return [order];
+  }
+
+  List<OptionOrder> _buildDemoWheelOptionOrders() {
+    final now = DateTime.now();
+    DateTime ago(int d) => now.subtract(Duration(days: d));
+    DateTime ahead(int d) => now.add(Duration(days: d));
+
+    OptionLeg leg(
+      String id,
+      String type,
+      String effect,
+      String side,
+      double strike,
+      DateTime exp,
+    ) {
+      return OptionLeg(
+        id,
+        null,
+        side == 'sell' ? 'short' : 'long',
+        'https://api.robinhood.com/options/$id/',
+        effect,
+        1,
+        side,
+        exp,
+        strike,
+        type,
+        const [],
+      );
+    }
+
+    OptionOrder order(
+      String id,
+      String symbol,
+      double premium,
+      double qty,
+      DateTime date,
+      List<OptionLeg> legs, {
+      String? openingStrategy,
+    }) {
+      return OptionOrder(
+        id,
+        'demo-chain-$symbol',
+        symbol,
+        null,
+        0,
+        'credit',
+        legs,
+        0,
+        premium,
+        premium,
+        premium / (100 * qty),
+        qty,
+        qty,
+        id,
+        'filled',
+        'gtc',
+        'immediate',
+        'limit',
+        null,
+        openingStrategy,
+        null,
+        null,
+        date,
+        date,
+        account: '5DM12345',
+      );
+    }
+
+    return [
+      // F — OPEN Covered Call (rolled up & out for net credit)
+      order(
+        'demo-wheel-f-cc-open',
+        'F',
+        45,
+        1,
+        ago(38),
+        [leg('demo-f-l1', 'call', 'open', 'sell', 12, ago(14))],
+        openingStrategy: 'short_call',
+      ),
+      order(
+        'demo-wheel-f-cc-roll',
+        'F',
+        28,
+        1,
+        ago(14),
+        [
+          leg('demo-f-l2c', 'call', 'close', 'buy', 12, ago(14)),
+          leg('demo-f-l2o', 'call', 'open', 'sell', 13, ahead(17)),
+        ],
+      ),
+      // SPY — OPEN Rolled Cash-Secured Put
+      order(
+        'demo-wheel-spy-csp-open',
+        'SPY',
+        340,
+        1,
+        ago(35),
+        [leg('demo-spy-l1', 'put', 'open', 'sell', 570, ago(12))],
+        openingStrategy: 'short_put',
+      ),
+      order(
+        'demo-wheel-spy-csp-roll',
+        'SPY',
+        180,
+        1,
+        ago(12),
+        [
+          leg('demo-spy-l2c', 'put', 'close', 'buy', 570, ago(12)),
+          leg('demo-spy-l2o', 'put', 'open', 'sell', 565, ahead(24)),
+        ],
+      ),
+      // INTC — OPEN Cash-Secured Put (2 contracts)
+      order(
+        'demo-wheel-intc-csp-open',
+        'INTC',
+        116,
+        2,
+        ago(20),
+        [leg('demo-intc-l1', 'put', 'open', 'sell', 21, ahead(10))],
+        openingStrategy: 'short_put',
+      ),
+    ];
   }
 
   @override

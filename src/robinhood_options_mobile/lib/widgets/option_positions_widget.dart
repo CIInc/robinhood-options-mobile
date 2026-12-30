@@ -15,13 +15,20 @@ import 'package:robinhood_options_mobile/constants.dart';
 import 'package:robinhood_options_mobile/enums.dart';
 import 'package:robinhood_options_mobile/extensions.dart';
 import 'package:robinhood_options_mobile/model/account_store.dart';
+import 'package:robinhood_options_mobile/model/dividend_store.dart';
 import 'package:robinhood_options_mobile/model/instrument.dart';
+import 'package:robinhood_options_mobile/model/instrument_order_store.dart';
+import 'package:robinhood_options_mobile/model/instrument_position_store.dart';
 import 'package:robinhood_options_mobile/model/instrument_store.dart';
 import 'package:robinhood_options_mobile/model/option_aggregate_position.dart';
+import 'package:robinhood_options_mobile/model/option_campaign_ledger_models.dart';
+import 'package:robinhood_options_mobile/model/option_event_store.dart';
+import 'package:robinhood_options_mobile/model/option_order_store.dart';
 import 'package:robinhood_options_mobile/model/brokerage_user.dart';
 import 'package:robinhood_options_mobile/model/user.dart';
 import 'package:robinhood_options_mobile/services/generative_service.dart';
 import 'package:robinhood_options_mobile/services/ibrokerage_service.dart';
+import 'package:robinhood_options_mobile/services/option_campaign_ledger_service.dart';
 import 'package:robinhood_options_mobile/services/pin_cliff_simulator_service.dart';
 import 'package:robinhood_options_mobile/widgets/ad_banner_widget.dart';
 import 'package:robinhood_options_mobile/widgets/chart_bar_widget.dart';
@@ -29,6 +36,7 @@ import 'package:robinhood_options_mobile/widgets/chart_pie_widget.dart';
 import 'package:robinhood_options_mobile/widgets/disclaimer_widget.dart';
 import 'package:robinhood_options_mobile/widgets/instrument_widget.dart';
 import 'package:robinhood_options_mobile/widgets/more_menu_widget.dart';
+import 'package:robinhood_options_mobile/widgets/option_campaign_ledger_card.dart';
 import 'package:robinhood_options_mobile/widgets/option_instrument_widget.dart';
 import 'package:robinhood_options_mobile/widgets/option_positions_page_widget.dart';
 import 'package:robinhood_options_mobile/widgets/option_defense_playbook_widget.dart';
@@ -98,6 +106,79 @@ class _OptionPositionsWidgetState extends State<OptionPositionsWidget> {
       SynchronizedScrollControllerGroup();
   final ValueNotifier<dynamic> _selectedOptionDatumNotifier =
       ValueNotifier<dynamic>(null);
+  bool _loadingCampaignLedger = false;
+  String? _campaignLedgerError;
+  String? _cachedLedgerKey;
+  List<OptionCampaign> _cachedWheelCampaigns = const [];
+  List<OptionCampaign> _cachedAllCampaigns = const [];
+
+  Future<void> _loadCampaignLedgerData() async {
+    if (_loadingCampaignLedger || widget.disableNavigation) return;
+    InstrumentOrderStore? stockOrders;
+    OptionOrderStore? optionOrders;
+    DividendStore? dividendStore;
+    OptionEventStore? optionEvents;
+    InstrumentStore? instrumentStore;
+    try {
+      stockOrders = Provider.of<InstrumentOrderStore>(context, listen: false);
+      optionOrders = Provider.of<OptionOrderStore>(context, listen: false);
+      dividendStore = Provider.of<DividendStore>(context, listen: false);
+      optionEvents = Provider.of<OptionEventStore>(context, listen: false);
+      instrumentStore = Provider.of<InstrumentStore>(context, listen: false);
+    } catch (_) {
+      return;
+    }
+
+    setState(() {
+      _loadingCampaignLedger = true;
+      _campaignLedgerError = null;
+    });
+
+    try {
+      await Future.wait([
+        widget.service
+            .streamOptionOrders(
+              widget.brokerageUser,
+              optionOrders,
+              userDoc: widget.userDocRef,
+            )
+            .drain<void>(),
+        widget.service
+            .streamPositionOrders(
+              widget.brokerageUser,
+              stockOrders,
+              instrumentStore,
+              userDoc: widget.userDocRef,
+            )
+            .drain<void>(),
+        widget.service
+            .streamOptionEvents(
+              widget.brokerageUser,
+              optionEvents,
+              userDoc: widget.userDocRef,
+            )
+            .drain<void>(),
+        widget.service.getDividends(
+          widget.brokerageUser,
+          dividendStore,
+          instrumentStore,
+        ),
+      ]);
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _campaignLedgerError =
+              'Could not load order history. Tap to retry or open History.';
+        });
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _loadingCampaignLedger = false;
+        });
+      }
+    }
+  }
 
   @override
   void dispose() {
@@ -677,6 +758,9 @@ class _OptionPositionsWidgetState extends State<OptionPositionsWidget> {
           SliverToBoxAdapter(
             child: _buildPinCliffPortfolioBanner(context),
           ),
+          SliverToBoxAdapter(
+            child: _buildCampaignLedgerBanner(context),
+          ),
           widget.brokerageUser.optionsView == OptionsView.list
               ? SliverList(
                   // delegate: SliverChildListDelegate(widgets),
@@ -754,6 +838,237 @@ class _OptionPositionsWidgetState extends State<OptionPositionsWidget> {
     return rows.take(limit).toList();
   }
 
+  Widget _buildCampaignLedgerBanner(BuildContext context) {
+    InstrumentOrderStore? stockOrders;
+    OptionOrderStore? optionOrders;
+    DividendStore? dividendStore;
+    OptionEventStore? optionEvents;
+    InstrumentStore? instrumentStore;
+    bool showBalances = false;
+    try {
+      stockOrders = Provider.of<InstrumentOrderStore>(context);
+      optionOrders = Provider.of<OptionOrderStore>(context);
+      dividendStore = Provider.of<DividendStore>(context);
+      optionEvents = Provider.of<OptionEventStore>(context);
+    } catch (_) {
+      return const SizedBox.shrink();
+    }
+    try {
+      instrumentStore = Provider.of<InstrumentStore>(context, listen: false);
+    } catch (_) {}
+    String? accountNumber;
+    try {
+      final accountStore = Provider.of<AccountStore>(context);
+      showBalances = accountStore.showBalances;
+      accountNumber =
+          widget.disableNavigation ? null : accountStore.selectedAccountNumber;
+    } catch (_) {}
+
+    final symbolMap = <String, String>{};
+    if (instrumentStore != null) {
+      for (final inst in instrumentStore.items) {
+        if (inst.url.isNotEmpty) symbolMap[inst.url] = inst.symbol;
+        if (inst.id.isNotEmpty) symbolMap[inst.id] = inst.symbol;
+      }
+    }
+
+    final openOptionSymbols = widget.filteredOptionPositions
+        .where((p) => (p.quantity ?? 0).abs() > 0 && p.symbol.isNotEmpty)
+        .map((p) => p.symbol.trim().toUpperCase())
+        .toSet();
+    Set<String>? heldStockSymbols;
+    final openingStockLots = <String, OptionCampaignOpeningLot>{};
+    try {
+      final stockPositions = Provider.of<InstrumentPositionStore>(context);
+      heldStockSymbols = <String>{};
+      for (final p in stockPositions.items) {
+        final qty = p.quantity ?? 0;
+        final sym = (p.instrumentObj?.symbol ?? '').trim().toUpperCase();
+        if (sym.isEmpty || qty.abs() <= 0) continue;
+        heldStockSymbols.add(sym);
+        final avgCost = p.averageBuyPrice ?? 0;
+        if (qty > 0 && avgCost > 0) {
+          openingStockLots[sym] = OptionCampaignOpeningLot(
+            shares: qty,
+            averageCost: avgCost,
+          );
+        }
+      }
+    } catch (_) {}
+
+    final cacheKey = [
+      accountNumber ?? '',
+      stockOrders.items.length,
+      optionOrders.items.length,
+      dividendStore.items.length,
+      optionEvents.items.length,
+      openOptionSymbols.length,
+      heldStockSymbols?.length ?? -1,
+    ].join('|');
+    if (_cachedLedgerKey != cacheKey) {
+      _cachedLedgerKey = cacheKey;
+      _cachedWheelCampaigns = OptionCampaignLedgerService.buildCampaigns(
+        stockOrders: stockOrders.items,
+        optionOrders: optionOrders.items,
+        dividendItems: dividendStore.items,
+        optionEvents: optionEvents.items,
+        instrumentSymbols: symbolMap,
+        openOptionSymbols: openOptionSymbols,
+        heldStockSymbols: heldStockSymbols,
+        openingStockLots: openingStockLots,
+        accountNumber: accountNumber,
+        wheelOnly: true,
+      );
+      _cachedAllCampaigns = OptionCampaignLedgerService.buildCampaigns(
+        stockOrders: stockOrders.items,
+        optionOrders: optionOrders.items,
+        dividendItems: dividendStore.items,
+        optionEvents: optionEvents.items,
+        instrumentSymbols: symbolMap,
+        openOptionSymbols: openOptionSymbols,
+        heldStockSymbols: heldStockSymbols,
+        openingStockLots: openingStockLots,
+        accountNumber: accountNumber,
+        wheelOnly: false,
+      );
+    }
+
+    final campaigns = _cachedWheelCampaigns;
+    if (campaigns.isEmpty) {
+      if (stockOrders.items.isNotEmpty || optionOrders.items.isNotEmpty) {
+        return const SizedBox.shrink();
+      }
+      if (widget.disableNavigation) return const SizedBox.shrink();
+      return _buildLoadCampaignLedgerPrompt(context);
+    }
+
+    final spotPrices = <String, double>{};
+    for (final p in widget.filteredOptionPositions) {
+      final sym = p.symbol.trim().toUpperCase();
+      final spot = p.instrumentObj?.quoteObj?.lastTradePrice;
+      if (sym.isNotEmpty && spot != null && spot > 0) {
+        spotPrices[sym] = spot;
+      }
+    }
+
+    return OptionCampaignLedgerCard(
+      campaigns: campaigns,
+      allCampaigns: _cachedAllCampaigns,
+      spotPrices: spotPrices,
+      showBalances: showBalances,
+      onOpenTicker: widget.disableNavigation
+          ? null
+          : (campaign) {
+              OptionAggregatePosition? matchedPos;
+              for (final p in widget.filteredOptionPositions) {
+                if (p.symbol.trim().toUpperCase() == campaign.symbol) {
+                  matchedPos = p;
+                  break;
+                }
+              }
+              if (matchedPos != null &&
+                  matchedPos.instrumentObj != null &&
+                  matchedPos.optionInstrument != null) {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => OptionDefensePlaybookWidget(
+                      user: widget.brokerageUser,
+                      service: widget.service,
+                      instrument: matchedPos!.instrumentObj!,
+                      optionPosition: matchedPos,
+                      optionInstrument: matchedPos.optionInstrument!,
+                      analytics: widget.analytics,
+                      observer: widget.observer,
+                      generativeService: widget.generativeService,
+                      appUser: widget.user,
+                      userDocRef: widget.userDocRef,
+                      initialIsPaperTrade:
+                          widget.brokerageUser.source == BrokerageSource.paper,
+                      disableNavigation: widget.disableNavigation,
+                    ),
+                  ),
+                );
+              }
+            },
+    );
+  }
+
+  Widget _buildLoadCampaignLedgerPrompt(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+      child: Card(
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(
+            color: theme.colorScheme.primary.withValues(alpha: 0.3),
+          ),
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: _loadingCampaignLedger ? null : _loadCampaignLedgerData,
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Row(
+              children: [
+                if (_loadingCampaignLedger)
+                  const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                else
+                  Icon(
+                    Icons.autorenew_rounded,
+                    size: 19,
+                    color: theme.colorScheme.primary,
+                  ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        _loadingCampaignLedger
+                            ? 'Loading Wheel & Roll Campaign Ledger...'
+                            : 'Load Wheel & Roll Campaign Ledger',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.labelLarge?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        _campaignLedgerError ??
+                            'Fetch order history to compute CSP/CC adjusted breakeven',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: _campaignLedgerError != null
+                              ? theme.colorScheme.error
+                              : theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (!_loadingCampaignLedger)
+                  Icon(
+                    Icons.download_rounded,
+                    size: 18,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildPinCliffPortfolioBanner(BuildContext context) {
     final pinResults = PinCliffSimulatorService.scanPortfolio(
       positions: widget.filteredOptionPositions,
@@ -762,7 +1077,7 @@ class _OptionPositionsWidgetState extends State<OptionPositionsWidget> {
 
     final top = pinResults.first;
     final zone = top.primaryZone;
-    bool showBalances = true;
+    bool showBalances = false;
     try {
       showBalances =
           Provider.of<AccountStore>(context, listen: false).showBalances;

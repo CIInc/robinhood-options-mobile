@@ -34,12 +34,12 @@ This document outlines the planned features, enhancements, and delivery mileston
 
 **RealizeAlpha** is a professional-grade mobile trading and analytics platform designed for multi-account investing, quantitative derivatives risk modeling, and safety-first automated execution. This roadmap outlines current development priorities, upcoming release milestones, and completed platform capabilities.
 
-**Last reviewed:** December 27, 2026 · **Current app version:** 0.75.1+270
+**Last reviewed:** December 30, 2026 · **Current app version:** 0.76.10+285
 
 ### Quick Stats
-- **Completed checklist items:** 126+ checked boxes (500+ sub-features)
-- **Planned checklist items:** 26 actionable tasks across focused minor releases (`v0.76.0`: 5 incl. blocked `#350`, `v0.77.0`: 4, `v0.78.0`: 4, `v0.79.0`: 3, `v0.80.0`: 4, `v1.0.0+` Exploratory: 6)
-- **GitHub issues:** 29 open (28 unblocked + blocked `#350`; `#677`–`#680` and `#686`–`#688` newly added Dec 26–27)
+- **Completed checklist items:** 127+ checked boxes (500+ sub-features)
+- **Planned checklist items:** 25 actionable tasks across focused minor releases (`v0.76.0`: 4 incl. blocked `#350`, `v0.77.0`: 4, `v0.78.0`: 4, `v0.79.0`: 3, `v0.80.0`: 4, `v1.0.0+` Exploratory: 6)
+- **GitHub issues:** 27 open (26 unblocked + blocked `#350`; `#677` closing via PR `#728`)
 - **Planning focus:** Uphold reliability, client-side credential security, and test coverage over speculative breadth; prioritize execution safety, risk circuit breakers, and institutional derivatives analytics.
 
 ### Key Highlights
@@ -88,9 +88,9 @@ RealizeAlpha follows **Semantic Versioning (`MAJOR.MINOR.PATCH`)** for planned w
 
 - [ ] **Firebase App Check Production Attestation & Enforcement Transition *(Blocked — Due: January 21, 2027)*** ([#350](https://github.com/CIInc/robinhood-options-mobile/issues/350)):
   - Code, keys, and iOS physical-device verification are complete (`AppleAppAttestWithDeviceCheckFallbackProvider`, `AndroidPlayIntegrityProvider`, `useLimitedUseAppCheckTokens: true`). Remaining: physical Android verification, confirm **Firebase AI Logic** reaches `>= 99% Verified` in `/appcheck/products` (drain unknown-origin traffic), and toggle enforcement before **January 21, 2027**.
-- [ ] **Options Wheel & Roll-Campaign Adjusted Cost-Basis Ledger** ([#677](https://github.com/CIInc/robinhood-options-mobile/issues/677)):
-  - Add pure Dart `OptionCampaignLedgerService` chaining linked stock lots, CSPs, covered calls, rolled option orders, and dividend credits by underlying ticker into open/closed campaigns, displaying Net Premium Collected, Effective Adjusted Breakeven, Annualized Campaign Yield, and Open Cycle Risk.
-  - Clearly distinguish analytical adjusted breakeven from IRS Form 8949 tax cost basis; run strictly on-device with `AccountStore.showBalances` masking and `320px`-safe UI.
+- [x] **Options Wheel & Roll-Campaign Adjusted Cost-Basis Ledger** ([#677](https://github.com/CIInc/robinhood-options-mobile/issues/677), [docs](docs/options-campaign-ledger.md)):
+  - Added pure Dart on-device `OptionCampaignLedgerService` and models (`option_campaign_ledger_models.dart`) chaining deduplicated filled stock lots, CSPs, covered calls, multi-leg rolls, explicit `OptionEvent` assignments, and paid/reinvested dividends by ticker into open/closed campaigns with Net Premium Collected, Effective Adjusted Breakeven, Annualized Campaign Yield, and Open Cycle Risk.
+  - Wired `320px`-safe `OptionCampaignLedgerCard` and filterable `OptionCampaignLedgerSheet` into `OptionPositionsWidget`, plus `OptionCampaignTickerBanner` into `OptionDefensePlaybookWidget`, with fail-closed `AccountStore.showBalances` masking, consolidated `Semantics`, explicit IRS Form 8949 disclaimer, and Demo Mode screenshots (`test/option_campaign_ledger_test.dart`).
 - [ ] **Cross-Account ETF Look-Through & Underlying Concentration X-Ray** ([#678](https://github.com/CIInc/robinhood-options-mobile/issues/678)):
   - Compute on-device look-through exposure across all linked accounts (direct equity + cached top-ETF constituent weights + delta-adjusted option exposure) to surface effective `%` single-name/sector weight and hidden overlap alerts with explicit constituent-data freshness badges.
 - [ ] **Multi-Broker Execution Quality & Slippage Scorecard** ([#680](https://github.com/CIInc/robinhood-options-mobile/issues/680)):

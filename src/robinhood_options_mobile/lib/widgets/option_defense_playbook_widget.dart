@@ -5,18 +5,24 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import 'package:robinhood_options_mobile/model/account_store.dart';
 import 'package:robinhood_options_mobile/model/brokerage_user.dart';
+import 'package:robinhood_options_mobile/model/dividend_store.dart';
 import 'package:robinhood_options_mobile/model/instrument.dart';
+import 'package:robinhood_options_mobile/model/instrument_order_store.dart';
 import 'package:robinhood_options_mobile/model/option_aggregate_position.dart';
 import 'package:robinhood_options_mobile/model/option_defense_models.dart';
+import 'package:robinhood_options_mobile/model/option_event_store.dart';
 import 'package:robinhood_options_mobile/model/option_instrument.dart';
+import 'package:robinhood_options_mobile/model/option_order_store.dart';
 import 'package:robinhood_options_mobile/model/option_roll_models.dart';
 import 'package:robinhood_options_mobile/model/pin_cliff_models.dart';
 import 'package:robinhood_options_mobile/model/spread_payoff_models.dart';
 import 'package:robinhood_options_mobile/model/user.dart';
 import 'package:robinhood_options_mobile/services/generative_service.dart';
 import 'package:robinhood_options_mobile/services/ibrokerage_service.dart';
+import 'package:robinhood_options_mobile/services/option_campaign_ledger_service.dart';
 import 'package:robinhood_options_mobile/services/pin_cliff_simulator_service.dart';
 import 'package:robinhood_options_mobile/services/risk_circuit_breaker_service.dart';
+import 'package:robinhood_options_mobile/widgets/option_campaign_ledger_card.dart';
 import 'package:robinhood_options_mobile/widgets/option_roll_assistant_widget.dart';
 import 'package:robinhood_options_mobile/widgets/spread_payoff_chart_widget.dart';
 import 'package:robinhood_options_mobile/widgets/trade_option_widget.dart';
@@ -78,6 +84,44 @@ class _OptionDefensePlaybookWidgetState
   PinCliffSimulationResult? _pinCliff;
   SpreadPayoffCurve? _pinCliffPayoffCurve;
   double? _simulatedSpot;
+
+  Widget _buildCampaignTickerBanner(BuildContext context) {
+    InstrumentOrderStore? stockOrders;
+    OptionOrderStore? optionOrders;
+    DividendStore? dividendStore;
+    OptionEventStore? optionEvents;
+    try {
+      stockOrders = Provider.of<InstrumentOrderStore>(context);
+      optionOrders = Provider.of<OptionOrderStore>(context);
+      dividendStore = Provider.of<DividendStore>(context);
+      optionEvents = Provider.of<OptionEventStore>(context);
+    } catch (_) {
+      return const SizedBox.shrink();
+    }
+
+    final symbol = widget.instrument.symbol.trim().toUpperCase();
+    final campaigns = OptionCampaignLedgerService.buildCampaigns(
+      stockOrders: stockOrders.items,
+      optionOrders: optionOrders.items,
+      dividendItems: dividendStore.items,
+      optionEvents: optionEvents.items,
+      instrumentSymbols: {
+        if (widget.instrument.url.isNotEmpty) widget.instrument.url: symbol,
+        if (widget.instrument.id.isNotEmpty) widget.instrument.id: symbol,
+      },
+    ).where((c) => c.symbol == symbol).toList();
+
+    if (campaigns.isEmpty) return const SizedBox.shrink();
+    final active = campaigns.firstWhere(
+      (c) => c.isOpen,
+      orElse: () => campaigns.first,
+    );
+    final showBalances = _resolveShowBalances(context);
+    return OptionCampaignTickerBanner(
+      campaign: active,
+      showBalances: showBalances,
+    );
+  }
 
   @override
   void initState() {
@@ -211,6 +255,8 @@ class _OptionDefensePlaybookWidgetState
               _buildCriticalHazardCard(context, threat),
 
             if (_pinCliff != null) _buildPinCliffSimulatorCard(context, theme),
+
+            _buildCampaignTickerBanner(context),
 
             // 1. Threat Status Header Banner
             Container(
