@@ -63,7 +63,7 @@ python3 .agents/context/scripts/collect_whatsapp_digest.py \
 # 2. Run through a CLI summarizer that reads stdin and returns JSON
 python3 .agents/context/scripts/collect_whatsapp_digest.py \
   --input ~/Downloads/_chat.txt --mode command \
-  --summarizer-cmd "gemini-api generate --model gemini-2.5-flash" --merge
+  --summarizer-cmd "gemini-api generate -m gemini-helium --stdin" --merge
 
 # 3. Validate and merge compacted JSON directly into developer_brief.json
 python3 .agents/context/scripts/collect_whatsapp_digest.py \
@@ -93,7 +93,7 @@ For continuous group-chat ingestion without manual phone exports, use the isolat
 # 3. Listen to an allowlisted group JID and periodically compact into developer_brief.json
 ./scripts/factory.sh context whatsapp listen \
   --group-jid "120363...@g.us" \
-  --summarizer-cmd "gemini-api generate --model gemini-2.5-flash" \
+  --summarizer-cmd "gemini-api generate -m gemini-helium --stdin" \
   --flush-interval-min 60 \
   --enable-image-ocr \
   --enable-doc-extract
@@ -111,7 +111,7 @@ For continuous group-chat ingestion without manual phone exports, use the isolat
 # 5. (Optional, macOS) Run in the background on login via launchd
 ./scripts/factory.sh context whatsapp service-install \
   --group-jid "120363...@g.us" \
-  --summarizer-cmd "gemini-api generate --model gemini-2.5-flash" \
+  --summarizer-cmd "gemini-api generate -m gemini-helium --stdin" \
   --flush-interval-min 60 \
   --enable-image-ocr \
   --enable-doc-extract

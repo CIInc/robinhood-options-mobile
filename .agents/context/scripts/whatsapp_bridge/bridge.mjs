@@ -18,7 +18,7 @@
  *   node bridge.mjs pair
  *   node bridge.mjs list-groups
  *   node bridge.mjs listen --group-jid "120363...@g.us" \
- *     --summarizer-cmd "gemini-api generate --model gemini-2.5-flash" \
+ *     --summarizer-cmd "gemini-api generate -m gemini-helium --stdin" \
  *     --flush-interval-min 60
  */
 

@@ -16,7 +16,7 @@ Usage:
   # 2. Run through any CLI agent that accepts prompt on stdin & returns JSON
   python3 .agents/context/scripts/collect_whatsapp_digest.py \
     --input ~/Downloads/_chat.txt --mode command \
-    --summarizer-cmd "gemini-api generate --model gemini-2.5-flash" --merge
+    --summarizer-cmd "gemini-api generate -m gemini-helium --stdin" --merge
 
   # 3. Ingest an agent-compacted JSON file directly (validates & merges)
   python3 .agents/context/scripts/collect_whatsapp_digest.py \
