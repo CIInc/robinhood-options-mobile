@@ -1436,10 +1436,50 @@ class PaperTradingStore extends ChangeNotifier {
       return PaperOrderResult(order.id, 'filled');
     }
 
-    _validateReservation(order);
-    _pendingOrders.add(order);
-    await _save();
-    notifyListeners();
+    await _runSerialized(() async {
+      if (_user == null) {
+        _validateReservation(order);
+        _pendingOrders.add(order);
+        await _save();
+        notifyListeners();
+        return;
+      }
+
+      final userDoc = _firestore.collection('user').doc(_user!.uid);
+      final accountRef = userDoc.collection('paper_account').doc('main');
+      final priorSnapshot = _captureStateSnapshot();
+      final priorPendingWrites =
+          List<Map<String, dynamic>>.from(_pendingHistoryWrites);
+      try {
+        await _firestore.runTransaction((tx) async {
+          // Validate and append the resting order against the latest
+          // authoritative Firestore snapshot so a stale client cannot
+          // overwrite newer fills in paper_account/main.
+          _pendingHistoryWrites.clear();
+          final doc = await tx.get(accountRef);
+          if (doc.exists && doc.data() != null) {
+            _applyAccountData(doc.data()!);
+          } else {
+            _applyAccountData(priorSnapshot);
+          }
+
+          _validateReservation(order);
+          _pendingOrders.add(order);
+
+          tx.set(accountRef, _buildAccountDocument());
+        }).timeout(const Duration(seconds: 15));
+      } catch (_) {
+        _applyAccountData(priorSnapshot);
+        _pendingHistoryWrites
+          ..clear()
+          ..addAll(priorPendingWrites);
+        rethrow;
+      }
+      _pendingHistoryWrites
+        ..clear()
+        ..addAll(priorPendingWrites);
+      notifyListeners();
+    });
     return PaperOrderResult(order.id, 'confirmed');
   }
 
