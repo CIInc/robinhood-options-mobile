@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:robinhood_options_mobile/enums.dart';
 import 'package:robinhood_options_mobile/main.dart' as app_main;
@@ -568,7 +569,7 @@ class _RiskCircuitBreakerSettingsWidgetState
             if (_config.peakPortfolioEquity != null) ...[
               const SizedBox(height: 4),
               Text(
-                'Recorded Peak High-Water Mark: \$${_config.peakPortfolioEquity!.toStringAsFixed(2)}',
+                'Recorded Peak High-Water Mark: ${NumberFormat.simpleCurrency().format(_config.peakPortfolioEquity!)}',
                 style: TextStyle(
                     fontSize: 12, color: colorScheme.onSurfaceVariant),
               ),

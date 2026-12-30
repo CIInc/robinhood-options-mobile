@@ -1,3 +1,4 @@
+import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:robinhood_options_mobile/model/brokerage_user.dart';
 import 'package:robinhood_options_mobile/services/ibrokerage_service.dart';
@@ -105,8 +106,8 @@ class _FuturesOrderEntrySheetState extends State<FuturesOrderEntrySheet> {
           '${_positionEffect == 'CLOSING' ? 'Close' : 'Open'} with '
           '${_side == 'BUY' ? 'Buy' : 'Sell'} $quantity ${widget.symbol} '
           '${_orderType.toLowerCase()} order.\n'
-          '${_orderType == 'LIMIT' ? 'Limit price: \$${limitPrice!.toStringAsFixed(2)}\n' : ''}'
-          'Latest quote: \$${_quote!.toStringAsFixed(2)}',
+          '${_orderType == 'LIMIT' ? 'Limit price: ${NumberFormat.simpleCurrency().format(limitPrice!)}\n' : ''}'
+          'Latest quote: ${NumberFormat.simpleCurrency().format(_quote!)}',
         ),
         actions: [
           TextButton(
@@ -243,7 +244,7 @@ class _FuturesOrderEntrySheetState extends State<FuturesOrderEntrySheet> {
                   );
                 }
                 return Text(
-                  'Live quote: \$${_quote!.toStringAsFixed(2)}',
+                  'Live quote: ${NumberFormat.simpleCurrency().format(_quote!)}',
                   key: const ValueKey('futures-live-quote'),
                   style: Theme.of(context).textTheme.titleMedium,
                 );

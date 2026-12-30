@@ -4601,17 +4601,20 @@ class _AgenticTradingSettingsWidgetState
                               _buildGexMetric(
                                   'pTrans',
                                   proposal['gexData']['pTrans'] != null
-                                      ? '\$${proposal['gexData']['pTrans'].toStringAsFixed(2)}'
+                                      ? NumberFormat.simpleCurrency()
+                                          .format(proposal['gexData']['pTrans'])
                                       : 'N/A'),
                               _buildGexMetric(
                                   'nTrans',
                                   proposal['gexData']['nTrans'] != null
-                                      ? '\$${proposal['gexData']['nTrans'].toStringAsFixed(2)}'
+                                      ? NumberFormat.simpleCurrency()
+                                          .format(proposal['gexData']['nTrans'])
                                       : 'N/A'),
                               _buildGexMetric(
                                   'Flip',
                                   proposal['gexData']['gammaFlip'] != null
-                                      ? '\$${proposal['gexData']['gammaFlip'].toStringAsFixed(2)}'
+                                      ? NumberFormat.simpleCurrency().format(
+                                          proposal['gexData']['gammaFlip'])
                                       : 'N/A'),
                             ],
                           ),
@@ -4661,7 +4664,7 @@ class _AgenticTradingSettingsWidgetState
                   Text(
                     'Approve places a ${agenticTradingProvider.config.paperTradingMode ? 'paper ' : ''}'
                     '${order['action']} order for ${order['quantity']} ${order['symbol']}'
-                    '${order['price'] is num ? ' at about \$${(order['price'] as num).toStringAsFixed(2)}' : ''}.',
+                    '${order['price'] is num ? ' at about ${NumberFormat.simpleCurrency().format(order['price'])}' : ''}.',
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                   const SizedBox(height: 8),
