@@ -719,8 +719,9 @@ class _InstrumentWidgetState extends State<InstrumentWidget> {
         Provider.of<InstrumentOrderStore>(context, listen: false);
 
     if (isPaper && paperStore != null) {
-      futureInstrumentOrders =
-          Future.value(paperStore.getStockOrders(symbol: instrument.symbol));
+      futureInstrumentOrders = paperStore
+          .loadOrdersForSymbol(instrument.symbol)
+          .then((_) => paperStore.getStockOrders(symbol: instrument.symbol));
     } else {
       var positionOrders = stockPositionOrderStore.items
           .where((element) => element.instrumentId == widget.instrument.id)

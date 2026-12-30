@@ -290,6 +290,7 @@ class PaperTradingStore extends ChangeNotifier {
   List<FuturesPaperPosition> _futuresPositions = [];
   List<PendingPaperOrder> _pendingOrders = [];
   List<Map<String, dynamic>> _history = [];
+  final Map<String, List<Map<String, dynamic>>> _symbolOrdersCache = {};
   bool _isLoading = false;
   final List<Map<String, dynamic>> _pendingHistoryWrites = [];
   Future<void> _mutationQueue = Future<void>.value();
@@ -404,6 +405,36 @@ class PaperTradingStore extends ChangeNotifier {
   List<Map<String, dynamic>> get history => List.unmodifiable(_history);
   bool get isLoading => _isLoading;
 
+  List<Map<String, dynamic>> _fillsForSymbol(String? symbol) {
+    if (symbol == null) return _history;
+    final normalized = symbol.trim().toUpperCase();
+    final cached = _symbolOrdersCache[normalized];
+    if (cached == null || cached.isEmpty) return _history;
+
+    final seen = <String>{};
+    final merged = <Map<String, dynamic>>[];
+    void addEntry(Map<String, dynamic> entry) {
+      final key = (entry['id'] ?? entry['orderId'])?.toString();
+      if (key != null && key.isNotEmpty) {
+        if (!seen.add(key)) return;
+      }
+      merged.add(entry);
+    }
+
+    for (final h in _history) {
+      if (h['symbol']?.toString().toUpperCase() == normalized) {
+        addEntry(h);
+      }
+    }
+    for (final h in cached) {
+      addEntry(h);
+    }
+    merged.sort((a, b) => (b['created_at'] ?? b['timestamp'] ?? '')
+        .toString()
+        .compareTo((a['created_at'] ?? a['timestamp'] ?? '').toString()));
+    return merged;
+  }
+
   /// Returns all stock orders (both working and filled) as [InstrumentOrder]s,
   /// optionally filtered by [symbol].
   List<InstrumentOrder> getStockOrders({String? symbol}) {
@@ -420,7 +451,7 @@ class PaperTradingStore extends ChangeNotifier {
       'expiration',
       'margin'
     };
-    final fills = _history
+    final fills = _fillsForSymbol(symbol)
         .where((h) =>
             (h['type']?.toString().toUpperCase() == 'STOCK' ||
                 !nonStockTypes.contains(h['type']?.toString().toLowerCase())) &&
@@ -444,7 +475,7 @@ class PaperTradingStore extends ChangeNotifier {
                 o.instrumentJson['chain_id']?.toString() == chainId))
         .map((o) => o.toOptionOrder())
         .toList();
-    final fills = _history
+    final fills = _fillsForSymbol(symbol)
         .where((h) =>
             h['type']?.toString().toUpperCase() == 'OPTION' &&
             (symbol == null ||
@@ -674,6 +705,7 @@ class PaperTradingStore extends ChangeNotifier {
     _futuresPositions = [];
     _pendingOrders = [];
     _history = [];
+    _symbolOrdersCache.clear();
     scheduleMicrotask(notifyListeners);
 
     try {
@@ -729,6 +761,32 @@ class PaperTradingStore extends ChangeNotifier {
       debugPrint('Migrated ${_history.length} paper fills to paper_orders.');
     } catch (e) {
       debugPrint('Error migrating paper history: $e');
+    }
+  }
+
+  /// Fetches all durable fills for a single [symbol] from `paper_orders` so
+  /// positions with older entries beyond the global 100-fill cap still show
+  /// complete activity history. Uses a single-field query (no composite index
+  /// required).
+  Future<void> loadOrdersForSymbol(String symbol) async {
+    final normalized = symbol.trim().toUpperCase();
+    if (_user == null || normalized.isEmpty) return;
+    try {
+      final snapshot = await _firestore
+          .collection('user')
+          .doc(_user!.uid)
+          .collection('paper_orders')
+          .where('symbol', isEqualTo: normalized)
+          .get();
+      if (snapshot.docs.isEmpty) return;
+      final entries = snapshot.docs.map((d) => d.data()).toList()
+        ..sort((a, b) => (b['created_at'] ?? b['timestamp'] ?? '')
+            .toString()
+            .compareTo((a['created_at'] ?? a['timestamp'] ?? '').toString()));
+      _symbolOrdersCache[normalized] = entries;
+      notifyListeners();
+    } catch (e) {
+      debugPrint('Error loading paper fills for $normalized: $e');
     }
   }
 
@@ -1111,6 +1169,7 @@ class PaperTradingStore extends ChangeNotifier {
     _futuresPositions = [];
     _pendingOrders = [];
     _history = [];
+    _symbolOrdersCache.clear();
     await _save();
     await _clearEquityHistory();
     await _clearFillsSubcollection();
