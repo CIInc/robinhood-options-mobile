@@ -270,6 +270,15 @@ class OptionCampaignLedgerService {
     }
 
     for (final item in items) {
+      // Settle any short option legs whose expiration date passed before this
+      // event so dead/expired cycles never stay open across years.
+      if (current != null) {
+        final lastExpiredAt = current!.expireLegsAsOf(item.timestamp);
+        if (lastExpiredAt != null && current!.isFlat && current!.hasActivity) {
+          closeCurrent(lastExpiredAt);
+        }
+      }
+
       // Dividends only attach when a campaign is already open for the ticker.
       if (item.dividend != null) {
         if (current == null) continue;
@@ -474,13 +483,18 @@ class OptionCampaignLedgerService {
     }
 
     if (current != null) {
-      results.add(
-        current!.toCampaign(
-          status: OptionCampaignStatus.open,
-          closedAt: null,
-          referenceDate: referenceDate,
-        ),
-      );
+      final lastExpiredAt = current!.expireLegsAsOf(referenceDate);
+      if (lastExpiredAt != null && current!.isFlat && current!.hasActivity) {
+        closeCurrent(lastExpiredAt);
+      } else {
+        results.add(
+          current!.toCampaign(
+            status: OptionCampaignStatus.open,
+            closedAt: null,
+            referenceDate: referenceDate,
+          ),
+        );
+      }
     }
 
     return results;
@@ -639,11 +653,33 @@ class _RawLedgerEntry {
   });
 }
 
+class _OpenShortLeg {
+  final String optionType; // 'put' or 'call'
+  final double strike;
+  final DateTime? expirationDate;
+  double contracts;
+
+  _OpenShortLeg({
+    required this.optionType,
+    required this.strike,
+    required this.expirationDate,
+    required this.contracts,
+  });
+
+  bool isExpiredAsOf(DateTime asOf) {
+    final exp = expirationDate;
+    if (exp == null) return false;
+    final expEnd = DateTime(exp.year, exp.month, exp.day, 23, 59, 59);
+    return expEnd.isBefore(asOf);
+  }
+}
+
 class _CampaignAccumulator {
   final String id;
   final String symbol;
   final DateTime startedAt;
   final List<OptionCampaignEvent> events = [];
+  final List<_OpenShortLeg> _openShortLegs = [];
 
   double shareCount = 0.0;
   double grossStockBasis = 0.0;
@@ -652,9 +688,6 @@ class _CampaignAccumulator {
   double totalRollCreditsDebits = 0.0;
   int rollCount = 0;
 
-  double openShortPutContracts = 0.0;
-  double openShortPutCollateral = 0.0;
-  double openShortCallContracts = 0.0;
   double realizedCashPnl = 0.0;
   double peakCapitalAtRisk = 0.0;
 
@@ -664,6 +697,18 @@ class _CampaignAccumulator {
     required this.startedAt,
   });
 
+  double get openShortPutContracts => _openShortLegs
+      .where((l) => l.optionType == 'put')
+      .fold(0.0, (sum, l) => sum + l.contracts);
+
+  double get openShortPutCollateral => _openShortLegs
+      .where((l) => l.optionType == 'put')
+      .fold(0.0, (sum, l) => sum + l.strike * 100.0 * l.contracts);
+
+  double get openShortCallContracts => _openShortLegs
+      .where((l) => l.optionType == 'call')
+      .fold(0.0, (sum, l) => sum + l.contracts);
+
   bool get isFlat =>
       shareCount.abs() <= 0.0001 &&
       openShortPutContracts.abs() <= 0.0001 &&
@@ -672,8 +717,68 @@ class _CampaignAccumulator {
   bool get hasActivity => events.isNotEmpty;
 
   double? get openShortPutStrike {
-    if (openShortPutContracts <= 0) return null;
-    return openShortPutCollateral / (openShortPutContracts * 100.0);
+    final puts = openShortPutContracts;
+    if (puts <= 0) return null;
+    return openShortPutCollateral / (puts * 100.0);
+  }
+
+  /// Removes short option legs whose expiration date is strictly before [asOf].
+  /// Returns the latest expired leg's expiration date, or null if none expired.
+  DateTime? expireLegsAsOf(DateTime asOf) {
+    DateTime? latestExpired;
+    _openShortLegs.removeWhere((leg) {
+      if (!leg.isExpiredAsOf(asOf)) return false;
+      final exp = leg.expirationDate!;
+      if (latestExpired == null || exp.isAfter(latestExpired!)) {
+        latestExpired = exp;
+      }
+      return true;
+    });
+    return latestExpired;
+  }
+
+  void _openShortLeg({
+    required String optionType,
+    required double strike,
+    required DateTime? expirationDate,
+    required double contracts,
+  }) {
+    if (contracts <= 0) return;
+    _openShortLegs.add(
+      _OpenShortLeg(
+        optionType: optionType,
+        strike: strike,
+        expirationDate: expirationDate,
+        contracts: contracts,
+      ),
+    );
+  }
+
+  void _closeShortLeg({
+    required String optionType,
+    required double? strike,
+    required double contracts,
+  }) {
+    var remaining = contracts;
+    // Prefer matching strike first, then FIFO.
+    if (strike != null) {
+      for (final leg in _openShortLegs) {
+        if (remaining <= 0.0001) break;
+        if (leg.optionType != optionType) continue;
+        if ((leg.strike - strike).abs() > 0.01) continue;
+        final take = math.min(remaining, leg.contracts);
+        leg.contracts -= take;
+        remaining -= take;
+      }
+    }
+    for (final leg in _openShortLegs) {
+      if (remaining <= 0.0001) break;
+      if (leg.optionType != optionType || leg.contracts <= 0.0001) continue;
+      final take = math.min(remaining, leg.contracts);
+      leg.contracts -= take;
+      remaining -= take;
+    }
+    _openShortLegs.removeWhere((l) => l.contracts <= 0.0001);
   }
 
   void _recordPeakCapital() {
@@ -723,16 +828,11 @@ class _CampaignAccumulator {
     required double contracts,
   }) {
     events.add(event);
-    if (isPutAssignment && openShortPutContracts > 0) {
-      final closeQty = math.min(contracts, openShortPutContracts);
-      final avgStrike = openShortPutStrike ?? 0.0;
-      openShortPutContracts = math.max(0.0, openShortPutContracts - closeQty);
-      openShortPutCollateral =
-          math.max(0.0, openShortPutCollateral - avgStrike * 100.0 * closeQty);
-    } else if (!isPutAssignment && openShortCallContracts > 0) {
-      openShortCallContracts =
-          math.max(0.0, openShortCallContracts - contracts);
-    }
+    _closeShortLeg(
+      optionType: isPutAssignment ? 'put' : 'call',
+      strike: event.optionStrike,
+      contracts: contracts,
+    );
   }
 
   void addRoll({
@@ -750,22 +850,21 @@ class _CampaignAccumulator {
 
     final closeType = closingLeg?.optionType.toLowerCase() ?? '';
     final openType = openingLeg?.optionType.toLowerCase() ?? '';
-    if (closeType == 'put') {
-      final prevStrike = openShortPutStrike ?? closingLeg?.strikePrice ?? 0.0;
-      openShortPutContracts = math.max(0.0, openShortPutContracts - contracts);
-      openShortPutCollateral = math.max(
-          0.0, openShortPutCollateral - prevStrike * 100.0 * contracts);
-    } else if (closeType == 'call') {
-      openShortCallContracts =
-          math.max(0.0, openShortCallContracts - contracts);
+    if (closeType == 'put' || closeType == 'call') {
+      _closeShortLeg(
+        optionType: closeType,
+        strike: closingLeg?.strikePrice,
+        contracts: contracts,
+      );
     }
 
-    if (openType == 'put') {
-      final strike = openingLeg?.strikePrice ?? 0.0;
-      openShortPutContracts += contracts;
-      openShortPutCollateral += strike * 100.0 * contracts;
-    } else if (openType == 'call') {
-      openShortCallContracts += contracts;
+    if (openType == 'put' || openType == 'call') {
+      _openShortLeg(
+        optionType: openType,
+        strike: openingLeg?.strikePrice ?? 0.0,
+        expirationDate: openingLeg?.expirationDate,
+        contracts: contracts,
+      );
     }
     _recordPeakCapital();
   }
@@ -781,20 +880,31 @@ class _CampaignAccumulator {
     realizedCashPnl += signedPremium;
 
     if (event.type == OptionCampaignEventType.cspOpen) {
-      final strike = leg?.strikePrice ?? 0.0;
-      openShortPutContracts += contracts;
-      openShortPutCollateral += strike * 100.0 * contracts;
+      _openShortLeg(
+        optionType: 'put',
+        strike: leg?.strikePrice ?? 0.0,
+        expirationDate: leg?.expirationDate,
+        contracts: contracts,
+      );
     } else if (event.type == OptionCampaignEventType.cspClose) {
-      final avgStrike = openShortPutStrike ?? leg?.strikePrice ?? 0.0;
-      final closeQty = math.min(contracts, openShortPutContracts);
-      openShortPutContracts = math.max(0.0, openShortPutContracts - closeQty);
-      openShortPutCollateral =
-          math.max(0.0, openShortPutCollateral - avgStrike * 100.0 * closeQty);
+      _closeShortLeg(
+        optionType: 'put',
+        strike: leg?.strikePrice,
+        contracts: contracts,
+      );
     } else if (event.type == OptionCampaignEventType.ccOpen) {
-      openShortCallContracts += contracts;
+      _openShortLeg(
+        optionType: 'call',
+        strike: leg?.strikePrice ?? 0.0,
+        expirationDate: leg?.expirationDate,
+        contracts: contracts,
+      );
     } else if (event.type == OptionCampaignEventType.ccClose) {
-      openShortCallContracts =
-          math.max(0.0, openShortCallContracts - contracts);
+      _closeShortLeg(
+        optionType: 'call',
+        strike: leg?.strikePrice,
+        contracts: contracts,
+      );
     }
     _recordPeakCapital();
   }

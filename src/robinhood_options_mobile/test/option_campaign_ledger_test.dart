@@ -560,6 +560,66 @@ void main() {
       expect(allCampaigns.first.netOptionPremium, closeTo(2360, 0.01));
     });
 
+    test('expires old short option legs and separates later campaigns', () {
+      final campaigns = OptionCampaignLedgerService.buildCampaigns(
+        stockOrders: const [],
+        optionOrders: [
+          // 2024 CSP that expired worthless with no BTC order
+          _optionOrder(
+            id: 'exp1',
+            symbol: 'JBLU',
+            direction: 'credit',
+            premium: 16,
+            qty: 1,
+            date: DateTime(2024, 1, 5),
+            openingStrategy: 'short_put',
+            legs: [
+              _leg(
+                id: 'expl1',
+                optionType: 'put',
+                effect: 'open',
+                side: 'sell',
+                strike: 6,
+                exp: DateTime(2024, 1, 19),
+              ),
+            ],
+          ),
+          // Separate 2027 CSP that is still open
+          _optionOrder(
+            id: 'open1',
+            symbol: 'JBLU',
+            direction: 'credit',
+            premium: 30,
+            qty: 1,
+            date: DateTime(2026, 12, 20),
+            openingStrategy: 'short_put',
+            legs: [
+              _leg(
+                id: 'openl1',
+                optionType: 'put',
+                effect: 'open',
+                side: 'sell',
+                strike: 7,
+                exp: DateTime(2027, 1, 15),
+              ),
+            ],
+          ),
+        ],
+        now: now,
+      );
+
+      expect(campaigns, hasLength(2));
+      // Open 2026/2027 campaign sorted first
+      expect(campaigns.first.isOpen, isTrue);
+      expect(campaigns.first.netOptionPremium, closeTo(30, 0.01));
+      expect(campaigns.first.openCycleRisk, closeTo(700, 0.01));
+      // Expired 2024 campaign closed cleanly at expiration date
+      expect(campaigns.last.isOpen, isFalse);
+      expect(campaigns.last.closedAt, DateTime(2024, 1, 19));
+      expect(campaigns.last.netOptionPremium, closeTo(16, 0.01));
+      expect(campaigns.last.openCycleRisk, 0);
+    });
+
     test('computes CSP breakeven when no shares are assigned yet', () {
       final campaigns = OptionCampaignLedgerService.buildCampaigns(
         stockOrders: const [],
