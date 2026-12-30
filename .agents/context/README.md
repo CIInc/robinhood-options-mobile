@@ -101,9 +101,10 @@ For continuous group-chat ingestion without manual phone exports, use the isolat
   --group-jid "120363...@g.us" \
   --prompt-out /tmp/wa_prompt.txt
 
-# 4. Run bridge unit tests / inspect status & brief staleness
+# 4. Run bridge unit tests / inspect status & brief staleness / trigger immediate flush
 ./scripts/factory.sh context whatsapp test
 ./scripts/factory.sh context whatsapp status
+./scripts/factory.sh context whatsapp flush
 
 # 5. (Optional, macOS) Run in the background on login via launchd
 ./scripts/factory.sh context whatsapp service-install \

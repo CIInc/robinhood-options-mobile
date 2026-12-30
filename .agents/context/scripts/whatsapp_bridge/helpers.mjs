@@ -8,19 +8,32 @@
 import crypto from "node:crypto";
 
 /**
+ * Parse a comma-separated allowlist of WhatsApp group JIDs, optionally with
+ * per-group channel labels (`<jid>=<label>`).
+ * Returns a Map<jid, label|null> containing only `@g.us` group JIDs.
+ */
+export function parseGroupChannelMap(raw) {
+  const out = new Map();
+  if (!raw || typeof raw !== "string") return out;
+  for (const part of raw.split(",")) {
+    const trimmed = part.trim();
+    if (!trimmed) continue;
+    const eqIdx = trimmed.indexOf("=");
+    const jid = (eqIdx >= 0 ? trimmed.slice(0, eqIdx) : trimmed).trim();
+    const label = eqIdx >= 0 ? trimmed.slice(eqIdx + 1).trim() || null : null;
+    if (jid.endsWith("@g.us")) {
+      out.set(jid, label);
+    }
+  }
+  return out;
+}
+
+/**
  * Parse a comma-separated allowlist of WhatsApp group JIDs.
  * Only group JIDs ending in `@g.us` are accepted.
  */
 export function parseGroupAllowlist(raw) {
-  if (!raw || typeof raw !== "string") return new Set();
-  const out = new Set();
-  for (const part of raw.split(",")) {
-    const trimmed = part.trim();
-    if (trimmed.endsWith("@g.us")) {
-      out.add(trimmed);
-    }
-  }
-  return out;
+  return new Set(parseGroupChannelMap(raw).keys());
 }
 
 /**

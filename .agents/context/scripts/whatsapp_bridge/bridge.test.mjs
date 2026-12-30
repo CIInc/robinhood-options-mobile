@@ -10,6 +10,7 @@ import {
   isAllowedMessage,
   isLowSignalText,
   parseGroupAllowlist,
+  parseGroupChannelMap,
   requeueBatch,
 } from "./helpers.mjs";
 
@@ -27,6 +28,17 @@ describe("parseGroupAllowlist", () => {
   it("returns empty set for blank input", () => {
     assert.equal(parseGroupAllowlist("").size, 0);
     assert.equal(parseGroupAllowlist(undefined).size, 0);
+  });
+});
+
+describe("parseGroupChannelMap", () => {
+  it("parses optional per-group channel labels and ignores non-group JIDs", () => {
+    const map = parseGroupChannelMap(
+      `${ENG_GROUP}=trading-ops, 15551234567@s.whatsapp.net=dm, ${OTHER_GROUP}`
+    );
+    assert.equal(map.size, 2);
+    assert.equal(map.get(ENG_GROUP), "trading-ops");
+    assert.equal(map.get(OTHER_GROUP), null);
   });
 });
 

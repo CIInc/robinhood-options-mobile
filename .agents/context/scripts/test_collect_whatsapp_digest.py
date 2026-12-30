@@ -50,6 +50,12 @@ class TestCollectWhatsAppDigest(unittest.TestCase):
         self.assertIn("[API_KEY]", msgs[1]["text"])
         self.assertIn("uid: [UID]", msgs[1]["text"])
 
+    def test_scrubs_raw_whatsapp_phone_mentions(self):
+        cleaned = cwd.scrub_text("Ping @15551234567 and @447911123456 about reconnect backoff.")
+        self.assertNotIn("15551234567", cleaned)
+        self.assertNotIn("447911123456", cleaned)
+        self.assertEqual(cleaned, "Ping @[MEMBER] and @[MEMBER] about reconnect backoff.")
+
     def test_reads_zip_export_archive(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             zip_path = os.path.join(tmpdir, "export.zip")

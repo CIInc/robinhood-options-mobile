@@ -22,7 +22,7 @@
  *     --flush-interval-min 60
  */
 
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
@@ -32,7 +32,7 @@ import {
   addSeenId,
   formatMessageForExport,
   hashMessageId,
-  parseGroupAllowlist,
+  parseGroupChannelMap,
   requeueBatch,
 } from "./helpers.mjs";
 
@@ -140,7 +140,7 @@ function printHelp() {
 
 Options:
   --auth-dir <path>            Session auth dir (default: ~/.config/realizealpha/whatsapp-bridge/auth)
-  --group-jid <jids>           Comma-separated allowlisted @g.us group JIDs (required for listen)
+  --group-jid <jids>           Comma-separated @g.us JIDs (supports jid=channel-label; required for listen)
   --summarizer-cmd <cmd>       CLI summarizer command passed to collect_whatsapp_digest.py
   --prompt-out <path>          Write compaction prompt here if --summarizer-cmd is not set
   --channel <label>            Channel label for developer_brief.json (default: whatsapp-engineering)
@@ -214,7 +214,20 @@ function notifyMac(title, message) {
   }
 }
 
-function runCollector(lines, opts) {
+function preflightSummarizer(summarizerCmd) {
+  if (!summarizerCmd) return;
+  const bin = summarizerCmd.trim().split(/\s+/)[0];
+  if (!bin) return;
+  const check = spawnSync("which", [bin], { stdio: "ignore" });
+  if (check.status !== 0) {
+    console.warn(
+      `[bridge] Warning: summarizer binary '${bin}' was not found on PATH (${process.env.PATH}). ` +
+      "Flushes will fail until it is available."
+    );
+  }
+}
+
+function runCollector(lines, opts, channelOverride) {
   return new Promise((resolve, reject) => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "ra-wa-bridge-"));
     const tmpFile = path.join(tmpDir, "buffer.txt");
@@ -225,7 +238,7 @@ function runCollector(lines, opts) {
       "--input",
       tmpFile,
       "--channel",
-      opts.channel,
+      channelOverride || opts.channel,
       "--team",
       opts.team,
       "--since-days",
@@ -318,7 +331,8 @@ async function listGroups(sock) {
 
 async function run() {
   const opts = parseArgs(process.argv.slice(2));
-  const allowlist = parseGroupAllowlist(opts.groupJids);
+  const groupChannelMap = parseGroupChannelMap(opts.groupJids);
+  const allowlist = new Set(groupChannelMap.keys());
 
   if (opts.command === "listen" && allowlist.size === 0) {
     console.error(
@@ -328,53 +342,74 @@ async function run() {
     process.exit(1);
   }
 
+  if (opts.command === "listen" && opts.summarizerCmd && !opts.dryRun) {
+    preflightSummarizer(opts.summarizerCmd);
+  }
+
   // Per-process random salt so sender aliases don't correlate across runs.
   const sessionSalt = crypto.randomBytes(16).toString("hex");
   const statePath = getStatePath(opts.authDir);
   const state = loadState(statePath);
-  let buffer = [];
+  const buffersByChannel = new Map();
   let batchRetries = 0;
   let flushing = false;
 
+  function totalBuffered() {
+    let total = 0;
+    for (const arr of buffersByChannel.values()) total += arr.length;
+    return total;
+  }
+
   async function flushBuffer(reason) {
-    if (flushing || buffer.length < opts.minMessages) return;
+    if (flushing || totalBuffered() < opts.minMessages) return;
     flushing = true;
     const maxBatch = Math.max(1, opts.maxBatchSize);
-    const batch = buffer.splice(0, maxBatch);
-    console.log(`[bridge] Flushing ${batch.length} message(s) (${reason})...`);
+    const maxBuf = Math.max(1, opts.maxBufferSize);
+    let flushedAny = 0;
     try {
-      if (opts.dryRun) {
-        console.log("[bridge] --dry-run enabled; anonymized lines:");
-        for (const line of batch) console.log(`  ${line}`);
-      } else {
-        await runCollector(batch, opts);
+      for (const [channel, pending] of buffersByChannel.entries()) {
+        if (pending.length === 0) continue;
+        const batch = pending.splice(0, maxBatch);
+        console.log(`[bridge] Flushing ${batch.length} message(s) for #${channel} (${reason})...`);
+        try {
+          if (opts.dryRun) {
+            console.log("[bridge] --dry-run enabled; anonymized lines:");
+            for (const line of batch) console.log(`  ${line}`);
+          } else {
+            await runCollector(batch, opts, channel);
+          }
+          flushedAny += batch.length;
+        } catch (err) {
+          batchRetries += 1;
+          state.consecutive_failures += 1;
+          saveState(statePath, state);
+          if (batchRetries <= opts.maxRetries && reason !== "shutdown") {
+            buffersByChannel.set(channel, requeueBatch(batch, pending, maxBuf));
+            console.error(
+              `[bridge] Flush failed for #${channel} (retry ${batchRetries}/${opts.maxRetries} queued): ${err.message}`
+            );
+          } else {
+            batchRetries = 0;
+            console.error(
+              `[bridge] Flush failed for #${channel} (batch discarded after max retries): ${err.message}`
+            );
+          }
+          if (state.consecutive_failures >= 2) {
+            notifyMac(
+              "RealizeAlpha WhatsApp Bridge",
+              `Flush failed ${state.consecutive_failures} times in a row. Check bridge.err.log.`
+            );
+          }
+          return;
+        }
       }
-      batchRetries = 0;
-      state.last_flush_at = new Date().toISOString();
-      state.last_flush_count = batch.length;
-      state.total_flushed += batch.length;
-      state.consecutive_failures = 0;
-      saveState(statePath, state);
-    } catch (err) {
-      batchRetries += 1;
-      state.consecutive_failures += 1;
-      saveState(statePath, state);
-      if (batchRetries <= opts.maxRetries && reason !== "shutdown") {
-        buffer = requeueBatch(batch, buffer, Math.max(1, opts.maxBufferSize));
-        console.error(
-          `[bridge] Flush failed (retry ${batchRetries}/${opts.maxRetries} queued): ${err.message}`
-        );
-      } else {
+      if (flushedAny > 0) {
         batchRetries = 0;
-        console.error(
-          `[bridge] Flush failed (batch discarded after max retries): ${err.message}`
-        );
-      }
-      if (state.consecutive_failures >= 2) {
-        notifyMac(
-          "RealizeAlpha WhatsApp Bridge",
-          `Flush failed ${state.consecutive_failures} times in a row. Check bridge.err.log.`
-        );
+        state.last_flush_at = new Date().toISOString();
+        state.last_flush_count = flushedAny;
+        state.total_flushed += flushedAny;
+        state.consecutive_failures = 0;
+        saveState(statePath, state);
       }
     } finally {
       flushing = false;
@@ -427,6 +462,7 @@ async function run() {
       sock.ev.on("messages.upsert", ({ messages, type }) => {
         if (type !== "notify" && type !== "append") return;
         let sawNew = false;
+        const maxBuf = Math.max(1, opts.maxBufferSize);
         for (const msg of messages || []) {
           const line = formatMessageForExport(msg, allowlist, sessionSalt);
           if (!line) continue;
@@ -435,11 +471,13 @@ async function run() {
           if (dedup.duplicate) continue;
           state.seen_ids = dedup.seenList;
           sawNew = true;
-          buffer.push(line);
-          const maxBuf = Math.max(1, opts.maxBufferSize);
-          if (buffer.length > maxBuf) {
-            buffer.splice(0, buffer.length - maxBuf);
+          const channel = groupChannelMap.get(msg.key.remoteJid) || opts.channel;
+          const pending = buffersByChannel.get(channel) || [];
+          pending.push(line);
+          if (pending.length > maxBuf) {
+            pending.splice(0, pending.length - maxBuf);
           }
+          buffersByChannel.set(channel, pending);
         }
         if (sawNew) {
           saveState(statePath, state);
@@ -461,6 +499,9 @@ async function run() {
       await flushBuffer("shutdown");
       process.exit(0);
     };
+    process.on("SIGUSR1", () => {
+      flushBuffer("manual SIGUSR1").catch((e) => console.error(e));
+    });
     process.on("SIGINT", shutdown);
     process.on("SIGTERM", shutdown);
   }

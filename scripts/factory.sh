@@ -185,6 +185,22 @@ PY
                             echo "  Recent errors (last 5 lines of bridge.err.log):"
                             tail -n 5 "${WA_AUTH_DIR}/bridge.err.log" | sed 's/^/    /'
                         fi
+                        for logfile in "${WA_AUTH_DIR}/bridge.log" "${WA_AUTH_DIR}/bridge.err.log"; do
+                            if [ -f "${logfile}" ]; then
+                                log_bytes="$(wc -c < "${logfile}" | tr -d ' ')"
+                                if [ "${log_bytes}" -gt 5242880 ]; then
+                                    echo "  [WARNING] ${logfile} is $((log_bytes / 1048576)) MB (>5 MB); consider truncating/rotating it."
+                                fi
+                            fi
+                        done
+                        ;;
+                    flush)
+                        if pkill -USR1 -f "whatsapp_bridge/bridge.mjs"; then
+                            echo "==> Sent SIGUSR1 to trigger immediate flush."
+                        else
+                            echo "No running whatsapp_bridge/bridge.mjs process found." >&2
+                            exit 1
+                        fi
                         ;;
                     service-install)
                         WA_GROUP_JID=""
