@@ -11,6 +11,12 @@ class OptionCampaignLedgerCard extends StatelessWidget {
   /// Optional unfiltered list (including directional long options) enabling
   /// the `Wheel Only` / `All Options` toggle inside the sheet.
   final List<OptionCampaign>? allCampaigns;
+
+  /// Optional live spot prices by uppercase ticker for `vs. BE` cushion hints.
+  final Map<String, double>? spotPrices;
+
+  /// Optional callback invoked when the user taps a ticker action button.
+  final ValueChanged<OptionCampaign>? onOpenTicker;
   final bool showBalances;
   final VoidCallback? onTap;
 
@@ -18,6 +24,8 @@ class OptionCampaignLedgerCard extends StatelessWidget {
     super.key,
     required this.campaigns,
     this.allCampaigns,
+    this.spotPrices,
+    this.onOpenTicker,
     this.showBalances = true,
     this.onTap,
   });
@@ -68,6 +76,8 @@ class OptionCampaignLedgerCard extends StatelessWidget {
                       context,
                       campaigns: campaigns,
                       allCampaigns: allCampaigns,
+                      spotPrices: spotPrices,
+                      onOpenTicker: onOpenTicker,
                       showBalances: showBalances,
                     ),
             child: Padding(
@@ -242,12 +252,16 @@ class OptionCampaignTickerBanner extends StatelessWidget {
 class OptionCampaignLedgerSheet extends StatefulWidget {
   final List<OptionCampaign> campaigns;
   final List<OptionCampaign>? allCampaigns;
+  final Map<String, double>? spotPrices;
+  final ValueChanged<OptionCampaign>? onOpenTicker;
   final bool showBalances;
 
   const OptionCampaignLedgerSheet({
     super.key,
     required this.campaigns,
     this.allCampaigns,
+    this.spotPrices,
+    this.onOpenTicker,
     this.showBalances = true,
   });
 
@@ -255,6 +269,8 @@ class OptionCampaignLedgerSheet extends StatefulWidget {
     BuildContext context, {
     required List<OptionCampaign> campaigns,
     List<OptionCampaign>? allCampaigns,
+    Map<String, double>? spotPrices,
+    ValueChanged<OptionCampaign>? onOpenTicker,
     bool showBalances = true,
   }) {
     return showModalBottomSheet<void>(
@@ -266,6 +282,8 @@ class OptionCampaignLedgerSheet extends StatefulWidget {
         child: OptionCampaignLedgerSheet(
           campaigns: campaigns,
           allCampaigns: allCampaigns,
+          spotPrices: spotPrices,
+          onOpenTicker: onOpenTicker,
           showBalances: showBalances,
         ),
       ),
@@ -291,6 +309,8 @@ class _OptionCampaignLedgerSheetState extends State<OptionCampaignLedgerSheet> {
     final filtered = _statusFilter == null
         ? source
         : source.where((c) => c.status == _statusFilter).toList();
+    final summary = OptionCampaignLedgerService.buildSummary(source);
+    final wholeCurrency = NumberFormat.simpleCurrency(decimalDigits: 0);
 
     return SafeArea(
       child: Column(
@@ -351,6 +371,37 @@ class _OptionCampaignLedgerSheetState extends State<OptionCampaignLedgerSheet> {
                 ),
                 const SizedBox(height: 10),
                 Wrap(
+                  spacing: 16,
+                  runSpacing: 6,
+                  children: [
+                    _MetricPill(
+                      label: 'Open Risk',
+                      value: widget.showBalances
+                          ? wholeCurrency.format(summary.totalOpenCycleRisk)
+                          : '••••',
+                    ),
+                    _MetricPill(
+                      label: 'Net Premium',
+                      value: widget.showBalances
+                          ? _fmtSignedCurrency(
+                              summary.totalNetPremium,
+                              wholeCurrency,
+                            )
+                          : '••••',
+                    ),
+                    _MetricPill(
+                      label: 'Closed P&L',
+                      value: widget.showBalances
+                          ? _fmtSignedCurrency(
+                              summary.totalRealizedPnl,
+                              wholeCurrency,
+                            )
+                          : '••••',
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Wrap(
                   spacing: 8,
                   runSpacing: 6,
                   children: [
@@ -405,6 +456,8 @@ class _OptionCampaignLedgerSheetState extends State<OptionCampaignLedgerSheet> {
                       return _CampaignExpansionCard(
                         campaign: campaign,
                         showBalances: widget.showBalances,
+                        spotPrice: widget.spotPrices?[campaign.symbol],
+                        onOpenTicker: widget.onOpenTicker,
                         currency: currency,
                       );
                     },
@@ -419,11 +472,15 @@ class _OptionCampaignLedgerSheetState extends State<OptionCampaignLedgerSheet> {
 class _CampaignExpansionCard extends StatelessWidget {
   final OptionCampaign campaign;
   final bool showBalances;
+  final double? spotPrice;
+  final ValueChanged<OptionCampaign>? onOpenTicker;
   final NumberFormat currency;
 
   const _CampaignExpansionCard({
     required this.campaign,
     required this.showBalances,
+    this.spotPrice,
+    this.onOpenTicker,
     required this.currency,
   });
 
@@ -443,6 +500,10 @@ class _CampaignExpansionCard extends StatelessWidget {
         showBalances ? currency.format(campaign.openCycleRisk) : '••••';
     final yieldText = _fmtCampaignYield(campaign);
     final dte = campaign.nearestOpenShortLegDte;
+    final cushion = (spotPrice != null && be != null && showBalances)
+        ? spotPrice! - be
+        : null;
+    final timelineEvents = _collapseFractionalBuys(campaign.events);
 
     return Card(
       elevation: 0,
@@ -520,13 +581,28 @@ class _CampaignExpansionCard extends StatelessWidget {
               _MetricPill(label: 'Dividends', value: divText),
               _MetricPill(label: 'Open Risk', value: riskText),
               _MetricPill(label: 'Rolls', value: '${campaign.rollCount}'),
-              _MetricPill(label: 'Days', value: '${campaign.durationDays}d'),
+              _MetricPill(
+                  label: 'Days', value: '${campaign.wheelDurationDays}d'),
+              if (cushion != null)
+                _MetricPill(
+                  label: 'vs. BE',
+                  value: _fmtSignedCurrency(cushion, currency),
+                ),
             ],
           ),
+          if (onOpenTicker != null)
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton.icon(
+                onPressed: () => onOpenTicker!(campaign),
+                icon: const Icon(Icons.open_in_new_rounded, size: 15),
+                label: Text('Open ${campaign.symbol}'),
+              ),
+            ),
           const SizedBox(height: 8),
           const Divider(height: 1),
           const SizedBox(height: 6),
-          for (final event in campaign.events)
+          for (final event in timelineEvents)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 3),
               child: Row(
@@ -592,6 +668,58 @@ class _MetricPill extends StatelessWidget {
       ],
     );
   }
+}
+
+List<OptionCampaignEvent> _collapseFractionalBuys(
+  List<OptionCampaignEvent> events,
+) {
+  final result = <OptionCampaignEvent>[];
+  final pendingFractional = <OptionCampaignEvent>[];
+
+  void flushPending() {
+    if (pendingFractional.isEmpty) return;
+    if (pendingFractional.length == 1) {
+      result.add(pendingFractional.first);
+    } else {
+      final totalShares = pendingFractional.fold(
+        0.0,
+        (sum, e) => sum + e.shareDelta,
+      );
+      final totalCash = pendingFractional.fold(
+        0.0,
+        (sum, e) => sum + e.cashFlow,
+      );
+      result.add(
+        OptionCampaignEvent(
+          id: 'grp_${pendingFractional.first.id}',
+          timestamp: pendingFractional.last.timestamp,
+          type: OptionCampaignEventType.stockBuy,
+          label: '${pendingFractional.length} fractional buys '
+              '(+${totalShares.toStringAsFixed(2)} sh)',
+          cashFlow: totalCash,
+          shareDelta: totalShares,
+          quantity: totalShares,
+        ),
+      );
+    }
+    pendingFractional.clear();
+  }
+
+  for (final event in events) {
+    final isSmallFractionalBuy =
+        event.type == OptionCampaignEventType.stockBuy &&
+            event.quantity > 0 &&
+            event.quantity < 100 &&
+            (event.quantity - event.quantity.roundToDouble()).abs() > 0.0001;
+    if (isSmallFractionalBuy) {
+      pendingFractional.add(event);
+    } else {
+      flushPending();
+      result.add(event);
+    }
+  }
+  flushPending();
+  return result;
 }
 
 String _fmtCampaignYield(OptionCampaign campaign) {

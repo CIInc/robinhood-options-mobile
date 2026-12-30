@@ -942,10 +942,55 @@ class _OptionPositionsWidgetState extends State<OptionPositionsWidget> {
       return _buildLoadCampaignLedgerPrompt(context);
     }
 
+    final spotPrices = <String, double>{};
+    for (final p in widget.filteredOptionPositions) {
+      final sym = p.symbol.trim().toUpperCase();
+      final spot = p.instrumentObj?.quoteObj?.lastTradePrice;
+      if (sym.isNotEmpty && spot != null && spot > 0) {
+        spotPrices[sym] = spot;
+      }
+    }
+
     return OptionCampaignLedgerCard(
       campaigns: campaigns,
       allCampaigns: _cachedAllCampaigns,
+      spotPrices: spotPrices,
       showBalances: showBalances,
+      onOpenTicker: widget.disableNavigation
+          ? null
+          : (campaign) {
+              OptionAggregatePosition? matchedPos;
+              for (final p in widget.filteredOptionPositions) {
+                if (p.symbol.trim().toUpperCase() == campaign.symbol) {
+                  matchedPos = p;
+                  break;
+                }
+              }
+              if (matchedPos != null &&
+                  matchedPos.instrumentObj != null &&
+                  matchedPos.optionInstrument != null) {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => OptionDefensePlaybookWidget(
+                      user: widget.brokerageUser,
+                      service: widget.service,
+                      instrument: matchedPos!.instrumentObj!,
+                      optionPosition: matchedPos,
+                      optionInstrument: matchedPos.optionInstrument!,
+                      analytics: widget.analytics,
+                      observer: widget.observer,
+                      generativeService: widget.generativeService,
+                      appUser: widget.user,
+                      userDocRef: widget.userDocRef,
+                      initialIsPaperTrade:
+                          widget.brokerageUser.source == BrokerageSource.paper,
+                      disableNavigation: widget.disableNavigation,
+                    ),
+                  ),
+                );
+              }
+            },
     );
   }
 

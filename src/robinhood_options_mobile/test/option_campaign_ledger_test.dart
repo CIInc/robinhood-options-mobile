@@ -907,6 +907,58 @@ void main() {
       expect(csv, contains('QQQ,open,CSP'));
     });
 
+    test('ignores fractional DRIP buys in wheelOnly mode and keeps CSP BE', () {
+      final campaigns = OptionCampaignLedgerService.buildCampaigns(
+        stockOrders: [
+          _stockOrder(
+            id: 'drip1',
+            symbol: 'SPY',
+            side: 'buy',
+            qty: 0.25,
+            price: 550,
+            date: DateTime(2025, 11, 1),
+          ),
+          _stockOrder(
+            id: 'drip2',
+            symbol: 'SPY',
+            side: 'buy',
+            qty: 0.5,
+            price: 560,
+            date: DateTime(2026, 5, 1),
+          ),
+        ],
+        optionOrders: [
+          _optionOrder(
+            id: 'spy_csp',
+            symbol: 'SPY',
+            direction: 'credit',
+            premium: 520,
+            qty: 1,
+            date: DateTime(2026, 12, 1),
+            openingStrategy: 'short_put',
+            legs: [
+              _leg(
+                id: 'spyl1',
+                optionType: 'put',
+                effect: 'open',
+                side: 'sell',
+                strike: 565,
+                exp: DateTime(2027, 1, 22),
+              ),
+            ],
+          ),
+        ],
+        now: now,
+      );
+
+      expect(campaigns, hasLength(1));
+      final c = campaigns.first;
+      expect(c.shareCount, 0);
+      // $565 - $5.20 = $559.80 (NOT skewed by fractional DRIP shares)
+      expect(c.effectiveAdjustedBreakeven, closeTo(559.80, 0.01));
+      expect(c.wheelDurationDays, 28);
+    });
+
     test('computes CSP breakeven when no shares are assigned yet', () {
       final campaigns = OptionCampaignLedgerService.buildCampaigns(
         stockOrders: const [],

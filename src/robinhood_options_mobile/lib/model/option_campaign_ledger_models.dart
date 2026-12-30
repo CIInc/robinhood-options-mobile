@@ -246,18 +246,37 @@ class OptionCampaign {
       grossStockBasis - totalCreditsCollected;
 
   /// Analytical effective adjusted breakeven per share:
+  /// - When open short puts exist without a covering 100-share lot per put:
+  ///   avgStrike - (credits / (puts * 100)).
   /// - When shares are held: (grossStockBasis - totalCreditsCollected) / shares.
-  /// - When open short puts exist with no shares: avgStrike - (credits / (puts * 100)).
   /// - Otherwise null.
   double? get effectiveAdjustedBreakeven {
-    if (shareCount > 0) {
-      return effectiveAdjustedCostBasis / shareCount;
-    }
-    if (openShortPutContracts > 0 && openShortPutStrike != null) {
+    if (openShortPutContracts > 0 &&
+        openShortPutStrike != null &&
+        shareCount < openShortPutContracts * 100.0) {
       final contractsShares = openShortPutContracts * 100.0;
       return openShortPutStrike! - (totalCreditsCollected / contractsShares);
     }
+    if (shareCount > 0) {
+      return effectiveAdjustedCostBasis / shareCount;
+    }
     return null;
+  }
+
+  /// Timestamp of the first wheel option event (CSP, CC, assignment, or roll),
+  /// when present.
+  DateTime? get firstWheelEventAt {
+    for (final e in events) {
+      if (e.isWheelEvent) return e.timestamp;
+    }
+    return null;
+  }
+
+  /// Elapsed days from the start of wheel activity (or [startedAt] if none).
+  int get wheelDurationDays {
+    final start = firstWheelEventAt ?? startedAt;
+    final end = closedAt ?? referenceDate;
+    return math.max(1, end.difference(start).inDays);
   }
 
   /// Gross (unadjusted) average cost per share for held shares, if any.
