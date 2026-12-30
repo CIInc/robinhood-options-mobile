@@ -1,10 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
+import 'package:robinhood_options_mobile/model/account_store.dart';
 import 'package:robinhood_options_mobile/model/agentic_trading_provider.dart';
 import 'package:robinhood_options_mobile/model/forex_holding_store.dart';
 import 'package:robinhood_options_mobile/model/futures_position_store.dart';
 import 'package:robinhood_options_mobile/model/instrument_position_store.dart';
 import 'package:robinhood_options_mobile/model/option_position_store.dart';
+import 'package:robinhood_options_mobile/services/portfolio_look_through_service.dart';
+import 'package:robinhood_options_mobile/widgets/portfolio/portfolio_look_through_card.dart';
 import 'package:robinhood_options_mobile/widgets/analytics_style_card.dart';
 import 'package:robinhood_options_mobile/widgets/portfolio_gex_dashboard_widget.dart';
 import 'package:robinhood_options_mobile/widgets/correlation_matrix_widget.dart';
@@ -173,6 +176,55 @@ class _RiskSectionPageState extends State<RiskSectionPage> {
                 const AnalyticsStyleCard(
                   padding: EdgeInsets.zero,
                   child: RiskHeatmapWidget(),
+                ),
+                Builder(
+                  builder: (context) {
+                    final accountStore =
+                        Provider.of<AccountStore?>(context, listen: true);
+                    final showBalances = accountStore?.showBalances ?? false;
+                    final sourceName = ctx.brokerageUser.source.name;
+                    final brokerLabel = sourceName.isNotEmpty
+                        ? '${sourceName[0].toUpperCase()}'
+                            '${sourceName.substring(1)}'
+                        : 'Account';
+                    final accountLabels = <String, String>{};
+                    if (accountStore != null) {
+                      for (final acct in accountStore.items) {
+                        final num = acct.accountNumber.trim();
+                        final tail = num.length > 4
+                            ? '••${num.substring(num.length - 4)}'
+                            : num;
+                        accountLabels[acct.url.trim()] = tail.isNotEmpty
+                            ? '$brokerLabel $tail'
+                            : brokerLabel;
+                      }
+                    }
+                    final lookThroughReport =
+                        PortfolioLookThroughService.analyze(
+                      positions: store.items,
+                      optionPositions: optionStore.items,
+                      accountLabels: accountLabels,
+                    );
+                    final exOptionsReport = PortfolioLookThroughService.analyze(
+                      positions: store.items,
+                      optionPositions: optionStore.items,
+                      accountLabels: accountLabels,
+                      includeOptionExposure: false,
+                    );
+                    final etfOptionsLookThroughReport =
+                        PortfolioLookThroughService.analyze(
+                      positions: store.items,
+                      optionPositions: optionStore.items,
+                      accountLabels: accountLabels,
+                      lookThroughEtfOptions: true,
+                    );
+                    return PortfolioLookThroughCard(
+                      report: lookThroughReport,
+                      exOptionsReport: exOptionsReport,
+                      etfOptionsLookThroughReport: etfOptionsLookThroughReport,
+                      showBalances: showBalances,
+                    );
+                  },
                 ),
                 if (isAdvancedResearchEnabled && symbols.isNotEmpty)
                   AnalyticsStyleCard(
