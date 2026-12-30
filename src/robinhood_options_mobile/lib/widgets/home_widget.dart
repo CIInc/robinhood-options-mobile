@@ -4130,7 +4130,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver
     });
   }
 
+  // Hard-disabled: Robinhood Legend/Blackwidow DXLink streaming uses an
+  // unofficial endpoint that can trigger account trading restrictions.
+  static const bool _robinhoodStreamingEnabled = false;
+
   void _startRobinhoodStreamerIfApplicable() {
+    if (!_robinhoodStreamingEnabled) {
+      _rhStreamerState = RobinhoodStreamerState.disconnected;
+      return;
+    }
     final user = widget.brokerageUser;
     if (user == null ||
         user.source != BrokerageSource.robinhood ||
