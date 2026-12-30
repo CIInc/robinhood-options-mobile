@@ -12,10 +12,15 @@ import 'package:robinhood_options_mobile/model/brokerage_user_store.dart';
 import 'package:robinhood_options_mobile/model/account_store.dart';
 import 'package:robinhood_options_mobile/model/portfolio_store.dart';
 import 'package:robinhood_options_mobile/model/portfolio_historicals_store.dart';
+import 'package:robinhood_options_mobile/model/dividend_store.dart';
 import 'package:robinhood_options_mobile/model/forex_holding_store.dart';
 import 'package:robinhood_options_mobile/model/futures_position_store.dart';
-import 'package:robinhood_options_mobile/model/option_position_store.dart';
+import 'package:robinhood_options_mobile/model/instrument_order_store.dart';
 import 'package:robinhood_options_mobile/model/instrument_position_store.dart';
+import 'package:robinhood_options_mobile/model/interest_store.dart';
+import 'package:robinhood_options_mobile/model/option_event_store.dart';
+import 'package:robinhood_options_mobile/model/option_order_store.dart';
+import 'package:robinhood_options_mobile/model/option_position_store.dart';
 import 'package:robinhood_options_mobile/extensions.dart';
 import 'package:robinhood_options_mobile/model/user.dart' as app_user;
 import 'package:robinhood_options_mobile/services/firestore_service.dart';
@@ -76,6 +81,21 @@ class ExpandedSliverAppBar extends StatelessWidget {
     Provider.of<InstrumentPositionStore>(context, listen: false).removeAll();
     try {
       Provider.of<FuturesPositionStore>(context, listen: false).removeAll();
+    } catch (_) {}
+    try {
+      Provider.of<OptionOrderStore>(context, listen: false).removeAll();
+    } catch (_) {}
+    try {
+      Provider.of<InstrumentOrderStore>(context, listen: false).removeAll();
+    } catch (_) {}
+    try {
+      Provider.of<OptionEventStore>(context, listen: false).removeAll();
+    } catch (_) {}
+    try {
+      Provider.of<DividendStore>(context, listen: false).removeAll();
+    } catch (_) {}
+    try {
+      Provider.of<InterestStore>(context, listen: false).removeAll();
     } catch (_) {}
   }
 
