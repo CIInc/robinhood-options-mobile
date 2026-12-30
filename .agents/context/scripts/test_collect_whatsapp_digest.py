@@ -50,6 +50,12 @@ class TestCollectWhatsAppDigest(unittest.TestCase):
         self.assertIn("[API_KEY]", msgs[1]["text"])
         self.assertIn("uid: [UID]", msgs[1]["text"])
 
+    def test_scrubs_raw_whatsapp_phone_mentions(self):
+        cleaned = cwd.scrub_text("Ping @15551234567 and @447911123456 about reconnect backoff.")
+        self.assertNotIn("15551234567", cleaned)
+        self.assertNotIn("447911123456", cleaned)
+        self.assertEqual(cleaned, "Ping @[MEMBER] and @[MEMBER] about reconnect backoff.")
+
     def test_reads_zip_export_archive(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             zip_path = os.path.join(tmpdir, "export.zip")
@@ -129,6 +135,81 @@ class TestCollectWhatsAppDigest(unittest.TestCase):
             self.assertEqual(len(saved["topics"]), 2)
             self.assertTrue(saved["sanitized"])
             self.assertTrue(saved["pii_scrubbed"])
+            self.assertEqual(saved["topics"][0]["first_seen"], "2026-12-19")
+            self.assertEqual(saved["topics"][0]["last_updated"], "2026-12-19")
+
+    def test_merge_preserves_first_seen_updates_consensus_prunes_stale_and_sorts(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            out_path = os.path.join(tmpdir, "developer_brief.json")
+            existing = {
+                "schema_version": "1.0.0",
+                "brief_date": "2026-12-10",
+                "channel": "whatsapp-eng",
+                "sanitized": True,
+                "pii_scrubbed": True,
+                "topics": [
+                    {
+                        "channel": "whatsapp-eng",
+                        "topic": "Schwab Reconnect Backoff",
+                        "summary": "Initial report.",
+                        "consensus": "Investigate.",
+                        "suggested_files": [],
+                        "priority": "P2",
+                        "first_seen": "2026-12-08",
+                        "last_updated": "2026-12-10",
+                    },
+                    {
+                        "channel": "whatsapp-eng",
+                        "topic": "Expired Legacy Thread",
+                        "summary": "Old topic.",
+                        "consensus": "Drop after 14d.",
+                        "suggested_files": [],
+                        "priority": "P3",
+                        "first_seen": "2026-11-01",
+                        "last_updated": "2026-11-02",
+                    },
+                    {
+                        "channel": "whatsapp-eng",
+                        "topic": "Recent Unchanged Topic",
+                        "summary": "Still fresh.",
+                        "consensus": "Keep.",
+                        "suggested_files": [],
+                        "priority": "P2",
+                        "first_seen": "2026-12-15",
+                        "last_updated": "2026-12-16",
+                    },
+                ],
+            }
+            with open(out_path, "w", encoding="utf-8") as f:
+                json.dump(existing, f)
+
+            new_topics = [
+                {
+                    "channel": "whatsapp-eng",
+                    "topic": "Schwab Reconnect Backoff",
+                    "summary": "Confirmed root cause.",
+                    "consensus": "Ship jittered backoff.",
+                    "suggested_files": [],
+                    "priority": "P1",
+                }
+            ]
+            brief = cwd.build_brief(
+                new_topics,
+                channel_label="whatsapp-eng",
+                team="Core Trading",
+                existing_path=out_path,
+                merge=True,
+                brief_date="2026-12-19",
+                prune_days=14,
+            )
+            names = [t["topic"] for t in brief["topics"]]
+            # Stale topic pruned; updated topic sorted ahead of older fresh topic
+            self.assertEqual(names, ["Schwab Reconnect Backoff", "Recent Unchanged Topic"])
+            updated = brief["topics"][0]
+            self.assertEqual(updated["first_seen"], "2026-12-08")
+            self.assertEqual(updated["last_updated"], "2026-12-19")
+            self.assertEqual(updated["consensus"], "Ship jittered backoff.")
+            self.assertEqual(updated["priority"], "P1")
 
 
 if __name__ == "__main__":

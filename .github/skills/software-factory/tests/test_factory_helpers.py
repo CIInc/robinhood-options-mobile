@@ -800,6 +800,29 @@ class WorkflowHardeningImprovementsTest(unittest.TestCase):
             fp.filter_stale_context(stale_digest, max_age_days=14, now=now),
         )
 
+        mixed_age_digest = {
+            "developer_brief": {
+                "brief_date": now.date().isoformat(),
+                "topics": [
+                    {
+                        "topic": "Fresh topic",
+                        "first_seen": (now - timedelta(days=3)).date().isoformat(),
+                        "last_updated": (now - timedelta(days=1)).date().isoformat(),
+                    },
+                    {
+                        "topic": "Stale topic inside fresh file",
+                        "first_seen": (now - timedelta(days=30)).date().isoformat(),
+                        "last_updated": (now - timedelta(days=20)).date().isoformat(),
+                    },
+                ],
+            }
+        }
+        mixed_filtered = fp.filter_stale_context(mixed_age_digest, max_age_days=14, now=now)
+        self.assertEqual(
+            [t["topic"] for t in mixed_filtered["developer_brief"]["topics"]],
+            ["Fresh topic"],
+        )
+
         # 5. Failure-mode taxonomy
         self.assertEqual(fp.classify_failure_reason(["RenderFlex overflowed"]), "widget_overflow")
         self.assertEqual(fp.classify_failure_reason(["dart format failed"]), "format")

@@ -464,18 +464,18 @@ When autonomous cycles encounter environment anomalies or gate rejections, consu
 | **Git Index Lock Collision**<br>`Unable to create '.git/index.lock'` | A parallel git operation or previous process terminated uncleanly while holding the index lock. | Confirm no git process is running, then `./scripts/factory.sh reset --force-unlock` | Avoid concurrent manual git commands while an autonomous loop is actively executing. |
 | **Companion Test Not Found**<br>`Warning: No companion test found` | Source file in a nested directory (`lib/services/`, `lib/widgets/`) lacks a mirrored or flat test file. | Dual-path resolution automatically checks `test/<name>_test.dart` and `test/<dir>/<name>_test.dart`. Maker agent creates `test/<name>_test.dart`. | Follow standard naming conventions: `lib/<path>/<name>.dart` $\to$ `test/<name>_test.dart`. |
 | **Disjoint Partitioning Collision**<br>`Tasks touch non-disjoint files` | Multiple unreleased tasks modify overlapping state stores (e.g. `PortfolioStore`) or shared widgets. | The Triage agent is instructed to defer colliding tasks to later iterations; verify in the triage output. | Keep feature scope focused on 1–3 files to maximize parallel partition capacity. |
-| **Staged Context PII Leak**<br>`validate_context.py failed` | External context contains unscrubbed emails, Bearer tokens, API keys, or customer account identifiers. | `python3 .agents/context/scripts/validate_context.py --check-staged`<br>Sanitize violating tokens in `.agents/context/*.json`. | Always scrub identifiers and verify `pii_scrubbed: true` before staging runtime telemetry. |
+| **Staged Context PII Leak**<br>`validate_context.py failed` | Signals contain unscrubbed emails, Bearer tokens, API keys, or customer account identifiers. | `python3 .agents/context/scripts/validate_context.py --check-staged`<br>Sanitize violating tokens in `.agents/context/*.json`. | Always scrub identifiers and verify `pii_scrubbed: true` before staging runtime telemetry. |
 | **Release Threshold Not Reached**<br>`No package created` | Current run has fewer approved tasks than `release_threshold`, or cadence is `manual`. | Lower the threshold for a future run or use the manual release process. | `milestone` currently uses the same verified-task threshold; active GitHub milestone completion is not evaluated. |
 
 ---
 
-## 8. External Context Ingestion & Team Feedback Loops
+## 8. Signals Ingestion & Team Feedback Loops
 
 To prevent operating in an insular vacuum, the Software Factory connects directly to real-world operational context through a **Staged Context Adapter Pattern** ([`.agents/context/`](../.agents/context/README.md)):
 
 ```mermaid
 flowchart TD
-    subgraph ExternalSources["External Context Streams"]
+    subgraph ExternalSources["Signal Streams"]
         A["Developer Messaging (Slack, Teams, WhatsApp)"]
         B["Production Telemetry (Crashlytics, Cloud Logging)"]
         C["User Feedback (App Store, Beta Labs Surveys)"]
@@ -505,6 +505,7 @@ flowchart TD
    - Integrates conversation digests from Slack, Microsoft Teams, WhatsApp, and Discord.
    - Converts high-priority architectural discussions and temporary workarounds into structured candidate proposals.
    - **WhatsApp Export Collector (Option B, local compaction):** Use `.agents/context/scripts/collect_whatsapp_digest.py` to parse an exported `.txt` or `.zip` chat, anonymize senders (`Dev A`, `Dev B`, …), scrub PII/tokens/UIDs/balances (`>= $1,000`, with or without commas) before summarization, generate a compaction-style agent prompt (`--mode prompt`, allowing only brief sanitized quotes when critical) or invoke a CLI summarizer (`--mode command --summarizer-cmd "..."`), and fail-closed validate into `.agents/context/developer_brief.json` via `validate_context.py` (never staging raw verbatim transcripts).
+   - **Local Linked-Device Bridge (automated option):** Use `.agents/context/scripts/whatsapp_bridge/` via `./scripts/factory.sh context whatsapp <install|pair|list-groups|listen|status|flush|test|service-install|service-uninstall|uninstall>` to stream only allowlisted `@g.us` group messages (with optional `jid=channel` labels) from a companion-device session stored outside git (`~/.config/realizealpha/whatsapp-bridge/auth`), deduplicate hashed message IDs, preserve quoted-reply context, anonymize senders in memory, and flush periodically (with retry/backoff, `SIGUSR1` on-demand flush, and `--dry-run`) through `collect_whatsapp_digest.py`.
 2. **Production Crash Telemetry (`telemetry_crashes.json`)**:
    - Ingests high-velocity crash and exception clusters from Firebase Crashlytics and GCP Cloud Logging.
    - Passed to the Ideation agent, which is instructed to propose high-severity crash clusters as hotfix candidates (with stack trace and file) ahead of feature work.
@@ -516,7 +517,7 @@ flowchart TD
    - Loaded as context for the Ideation agent only. **Not enforced:** it does not block release packaging; check the calendar manually before promoting trading-engine changes.
 
 ### 2. Privacy & PII Scrubbing Rules
-- External context collectors must scrub customer identifiers, private account balances, passwords, and brokerage OAuth credentials before writing to `.agents/context/`.
+- Signal collectors must scrub customer identifiers, private account balances, passwords, and brokerage OAuth credentials before writing to `.agents/context/`.
 - Live context files (`.agents/context/*.json`) are ignored by `.gitignore`, ensuring transient runtime telemetry is never committed to repository history.
 
 ### 3. Outbound Team Webhooks

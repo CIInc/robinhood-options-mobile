@@ -1,4 +1,4 @@
-# ADR-002: Staged External Context & Zero-PII Boundary
+# ADR-002: Staged Signals & Zero-PII Boundary
 
 - **Status:** Accepted
 - **Date:** 2026-11-24
@@ -16,7 +16,7 @@ However, granting autonomous agents direct network access or live API credential
 1. **Staged Filesystem Adapter Pattern (`.agents/context/`)**: External signals are staged locally as structured JSON files (`telemetry_crashes.json`, `user_feedback.json`, `developer_brief.json`, `market_calendar.json`) under `.agents/context/`.
 2. **Version-Controlled Zero-PII Templates**: Canonical schema templates (`*.template.json`) with sample fixtures are committed to git, while live JSON files remain ignored in `.gitignore`.
 3. **Mandatory PII Scrubbing & Schema Enforcement**: Staged files must be sanitized of customer identifiers and tokens prior to ingestion, declare `"pii_scrubbed": true`, and pass validation via `.agents/context/scripts/validate_context.py`.
-4. **CI Invariant Enforcement**: GitHub Actions (`software-factory-verify.yml`) automatically blocks pull requests if any non-template `.agents/context/*.json` file is committed, guaranteeing that live external context never pollutes git history.
+4. **CI Invariant Enforcement**: GitHub Actions (`software-factory-verify.yml`) automatically blocks pull requests if any non-template `.agents/context/*.json` file is committed, guaranteeing that live signals never pollute git history.
 5. **Outbound-Only Notification Cards**: Upon completion in `software-factory-dispatch.yml`, publish structured summary cards via outbound webhook URLs (`SLACK_WEBHOOK_URL`, `TEAMS_WEBHOOK_URL`, `DISCORD_WEBHOOK_URL`) rather than maintaining two-way chat connections in the agent runtime.
 6. **Fail-Closed Runtime Validation**: Before loading staged context into an agent prompt, the factory validates templates and staged files with `validate_context.py`; invalid content stops ingestion.
 
