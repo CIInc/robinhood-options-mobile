@@ -1,4 +1,4 @@
-# External Context Staging (`.agents/context/`)
+# Signals Staging (`.agents/context/`)
 
 This directory serves as the **Staged Context Adapter** for the RealizeAlpha Autonomous AI Software Factory. It allows external signals—production telemetry, end-user feedback, developer team chats, and market events—to feed directly into the factory's **Phase 1: Ideation & Backlog Discovery** and **Phase 2: Incident Triage**.
 
@@ -20,7 +20,7 @@ This directory serves as the **Staged Context Adapter** for the RealizeAlpha Aut
 > [!CAUTION]
 > **Zero Plaintext Credentials & PII Invariant:**
 > Raw customer identifiers, private account balances, passwords, brokerage OAuth tokens, and sensitive personal data must **NEVER** be written to this directory.
-> All external context collectors must scrub PII (anonymizing user IDs and replacing sensitive numbers with placeholders) before writing to `.agents/context/`.
+> All signal collectors must scrub PII (anonymizing user IDs and replacing sensitive numbers with placeholders) before writing to `.agents/context/`.
 
 ---
 
@@ -73,3 +73,52 @@ python3 .agents/context/scripts/collect_whatsapp_digest.py \
 - Anonymizes senders (`Dev A`, `Dev B`, …) and scrubs emails, SSNs, phone numbers, Firebase UIDs, bearer/API tokens, Luhn-valid cards, and dollar balances `>= $1,000` (with or without commas) **before** summarization.
 - Forbids verbatim transcript dumps while allowing brief, sanitized quotes that preserve critical context or exact technical phrasing.
 - Atomically writes `developer_brief.json` only after `validate_context.py` passes (fail-closed).
+
+---
+
+## 6. Automated Local WhatsApp Linked-Device Bridge
+
+For continuous group-chat ingestion without manual phone exports, use the isolated local bridge in `scripts/whatsapp_bridge/` (Baileys):
+
+```bash
+# 1. Install isolated bridge dependencies (outside Flutter/Cloud Functions)
+./scripts/factory.sh context whatsapp install
+
+# 2. Pair as a WhatsApp Linked Device (QR code) and print group JIDs
+./scripts/factory.sh context whatsapp pair
+
+#    (Later, list joined group JIDs again without re-pairing)
+./scripts/factory.sh context whatsapp list-groups
+
+# 3. Listen to an allowlisted group JID and periodically compact into developer_brief.json
+./scripts/factory.sh context whatsapp listen \
+  --group-jid "120363...@g.us" \
+  --summarizer-cmd "gemini-api generate --model gemini-2.5-flash" \
+  --flush-interval-min 60
+
+#    (Optional: run without --summarizer-cmd to write a compaction prompt file)
+./scripts/factory.sh context whatsapp listen \
+  --group-jid "120363...@g.us" \
+  --prompt-out /tmp/wa_prompt.txt
+
+# 4. Run bridge unit tests
+./scripts/factory.sh context whatsapp test
+
+# 5. (Optional, macOS) Run in the background on login via launchd
+./scripts/factory.sh context whatsapp service-install \
+  --group-jid "120363...@g.us" \
+  --summarizer-cmd "gemini-api generate --model gemini-2.5-flash" \
+  --flush-interval-min 60
+#    Stop & remove only the launchd agent:
+./scripts/factory.sh context whatsapp service-uninstall
+
+# 6. Uninstall dependencies, launchd agent, and local linked-device session state
+./scripts/factory.sh context whatsapp uninstall
+#    (Add --keep-auth to remove only node_modules and keep the paired session)
+```
+
+- **Unlinking:** after running `uninstall` (without `--keep-auth`), also remove the linked device in WhatsApp on your phone (**WhatsApp → Linked Devices**).
+- **ADR-002 isolation:** runs outside the factory runtime; session credentials live outside git at `~/.config/realizealpha/whatsapp-bridge/auth`.
+- **Allowlist-only:** ignores DMs, status broadcasts, and non-allowlisted groups; requires explicit `@g.us` group JIDs.
+- **Zero-transcript retention:** anonymizes senders in memory with a per-process salt, passes lines to `collect_whatsapp_digest.py`, and deletes the temporary buffer immediately after compaction.
+- **Caveat:** unofficial WhatsApp Web linked-device clients carry a non-zero Meta account-restriction risk and may periodically require QR re-linking.

@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
+  "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.realizealpha.whatsapp-bridge</string>
+
+  <key>ProgramArguments</key>
+  <array>
+    <string>__NODE_BIN__</string>
+    <string>__REPO_DIR__/.agents/context/scripts/whatsapp_bridge/bridge.mjs</string>
+    <string>listen</string>
+    <string>--group-jid</string>
+    <string>__GROUP_JID__</string>
+    <string>--flush-interval-min</string>
+    <string>__FLUSH_INTERVAL_MIN__</string>
+  </array>
+
+  <key>WorkingDirectory</key>
+  <string>__REPO_DIR__</string>
+
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    <key>WHATSAPP_SUMMARIZER_CMD</key>
+    <string>__SUMMARIZER_CMD__</string>
+    <key>WHATSAPP_AUTH_DIR</key>
+    <string>__AUTH_DIR__</string>
+  </dict>
+
+  <key>RunAtLoad</key>
+  <true/>
+
+  <key>KeepAlive</key>
+  <dict>
+    <key>SuccessfulExit</key>
+    <false/>
+  </dict>
+
+  <key>StandardOutPath</key>
+  <string>__LOG_DIR__/bridge.log</string>
+
+  <key>StandardErrorPath</key>
+  <string>__LOG_DIR__/bridge.err.log</string>
+</dict>
+</plist>

@@ -48,3 +48,5 @@ app.*.map.json
 .agents/.factory_*
 .agents/context/*.json
 !.agents/context/*.template.json
+.agents/context/scripts/whatsapp_bridge/node_modules/
+.agents/context/scripts/whatsapp_bridge/auth/

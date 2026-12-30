@@ -1,0 +1,21 @@
+{
+  "name": "realizealpha-whatsapp-bridge",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Isolated local WhatsApp linked-device bridge that feeds allowlisted engineering group messages into collect_whatsapp_digest.py (ADR-002 compliant).",
+  "scripts": {
+    "pair": "node bridge.mjs pair",
+    "list-groups": "node bridge.mjs list-groups",
+    "listen": "node bridge.mjs listen",
+    "test": "node --test bridge.test.mjs"
+  },
+  "dependencies": {
+    "@whiskeysockets/baileys": "^6.7.16",
+    "pino": "^9.6.0",
+    "qrcode-terminal": "^0.12.0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

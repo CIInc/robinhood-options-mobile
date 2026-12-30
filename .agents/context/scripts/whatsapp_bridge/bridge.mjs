@@ -1,0 +1,342 @@
+#!/usr/bin/env node
+/**
+ * Local WhatsApp linked-device bridge for RealizeAlpha (Option 3).
+ *
+ * ADR-002 compliance:
+ * - Runs completely OUTSIDE the autonomous software factory runtime.
+ * - Stores linked-device auth state OUTSIDE the git repository by default:
+ *   ~/.config/realizealpha/whatsapp-bridge/auth
+ * - Enforces an explicit `@g.us` group JID allowlist (ignores DMs & other chats).
+ * - Anonymizes senders in memory before writing a temporary export buffer.
+ * - Deletes the temporary buffer immediately after running
+ *   collect_whatsapp_digest.py (never persisting raw transcripts in git).
+ *
+ * Note: Unofficial WhatsApp Web linked-device clients carry a non-zero Meta
+ * account-restriction risk and may periodically require QR re-linking.
+ *
+ * Usage:
+ *   node bridge.mjs pair
+ *   node bridge.mjs list-groups
+ *   node bridge.mjs listen --group-jid "120363...@g.us" \
+ *     --summarizer-cmd "gemini-api generate --model gemini-2.5-flash" \
+ *     --flush-interval-min 60
+ */
+
+import { spawn } from "node:child_process";
+import crypto from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import {
+  formatMessageForExport,
+  parseGroupAllowlist,
+} from "./helpers.mjs";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const COLLECTOR_PY = path.resolve(__dirname, "..", "collect_whatsapp_digest.py");
+const DEFAULT_AUTH_DIR = path.join(
+  os.homedir(),
+  ".config",
+  "realizealpha",
+  "whatsapp-bridge",
+  "auth"
+);
+
+function parseArgs(argv) {
+  const opts = {
+    command: argv[0] && !argv[0].startsWith("--") ? argv[0] : "listen",
+    authDir: process.env.WHATSAPP_AUTH_DIR || DEFAULT_AUTH_DIR,
+    groupJids: process.env.WHATSAPP_GROUP_JID || "",
+    summarizerCmd: process.env.WHATSAPP_SUMMARIZER_CMD || "",
+    channel: process.env.WHATSAPP_CHANNEL_LABEL || "whatsapp-engineering",
+    team: process.env.WHATSAPP_TEAM_LABEL || "Core Trading & Architecture",
+    flushIntervalMin: Number(process.env.WHATSAPP_FLUSH_INTERVAL_MIN || "60"),
+    minMessages: Number(process.env.WHATSAPP_MIN_MESSAGES || "1"),
+    sinceDays: Number(process.env.WHATSAPP_SINCE_DAYS || "7"),
+    promptOut: "",
+    merge: true,
+  };
+
+  const start = argv[0] && !argv[0].startsWith("--") ? 1 : 0;
+  for (let i = start; i < argv.length; i++) {
+    const arg = argv[i];
+    const next = argv[i + 1];
+    switch (arg) {
+      case "--auth-dir":
+        opts.authDir = next;
+        i++;
+        break;
+      case "--group-jid":
+        opts.groupJids = next;
+        i++;
+        break;
+      case "--summarizer-cmd":
+        opts.summarizerCmd = next;
+        i++;
+        break;
+      case "--channel":
+        opts.channel = next;
+        i++;
+        break;
+      case "--team":
+        opts.team = next;
+        i++;
+        break;
+      case "--flush-interval-min":
+        opts.flushIntervalMin = Number(next);
+        i++;
+        break;
+      case "--min-messages":
+        opts.minMessages = Number(next);
+        i++;
+        break;
+      case "--since-days":
+        opts.sinceDays = Number(next);
+        i++;
+        break;
+      case "--prompt-out":
+        opts.promptOut = next;
+        i++;
+        break;
+      case "--no-merge":
+        opts.merge = false;
+        break;
+      case "--help":
+      case "-h":
+        printHelp();
+        process.exit(0);
+      default:
+        throw new Error(`Unknown flag: ${arg}`);
+    }
+  }
+  return opts;
+}
+
+function printHelp() {
+  console.log(`Usage: node bridge.mjs <pair|list-groups|listen> [options]
+
+Options:
+  --auth-dir <path>            Session auth dir (default: ~/.config/realizealpha/whatsapp-bridge/auth)
+  --group-jid <jids>           Comma-separated allowlisted @g.us group JIDs (required for listen)
+  --summarizer-cmd <cmd>       CLI summarizer command passed to collect_whatsapp_digest.py
+  --prompt-out <path>          Write compaction prompt here if --summarizer-cmd is not set
+  --channel <label>            Channel label for developer_brief.json (default: whatsapp-engineering)
+  --team <label>               Team label for developer_brief.json
+  --flush-interval-min <num>   Minutes between digest flushes (default: 60)
+  --min-messages <num>         Minimum buffered messages to trigger a flush (default: 1)
+  --since-days <num>           Lookback window passed to collector (default: 7)
+  --no-merge                   Replace topics instead of merging into existing developer_brief.json
+`);
+}
+
+function ensurePrivateDir(dirPath) {
+  fs.mkdirSync(dirPath, { recursive: true, mode: 0o700 });
+}
+
+function runCollector(lines, opts) {
+  return new Promise((resolve, reject) => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "ra-wa-bridge-"));
+    const tmpFile = path.join(tmpDir, "buffer.txt");
+    fs.writeFileSync(tmpFile, `${lines.join("\n")}\n`, { mode: 0o600 });
+
+    const args = [
+      COLLECTOR_PY,
+      "--input",
+      tmpFile,
+      "--channel",
+      opts.channel,
+      "--team",
+      opts.team,
+      "--since-days",
+      String(opts.sinceDays),
+    ];
+
+    if (opts.summarizerCmd) {
+      args.push("--mode", "command", "--summarizer-cmd", opts.summarizerCmd);
+      if (opts.merge) args.push("--merge");
+    } else {
+      args.push("--mode", "prompt");
+    }
+
+    const child = spawn("python3", args, { stdio: ["ignore", "pipe", "pipe"] });
+    let stdout = "";
+    let stderr = "";
+    child.stdout.on("data", (chunk) => { stdout += chunk.toString(); });
+    child.stderr.on("data", (chunk) => { stderr += chunk.toString(); });
+    child.on("error", (err) => {
+      cleanupTmp(tmpDir);
+      reject(err);
+    });
+    child.on("close", (code) => {
+      cleanupTmp(tmpDir);
+      if (code !== 0) {
+        reject(new Error(`collect_whatsapp_digest.py exited ${code}: ${stderr || stdout}`));
+        return;
+      }
+      if (!opts.summarizerCmd) {
+        if (opts.promptOut) {
+          fs.writeFileSync(opts.promptOut, stdout, { mode: 0o600 });
+          console.log(`[bridge] Wrote compaction prompt to ${opts.promptOut}`);
+        } else {
+          console.log(stdout.trim());
+        }
+      } else {
+        console.log(`[bridge] ${stdout.trim()}`);
+      }
+      resolve();
+    });
+  });
+}
+
+function cleanupTmp(tmpDir) {
+  try {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  } catch {
+    // Best-effort cleanup of temporary raw buffer.
+  }
+}
+
+async function createSocket(authDir) {
+  const baileys = await import("@whiskeysockets/baileys");
+  const { default: pino } = await import("pino");
+  const { default: qrcode } = await import("qrcode-terminal");
+
+  const makeWASocket = baileys.default || baileys.makeWASocket;
+  const { useMultiFileAuthState, fetchLatestBaileysVersion, DisconnectReason } = baileys;
+
+  ensurePrivateDir(authDir);
+  const { state, saveCreds } = await useMultiFileAuthState(authDir);
+  const { version } = await fetchLatestBaileysVersion();
+  const sock = makeWASocket({
+    version,
+    auth: state,
+    logger: pino({ level: "silent" }),
+    printQRInTerminal: false,
+    syncFullHistory: false,
+  });
+
+  sock.ev.on("creds.update", saveCreds);
+
+  return { sock, qrcode, DisconnectReason };
+}
+
+async function listGroups(sock) {
+  const groups = await sock.groupFetchAllParticipating();
+  const entries = Object.values(groups).sort((a, b) =>
+    (a.subject || "").localeCompare(b.subject || "")
+  );
+  if (entries.length === 0) {
+    console.log("No joined WhatsApp groups found.");
+    return;
+  }
+  console.log("Joined WhatsApp groups (name -> JID):");
+  for (const g of entries) {
+    console.log(`  ${g.subject || "(unnamed)"}\t${g.id}`);
+  }
+}
+
+async function run() {
+  const opts = parseArgs(process.argv.slice(2));
+  const allowlist = parseGroupAllowlist(opts.groupJids);
+
+  if (opts.command === "listen" && allowlist.size === 0) {
+    console.error(
+      "Error: --group-jid (or WHATSAPP_GROUP_JID) with at least one @g.us group JID is required for 'listen'.\n" +
+      "Run 'node bridge.mjs pair' or 'node bridge.mjs list-groups' first to find your engineering group JID."
+    );
+    process.exit(1);
+  }
+
+  // Per-process random salt so sender aliases don't correlate across runs.
+  const sessionSalt = crypto.randomBytes(16).toString("hex");
+  const buffer = [];
+  let flushing = false;
+
+  async function flushBuffer(reason) {
+    if (flushing || buffer.length < opts.minMessages) return;
+    flushing = true;
+    const batch = buffer.splice(0, buffer.length);
+    console.log(`[bridge] Flushing ${batch.length} message(s) (${reason})...`);
+    try {
+      await runCollector(batch, opts);
+    } catch (err) {
+      console.error(`[bridge] Flush failed (batch discarded for safety): ${err.message}`);
+    } finally {
+      flushing = false;
+    }
+  }
+
+  async function connect() {
+    const { sock, qrcode, DisconnectReason } = await createSocket(opts.authDir);
+
+    sock.ev.on("connection.update", async (update) => {
+      const { connection, lastDisconnect, qr } = update;
+      if (qr) {
+        console.log("\nScan this QR code in WhatsApp -> Linked Devices -> Link a Device:");
+        qrcode.generate(qr, { small: true });
+      }
+      if (connection === "open") {
+        console.log("[bridge] Connected to WhatsApp.");
+        if (opts.command === "pair" || opts.command === "list-groups") {
+          try {
+            await listGroups(sock);
+          } finally {
+            sock.end(undefined);
+            process.exit(0);
+          }
+        } else {
+          console.log(`[bridge] Listening on allowlisted group(s): ${[...allowlist].join(", ")}`);
+        }
+      }
+      if (connection === "close") {
+        const statusCode = lastDisconnect?.error?.output?.statusCode;
+        const loggedOut = statusCode === DisconnectReason.loggedOut;
+        if (loggedOut) {
+          console.error(
+            `[bridge] Logged out by WhatsApp. Remove ${opts.authDir} and re-run 'node bridge.mjs pair'.`
+          );
+          process.exit(1);
+        }
+        if (opts.command === "listen") {
+          console.log("[bridge] Connection closed; reconnecting in 5s...");
+          setTimeout(() => { connect().catch((e) => console.error(e)); }, 5000);
+        }
+      }
+    });
+
+    if (opts.command === "listen") {
+      sock.ev.on("messages.upsert", ({ messages, type }) => {
+        if (type !== "notify" && type !== "append") return;
+        for (const msg of messages || []) {
+          const line = formatMessageForExport(msg, allowlist, sessionSalt);
+          if (line) {
+            buffer.push(line);
+          }
+        }
+      });
+    }
+  }
+
+  await connect();
+
+  if (opts.command === "listen") {
+    const intervalMs = Math.max(1, opts.flushIntervalMin) * 60 * 1000;
+    const timer = setInterval(() => {
+      flushBuffer("scheduled interval").catch((e) => console.error(e));
+    }, intervalMs);
+
+    const shutdown = async () => {
+      clearInterval(timer);
+      await flushBuffer("shutdown");
+      process.exit(0);
+    };
+    process.on("SIGINT", shutdown);
+    process.on("SIGTERM", shutdown);
+  }
+}
+
+run().catch((err) => {
+  console.error(`[bridge] Fatal: ${err.message}`);
+  process.exit(1);
+});
