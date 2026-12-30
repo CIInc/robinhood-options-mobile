@@ -101,6 +101,9 @@ class UnderlyingLookThroughRow {
   final bool isUnmappedEtf;
   final bool isResidualBucket;
 
+  /// Default single-name threshold (%) surfaced as a concentration alert.
+  static const double concentrationThresholdPercent = 15.0;
+
   const UnderlyingLookThroughRow({
     required this.symbol,
     required this.sector,
@@ -113,6 +116,11 @@ class UnderlyingLookThroughRow {
     this.isUnmappedEtf = false,
     this.isResidualBucket = false,
   });
+
+  /// True when a non-residual underlying exceeds the concentration threshold.
+  bool get isHighConcentration =>
+      !isResidualBucket &&
+      effectiveWeightPercent.abs() >= concentrationThresholdPercent;
 
   /// Number of distinct contribution channels (Direct, ETF, Options Delta).
   int get activeChannelCount {
@@ -185,6 +193,7 @@ class PortfolioLookThroughReport {
   final int optionsSkippedMissingDelta;
   final int optionsSkippedMissingSpot;
   final int optionsPriceBackfilledCount;
+  final List<String> missingSpotSymbols;
   final bool hasOptionExposure;
   final DateTime generatedAt;
 
@@ -206,6 +215,7 @@ class PortfolioLookThroughReport {
     this.optionsSkippedMissingDelta = 0,
     this.optionsSkippedMissingSpot = 0,
     this.optionsPriceBackfilledCount = 0,
+    this.missingSpotSymbols = const [],
     required this.hasOptionExposure,
     required this.generatedAt,
   });
@@ -213,6 +223,10 @@ class PortfolioLookThroughReport {
   bool get isEmpty => totalGrossExposure <= 0.005 || underlyings.isEmpty;
   bool get hasStaleData => overallFreshness == SnapshotFreshness.stale;
   bool get hasOverlap => overlapPairs.isNotEmpty;
+
+  /// Number of non-residual underlyings at or above the concentration threshold.
+  int get highConcentrationCount =>
+      underlyings.where((r) => r.isHighConcentration).length;
 
   /// Top non-residual underlying concentration row, if any.
   UnderlyingLookThroughRow? get topUnderlying {

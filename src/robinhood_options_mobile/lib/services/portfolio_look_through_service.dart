@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:robinhood_options_mobile/model/instrument_position.dart';
 import 'package:robinhood_options_mobile/model/option_aggregate_position.dart';
 import 'package:robinhood_options_mobile/model/portfolio_look_through_models.dart';
@@ -492,7 +494,180 @@ class PortfolioLookThroughService {
       },
       constituentSectors: _knownConstituentSectors,
     ),
+    'JEPI': EtfConstituentSnapshot(
+      symbol: 'JEPI',
+      name: 'JPMorgan Equity Premium Income ETF',
+      sector: 'Broad Market',
+      asOfDate: _manifestAsOf,
+      source: _manifestSource,
+      weights: const {
+        'PG': 0.019,
+        'MA': 0.018,
+        'V': 0.018,
+        'MSFT': 0.017,
+        'AMZN': 0.017,
+        'NVDA': 0.017,
+        'META': 0.016,
+        'ABBV': 0.016,
+        'UNH': 0.016,
+        'HD': 0.015,
+      },
+      constituentSectors: _knownConstituentSectors,
+      sectorWeights: _sp500ResidualSectors,
+    ),
+    'VYM': EtfConstituentSnapshot(
+      symbol: 'VYM',
+      name: 'Vanguard High Dividend Yield ETF',
+      sector: 'Broad Market',
+      asOfDate: _manifestAsOf,
+      source: _manifestSource,
+      weights: const {
+        'AVGO': 0.041,
+        'JPM': 0.036,
+        'XOM': 0.032,
+        'PG': 0.026,
+        'JNJ': 0.025,
+        'HD': 0.024,
+        'ABBV': 0.023,
+        'CVX': 0.021,
+      },
+      constituentSectors: _knownConstituentSectors,
+      sectorWeights: _sp500ResidualSectors,
+    ),
+    'QQQM': EtfConstituentSnapshot(
+      symbol: 'QQQM',
+      name: 'Invesco NASDAQ 100 ETF',
+      sector: 'Technology',
+      asOfDate: _manifestAsOf,
+      source: _manifestSource,
+      weights: const {
+        'AAPL': 0.089,
+        'MSFT': 0.081,
+        'NVDA': 0.084,
+        'AMZN': 0.054,
+        'AVGO': 0.049,
+        'META': 0.047,
+        'TSLA': 0.035,
+        'COST': 0.028,
+        'GOOGL': 0.027,
+        'GOOG': 0.026,
+        'NFLX': 0.022,
+        'AMD': 0.019,
+      },
+      constituentSectors: _knownConstituentSectors,
+      sectorWeights: _nasdaq100ResidualSectors,
+    ),
+    'TLT': EtfConstituentSnapshot(
+      symbol: 'TLT',
+      name: 'iShares 20+ Year Treasury Bond ETF',
+      sector: 'Fixed Income',
+      asOfDate: _manifestAsOf,
+      source: _manifestSource,
+      weights: const {
+        'US-TREASURY': 0.99,
+      },
+      constituentSectors: _knownConstituentSectors,
+    ),
+    'GLD': EtfConstituentSnapshot(
+      symbol: 'GLD',
+      name: 'SPDR Gold Shares',
+      sector: 'Commodities',
+      asOfDate: _manifestAsOf,
+      source: _manifestSource,
+      weights: const {
+        'GOLD': 1.0,
+      },
+      constituentSectors: const {'GOLD': 'Commodities'},
+    ),
+    'VXUS': EtfConstituentSnapshot(
+      symbol: 'VXUS',
+      name: 'Vanguard Total International Stock ETF',
+      sector: 'International',
+      asOfDate: _manifestAsOf,
+      source: _manifestSource,
+      weights: const {
+        'TSM': 0.022,
+        'ASML': 0.012,
+      },
+      constituentSectors: _knownConstituentSectors,
+    ),
   };
+
+  /// Safely parses a Remote Config / cached JSON ETF snapshot override payload.
+  ///
+  /// Expected shape:
+  /// `{ "SPY": { "name": "...", "sector": "...", "asOfDate": "2026-12-01",
+  ///   "source": "Remote v2026.12", "weights": { "AAPL": 0.071 },
+  ///   "sectorWeights": { "Technology": 0.24 } } }`
+  ///
+  /// Returns an empty map if [rawJson] is blank or malformed so callers always
+  /// fall back cleanly to [etfSnapshotManifest].
+  static Map<String, EtfConstituentSnapshot> parseManifestJson(String rawJson) {
+    if (rawJson.trim().isEmpty) return const {};
+    try {
+      final decoded = jsonDecode(rawJson);
+      if (decoded is! Map<String, dynamic>) return const {};
+      final parsed = <String, EtfConstituentSnapshot>{};
+      for (final entry in decoded.entries) {
+        final sym = entry.key.trim().toUpperCase();
+        final data = entry.value;
+        if (sym.isEmpty || data is! Map<String, dynamic>) continue;
+        final rawWeights = data['weights'];
+        if (rawWeights is! Map<String, dynamic>) continue;
+        final weights = <String, double>{};
+        for (final w in rawWeights.entries) {
+          final k = w.key.trim().toUpperCase();
+          final v = (w.value is num) ? (w.value as num).toDouble() : null;
+          if (k.isNotEmpty && v != null && v.isFinite && v > 0 && v <= 1.0) {
+            weights[k] = v;
+          }
+        }
+        if (weights.isEmpty) continue;
+        final sectorWeights = <String, double>{};
+        final rawSectorWeights = data['sectorWeights'];
+        if (rawSectorWeights is Map<String, dynamic>) {
+          for (final sw in rawSectorWeights.entries) {
+            final v = (sw.value is num) ? (sw.value as num).toDouble() : null;
+            if (sw.key.trim().isNotEmpty && v != null && v.isFinite && v > 0) {
+              sectorWeights[sw.key.trim()] = v;
+            }
+          }
+        }
+        final asOf = DateTime.tryParse(data['asOfDate']?.toString() ?? '') ??
+            _manifestAsOf;
+        parsed[sym] = EtfConstituentSnapshot(
+          symbol: sym,
+          name: (data['name']?.toString().trim().isNotEmpty == true)
+              ? data['name'].toString().trim()
+              : sym,
+          sector: (data['sector']?.toString().trim().isNotEmpty == true)
+              ? data['sector'].toString().trim()
+              : unknownSector,
+          asOfDate: asOf.toUtc(),
+          source: (data['source']?.toString().trim().isNotEmpty == true)
+              ? data['source'].toString().trim()
+              : 'Remote snapshot',
+          weights: weights,
+          constituentSectors: _knownConstituentSectors,
+          sectorWeights: sectorWeights,
+        );
+      }
+      return parsed;
+    } catch (_) {
+      return const {};
+    }
+  }
+
+  /// Merges remote/cached snapshot overrides on top of [etfSnapshotManifest].
+  static Map<String, EtfConstituentSnapshot> mergeManifestOverrides(
+    Map<String, EtfConstituentSnapshot> overrides,
+  ) {
+    if (overrides.isEmpty) return etfSnapshotManifest;
+    return {
+      ...etfSnapshotManifest,
+      ...overrides,
+    };
+  }
 
   /// Computes a complete on-device look-through report from hydrated stores.
   static PortfolioLookThroughReport analyze({
@@ -502,6 +677,7 @@ class PortfolioLookThroughService {
     DateTime? now,
     Set<String> knownUnmappedEtfSymbols = const {},
     Map<String, String> accountLabels = const {},
+    Map<String, double> spotPriceOverrides = const {},
     bool includeOptionExposure = true,
     bool lookThroughEtfOptions = false,
   }) {
@@ -519,7 +695,12 @@ class PortfolioLookThroughService {
     final sectorByTicker = <String, String>{};
     final sourcesByTicker = <String, List<ExposureSourceBreakdown>>{};
     final sectorDollars = <String, double>{};
-    final spotBySymbol = <String, double>{};
+    final spotBySymbol = <String, double>{
+      for (final e in spotPriceOverrides.entries)
+        if (e.key.trim().isNotEmpty && e.value.isFinite && e.value > 0)
+          e.key.trim().toUpperCase(): e.value,
+    };
+    final missingSpotSet = <String>{};
 
     double totalGross = 0.0;
     double totalNet = 0.0;
@@ -697,6 +878,7 @@ class PortfolioLookThroughService {
           } else {
             optionsSkipped++;
             optionsSkippedMissingSpot++;
+            missingSpotSet.add(symbol);
             continue;
           }
         }
@@ -942,6 +1124,7 @@ class PortfolioLookThroughService {
       optionsSkippedMissingDelta: optionsSkippedMissingDelta,
       optionsSkippedMissingSpot: optionsSkippedMissingSpot,
       optionsPriceBackfilledCount: optionsPriceBackfilledCount,
+      missingSpotSymbols: missingSpotSet.toList()..sort(),
       hasOptionExposure: optionsIncluded > 0,
       generatedAt: effectiveNow,
     );

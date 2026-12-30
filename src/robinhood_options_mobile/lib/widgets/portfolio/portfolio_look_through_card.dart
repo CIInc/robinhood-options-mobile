@@ -27,6 +27,14 @@ class PortfolioLookThroughCard extends StatefulWidget {
   final bool showBalances;
   final VoidCallback? onTap;
 
+  /// Optional callback fired when the user taps an underlying row inside the
+  /// detail sheet (e.g. to open `InstrumentWidget`).
+  final ValueChanged<String>? onOpenSymbol;
+
+  /// Optional lazy quote fetcher invoked when the sheet opens and option
+  /// underlyings are missing spot prices.
+  final Future<void> Function(List<String> symbols)? onFetchMissingSpots;
+
   const PortfolioLookThroughCard({
     super.key,
     required this.report,
@@ -34,6 +42,8 @@ class PortfolioLookThroughCard extends StatefulWidget {
     this.etfOptionsLookThroughReport,
     this.showBalances = false,
     this.onTap,
+    this.onOpenSymbol,
+    this.onFetchMissingSpots,
   });
 
   @override
@@ -133,6 +143,8 @@ class _PortfolioLookThroughCardState extends State<PortfolioLookThroughCard> {
                   onLookThroughEtfOptionsChanged: (val) {
                     if (mounted) setState(() => _lookThroughEtfOptions = val);
                   },
+                  onOpenSymbol: widget.onOpenSymbol,
+                  onFetchMissingSpots: widget.onFetchMissingSpots,
                   showBalances: showBalances,
                 ),
         child: Column(
@@ -519,20 +531,39 @@ class _UnderlyingBarRow extends StatelessWidget {
         Row(
           children: [
             Expanded(
-              child: Row(
+              child: Wrap(
+                spacing: 5,
+                runSpacing: 2,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  Flexible(
-                    child: Text(
-                      row.symbol,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.labelLarge?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
+                  Text(
+                    row.symbol,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
-                  if (row.isOverlapping) ...[
-                    const SizedBox(width: 6),
+                  if (row.isHighConcentration)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 5,
+                        vertical: 1,
+                      ),
+                      decoration: BoxDecoration(
+                        color: colors.errorContainer.withValues(alpha: 0.85),
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      child: Text(
+                        'High',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: colors.onErrorContainer,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  if (row.isOverlapping)
                     Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 5,
@@ -551,7 +582,6 @@ class _UnderlyingBarRow extends StatelessWidget {
                         ),
                       ),
                     ),
-                  ],
                 ],
               ),
             ),
@@ -620,6 +650,8 @@ class PortfolioLookThroughSheet extends StatefulWidget {
   final bool initialLookThroughEtfOptions;
   final ValueChanged<bool>? onIncludeOptionsChanged;
   final ValueChanged<bool>? onLookThroughEtfOptionsChanged;
+  final ValueChanged<String>? onOpenSymbol;
+  final Future<void> Function(List<String> symbols)? onFetchMissingSpots;
   final bool showBalances;
 
   const PortfolioLookThroughSheet({
@@ -631,6 +663,8 @@ class PortfolioLookThroughSheet extends StatefulWidget {
     this.initialLookThroughEtfOptions = false,
     this.onIncludeOptionsChanged,
     this.onLookThroughEtfOptionsChanged,
+    this.onOpenSymbol,
+    this.onFetchMissingSpots,
     this.showBalances = false,
   });
 
@@ -643,6 +677,8 @@ class PortfolioLookThroughSheet extends StatefulWidget {
     bool initialLookThroughEtfOptions = false,
     ValueChanged<bool>? onIncludeOptionsChanged,
     ValueChanged<bool>? onLookThroughEtfOptionsChanged,
+    ValueChanged<String>? onOpenSymbol,
+    Future<void> Function(List<String> symbols)? onFetchMissingSpots,
     bool showBalances = false,
   }) {
     return showModalBottomSheet<void>(
@@ -660,6 +696,8 @@ class PortfolioLookThroughSheet extends StatefulWidget {
           initialLookThroughEtfOptions: initialLookThroughEtfOptions,
           onIncludeOptionsChanged: onIncludeOptionsChanged,
           onLookThroughEtfOptionsChanged: onLookThroughEtfOptionsChanged,
+          onOpenSymbol: onOpenSymbol,
+          onFetchMissingSpots: onFetchMissingSpots,
           showBalances: showBalances,
         ),
       ),
@@ -680,6 +718,12 @@ class _PortfolioLookThroughSheetState extends State<PortfolioLookThroughSheet> {
     super.initState();
     _includeOptions = widget.initialIncludeOptions;
     _lookThroughEtfOptions = widget.initialLookThroughEtfOptions;
+    final missing = widget.report.missingSpotSymbols;
+    if (missing.isNotEmpty && widget.onFetchMissingSpots != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        widget.onFetchMissingSpots?.call(missing);
+      });
+    }
   }
 
   PortfolioLookThroughReport get _activeReport {
@@ -822,31 +866,58 @@ class _PortfolioLookThroughSheetState extends State<PortfolioLookThroughSheet> {
             : '${row.symbol}, ${row.effectiveWeightPercent.toStringAsFixed(1)} '
                 'percent, balance hidden. Sector ${row.sector}.';
 
+        final canOpen = widget.onOpenSymbol != null && !row.isResidualBucket;
+        final rowContent = Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _UnderlyingBarRow(
+              row: row,
+              maxAbsWeight: maxAbs,
+              showBalances: widget.showBalances,
+              currency: currency,
+            ),
+            const SizedBox(height: 4),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    '${row.sector}'
+                    '${row.isUnmappedEtf ? ' · Unmapped ETF' : ''}'
+                    ' · $sourceText',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+                if (canOpen) ...[
+                  const SizedBox(width: 4),
+                  Icon(
+                    Icons.chevron_right_rounded,
+                    size: 16,
+                    color: colors.onSurfaceVariant,
+                  ),
+                ],
+              ],
+            ),
+          ],
+        );
+
         return Semantics(
           label: semanticsLabel,
+          button: canOpen,
           excludeSemantics: true,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _UnderlyingBarRow(
-                row: row,
-                maxAbsWeight: maxAbs,
-                showBalances: widget.showBalances,
-                currency: currency,
-              ),
-              const SizedBox(height: 4),
-              Text(
-                '${row.sector}'
-                '${row.isUnmappedEtf ? ' · Unmapped ETF' : ''}'
-                ' · $sourceText',
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: colors.onSurfaceVariant,
-                ),
-              ),
-            ],
-          ),
+          child: canOpen
+              ? InkWell(
+                  borderRadius: BorderRadius.circular(8),
+                  onTap: () => widget.onOpenSymbol!(row.symbol),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 2),
+                    child: rowContent,
+                  ),
+                )
+              : rowContent,
         );
       },
     );

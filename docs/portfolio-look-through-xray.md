@@ -8,16 +8,17 @@ The **ETF Look-Through X-Ray** decomposes your equity, ETF, and delta-adjusted o
 
 ## Screenshots (Demo Mode)
 
-| X-Ray Summary Card (`Risk` section) | Underlyings Breakdown Sheet | ETF Overlap & Provenance |
-| :---: | :---: | :---: |
-| ![ETF Look-Through X-Ray card](images/portfolio-look-through-xray/01-xray-card.png) | ![Underlyings breakdown sheet](images/portfolio-look-through-xray/02-sheet-underlyings.png) | ![ETF overlap and snapshot provenance](images/portfolio-look-through-xray/03-sheet-overlap.png) |
+| X-Ray Summary Card (`Risk` section) | Underlyings Breakdown Sheet | Sectors Breakdown Sheet | ETF Overlap & Provenance |
+| :---: | :---: | :---: | :---: |
+| ![ETF Look-Through X-Ray card](images/portfolio-look-through-xray/01-xray-card.png) | ![Underlyings breakdown sheet](images/portfolio-look-through-xray/02-sheet-underlyings.png) | ![Sectors breakdown sheet](images/portfolio-look-through-xray/04-sheet-sectors.png) | ![ETF overlap and snapshot provenance](images/portfolio-look-through-xray/03-sheet-overlap.png) |
 
 ## Key Capabilities
 
 1. **Three-Layer Exposure Aggregation (`PortfolioLookThroughService`)**
    - **Direct Equities:** Uses signed `marketValue` so short stock positions retain negative exposure.
-   - **ETF Look-Through Decomposition:** Expands held ETFs against `PortfolioLookThroughService.etfSnapshotManifest` (`SPY`, `VOO`, `IVV`, `VTI`, `QQQ`, `JEPQ`, `XLK`, `SMH`, `SOXX`, `ARKK`, `XLF`, `XLE`, `XLV`, `VUG`, `VTV`, `SCHD`, `DIA`, `IWM`, `BND`). Uncovered residual weight flows into an explicit `Other / Unmapped` bucket and distributes across approximate GICS `sectorWeights` for broad index funds (`SPY`, `VOO`, `QQQ`, `JEPQ`); unknown ETFs fall back cleanly to direct exposure with an `Unmapped ETF` label.
-   - **Delta-Adjusted Options:** Incorporates option exposure via `delta × quantity × directionSign × multiplier × spot`, backfilling missing underlying spot prices from equity holdings and reporting skip counts (`missing delta` vs. `missing spot`). Interactive `Options Δ On` / `Ex-Options` and `Look through ETF Δ` chips stay synced between card and detail sheet.
+   - **ETF Look-Through Decomposition:** Expands held ETFs against `PortfolioLookThroughService.etfSnapshotManifest` (25 ETFs including `SPY`, `VOO`, `IVV`, `VTI`, `QQQ`, `QQQM`, `JEPQ`, `JEPI`, `VYM`, `XLK`, `SMH`, `SOXX`, `ARKK`, `XLF`, `XLE`, `XLV`, `VUG`, `VTV`, `SCHD`, `DIA`, `IWM`, `BND`, `TLT`, `GLD`, `VXUS`), plus safe remote JSON override parsing (`parseManifestJson`, `mergeManifestOverrides`). Uncovered residual weight flows into an explicit `Other / Unmapped` bucket and distributes across approximate GICS `sectorWeights` for broad index funds; unknown ETFs fall back cleanly to direct exposure with an `Unmapped ETF` label.
+   - **Delta-Adjusted Options:** Incorporates option exposure via `delta × quantity × directionSign × multiplier × spot`, backfilling missing underlying spot prices from equity holdings, lazily fetching unheld option spot quotes when opening the sheet (`onFetchMissingSpots`), and reporting skip counts (`missing delta` vs. `missing spot`). Interactive `Options Δ On` / `Ex-Options` and `Look through ETF Δ` chips stay synced between card and detail sheet.
+   - **Concentration Highlights & Drill-Down:** Flags non-residual underlyings `>= 15%` with a `High` badge and makes **Underlyings** rows tappable to jump straight into `InstrumentWidget`.
 
 2. **Gross-Basis Short-Safe Percentages**
    - Effective weight percentages divide signed dollar exposure by total **gross (absolute)** portfolio exposure so short positions never flip percentages positive.

@@ -401,6 +401,63 @@ void main() {
         containsAll(['Technology', 'Financials', 'Healthcare']),
       );
     });
+
+    test(
+        'supports remote JSON manifest overrides, spot overrides, and '
+        'concentration threshold', () {
+      final overrides = PortfolioLookThroughService.parseManifestJson('''
+        {
+          "CUSTOMETF": {
+            "name": "Custom ETF",
+            "sector": "Technology",
+            "asOfDate": "2026-12-20",
+            "source": "Remote v2026.12",
+            "weights": { "NVDA": 0.5, "AAPL": 0.5 }
+          }
+        }
+      ''');
+      expect(overrides.containsKey('CUSTOMETF'), isTrue);
+      expect(
+          PortfolioLookThroughService.parseManifestJson('{bad json'), isEmpty);
+
+      final merged =
+          PortfolioLookThroughService.mergeManifestOverrides(overrides);
+      expect(
+        merged.keys,
+        containsAll(['JEPI', 'VYM', 'TLT', 'GLD', 'VXUS', 'QQQM', 'CUSTOMETF']),
+      );
+
+      final unheldOpt = _makeOptionPosition(
+        symbol: 'GOOG',
+        quantity: 1,
+        underlyingPrice: 180,
+        delta: 0.5,
+      )..instrumentObj = null;
+
+      final missingReport = PortfolioLookThroughService.analyze(
+        positions: [
+          _makePosition(symbol: 'CUSTOMETF', quantity: 10, price: 100)
+        ],
+        optionPositions: [unheldOpt],
+        manifest: merged,
+        now: DateTime.utc(2026, 12, 30),
+      );
+      expect(missingReport.missingSpotSymbols, ['GOOG']);
+      expect(missingReport.highConcentrationCount, greaterThanOrEqualTo(2));
+
+      final resolvedReport = PortfolioLookThroughService.analyze(
+        positions: [
+          _makePosition(symbol: 'CUSTOMETF', quantity: 10, price: 100)
+        ],
+        optionPositions: [unheldOpt],
+        manifest: merged,
+        spotPriceOverrides: const {'GOOG': 180},
+        now: DateTime.utc(2026, 12, 30),
+      );
+      expect(resolvedReport.missingSpotSymbols, isEmpty);
+      expect(resolvedReport.optionsIncludedCount, 1);
+      expect(resolvedReport.optionsPriceBackfilledCount, 1);
+    });
   });
 
   group('PortfolioLookThroughCard widget', () {
