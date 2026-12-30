@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.76.10] - 2026-12-30
+
+### Added
+- feat(context): local WhatsApp linked-device bridge & rename External Context to Signals ([#727](https://github.com/CIInc/robinhood-options-mobile/pull/727))
+
+### Fixed
+- fix(accounts): clear order, event, dividend, and interest stores on account switch ([#729](https://github.com/CIInc/robinhood-options-mobile/pull/729))
+
 ## [0.76.9] - 2026-12-29
 
 ### Fixed
