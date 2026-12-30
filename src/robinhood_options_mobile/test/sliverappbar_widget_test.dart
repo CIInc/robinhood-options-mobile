@@ -11,8 +11,16 @@ import 'package:robinhood_options_mobile/model/agentic_trading_provider.dart';
 import 'package:robinhood_options_mobile/enums.dart';
 import 'package:robinhood_options_mobile/model/brokerage_user.dart';
 import 'package:robinhood_options_mobile/model/brokerage_user_store.dart';
+import 'package:robinhood_options_mobile/model/dividend_store.dart';
 import 'package:robinhood_options_mobile/model/forex_holding_store.dart';
+import 'package:robinhood_options_mobile/model/instrument_order.dart';
+import 'package:robinhood_options_mobile/model/instrument_order_store.dart';
 import 'package:robinhood_options_mobile/model/instrument_position_store.dart';
+import 'package:robinhood_options_mobile/model/interest_store.dart';
+import 'package:robinhood_options_mobile/model/option_event.dart';
+import 'package:robinhood_options_mobile/model/option_event_store.dart';
+import 'package:robinhood_options_mobile/model/option_order.dart';
+import 'package:robinhood_options_mobile/model/option_order_store.dart';
 import 'package:robinhood_options_mobile/model/option_position_store.dart';
 import 'package:robinhood_options_mobile/model/portfolio_historicals_store.dart';
 import 'package:robinhood_options_mobile/model/portfolio_store.dart';
@@ -97,7 +105,14 @@ void main() {
     expect(AuthUtil.isSignedIn(MockFirebaseUser()), isTrue);
   });
 
-  Widget buildWidget({required firebase_auth.FirebaseAuth auth}) {
+  Widget buildWidget({
+    required firebase_auth.FirebaseAuth auth,
+    OptionOrderStore? optionOrderStore,
+    InstrumentOrderStore? instrumentOrderStore,
+    OptionEventStore? optionEventStore,
+    DividendStore? dividendStore,
+    InterestStore? interestStore,
+  }) {
     return MultiProvider(
       providers: [
         ChangeNotifierProvider<AgenticTradingProvider>.value(
@@ -114,6 +129,22 @@ void main() {
         ChangeNotifierProvider(create: (_) => ForexHoldingStore()),
         ChangeNotifierProvider(create: (_) => OptionPositionStore()),
         ChangeNotifierProvider(create: (_) => InstrumentPositionStore()),
+        if (optionOrderStore != null)
+          ChangeNotifierProvider<OptionOrderStore>.value(
+            value: optionOrderStore,
+          ),
+        if (instrumentOrderStore != null)
+          ChangeNotifierProvider<InstrumentOrderStore>.value(
+            value: instrumentOrderStore,
+          ),
+        if (optionEventStore != null)
+          ChangeNotifierProvider<OptionEventStore>.value(
+            value: optionEventStore,
+          ),
+        if (dividendStore != null)
+          ChangeNotifierProvider<DividendStore>.value(value: dividendStore),
+        if (interestStore != null)
+          ChangeNotifierProvider<InterestStore>.value(value: interestStore),
       ],
       child: MaterialApp(
         home: Scaffold(
@@ -262,5 +293,116 @@ void main() {
     expect(mockAccountStore.items, isEmpty);
     expect(mockAccountStore.selectedAccountNumber, isNull);
     expect(mockAccountStore.selectedAccount, isNull);
+  });
+
+  testWidgets(
+      'switching brokerage accounts clears order, event, dividend, and interest stores',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final robinhoodUser =
+        BrokerageUser(BrokerageSource.robinhood, 'rh-account', null, null);
+    final demoUser = BrokerageUser(BrokerageSource.demo, 'demo', null, null);
+    mockBrokerageUserStore = BrokerageUserStore([robinhoodUser, demoUser], 0);
+
+    final optionOrderStore = OptionOrderStore()
+      ..add(OptionOrder(
+        'oo_1',
+        'chain_1',
+        'F',
+        null,
+        0,
+        'credit',
+        const [],
+        0,
+        50,
+        50,
+        0.5,
+        1,
+        1,
+        'ref_1',
+        'filled',
+        'gtc',
+        'immediate',
+        'limit',
+        null,
+        'short_call',
+        null,
+        null,
+        DateTime(2026, 12, 1),
+        DateTime(2026, 12, 1),
+      ));
+    final instrumentOrderStore = InstrumentOrderStore()
+      ..add(InstrumentOrder(
+        'io_1',
+        'ref_1',
+        '',
+        'rh-account',
+        '',
+        null,
+        '',
+        'F',
+        100,
+        12,
+        0,
+        'filled',
+        null,
+        'limit',
+        'buy',
+        'gtc',
+        'immediate',
+        12,
+        null,
+        100,
+        null,
+        DateTime(2026, 12, 1),
+        DateTime(2026, 12, 1),
+        null,
+      ));
+    final optionEventStore = OptionEventStore()
+      ..add(OptionEvent(
+        'rh-account',
+        null,
+        'chain_1',
+        DateTime(2026, 12, 1),
+        'credit',
+        const [],
+        DateTime(2026, 12, 1),
+        'oe_1',
+        '',
+        '',
+        1,
+        null,
+        'processed',
+        0,
+        'assignment',
+        12,
+        DateTime(2026, 12, 1),
+      ));
+    final dividendStore = DividendStore()..add({'id': 'd_1', 'amount': '5.00'});
+    final interestStore = InterestStore()..add({'id': 'i_1', 'amount': '2.00'});
+
+    await tester.pumpWidget(
+      buildWidget(
+        auth: MockFirebaseAuth(user: MockFirebaseUser()),
+        optionOrderStore: optionOrderStore,
+        instrumentOrderStore: instrumentOrderStore,
+        optionEventStore: optionEventStore,
+        dividendStore: dividendStore,
+        interestStore: interestStore,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Robinhood'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('demo'));
+    await tester.pumpAndSettle();
+
+    expect(mockBrokerageUserStore.currentUser, same(demoUser));
+    expect(optionOrderStore.items, isEmpty);
+    expect(instrumentOrderStore.items, isEmpty);
+    expect(optionEventStore.items, isEmpty);
+    expect(dividendStore.items, isEmpty);
+    expect(interestStore.items, isEmpty);
   });
 }
