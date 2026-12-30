@@ -186,25 +186,36 @@ export const evaluatePaperOrdersCron = onSchedule({
   let totalFills = 0;
   for (const doc of accounts) {
     try {
-      const result = evaluateStockPendingOrders(doc.data(), symbolPrices);
-      if (result.changed) {
-        await doc.ref.set({
+      const fills = await db.runTransaction(async (tx) => {
+        const fresh = await tx.get(doc.ref);
+        if (!fresh.exists) return 0;
+        const freshData = fresh.data();
+        if (!freshData) return 0;
+        const result = evaluateStockPendingOrders(freshData, symbolPrices);
+        if (!result.changed) return 0;
+
+        tx.set(doc.ref, {
           cashBalance: result.data.cashBalance,
           positions: result.data.positions,
           pendingOrders: result.data.pendingOrders,
           history: result.data.history,
           updatedAt: FieldValue.serverTimestamp(),
         }, { merge: true });
-        // Mirror new entries into the durable paper_orders subcollection.
+
+        // Mirror new entries into the durable paper_orders subcollection
+        // atomically within the same transaction.
         const userDoc = doc.ref.parent.parent;
         if (userDoc) {
           for (const entry of result.newHistory) {
-            await userDoc.collection("paper_orders")
-              .doc(String(entry.id)).set(entry);
+            tx.set(
+              userDoc.collection("paper_orders").doc(String(entry.id)),
+              entry,
+            );
           }
         }
-        totalFills += result.fills;
-      }
+        return result.fills;
+      });
+      totalFills += fills;
       evaluated++;
     } catch (err) {
       logger.error(
