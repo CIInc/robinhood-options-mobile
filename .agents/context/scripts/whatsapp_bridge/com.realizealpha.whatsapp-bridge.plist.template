@@ -26,6 +26,12 @@
     <string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
     <key>WHATSAPP_SUMMARIZER_CMD</key>
     <string>__SUMMARIZER_CMD__</string>
+    <key>WHATSAPP_ENABLE_IMAGE_OCR</key>
+    <string>__ENABLE_IMAGE_OCR__</string>
+    <key>WHATSAPP_OCR_CMD</key>
+    <string>__OCR_CMD__</string>
+    <key>WHATSAPP_ENABLE_DOC_EXTRACT</key>
+    <string>__ENABLE_DOC_EXTRACT__</string>
     <key>WHATSAPP_AUTH_DIR</key>
     <string>__AUTH_DIR__</string>
   </dict>

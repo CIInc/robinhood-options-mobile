@@ -95,7 +95,8 @@ For continuous group-chat ingestion without manual phone exports, use the isolat
   --group-jid "120363...@g.us" \
   --summarizer-cmd "gemini-api generate --model gemini-2.5-flash" \
   --flush-interval-min 60 \
-  --enable-image-ocr
+  --enable-image-ocr \
+  --enable-doc-extract
 
 #    (Optional: run without --summarizer-cmd to write a compaction prompt file)
 ./scripts/factory.sh context whatsapp listen \
@@ -111,7 +112,9 @@ For continuous group-chat ingestion without manual phone exports, use the isolat
 ./scripts/factory.sh context whatsapp service-install \
   --group-jid "120363...@g.us" \
   --summarizer-cmd "gemini-api generate --model gemini-2.5-flash" \
-  --flush-interval-min 60
+  --flush-interval-min 60 \
+  --enable-image-ocr \
+  --enable-doc-extract
 #    Stop & remove only the launchd agent:
 ./scripts/factory.sh context whatsapp service-uninstall
 

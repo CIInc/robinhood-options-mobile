@@ -4,10 +4,12 @@ import {
   addSeenId,
   anonymizeSender,
   extractMessageText,
+  formatDocumentAttachmentText,
   formatImageAttachmentText,
   formatIosTimestamp,
   formatMessageForExport,
   hasImageAttachment,
+  hasSupportedDocumentAttachment,
   hashMessageId,
   isAllowedMessage,
   isLowSignalText,
@@ -253,5 +255,48 @@ describe("image attachment OCR helpers", () => {
     );
     assert.ok(line);
     assert.ok(line.includes('[image: "RenderFlex overflowed by 42 pixels"]'));
+  });
+});
+
+describe("document attachment extraction helpers", () => {
+  const allowlist = new Set([ENG_GROUP]);
+
+  it("detects supported text and PDF documents and skips unsupported binaries", () => {
+    assert.equal(
+      hasSupportedDocumentAttachment({ message: { documentMessage: { fileName: "crash.log" } } }),
+      true
+    );
+    assert.equal(
+      hasSupportedDocumentAttachment({ message: { documentMessage: { fileName: "spec.pdf" } } }),
+      true
+    );
+    assert.equal(
+      hasSupportedDocumentAttachment({ message: { documentMessage: { mimetype: "text/plain" } } }),
+      true
+    );
+    assert.equal(
+      hasSupportedDocumentAttachment({ message: { documentMessage: { fileName: "archive.zip" } } }),
+      false
+    );
+  });
+
+  it("formats caption and extracted document text with filename tag", () => {
+    assert.equal(
+      formatDocumentAttachmentText("Error log", "Exception in thread\nmain", "app.log"),
+      'Error log [doc app.log: "Exception in thread main"]'
+    );
+    const line = formatMessageForExport(
+      {
+        key: { remoteJid: ENG_GROUP, participant: "15551234567@s.whatsapp.net" },
+        message: { documentMessage: { fileName: "notes.md", mimetype: "text/markdown" } },
+        messageTimestamp: Math.floor(Date.UTC(2026, 11, 29, 15, 4, 5) / 1000),
+      },
+      allowlist,
+      "test-salt",
+      "",
+      "Decision: switch to Firestore transactions"
+    );
+    assert.ok(line);
+    assert.ok(line.includes('[doc notes.md: "Decision: switch to Firestore transactions"]'));
   });
 });

@@ -32,6 +32,7 @@ import {
   addSeenId,
   formatMessageForExport,
   hasImageAttachment,
+  hasSupportedDocumentAttachment,
   hashMessageId,
   isAllowedMessage,
   parseGroupChannelMap,
@@ -40,6 +41,7 @@ import {
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const COLLECTOR_PY = path.resolve(__dirname, "..", "collect_whatsapp_digest.py");
+const OCR_BIN = path.join(__dirname, "ocr_image");
 const OCR_SWIFT = path.join(__dirname, "ocr_image.swift");
 const DEFAULT_AUTH_DIR = path.join(
   os.homedir(),
@@ -66,6 +68,8 @@ function parseArgs(argv) {
     enableImageOcr: process.env.WHATSAPP_ENABLE_IMAGE_OCR === "1",
     ocrCmd: process.env.WHATSAPP_OCR_CMD || "",
     maxImageBytes: Number(process.env.WHATSAPP_MAX_IMAGE_BYTES || String(10 * 1024 * 1024)),
+    enableDocExtract: process.env.WHATSAPP_ENABLE_DOC_EXTRACT === "1",
+    maxDocBytes: Number(process.env.WHATSAPP_MAX_DOC_BYTES || String(2 * 1024 * 1024)),
     promptOut: "",
     dryRun: false,
     merge: true,
@@ -130,6 +134,13 @@ function parseArgs(argv) {
         opts.maxImageBytes = Number(next);
         i++;
         break;
+      case "--enable-doc-extract":
+        opts.enableDocExtract = true;
+        break;
+      case "--max-doc-bytes":
+        opts.maxDocBytes = Number(next);
+        i++;
+        break;
       case "--since-days":
         opts.sinceDays = Number(next);
         i++;
@@ -169,8 +180,10 @@ Options:
   --max-retries <num>          Consecutive flush retries before dropping a batch (default: 2)
   --since-days <num>           Lookback window passed to collector (default: 7)
   --enable-image-ocr           Download images temporarily, run local OCR, delete immediately
-  --ocr-cmd <cmd>              Custom OCR command (defaults to macOS Vision via ocr_image.swift)
+  --ocr-cmd <cmd>              Custom OCR command (defaults to compiled ocr_image / ocr_image.swift)
   --max-image-bytes <num>      Max image size downloaded for OCR (default: 10485760)
+  --enable-doc-extract         Extract bounded text from .txt/.md/.log/.json/.csv/.pdf attachments
+  --max-doc-bytes <num>        Max document size downloaded for extraction (default: 2097152)
   --dry-run                    Print anonymized buffered lines without running collector
   --no-merge                   Replace topics instead of merging into existing developer_brief.json
 `);
@@ -321,6 +334,9 @@ function runLocalOcr(imagePath, ocrCmd) {
       args = rest.some((p) => p.includes("{file}"))
         ? rest.map((p) => p.replaceAll("{file}", imagePath))
         : [...rest, imagePath];
+    } else if (process.platform === "darwin" && fs.existsSync(OCR_BIN)) {
+      bin = OCR_BIN;
+      args = [imagePath];
     } else if (process.platform === "darwin" && fs.existsSync(OCR_SWIFT)) {
       bin = "swift";
       args = [OCR_SWIFT, imagePath];
@@ -367,6 +383,59 @@ async function extractOcrForMessage(msg, downloadMediaMessage, sock, opts) {
     return await runLocalOcr(imgPath, opts.ocrCmd);
   } catch (err) {
     console.warn(`[bridge] Image OCR skipped: ${err.message}`);
+    return "";
+  } finally {
+    cleanupTmp(tmpDir);
+  }
+}
+
+function runPdfToText(pdfPath) {
+  return new Promise((resolve) => {
+    const child = spawn("pdftotext", ["-nopgbrk", pdfPath, "-"], {
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    let stdout = "";
+    const timer = setTimeout(() => {
+      try { child.kill("SIGKILL"); } catch { /* ignore */ }
+    }, 15000);
+    child.stdout.on("data", (chunk) => { stdout += chunk.toString(); });
+    child.on("error", () => {
+      clearTimeout(timer);
+      resolve("");
+    });
+    child.on("close", (code) => {
+      clearTimeout(timer);
+      resolve(code === 0 ? stdout.trim() : "");
+    });
+  });
+}
+
+async function extractTextForDocument(msg, downloadMediaMessage, sock, opts) {
+  const doc = msg?.message?.documentMessage;
+  if (!doc) return "";
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "ra-wa-doc-"));
+  try {
+    const buffer = await downloadMediaMessage(
+      msg,
+      "buffer",
+      {},
+      { reuploadRequest: sock.updateMediaMessage }
+    );
+    if (!buffer || buffer.length === 0) return "";
+    if (buffer.length > Math.max(1024, opts.maxDocBytes)) {
+      console.warn(`[bridge] Skipping document extract (${buffer.length} bytes > max ${opts.maxDocBytes}).`);
+      return "";
+    }
+    const fileName = String(doc.fileName || doc.title || "").toLowerCase();
+    const mimetype = String(doc.mimetype || "").toLowerCase();
+    if (fileName.endsWith(".pdf") || mimetype === "application/pdf") {
+      const pdfPath = path.join(tmpDir, "doc.pdf");
+      fs.writeFileSync(pdfPath, buffer, { mode: 0o600 });
+      return await runPdfToText(pdfPath);
+    }
+    return buffer.toString("utf8");
+  } catch (err) {
+    console.warn(`[bridge] Document extract skipped: ${err.message}`);
     return "";
   } finally {
     cleanupTmp(tmpDir);
@@ -556,10 +625,13 @@ async function run() {
           const idHash = hashMessageId(msg);
           if (idHash && state.seen_ids.includes(idHash)) continue;
           let ocrText = "";
+          let docText = "";
           if (opts.enableImageOcr && hasImageAttachment(msg)) {
             ocrText = await extractOcrForMessage(msg, downloadMediaMessage, sock, opts);
+          } else if (opts.enableDocExtract && hasSupportedDocumentAttachment(msg)) {
+            docText = await extractTextForDocument(msg, downloadMediaMessage, sock, opts);
           }
-          const line = formatMessageForExport(msg, allowlist, sessionSalt, ocrText);
+          const line = formatMessageForExport(msg, allowlist, sessionSalt, ocrText, docText);
           if (!line) continue;
           const dedup = addSeenId(state.seen_ids, idHash);
           if (dedup.duplicate) continue;

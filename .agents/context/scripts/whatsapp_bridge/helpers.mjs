@@ -170,20 +170,55 @@ export function hasImageAttachment(msg) {
   return Boolean(msg?.message?.imageMessage && typeof msg.message.imageMessage === "object");
 }
 
+const TEXT_DOC_EXT_RE = /\.(?:txt|md|log|json|csv|yaml|yml|xml|dart|ts|js|py|sh|pdf)$/i;
+
+/**
+ * Return true if the message contains a supported text/PDF document attachment.
+ */
+export function hasSupportedDocumentAttachment(msg) {
+  const doc = msg?.message?.documentMessage;
+  if (!doc || typeof doc !== "object") return false;
+  const fileName = String(doc.fileName || doc.title || "").trim();
+  const mimetype = String(doc.mimetype || "").toLowerCase();
+  if (fileName && TEXT_DOC_EXT_RE.test(fileName)) return true;
+  return (
+    mimetype.startsWith("text/") ||
+    mimetype === "application/json" ||
+    mimetype === "application/pdf"
+  );
+}
+
+/**
+ * Combine an optional attachment caption with extracted text (OCR or doc),
+ * normalizing whitespace and bounding length so entries stay compact.
+ */
+function formatAttachmentText(kind, caption, extractedText, label = "", maxLen = 600) {
+  const cleanCaption = String(caption || "").replace(/\r?\n/g, " ").trim();
+  const cleanBody = String(extractedText || "").replace(/\s+/g, " ").trim();
+  if (!cleanCaption && !cleanBody) return "";
+  if (!cleanBody) return cleanCaption;
+  const snippet =
+    cleanBody.length > maxLen
+      ? `${cleanBody.slice(0, Math.max(1, maxLen - 3))}...`
+      : cleanBody;
+  const tag = label ? `[${kind} ${label}: "${snippet}"]` : `[${kind}: "${snippet}"]`;
+  return cleanCaption ? `${cleanCaption} ${tag}` : tag;
+}
+
 /**
  * Combine an optional image caption with OCR-extracted text, normalizing
  * whitespace and bounding length so screenshots stay compact.
  */
 export function formatImageAttachmentText(caption, ocrText, maxOcrLen = 600) {
-  const cleanCaption = String(caption || "").replace(/\r?\n/g, " ").trim();
-  const cleanOcr = String(ocrText || "").replace(/\s+/g, " ").trim();
-  if (!cleanCaption && !cleanOcr) return "";
-  if (!cleanOcr) return cleanCaption;
-  const snippet =
-    cleanOcr.length > maxOcrLen
-      ? `${cleanOcr.slice(0, Math.max(1, maxOcrLen - 3))}...`
-      : cleanOcr;
-  return cleanCaption ? `${cleanCaption} [image: "${snippet}"]` : `[image: "${snippet}"]`;
+  return formatAttachmentText("image", caption, ocrText, "", maxOcrLen);
+}
+
+/**
+ * Combine an optional document caption with extracted text.
+ */
+export function formatDocumentAttachmentText(caption, docText, fileName = "", maxDocLen = 600) {
+  const safeName = String(fileName || "").replace(/["\r\n]/g, "").trim();
+  return formatAttachmentText("doc", caption, docText, safeName, maxDocLen);
 }
 
 /**
@@ -191,11 +226,20 @@ export function formatImageAttachmentText(caption, ocrText, maxOcrLen = 600) {
  * collect_whatsapp_digest.py. Returns null if the message has no text, is
  * low-signal noise, or is not from an allowlisted group.
  */
-export function formatMessageForExport(msg, allowlist, salt = "", ocrText = "") {
+export function formatMessageForExport(
+  msg,
+  allowlist,
+  salt = "",
+  ocrText = "",
+  docText = ""
+) {
   if (!isAllowedMessage(msg, allowlist)) return null;
   let text = extractMessageText(msg);
   if (hasImageAttachment(msg) && ocrText) {
     text = formatImageAttachmentText(extractRawContentText(msg.message), ocrText);
+  } else if (hasSupportedDocumentAttachment(msg) && docText) {
+    const fileName = msg.message.documentMessage.fileName || msg.message.documentMessage.title || "";
+    text = formatDocumentAttachmentText(extractRawContentText(msg.message), docText, fileName);
   }
   if (!text || isLowSignalText(text)) return null;
 

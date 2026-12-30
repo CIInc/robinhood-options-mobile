@@ -130,6 +130,10 @@ case "${CMD}" in
                 case "${WA_CMD}" in
                     install)
                         npm --prefix "${WA_BRIDGE_DIR}" install
+                        if [ "$(uname -s)" = "Darwin" ] && command -v swiftc >/dev/null 2>&1; then
+                            echo "==> Pre-compiling macOS Vision OCR helper..."
+                            swiftc -O "${WA_BRIDGE_DIR}/ocr_image.swift" -o "${WA_BRIDGE_DIR}/ocr_image"
+                        fi
                         ;;
                     pair|list-groups|listen)
                         node "${WA_BRIDGE_DIR}/bridge.mjs" "${WA_CMD}" "$@"
@@ -206,11 +210,17 @@ PY
                         WA_GROUP_JID=""
                         WA_SUMMARIZER_CMD="${WHATSAPP_SUMMARIZER_CMD:-}"
                         WA_FLUSH_MIN="${WHATSAPP_FLUSH_INTERVAL_MIN:-60}"
+                        WA_ENABLE_OCR="${WHATSAPP_ENABLE_IMAGE_OCR:-0}"
+                        WA_OCR_CMD="${WHATSAPP_OCR_CMD:-}"
+                        WA_ENABLE_DOC="${WHATSAPP_ENABLE_DOC_EXTRACT:-0}"
                         while [ "$#" -gt 0 ]; do
                             case "$1" in
                                 --group-jid) WA_GROUP_JID="$2"; shift 2 ;;
                                 --summarizer-cmd) WA_SUMMARIZER_CMD="$2"; shift 2 ;;
                                 --flush-interval-min) WA_FLUSH_MIN="$2"; shift 2 ;;
+                                --enable-image-ocr) WA_ENABLE_OCR="1"; shift ;;
+                                --ocr-cmd) WA_OCR_CMD="$2"; shift 2 ;;
+                                --enable-doc-extract) WA_ENABLE_DOC="1"; shift ;;
                                 *) echo "Unknown flag for service-install: $1" >&2; exit 1 ;;
                             esac
                         done
@@ -225,9 +235,10 @@ PY
                         mkdir -p "${HOME}/Library/LaunchAgents" "${WA_AUTH_DIR}"
                         python3 - "${WA_PLIST_SRC}" "${WA_PLIST_DST}" \
                             "${WA_NODE_BIN}" "${WA_REPO_ROOT}" "${WA_GROUP_JID}" \
-                            "${WA_FLUSH_MIN}" "${WA_SUMMARIZER_CMD}" "${WA_AUTH_DIR}/auth" "${WA_AUTH_DIR}" <<'PY'
+                            "${WA_FLUSH_MIN}" "${WA_SUMMARIZER_CMD}" "${WA_ENABLE_OCR}" \
+                            "${WA_OCR_CMD}" "${WA_ENABLE_DOC}" "${WA_AUTH_DIR}/auth" "${WA_AUTH_DIR}" <<'PY'
 import html, sys
-src, dst, node_bin, repo_dir, group_jid, flush_min, summarizer_cmd, auth_dir, log_dir = sys.argv[1:]
+src, dst, node_bin, repo_dir, group_jid, flush_min, summarizer_cmd, enable_ocr, ocr_cmd, enable_doc, auth_dir, log_dir = sys.argv[1:]
 with open(src, "r", encoding="utf-8") as f:
     tpl = f.read()
 for k, v in {
@@ -236,6 +247,9 @@ for k, v in {
     "__GROUP_JID__": group_jid,
     "__FLUSH_INTERVAL_MIN__": flush_min,
     "__SUMMARIZER_CMD__": summarizer_cmd,
+    "__ENABLE_IMAGE_OCR__": enable_ocr,
+    "__OCR_CMD__": ocr_cmd,
+    "__ENABLE_DOC_EXTRACT__": enable_doc,
     "__AUTH_DIR__": auth_dir,
     "__LOG_DIR__": log_dir,
 }.items():
@@ -258,8 +272,8 @@ PY
                         WA_PLIST_DST="${HOME}/Library/LaunchAgents/com.realizealpha.whatsapp-bridge.plist"
                         launchctl bootout "gui/$(id -u)/com.realizealpha.whatsapp-bridge" 2>/dev/null || true
                         rm -f "${WA_PLIST_DST}"
-                        rm -rf "${WA_BRIDGE_DIR}/node_modules"
-                        echo "==> Removed ${WA_BRIDGE_DIR}/node_modules"
+                        rm -rf "${WA_BRIDGE_DIR}/node_modules" "${WA_BRIDGE_DIR}/ocr_image"
+                        echo "==> Removed ${WA_BRIDGE_DIR}/node_modules and compiled ocr_image binary"
                         if [ "${1:-}" = "--keep-auth" ]; then
                             echo "==> Kept linked-device auth at ${WA_AUTH_DIR}"
                         else
