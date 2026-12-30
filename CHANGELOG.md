@@ -4,8 +4,13 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.76.15] - 2026-12-30
+
 ### Added
 - **Cross-Account ETF Look-Through & Underlying Concentration X-Ray ([#678](https://github.com/CIInc/robinhood-options-mobile/issues/678), [docs](docs/portfolio-look-through-xray.md)):** Added pure Dart on-device `PortfolioLookThroughService` and models (`portfolio_look_through_models.dart`) with bundled ETF snapshot manifest (`Bundled v2026.11`, 19 ETFs incl. `JEPQ`, explicit `asOfDate`, residual `sectorWeights`, and freshness tiers), decomposing direct equity, ETF constituents, and delta-adjusted option exposure (with spot backfill and skip reasons) on a short-safe gross basis; wired `320px`-safe `PortfolioLookThroughCard` (synced `Options Δ On` / `Ex-Options` / `Look through ETF Δ` chips, high-contrast amber `Options Δ` channel, fail-closed `AccountStore.showBalances` masking, masked broker labels) and tabbed `PortfolioLookThroughSheet` (*Underlyings*, *Sectors*, *Overlap*) into `RiskSectionPage` with consolidated `Semantics`, Demo Mode screenshots, and unit/widget tests (`test/portfolio_look_through_test.dart`).
+
+### Added
+- feat(risk): add cross-account ETF look-through X-Ray (#678) ([#736](https://github.com/CIInc/robinhood-options-mobile/pull/736))
 
 ## [0.76.14] - 2026-12-30
 
