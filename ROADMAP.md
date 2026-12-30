@@ -37,9 +37,9 @@ This document outlines the planned features, enhancements, and delivery mileston
 **Last reviewed:** December 30, 2026 · **Current app version:** 0.76.10+285
 
 ### Quick Stats
-- **Completed checklist items:** 128+ checked boxes (500+ sub-features)
-- **Planned checklist items:** 24 actionable tasks across focused minor releases (`v0.76.0`: 3 incl. blocked `#350`, `v0.77.0`: 4, `v0.78.0`: 4, `v0.79.0`: 3, `v0.80.0`: 4, `v1.0.0+` Exploratory: 6)
-- **GitHub issues:** 26 open (25 unblocked + blocked `#350`)
+- **Completed checklist items:** 129+ checked boxes (500+ sub-features)
+- **Planned checklist items:** 23 actionable tasks across focused minor releases (`v0.76.0`: 2, `v0.77.0`: 4, `v0.78.0`: 4, `v0.79.0`: 3, `v0.80.0`: 4, `v1.0.0+` Exploratory: 6)
+- **GitHub issues:** 25 open (all unblocked)
 - **Planning focus:** Uphold reliability, client-side credential security, and test coverage over speculative breadth; prioritize execution safety, risk circuit breakers, and institutional derivatives analytics.
 
 ### Key Highlights
@@ -86,8 +86,8 @@ RealizeAlpha follows **Semantic Versioning (`MAJOR.MINOR.PATCH`)** for planned w
 
 ### v0.76.0: Portfolio Intelligence & Core Trading UX (Target: Q1 2027)
 
-- [ ] **Firebase App Check Production Attestation & Enforcement Transition *(Blocked — Due: January 21, 2027)*** ([#350](https://github.com/CIInc/robinhood-options-mobile/issues/350)):
-  - Code, keys, and iOS physical-device verification are complete (`AppleAppAttestWithDeviceCheckFallbackProvider`, `AndroidPlayIntegrityProvider`, `useLimitedUseAppCheckTokens: true`). Remaining: physical Android verification, confirm **Firebase AI Logic** reaches `>= 99% Verified` in `/appcheck/products` (drain unknown-origin traffic), and toggle enforcement before **January 21, 2027**.
+- [x] **Firebase App Check Production Attestation & Enforcement Transition *(Completed Dec 30, 2026 — ahead of Jan 21, 2027 deadline)*** ([#350](https://github.com/CIInc/robinhood-options-mobile/issues/350)):
+  - Code, keys, and physical **iOS** + **Android** verification complete (`AppleAppAttestWithDeviceCheckFallbackProvider`, `AndroidPlayIntegrityProvider`, `useLimitedUseAppCheckTokens: true`). All 4 active APIs enforced in Firebase Console (`/appcheck/products`): **Cloud Firestore** (`93%` verified), **Firebase AI Logic** (`Basic` + `Replay` Enforced), **Authentication (Preview)**, and **Google Identity for iOS** (`1/1` OAuth clients).
 - [x] **Options Wheel & Roll-Campaign Adjusted Cost-Basis Ledger** ([#677](https://github.com/CIInc/robinhood-options-mobile/issues/677), [docs](docs/options-campaign-ledger.md)):
   - Added pure Dart on-device `OptionCampaignLedgerService` and models (`option_campaign_ledger_models.dart`) chaining deduplicated filled stock lots, CSPs, covered calls, multi-leg rolls, explicit `OptionEvent` assignments, and paid/reinvested dividends by ticker into open/closed campaigns with Net Premium Collected, Effective Adjusted Breakeven, Annualized Campaign Yield, and Open Cycle Risk.
   - Wired `320px`-safe `OptionCampaignLedgerCard` and filterable `OptionCampaignLedgerSheet` into `OptionPositionsWidget`, plus `OptionCampaignTickerBanner` into `OptionDefensePlaybookWidget`, with fail-closed `AccountStore.showBalances` masking, consolidated `Semantics`, explicit IRS Form 8949 disclaimer, and Demo Mode screenshots (`test/option_campaign_ledger_test.dart`).
