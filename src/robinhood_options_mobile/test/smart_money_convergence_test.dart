@@ -278,6 +278,7 @@ void main() {
 
       expect(find.text('TSLA'), findsOneWidget);
       expect(find.text('NVDA'), findsNothing);
+      expect(find.text('All (1)'), findsOneWidget);
 
       // Tap TSLA card to open breakdown sheet & test View TSLA navigation
       await tester.tap(find.text('TSLA'));

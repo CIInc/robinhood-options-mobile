@@ -92,15 +92,21 @@ class _SmartMoneyDivergenceHeatmapWidgetState
         ? filtered.take(5).toList()
         : filtered;
 
+    final scopedResults = _heldOnly
+        ? _effectiveResults
+            .where((r) => heldUpper.contains(r.symbol.toUpperCase()))
+            .toList()
+        : _effectiveResults;
+
     final counts = <PositioningQuadrant, int>{
       for (final q in PositioningQuadrant.values)
-        q: _effectiveResults.where((r) => r.quadrant == q).length,
+        q: scopedResults.where((r) => r.quadrant == q).length,
     };
 
     return Semantics(
       container: true,
       label: 'Institutional Smart Money versus Retail Positioning Divergence '
-          'Heatmap showing ${_effectiveResults.length} symbols.',
+          'Heatmap showing ${scopedResults.length} symbols.',
       child: Container(
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
@@ -200,7 +206,7 @@ class _SmartMoneyDivergenceHeatmapWidgetState
                 ),
                 ChoiceChip(
                   visualDensity: VisualDensity.compact,
-                  label: Text('All (${_effectiveResults.length})'),
+                  label: Text('All (${scopedResults.length})'),
                   selected: _selectedQuadrant == null,
                   onSelected: (_) => setState(() => _selectedQuadrant = null),
                 ),
