@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:robinhood_options_mobile/model/option_campaign_ledger_models.dart';
 import 'package:robinhood_options_mobile/services/option_campaign_ledger_service.dart';
 
@@ -295,9 +296,12 @@ class OptionCampaignLedgerSheet extends StatefulWidget {
       _OptionCampaignLedgerSheetState();
 }
 
+enum _CampaignSort { newest, highestYield, highestOpenRisk }
+
 class _OptionCampaignLedgerSheetState extends State<OptionCampaignLedgerSheet> {
   OptionCampaignStatus? _statusFilter;
   bool _wheelOnly = true;
+  _CampaignSort _sort = _CampaignSort.newest;
 
   @override
   Widget build(BuildContext context) {
@@ -306,9 +310,22 @@ class _OptionCampaignLedgerSheetState extends State<OptionCampaignLedgerSheet> {
     final source = (_wheelOnly || widget.allCampaigns == null)
         ? widget.campaigns
         : widget.allCampaigns!;
-    final filtered = _statusFilter == null
-        ? source
-        : source.where((c) => c.status == _statusFilter).toList();
+    final filtered = (_statusFilter == null
+            ? source
+            : source.where((c) => c.status == _statusFilter))
+        .toList();
+    switch (_sort) {
+      case _CampaignSort.newest:
+        break;
+      case _CampaignSort.highestYield:
+        filtered.sort((a, b) {
+          final ay = a.safeAnnualizedYield ?? a.cumulativeReturnPct ?? -1e9;
+          final by = b.safeAnnualizedYield ?? b.cumulativeReturnPct ?? -1e9;
+          return by.compareTo(ay);
+        });
+      case _CampaignSort.highestOpenRisk:
+        filtered.sort((a, b) => b.openCycleRisk.compareTo(a.openCycleRisk));
+    }
     final summary = OptionCampaignLedgerService.buildSummary(source);
     final wholeCurrency = NumberFormat.simpleCurrency(decimalDigits: 0);
 
@@ -331,9 +348,29 @@ class _OptionCampaignLedgerSheetState extends State<OptionCampaignLedgerSheet> {
                         ),
                       ),
                     ),
+                    PopupMenuButton<_CampaignSort>(
+                      tooltip: 'Sort campaigns',
+                      icon: const Icon(Icons.sort_rounded, size: 20),
+                      initialValue: _sort,
+                      onSelected: (value) => setState(() => _sort = value),
+                      itemBuilder: (_) => const [
+                        PopupMenuItem(
+                          value: _CampaignSort.newest,
+                          child: Text('Newest'),
+                        ),
+                        PopupMenuItem(
+                          value: _CampaignSort.highestYield,
+                          child: Text('Highest Yield'),
+                        ),
+                        PopupMenuItem(
+                          value: _CampaignSort.highestOpenRisk,
+                          child: Text('Highest Open Risk'),
+                        ),
+                      ],
+                    ),
                     IconButton(
-                      tooltip: 'Copy CSV (Analytical Only)',
-                      icon: const Icon(Icons.file_download_outlined, size: 20),
+                      tooltip: 'Export CSV (Analytical Only)',
+                      icon: const Icon(Icons.ios_share_rounded, size: 19),
                       onPressed: filtered.isEmpty
                           ? null
                           : () async {
@@ -341,15 +378,27 @@ class _OptionCampaignLedgerSheetState extends State<OptionCampaignLedgerSheet> {
                                   OptionCampaignLedgerService.exportToCsv(
                                 filtered,
                               );
-                              await Clipboard.setData(ClipboardData(text: csv));
-                              if (!context.mounted) return;
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text(
-                                    'Copied campaign CSV (analytical only, not IRS Form 8949).',
+                              try {
+                                await SharePlus.instance.share(
+                                  ShareParams(
+                                    text: csv,
+                                    subject:
+                                        'Options Campaign Ledger (Analytical Only)',
                                   ),
-                                ),
-                              );
+                                );
+                              } catch (_) {
+                                await Clipboard.setData(
+                                  ClipboardData(text: csv),
+                                );
+                                if (!context.mounted) return;
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text(
+                                      'Copied campaign CSV (analytical only, not IRS Form 8949).',
+                                    ),
+                                  ),
+                                );
+                              }
                             },
                     ),
                   ],
@@ -401,37 +450,46 @@ class _OptionCampaignLedgerSheetState extends State<OptionCampaignLedgerSheet> {
                   ],
                 ),
                 const SizedBox(height: 10),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
-                  children: [
-                    ChoiceChip(
-                      label: const Text('All'),
-                      selected: _statusFilter == null,
-                      onSelected: (_) => setState(() => _statusFilter = null),
-                    ),
-                    ChoiceChip(
-                      label: const Text('Open'),
-                      selected: _statusFilter == OptionCampaignStatus.open,
-                      onSelected: (_) => setState(
-                        () => _statusFilter = OptionCampaignStatus.open,
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      ChoiceChip(
+                        visualDensity: VisualDensity.compact,
+                        label: const Text('All'),
+                        selected: _statusFilter == null,
+                        onSelected: (_) => setState(() => _statusFilter = null),
                       ),
-                    ),
-                    ChoiceChip(
-                      label: const Text('Closed'),
-                      selected: _statusFilter == OptionCampaignStatus.closed,
-                      onSelected: (_) => setState(
-                        () => _statusFilter = OptionCampaignStatus.closed,
+                      const SizedBox(width: 6),
+                      ChoiceChip(
+                        visualDensity: VisualDensity.compact,
+                        label: const Text('Open'),
+                        selected: _statusFilter == OptionCampaignStatus.open,
+                        onSelected: (_) => setState(
+                          () => _statusFilter = OptionCampaignStatus.open,
+                        ),
                       ),
-                    ),
-                    if (widget.allCampaigns != null)
-                      FilterChip(
-                        label: const Text('Wheel Only'),
-                        selected: _wheelOnly,
-                        onSelected: (selected) =>
-                            setState(() => _wheelOnly = selected),
+                      const SizedBox(width: 6),
+                      ChoiceChip(
+                        visualDensity: VisualDensity.compact,
+                        label: const Text('Closed'),
+                        selected: _statusFilter == OptionCampaignStatus.closed,
+                        onSelected: (_) => setState(
+                          () => _statusFilter = OptionCampaignStatus.closed,
+                        ),
                       ),
-                  ],
+                      if (widget.allCampaigns != null) ...[
+                        const SizedBox(width: 6),
+                        FilterChip(
+                          visualDensity: VisualDensity.compact,
+                          label: const Text('Wheel Only'),
+                          selected: _wheelOnly,
+                          onSelected: (selected) =>
+                              setState(() => _wheelOnly = selected),
+                        ),
+                      ],
+                    ],
+                  ),
                 ),
               ],
             ),
@@ -583,6 +641,27 @@ class _CampaignExpansionCard extends StatelessWidget {
               _MetricPill(label: 'Rolls', value: '${campaign.rollCount}'),
               _MetricPill(
                   label: 'Days', value: '${campaign.wheelDurationDays}d'),
+              if (!campaign.isOpen) ...[
+                _MetricPill(
+                  label: 'Stock P&L',
+                  value: showBalances
+                      ? _fmtSignedCurrency(
+                          campaign.realizedCampaignPnl -
+                              campaign.totalCreditsCollected,
+                          currency,
+                        )
+                      : '••••',
+                ),
+                _MetricPill(
+                  label: 'Realized',
+                  value: showBalances
+                      ? _fmtSignedCurrency(
+                          campaign.realizedCampaignPnl,
+                          currency,
+                        )
+                      : '••••',
+                ),
+              ],
               if (cushion != null)
                 _MetricPill(
                   label: 'vs. BE',

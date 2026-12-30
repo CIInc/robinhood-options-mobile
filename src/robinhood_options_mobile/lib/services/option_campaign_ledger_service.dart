@@ -86,12 +86,17 @@ class OptionCampaignLedgerService {
       if (symbol.isEmpty) continue;
       final side = order.side.toLowerCase().trim();
       if (side != 'buy' && side != 'sell') continue;
-      // In wheel-only mode, ignore tiny fractional DRIP buys so they don't
-      // pollute covered-call timelines or distort CSP adjusted breakeven.
-      final isFractionalDrip = side == 'buy' &&
+      // In wheel-only mode, ignore DRIP reinvestments (via broker metadata
+      // when present, falling back to tiny fractional buys).
+      final isFractionalFallback = order.placedAgent == null &&
+          order.dripDividendId == null &&
           qty < 100 &&
           (qty - qty.roundToDouble()).abs() > 0.0001;
-      if (wheelOnly && isFractionalDrip) continue;
+      if (wheelOnly &&
+          side == 'buy' &&
+          (order.isDrip || isFractionalFallback)) {
+        continue;
+      }
       final ts = order.updatedAt ?? order.createdAt ?? referenceDate;
 
       rawBySymbol.putIfAbsent(symbol, () => []).add(
