@@ -5,7 +5,15 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
-- **Options Wheel & Roll-Campaign Adjusted Cost-Basis Ledger ([#677](https://github.com/CIInc/robinhood-options-mobile/issues/677), [docs](docs/options-campaign-ledger.md)):** Added pure Dart on-device `OptionCampaignLedgerService` (`option_campaign_ledger_models.dart`, `option_campaign_ledger_service.dart`), `320px`-safe `OptionCampaignLedgerCard` / `OptionCampaignLedgerSheet` wired into `OptionPositionsWidget`, and `OptionCampaignTickerBanner` in `OptionDefensePlaybookWidget`, with order/event/dividend deduplication, fail-closed `AccountStore.showBalances` masking, consolidated `Semantics`, IRS Form 8949 disclaimer, and unit/widget tests (`test/option_campaign_ledger_test.dart`).
+- **Options Wheel & Roll-Campaign Adjusted Cost-Basis Ledger ([#677](https://github.com/CIInc/robinhood-options-mobile/issues/677), [docs](docs/options-campaign-ledger.md)):** Added pure Dart on-device `OptionCampaignLedgerService` (`option_campaign_ledger_models.dart`, `option_campaign_ledger_service.dart`), `320px`-safe `OptionCampaignLedgerCard` / `OptionCampaignLedgerSheet` (single-row filters, sort menu, native CSV share sheet, closed P&L breakdown, collapsed DRIP date ranges, phase badges, open DTE tags, `<7d` yield guard, on-tap load prompt, and quick ticker navigation) wired into `OptionPositionsWidget` and `OptionDefensePlaybookWidget`, plus Demo Mode wheel history, DRIP metadata detection (`InstrumentOrder.isDrip`), fail-closed `AccountStore.showBalances` masking, consolidated `Semantics`, IRS Form 8949 disclaimer, and unit/widget tests (`test/option_campaign_ledger_test.dart`).
+
+## [0.76.10] - 2026-12-30
+
+### Added
+- feat(context): local WhatsApp linked-device bridge & rename External Context to Signals ([#727](https://github.com/CIInc/robinhood-options-mobile/pull/727))
+
+### Fixed
+- fix(accounts): clear order, event, dividend, and interest stores on account switch ([#729](https://github.com/CIInc/robinhood-options-mobile/pull/729))
 
 ## [0.76.9] - 2026-12-29
 
