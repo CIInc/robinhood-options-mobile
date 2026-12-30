@@ -94,7 +94,8 @@ For continuous group-chat ingestion without manual phone exports, use the isolat
 ./scripts/factory.sh context whatsapp listen \
   --group-jid "120363...@g.us" \
   --summarizer-cmd "gemini-api generate --model gemini-2.5-flash" \
-  --flush-interval-min 60
+  --flush-interval-min 60 \
+  --enable-image-ocr
 
 #    (Optional: run without --summarizer-cmd to write a compaction prompt file)
 ./scripts/factory.sh context whatsapp listen \
@@ -123,4 +124,5 @@ For continuous group-chat ingestion without manual phone exports, use the isolat
 - **ADR-002 isolation:** runs outside the factory runtime; session credentials live outside git at `~/.config/realizealpha/whatsapp-bridge/auth`.
 - **Allowlist-only:** ignores DMs, status broadcasts, and non-allowlisted groups; requires explicit `@g.us` group JIDs.
 - **Zero-transcript retention:** anonymizes senders in memory with a per-process salt, passes lines to `collect_whatsapp_digest.py`, and deletes the temporary buffer immediately after compaction.
+- **Image OCR (`--enable-image-ocr`):** downloads allowlisted images to a `0600` temp file (max 10 MB), extracts text locally via macOS Vision (`scripts/whatsapp_bridge/ocr_image.swift`, or custom `--ocr-cmd` / `tesseract`), deletes the image immediately, and passes only the text through `scrub_text()`.
 - **Caveat:** unofficial WhatsApp Web linked-device clients carry a non-zero Meta account-restriction risk and may periodically require QR re-linking.

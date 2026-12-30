@@ -31,13 +31,16 @@ import { fileURLToPath } from "node:url";
 import {
   addSeenId,
   formatMessageForExport,
+  hasImageAttachment,
   hashMessageId,
+  isAllowedMessage,
   parseGroupChannelMap,
   requeueBatch,
 } from "./helpers.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const COLLECTOR_PY = path.resolve(__dirname, "..", "collect_whatsapp_digest.py");
+const OCR_SWIFT = path.join(__dirname, "ocr_image.swift");
 const DEFAULT_AUTH_DIR = path.join(
   os.homedir(),
   ".config",
@@ -60,6 +63,9 @@ function parseArgs(argv) {
     maxBufferSize: Number(process.env.WHATSAPP_MAX_BUFFER_SIZE || "500"),
     maxRetries: Number(process.env.WHATSAPP_MAX_RETRIES || "2"),
     sinceDays: Number(process.env.WHATSAPP_SINCE_DAYS || "7"),
+    enableImageOcr: process.env.WHATSAPP_ENABLE_IMAGE_OCR === "1",
+    ocrCmd: process.env.WHATSAPP_OCR_CMD || "",
+    maxImageBytes: Number(process.env.WHATSAPP_MAX_IMAGE_BYTES || String(10 * 1024 * 1024)),
     promptOut: "",
     dryRun: false,
     merge: true,
@@ -113,6 +119,17 @@ function parseArgs(argv) {
       case "--dry-run":
         opts.dryRun = true;
         break;
+      case "--enable-image-ocr":
+        opts.enableImageOcr = true;
+        break;
+      case "--ocr-cmd":
+        opts.ocrCmd = next;
+        i++;
+        break;
+      case "--max-image-bytes":
+        opts.maxImageBytes = Number(next);
+        i++;
+        break;
       case "--since-days":
         opts.sinceDays = Number(next);
         i++;
@@ -151,6 +168,9 @@ Options:
   --max-buffer-size <num>      Max messages retained in memory on retry (default: 500)
   --max-retries <num>          Consecutive flush retries before dropping a batch (default: 2)
   --since-days <num>           Lookback window passed to collector (default: 7)
+  --enable-image-ocr           Download images temporarily, run local OCR, delete immediately
+  --ocr-cmd <cmd>              Custom OCR command (defaults to macOS Vision via ocr_image.swift)
+  --max-image-bytes <num>      Max image size downloaded for OCR (default: 10485760)
   --dry-run                    Print anonymized buffered lines without running collector
   --no-merge                   Replace topics instead of merging into existing developer_brief.json
 `);
@@ -290,13 +310,81 @@ function cleanupTmp(tmpDir) {
   }
 }
 
+function runLocalOcr(imagePath, ocrCmd) {
+  return new Promise((resolve) => {
+    let bin;
+    let args;
+    if (ocrCmd) {
+      const parts = ocrCmd.trim().split(/\s+/);
+      bin = parts[0];
+      const rest = parts.slice(1);
+      args = rest.some((p) => p.includes("{file}"))
+        ? rest.map((p) => p.replaceAll("{file}", imagePath))
+        : [...rest, imagePath];
+    } else if (process.platform === "darwin" && fs.existsSync(OCR_SWIFT)) {
+      bin = "swift";
+      args = [OCR_SWIFT, imagePath];
+    } else {
+      bin = "tesseract";
+      args = [imagePath, "stdout"];
+    }
+
+    const child = spawn(bin, args, { stdio: ["ignore", "pipe", "pipe"] });
+    let stdout = "";
+    const timer = setTimeout(() => {
+      try { child.kill("SIGKILL"); } catch { /* ignore */ }
+    }, 30000);
+    child.stdout.on("data", (chunk) => { stdout += chunk.toString(); });
+    child.on("error", () => {
+      clearTimeout(timer);
+      resolve("");
+    });
+    child.on("close", (code) => {
+      clearTimeout(timer);
+      resolve(code === 0 ? stdout.trim() : "");
+    });
+  });
+}
+
+async function extractOcrForMessage(msg, downloadMediaMessage, sock, opts) {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "ra-wa-ocr-"));
+  try {
+    const buffer = await downloadMediaMessage(
+      msg,
+      "buffer",
+      {},
+      { reuploadRequest: sock.updateMediaMessage }
+    );
+    if (!buffer || buffer.length === 0) return "";
+    if (buffer.length > Math.max(1024, opts.maxImageBytes)) {
+      console.warn(`[bridge] Skipping image OCR (${buffer.length} bytes > max ${opts.maxImageBytes}).`);
+      return "";
+    }
+    const mimetype = msg?.message?.imageMessage?.mimetype || "image/jpeg";
+    const ext = mimetype.includes("png") ? ".png" : mimetype.includes("webp") ? ".webp" : ".jpg";
+    const imgPath = path.join(tmpDir, `image${ext}`);
+    fs.writeFileSync(imgPath, buffer, { mode: 0o600 });
+    return await runLocalOcr(imgPath, opts.ocrCmd);
+  } catch (err) {
+    console.warn(`[bridge] Image OCR skipped: ${err.message}`);
+    return "";
+  } finally {
+    cleanupTmp(tmpDir);
+  }
+}
+
 async function createSocket(authDir) {
   const baileys = await import("@whiskeysockets/baileys");
   const { default: pino } = await import("pino");
   const { default: qrcode } = await import("qrcode-terminal");
 
   const makeWASocket = baileys.default || baileys.makeWASocket;
-  const { useMultiFileAuthState, fetchLatestBaileysVersion, DisconnectReason } = baileys;
+  const {
+    useMultiFileAuthState,
+    fetchLatestBaileysVersion,
+    DisconnectReason,
+    downloadMediaMessage,
+  } = baileys;
 
   ensurePrivateDir(authDir);
   const { state, saveCreds } = await useMultiFileAuthState(authDir);
@@ -311,7 +399,7 @@ async function createSocket(authDir) {
 
   sock.ev.on("creds.update", saveCreds);
 
-  return { sock, qrcode, DisconnectReason };
+  return { sock, qrcode, DisconnectReason, downloadMediaMessage };
 }
 
 async function listGroups(sock) {
@@ -417,7 +505,7 @@ async function run() {
   }
 
   async function connect() {
-    const { sock, qrcode, DisconnectReason } = await createSocket(opts.authDir);
+    const { sock, qrcode, DisconnectReason, downloadMediaMessage } = await createSocket(opts.authDir);
 
     sock.ev.on("connection.update", async (update) => {
       const { connection, lastDisconnect, qr } = update;
@@ -459,14 +547,20 @@ async function run() {
     });
 
     if (opts.command === "listen") {
-      sock.ev.on("messages.upsert", ({ messages, type }) => {
+      sock.ev.on("messages.upsert", async ({ messages, type }) => {
         if (type !== "notify" && type !== "append") return;
         let sawNew = false;
         const maxBuf = Math.max(1, opts.maxBufferSize);
         for (const msg of messages || []) {
-          const line = formatMessageForExport(msg, allowlist, sessionSalt);
-          if (!line) continue;
+          if (!isAllowedMessage(msg, allowlist)) continue;
           const idHash = hashMessageId(msg);
+          if (idHash && state.seen_ids.includes(idHash)) continue;
+          let ocrText = "";
+          if (opts.enableImageOcr && hasImageAttachment(msg)) {
+            ocrText = await extractOcrForMessage(msg, downloadMediaMessage, sock, opts);
+          }
+          const line = formatMessageForExport(msg, allowlist, sessionSalt, ocrText);
+          if (!line) continue;
           const dedup = addSeenId(state.seen_ids, idHash);
           if (dedup.duplicate) continue;
           state.seen_ids = dedup.seenList;

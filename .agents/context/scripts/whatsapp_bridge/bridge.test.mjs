@@ -4,8 +4,10 @@ import {
   addSeenId,
   anonymizeSender,
   extractMessageText,
+  formatImageAttachmentText,
   formatIosTimestamp,
   formatMessageForExport,
+  hasImageAttachment,
   hashMessageId,
   isAllowedMessage,
   isLowSignalText,
@@ -213,5 +215,43 @@ describe("requeueBatch", () => {
   it("prepends failed batch and drops oldest entries past maxBuffer", () => {
     assert.deepEqual(requeueBatch(["a", "b"], ["c"], 5), ["a", "b", "c"]);
     assert.deepEqual(requeueBatch(["a", "b"], ["c", "d"], 3), ["b", "c", "d"]);
+  });
+});
+
+describe("image attachment OCR helpers", () => {
+  const allowlist = new Set([ENG_GROUP]);
+
+  it("detects image attachments and formats caption + OCR text", () => {
+    assert.equal(hasImageAttachment({ message: { imageMessage: {} } }), true);
+    assert.equal(hasImageAttachment({ message: { conversation: "hi" } }), false);
+
+    assert.equal(
+      formatImageAttachmentText("Crash screenshot", "Null check operator\nused on null"),
+      'Crash screenshot [image: "Null check operator used on null"]'
+    );
+    assert.equal(
+      formatImageAttachmentText("", "TypeError: undefined is not a function"),
+      '[image: "TypeError: undefined is not a function"]'
+    );
+    const longOcr = "x".repeat(650);
+    assert.equal(
+      formatImageAttachmentText("", longOcr, 50),
+      `[image: "${"x".repeat(47)}..."]`
+    );
+  });
+
+  it("preserves caption-less screenshots when OCR text is provided", () => {
+    const line = formatMessageForExport(
+      {
+        key: { remoteJid: ENG_GROUP, participant: "15551234567@s.whatsapp.net" },
+        message: { imageMessage: { mimetype: "image/png" } },
+        messageTimestamp: Math.floor(Date.UTC(2026, 11, 29, 15, 4, 5) / 1000),
+      },
+      allowlist,
+      "test-salt",
+      "RenderFlex overflowed by 42 pixels"
+    );
+    assert.ok(line);
+    assert.ok(line.includes('[image: "RenderFlex overflowed by 42 pixels"]'));
   });
 });

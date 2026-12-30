@@ -164,13 +164,39 @@ export function formatIosTimestamp(date) {
 }
 
 /**
+ * Return true if the message contains an image attachment.
+ */
+export function hasImageAttachment(msg) {
+  return Boolean(msg?.message?.imageMessage && typeof msg.message.imageMessage === "object");
+}
+
+/**
+ * Combine an optional image caption with OCR-extracted text, normalizing
+ * whitespace and bounding length so screenshots stay compact.
+ */
+export function formatImageAttachmentText(caption, ocrText, maxOcrLen = 600) {
+  const cleanCaption = String(caption || "").replace(/\r?\n/g, " ").trim();
+  const cleanOcr = String(ocrText || "").replace(/\s+/g, " ").trim();
+  if (!cleanCaption && !cleanOcr) return "";
+  if (!cleanOcr) return cleanCaption;
+  const snippet =
+    cleanOcr.length > maxOcrLen
+      ? `${cleanOcr.slice(0, Math.max(1, maxOcrLen - 3))}...`
+      : cleanOcr;
+  return cleanCaption ? `${cleanCaption} [image: "${snippet}"]` : `[image: "${snippet}"]`;
+}
+
+/**
  * Format a single WhatsApp message record as an iOS export line for
  * collect_whatsapp_digest.py. Returns null if the message has no text, is
  * low-signal noise, or is not from an allowlisted group.
  */
-export function formatMessageForExport(msg, allowlist, salt = "") {
+export function formatMessageForExport(msg, allowlist, salt = "", ocrText = "") {
   if (!isAllowedMessage(msg, allowlist)) return null;
-  const text = extractMessageText(msg);
+  let text = extractMessageText(msg);
+  if (hasImageAttachment(msg) && ocrText) {
+    text = formatImageAttachmentText(extractRawContentText(msg.message), ocrText);
+  }
   if (!text || isLowSignalText(text)) return null;
 
   const participant = msg.key.participant || (msg.key.fromMe ? "self" : "unknown");
