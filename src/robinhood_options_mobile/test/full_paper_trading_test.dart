@@ -140,6 +140,9 @@ class FakePaperTradingStore extends ChangeNotifier
   List<FuturesPaperPosition> get futuresPositions => [];
 
   @override
+  Future<void> loadOrdersForSymbol(String symbol) async {}
+
+  @override
   List<InstrumentOrder> getStockOrders({String? symbol}) => [];
 
   @override
