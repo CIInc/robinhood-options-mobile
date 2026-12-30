@@ -35,11 +35,9 @@ export function isAllowedMessage(msg, allowlist) {
 }
 
 /**
- * Extract human-readable text from a Baileys WAMessage payload.
- * Returns empty string for protocol/reaction/non-text noise.
+ * Extract human-readable text from a Baileys message content object.
  */
-export function extractMessageText(msg) {
-  const content = msg?.message;
+function extractRawContentText(content) {
   if (!content || typeof content !== "object") return "";
   const text =
     content.conversation ||
@@ -49,6 +47,79 @@ export function extractMessageText(msg) {
     content.documentMessage?.caption ||
     "";
   return String(text).replace(/\r?\n/g, " ").trim();
+}
+
+/**
+ * Extract human-readable text from a Baileys WAMessage payload, including a
+ * brief quoted-reply prefix when present so short replies retain context.
+ * Returns empty string for protocol/reaction/non-text noise.
+ */
+export function extractMessageText(msg) {
+  const content = msg?.message;
+  if (!content || typeof content !== "object") return "";
+  const body = extractRawContentText(content);
+  if (!body) return "";
+
+  const quoted = content.extendedTextMessage?.contextInfo?.quotedMessage;
+  const quotedText = extractRawContentText(quoted);
+  if (quotedText) {
+    const snippet =
+      quotedText.length > 100 ? `${quotedText.slice(0, 97)}...` : quotedText;
+    return `[re: "${snippet}"] ${body}`;
+  }
+  return body;
+}
+
+const LOW_SIGNAL_RE =
+  /^(?:ok(?:ay)?|k|kk|yes|yep|yup|no|nope|nah|thanks?|thx|ty|cool|nice|great|good|lol|lmao|haha|sounds good|got it|agreed|done|\+1|👍|👌|🙏|😂|❤️|✅|🚀|\s|\p{P})+$/iu;
+
+/**
+ * Return true for tiny filler acknowledgements/emoji-only messages that carry
+ * no engineering signal on their own.
+ */
+export function isLowSignalText(text) {
+  if (!text || typeof text !== "string") return true;
+  const trimmed = text.trim();
+  if (!trimmed) return true;
+  // Keep quoted replies even if the body itself is short (e.g. "yes, do that").
+  if (trimmed.startsWith('[re: "')) return false;
+  if (trimmed.length <= 2) return true;
+  return LOW_SIGNAL_RE.test(trimmed);
+}
+
+/**
+ * Hash a WhatsApp message ID with SHA-256 so deduplication state stored on
+ * disk never contains raw WhatsApp identifiers or text.
+ */
+export function hashMessageId(msg) {
+  const id = msg?.key?.id;
+  if (!id || typeof id !== "string") return null;
+  const jid = msg?.key?.remoteJid || "";
+  return crypto.createHash("sha256").update(`${jid}:${id}`).digest("hex").slice(0, 16);
+}
+
+/**
+ * Deduplicate and bound a list of hashed message IDs (FIFO eviction).
+ */
+export function addSeenId(seenList, idHash, maxSize = 2000) {
+  if (!idHash) return { seenList, duplicate: false };
+  if (seenList.includes(idHash)) {
+    return { seenList, duplicate: true };
+  }
+  const next = seenList.length >= maxSize
+    ? [...seenList.slice(seenList.length - maxSize + 1), idHash]
+    : [...seenList, idHash];
+  return { seenList: next, duplicate: false };
+}
+
+/**
+ * Re-queue a failed batch in front of pending messages, respecting maxBuffer.
+ * Drops oldest messages if the combined buffer exceeds maxBuffer.
+ */
+export function requeueBatch(failedBatch, pendingBuffer, maxBuffer = 500) {
+  const combined = [...failedBatch, ...pendingBuffer];
+  if (combined.length <= maxBuffer) return combined;
+  return combined.slice(combined.length - maxBuffer);
 }
 
 /**
@@ -81,13 +152,13 @@ export function formatIosTimestamp(date) {
 
 /**
  * Format a single WhatsApp message record as an iOS export line for
- * collect_whatsapp_digest.py. Returns null if the message has no text or
- * is not from an allowlisted group.
+ * collect_whatsapp_digest.py. Returns null if the message has no text, is
+ * low-signal noise, or is not from an allowlisted group.
  */
 export function formatMessageForExport(msg, allowlist, salt = "") {
   if (!isAllowedMessage(msg, allowlist)) return null;
   const text = extractMessageText(msg);
-  if (!text) return null;
+  if (!text || isLowSignalText(text)) return null;
 
   const participant = msg.key.participant || (msg.key.fromMe ? "self" : "unknown");
   const sender = anonymizeSender(participant, salt);

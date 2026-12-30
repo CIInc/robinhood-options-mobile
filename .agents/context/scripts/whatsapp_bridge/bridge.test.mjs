@@ -1,12 +1,16 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  addSeenId,
   anonymizeSender,
   extractMessageText,
   formatIosTimestamp,
   formatMessageForExport,
+  hashMessageId,
   isAllowedMessage,
+  isLowSignalText,
   parseGroupAllowlist,
+  requeueBatch,
 } from "./helpers.mjs";
 
 const ENG_GROUP = "120363012345678901@g.us";
@@ -116,5 +120,86 @@ describe("formatMessageForExport", () => {
   it("formats midnight UTC as 12 AM and noon UTC as 12 PM", () => {
     assert.equal(formatIosTimestamp(new Date(Date.UTC(2026, 0, 5, 0, 1, 2))), "[01/05/26, 12:01:02 AM]");
     assert.equal(formatIosTimestamp(new Date(Date.UTC(2026, 0, 5, 12, 0, 0))), "[01/05/26, 12:00:00 PM]");
+  });
+
+  it("drops low-signal filler messages unless they are quoted replies", () => {
+    assert.equal(
+      formatMessageForExport(
+        { key: { remoteJid: ENG_GROUP }, message: { conversation: "ok" } },
+        allowlist,
+        "test-salt"
+      ),
+      null
+    );
+    const replyLine = formatMessageForExport(
+      {
+        key: { remoteJid: ENG_GROUP, participant: "15551234567@s.whatsapp.net" },
+        message: {
+          extendedTextMessage: {
+            text: "yes",
+            contextInfo: {
+              quotedMessage: { conversation: "Should we add exponential backoff to SchwabStreamerService?" },
+            },
+          },
+        },
+        messageTimestamp: Math.floor(Date.UTC(2026, 11, 29, 15, 4, 5) / 1000),
+      },
+      allowlist,
+      "test-salt"
+    );
+    assert.ok(replyLine);
+    assert.ok(replyLine.includes('[re: "Should we add exponential backoff to SchwabStreamerService?"] yes'));
+  });
+});
+
+describe("extractMessageText quoted replies", () => {
+  it("truncates long quoted replies to 100 chars", () => {
+    const longQuote = "a".repeat(130);
+    const out = extractMessageText({
+      message: {
+        extendedTextMessage: {
+          text: "agreed",
+          contextInfo: { quotedMessage: { conversation: longQuote } },
+        },
+      },
+    });
+    assert.equal(out, `[re: "${"a".repeat(97)}..."] agreed`);
+  });
+});
+
+describe("isLowSignalText", () => {
+  it("identifies filler acknowledgements and emoji-only messages", () => {
+    assert.equal(isLowSignalText(""), true);
+    assert.equal(isLowSignalText("ok"), true);
+    assert.equal(isLowSignalText("thanks!"), true);
+    assert.equal(isLowSignalText("👍👍"), true);
+    assert.equal(isLowSignalText("Fix reconnect backoff in SchwabStreamerService"), false);
+    assert.equal(isLowSignalText('[re: "Ship hotfix?"] yes'), false);
+  });
+});
+
+describe("hashMessageId and addSeenId", () => {
+  it("hashes message IDs deterministically and detects duplicates with FIFO cap", () => {
+    const h1 = hashMessageId({ key: { remoteJid: ENG_GROUP, id: "ABC123" } });
+    const h2 = hashMessageId({ key: { remoteJid: ENG_GROUP, id: "ABC123" } });
+    const h3 = hashMessageId({ key: { remoteJid: ENG_GROUP, id: "DEF456" } });
+    assert.equal(h1, h2);
+    assert.notEqual(h1, h3);
+    assert.match(h1, /^[0-9a-f]{16}$/);
+
+    const r1 = addSeenId([], h1, 2);
+    assert.equal(r1.duplicate, false);
+    const r2 = addSeenId(r1.seenList, h1, 2);
+    assert.equal(r2.duplicate, true);
+    const r3 = addSeenId(r2.seenList, h3, 2);
+    const r4 = addSeenId(r3.seenList, "deadbeef01234567", 2);
+    assert.deepEqual(r4.seenList, [h3, "deadbeef01234567"]);
+  });
+});
+
+describe("requeueBatch", () => {
+  it("prepends failed batch and drops oldest entries past maxBuffer", () => {
+    assert.deepEqual(requeueBatch(["a", "b"], ["c"], 5), ["a", "b", "c"]);
+    assert.deepEqual(requeueBatch(["a", "b"], ["c", "d"], 3), ["b", "c", "d"]);
   });
 });

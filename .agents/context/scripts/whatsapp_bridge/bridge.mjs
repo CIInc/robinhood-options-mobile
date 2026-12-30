@@ -29,8 +29,11 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  addSeenId,
   formatMessageForExport,
+  hashMessageId,
   parseGroupAllowlist,
+  requeueBatch,
 } from "./helpers.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -53,8 +56,12 @@ function parseArgs(argv) {
     team: process.env.WHATSAPP_TEAM_LABEL || "Core Trading & Architecture",
     flushIntervalMin: Number(process.env.WHATSAPP_FLUSH_INTERVAL_MIN || "60"),
     minMessages: Number(process.env.WHATSAPP_MIN_MESSAGES || "1"),
+    maxBatchSize: Number(process.env.WHATSAPP_MAX_BATCH_SIZE || "200"),
+    maxBufferSize: Number(process.env.WHATSAPP_MAX_BUFFER_SIZE || "500"),
+    maxRetries: Number(process.env.WHATSAPP_MAX_RETRIES || "2"),
     sinceDays: Number(process.env.WHATSAPP_SINCE_DAYS || "7"),
     promptOut: "",
+    dryRun: false,
     merge: true,
   };
 
@@ -91,6 +98,21 @@ function parseArgs(argv) {
         opts.minMessages = Number(next);
         i++;
         break;
+      case "--max-batch-size":
+        opts.maxBatchSize = Number(next);
+        i++;
+        break;
+      case "--max-buffer-size":
+        opts.maxBufferSize = Number(next);
+        i++;
+        break;
+      case "--max-retries":
+        opts.maxRetries = Number(next);
+        i++;
+        break;
+      case "--dry-run":
+        opts.dryRun = true;
+        break;
       case "--since-days":
         opts.sinceDays = Number(next);
         i++;
@@ -125,13 +147,71 @@ Options:
   --team <label>               Team label for developer_brief.json
   --flush-interval-min <num>   Minutes between digest flushes (default: 60)
   --min-messages <num>         Minimum buffered messages to trigger a flush (default: 1)
+  --max-batch-size <num>       Max messages sent per flush batch (default: 200)
+  --max-buffer-size <num>      Max messages retained in memory on retry (default: 500)
+  --max-retries <num>          Consecutive flush retries before dropping a batch (default: 2)
   --since-days <num>           Lookback window passed to collector (default: 7)
+  --dry-run                    Print anonymized buffered lines without running collector
   --no-merge                   Replace topics instead of merging into existing developer_brief.json
 `);
 }
 
 function ensurePrivateDir(dirPath) {
   fs.mkdirSync(dirPath, { recursive: true, mode: 0o700 });
+}
+
+function getStatePath(authDir) {
+  return path.join(path.dirname(authDir), "state.json");
+}
+
+function loadState(statePath) {
+  const empty = {
+    seen_ids: [],
+    last_flush_at: null,
+    last_flush_count: 0,
+    total_flushed: 0,
+    consecutive_failures: 0,
+  };
+  try {
+    if (!fs.existsSync(statePath)) return empty;
+    const raw = JSON.parse(fs.readFileSync(statePath, "utf8"));
+    return {
+      seen_ids: Array.isArray(raw.seen_ids) ? raw.seen_ids : [],
+      last_flush_at: raw.last_flush_at || null,
+      last_flush_count: Number(raw.last_flush_count || 0),
+      total_flushed: Number(raw.total_flushed || 0),
+      consecutive_failures: Number(raw.consecutive_failures || 0),
+    };
+  } catch {
+    return empty;
+  }
+}
+
+function saveState(statePath, state) {
+  try {
+    ensurePrivateDir(path.dirname(statePath));
+    const tmp = `${statePath}.tmp`;
+    fs.writeFileSync(tmp, `${JSON.stringify(state, null, 2)}\n`, { mode: 0o600 });
+    fs.renameSync(tmp, statePath);
+  } catch {
+    // Non-fatal: bridge continues even if state persistence fails.
+  }
+}
+
+function notifyMac(title, message) {
+  if (process.platform !== "darwin") return;
+  try {
+    const safeTitle = String(title).replace(/"/g, '\\"');
+    const safeMsg = String(message).replace(/"/g, '\\"');
+    const child = spawn(
+      "osascript",
+      ["-e", `display notification "${safeMsg}" with title "${safeTitle}"`],
+      { stdio: "ignore", detached: true }
+    );
+    child.unref();
+  } catch {
+    // Best-effort local alert.
+  }
 }
 
 function runCollector(lines, opts) {
@@ -250,18 +330,52 @@ async function run() {
 
   // Per-process random salt so sender aliases don't correlate across runs.
   const sessionSalt = crypto.randomBytes(16).toString("hex");
-  const buffer = [];
+  const statePath = getStatePath(opts.authDir);
+  const state = loadState(statePath);
+  let buffer = [];
+  let batchRetries = 0;
   let flushing = false;
 
   async function flushBuffer(reason) {
     if (flushing || buffer.length < opts.minMessages) return;
     flushing = true;
-    const batch = buffer.splice(0, buffer.length);
+    const maxBatch = Math.max(1, opts.maxBatchSize);
+    const batch = buffer.splice(0, maxBatch);
     console.log(`[bridge] Flushing ${batch.length} message(s) (${reason})...`);
     try {
-      await runCollector(batch, opts);
+      if (opts.dryRun) {
+        console.log("[bridge] --dry-run enabled; anonymized lines:");
+        for (const line of batch) console.log(`  ${line}`);
+      } else {
+        await runCollector(batch, opts);
+      }
+      batchRetries = 0;
+      state.last_flush_at = new Date().toISOString();
+      state.last_flush_count = batch.length;
+      state.total_flushed += batch.length;
+      state.consecutive_failures = 0;
+      saveState(statePath, state);
     } catch (err) {
-      console.error(`[bridge] Flush failed (batch discarded for safety): ${err.message}`);
+      batchRetries += 1;
+      state.consecutive_failures += 1;
+      saveState(statePath, state);
+      if (batchRetries <= opts.maxRetries && reason !== "shutdown") {
+        buffer = requeueBatch(batch, buffer, Math.max(1, opts.maxBufferSize));
+        console.error(
+          `[bridge] Flush failed (retry ${batchRetries}/${opts.maxRetries} queued): ${err.message}`
+        );
+      } else {
+        batchRetries = 0;
+        console.error(
+          `[bridge] Flush failed (batch discarded after max retries): ${err.message}`
+        );
+      }
+      if (state.consecutive_failures >= 2) {
+        notifyMac(
+          "RealizeAlpha WhatsApp Bridge",
+          `Flush failed ${state.consecutive_failures} times in a row. Check bridge.err.log.`
+        );
+      }
     } finally {
       flushing = false;
     }
@@ -296,6 +410,10 @@ async function run() {
           console.error(
             `[bridge] Logged out by WhatsApp. Remove ${opts.authDir} and re-run 'node bridge.mjs pair'.`
           );
+          notifyMac(
+            "RealizeAlpha WhatsApp Bridge",
+            "Logged out by WhatsApp. Run 'factory.sh context whatsapp pair' to re-link."
+          );
           process.exit(1);
         }
         if (opts.command === "listen") {
@@ -308,11 +426,23 @@ async function run() {
     if (opts.command === "listen") {
       sock.ev.on("messages.upsert", ({ messages, type }) => {
         if (type !== "notify" && type !== "append") return;
+        let sawNew = false;
         for (const msg of messages || []) {
           const line = formatMessageForExport(msg, allowlist, sessionSalt);
-          if (line) {
-            buffer.push(line);
+          if (!line) continue;
+          const idHash = hashMessageId(msg);
+          const dedup = addSeenId(state.seen_ids, idHash);
+          if (dedup.duplicate) continue;
+          state.seen_ids = dedup.seenList;
+          sawNew = true;
+          buffer.push(line);
+          const maxBuf = Math.max(1, opts.maxBufferSize);
+          if (buffer.length > maxBuf) {
+            buffer.splice(0, buffer.length - maxBuf);
           }
+        }
+        if (sawNew) {
+          saveState(statePath, state);
         }
       });
     }

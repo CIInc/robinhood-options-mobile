@@ -137,6 +137,55 @@ case "${CMD}" in
                     test)
                         node --test "${WA_BRIDGE_DIR}/bridge.test.mjs"
                         ;;
+                    status)
+                        echo "==> WhatsApp Bridge Status"
+                        if [ -d "${WA_AUTH_DIR}/auth" ]; then
+                            echo "  Auth dir:    present (${WA_AUTH_DIR}/auth)"
+                        else
+                            echo "  Auth dir:    missing (run 'factory.sh context whatsapp pair')"
+                        fi
+                        WA_PLIST_DST="${HOME}/Library/LaunchAgents/com.realizealpha.whatsapp-bridge.plist"
+                        if launchctl list com.realizealpha.whatsapp-bridge >/dev/null 2>&1; then
+                            echo "  launchd:     running"
+                        elif [ -f "${WA_PLIST_DST}" ]; then
+                            echo "  launchd:     installed (not running)"
+                        else
+                            echo "  launchd:     not installed"
+                        fi
+                        python3 - "${WA_AUTH_DIR}/state.json" "${SCRIPT_DIR}/../.agents/context/developer_brief.json" <<'PY'
+from datetime import datetime, timezone
+import json, os, sys
+state_path, brief_path = sys.argv[1], sys.argv[2]
+if os.path.isfile(state_path):
+    with open(state_path, "r", encoding="utf-8") as f:
+        s = json.load(f)
+    print(f"  Last flush:  {s.get('last_flush_at') or 'never'} ({s.get('last_flush_count', 0)} msg)")
+    print(f"  Total flush: {s.get('total_flushed', 0)} msg | seen IDs: {len(s.get('seen_ids', []))} | consecutive failures: {s.get('consecutive_failures', 0)}")
+else:
+    print("  State file:  not created yet")
+if os.path.isfile(brief_path):
+    with open(brief_path, "r", encoding="utf-8") as f:
+        b = json.load(f)
+    bd = b.get("brief_date", "")
+    topics = len(b.get("topics", []))
+    age_note = ""
+    if bd:
+        try:
+            age_days = (datetime.now(timezone.utc).date() - datetime.fromisoformat(bd).date()).days
+            age_note = f", {age_days}d old"
+            if age_days >= 12:
+                age_note += " [WARNING: nearing 14d staleness cutoff]"
+        except ValueError:
+            pass
+    print(f"  Brief file:  {topics} topic(s), date={bd or 'unknown'}{age_note}")
+else:
+    print("  Brief file:  not created yet")
+PY
+                        if [ -f "${WA_AUTH_DIR}/bridge.err.log" ]; then
+                            echo "  Recent errors (last 5 lines of bridge.err.log):"
+                            tail -n 5 "${WA_AUTH_DIR}/bridge.err.log" | sed 's/^/    /'
+                        fi
+                        ;;
                     service-install)
                         WA_GROUP_JID=""
                         WA_SUMMARIZER_CMD="${WHATSAPP_SUMMARIZER_CMD:-}"
