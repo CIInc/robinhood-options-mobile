@@ -105,6 +105,67 @@ class _OptionPositionsWidgetState extends State<OptionPositionsWidget> {
       SynchronizedScrollControllerGroup();
   final ValueNotifier<dynamic> _selectedOptionDatumNotifier =
       ValueNotifier<dynamic>(null);
+  bool _loadingCampaignLedger = false;
+  String? _campaignLedgerError;
+
+  Future<void> _loadCampaignLedgerData() async {
+    if (_loadingCampaignLedger || widget.disableNavigation) return;
+    InstrumentOrderStore? stockOrders;
+    OptionOrderStore? optionOrders;
+    DividendStore? dividendStore;
+    InstrumentStore? instrumentStore;
+    try {
+      stockOrders = Provider.of<InstrumentOrderStore>(context, listen: false);
+      optionOrders = Provider.of<OptionOrderStore>(context, listen: false);
+      dividendStore = Provider.of<DividendStore>(context, listen: false);
+      instrumentStore = Provider.of<InstrumentStore>(context, listen: false);
+    } catch (_) {
+      return;
+    }
+
+    setState(() {
+      _loadingCampaignLedger = true;
+      _campaignLedgerError = null;
+    });
+
+    try {
+      await Future.wait([
+        widget.service
+            .streamOptionOrders(
+              widget.brokerageUser,
+              optionOrders,
+              userDoc: widget.userDocRef,
+            )
+            .drain<void>(),
+        widget.service
+            .streamPositionOrders(
+              widget.brokerageUser,
+              stockOrders,
+              instrumentStore,
+              userDoc: widget.userDocRef,
+            )
+            .drain<void>(),
+        widget.service.getDividends(
+          widget.brokerageUser,
+          dividendStore,
+          instrumentStore,
+        ),
+      ]);
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _campaignLedgerError =
+              'Could not load order history. Tap to retry or open History.';
+        });
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _loadingCampaignLedger = false;
+        });
+      }
+    }
+  }
 
   @override
   void dispose() {
@@ -817,11 +878,92 @@ class _OptionPositionsWidgetState extends State<OptionPositionsWidget> {
       openOptionSymbols: openOptionSymbols,
       heldStockSymbols: heldStockSymbols,
     );
-    if (campaigns.isEmpty) return const SizedBox.shrink();
+    if (campaigns.isEmpty) {
+      if (stockOrders.items.isNotEmpty || optionOrders.items.isNotEmpty) {
+        return const SizedBox.shrink();
+      }
+      if (widget.disableNavigation) return const SizedBox.shrink();
+      return _buildLoadCampaignLedgerPrompt(context);
+    }
 
     return OptionCampaignLedgerCard(
       campaigns: campaigns,
       showBalances: showBalances,
+    );
+  }
+
+  Widget _buildLoadCampaignLedgerPrompt(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+      child: Card(
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(
+            color: theme.colorScheme.primary.withValues(alpha: 0.3),
+          ),
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: _loadingCampaignLedger ? null : _loadCampaignLedgerData,
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Row(
+              children: [
+                if (_loadingCampaignLedger)
+                  const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                else
+                  Icon(
+                    Icons.autorenew_rounded,
+                    size: 19,
+                    color: theme.colorScheme.primary,
+                  ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        _loadingCampaignLedger
+                            ? 'Loading Wheel & Roll Campaign Ledger...'
+                            : 'Load Wheel & Roll Campaign Ledger',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.labelLarge?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        _campaignLedgerError ??
+                            'Fetch order history to compute CSP/CC adjusted breakeven',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: _campaignLedgerError != null
+                              ? theme.colorScheme.error
+                              : theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (!_loadingCampaignLedger)
+                  Icon(
+                    Icons.download_rounded,
+                    size: 18,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 
