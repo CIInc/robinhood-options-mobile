@@ -15,7 +15,7 @@ void main() {
     await tester.pumpWidget(_app(service, brokerageUser));
     await tester.pumpAndSettle();
 
-    expect(find.text('Live quote: \$5200.25'), findsOneWidget);
+    expect(find.text('Live quote: \$5,200.25'), findsOneWidget);
     await tester.enterText(
         find.byKey(const ValueKey('futures-order-quantity')), '2');
     await tester.tap(find.byKey(const ValueKey('review-futures-order')));
