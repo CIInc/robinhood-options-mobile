@@ -4,8 +4,13 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.76.11] - 2026-12-30
+
 ### Added
 - **Options Wheel & Roll-Campaign Adjusted Cost-Basis Ledger ([#677](https://github.com/CIInc/robinhood-options-mobile/issues/677), [docs](docs/options-campaign-ledger.md)):** Added pure Dart on-device `OptionCampaignLedgerService` (`option_campaign_ledger_models.dart`, `option_campaign_ledger_service.dart`), `320px`-safe `OptionCampaignLedgerCard` / `OptionCampaignLedgerSheet` (single-row filters, sort menu, native CSV share sheet, closed P&L breakdown, collapsed DRIP date ranges, phase badges, open DTE tags, `<7d` yield guard, on-tap load prompt, and quick ticker navigation) wired into `OptionPositionsWidget` and `OptionDefensePlaybookWidget`, plus Demo Mode wheel history, DRIP metadata detection (`InstrumentOrder.isDrip`), fail-closed `AccountStore.showBalances` masking, consolidated `Semantics`, IRS Form 8949 disclaimer, and unit/widget tests (`test/option_campaign_ledger_test.dart`).
+
+### Added
+- feat(options): add wheel & roll-campaign adjusted cost-basis ledger (#677) ([#728](https://github.com/CIInc/robinhood-options-mobile/pull/728))
 
 ## [0.76.10] - 2026-12-30
 
