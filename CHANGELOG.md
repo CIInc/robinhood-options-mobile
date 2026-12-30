@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- **Options Wheel & Roll-Campaign Adjusted Cost-Basis Ledger ([#677](https://github.com/CIInc/robinhood-options-mobile/issues/677), [docs](docs/options-campaign-ledger.md)):** Added pure Dart on-device `OptionCampaignLedgerService` (`option_campaign_ledger_models.dart`, `option_campaign_ledger_service.dart`), `320px`-safe `OptionCampaignLedgerCard` / `OptionCampaignLedgerSheet` wired into `OptionPositionsWidget`, and `OptionCampaignTickerBanner` in `OptionDefensePlaybookWidget`, with order/event/dividend deduplication, fail-closed `AccountStore.showBalances` masking, consolidated `Semantics`, IRS Form 8949 disclaimer, and unit/widget tests (`test/option_campaign_ledger_test.dart`).
+
 ## [0.76.9] - 2026-12-29
 
 ### Fixed

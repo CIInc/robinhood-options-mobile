@@ -15,13 +15,18 @@ import 'package:robinhood_options_mobile/constants.dart';
 import 'package:robinhood_options_mobile/enums.dart';
 import 'package:robinhood_options_mobile/extensions.dart';
 import 'package:robinhood_options_mobile/model/account_store.dart';
+import 'package:robinhood_options_mobile/model/dividend_store.dart';
 import 'package:robinhood_options_mobile/model/instrument.dart';
+import 'package:robinhood_options_mobile/model/instrument_order_store.dart';
 import 'package:robinhood_options_mobile/model/instrument_store.dart';
 import 'package:robinhood_options_mobile/model/option_aggregate_position.dart';
+import 'package:robinhood_options_mobile/model/option_event_store.dart';
+import 'package:robinhood_options_mobile/model/option_order_store.dart';
 import 'package:robinhood_options_mobile/model/brokerage_user.dart';
 import 'package:robinhood_options_mobile/model/user.dart';
 import 'package:robinhood_options_mobile/services/generative_service.dart';
 import 'package:robinhood_options_mobile/services/ibrokerage_service.dart';
+import 'package:robinhood_options_mobile/services/option_campaign_ledger_service.dart';
 import 'package:robinhood_options_mobile/services/pin_cliff_simulator_service.dart';
 import 'package:robinhood_options_mobile/widgets/ad_banner_widget.dart';
 import 'package:robinhood_options_mobile/widgets/chart_bar_widget.dart';
@@ -29,6 +34,7 @@ import 'package:robinhood_options_mobile/widgets/chart_pie_widget.dart';
 import 'package:robinhood_options_mobile/widgets/disclaimer_widget.dart';
 import 'package:robinhood_options_mobile/widgets/instrument_widget.dart';
 import 'package:robinhood_options_mobile/widgets/more_menu_widget.dart';
+import 'package:robinhood_options_mobile/widgets/option_campaign_ledger_card.dart';
 import 'package:robinhood_options_mobile/widgets/option_instrument_widget.dart';
 import 'package:robinhood_options_mobile/widgets/option_positions_page_widget.dart';
 import 'package:robinhood_options_mobile/widgets/option_defense_playbook_widget.dart';
@@ -677,6 +683,9 @@ class _OptionPositionsWidgetState extends State<OptionPositionsWidget> {
           SliverToBoxAdapter(
             child: _buildPinCliffPortfolioBanner(context),
           ),
+          SliverToBoxAdapter(
+            child: _buildCampaignLedgerBanner(context),
+          ),
           widget.brokerageUser.optionsView == OptionsView.list
               ? SliverList(
                   // delegate: SliverChildListDelegate(widgets),
@@ -754,6 +763,51 @@ class _OptionPositionsWidgetState extends State<OptionPositionsWidget> {
     return rows.take(limit).toList();
   }
 
+  Widget _buildCampaignLedgerBanner(BuildContext context) {
+    InstrumentOrderStore? stockOrders;
+    OptionOrderStore? optionOrders;
+    DividendStore? dividendStore;
+    OptionEventStore? optionEvents;
+    InstrumentStore? instrumentStore;
+    bool showBalances = false;
+    try {
+      stockOrders = Provider.of<InstrumentOrderStore>(context);
+      optionOrders = Provider.of<OptionOrderStore>(context);
+      dividendStore = Provider.of<DividendStore>(context);
+      optionEvents = Provider.of<OptionEventStore>(context);
+    } catch (_) {
+      return const SizedBox.shrink();
+    }
+    try {
+      instrumentStore = Provider.of<InstrumentStore>(context, listen: false);
+    } catch (_) {}
+    try {
+      showBalances = Provider.of<AccountStore>(context).showBalances;
+    } catch (_) {}
+
+    final symbolMap = <String, String>{};
+    if (instrumentStore != null) {
+      for (final inst in instrumentStore.items) {
+        if (inst.url.isNotEmpty) symbolMap[inst.url] = inst.symbol;
+        if (inst.id.isNotEmpty) symbolMap[inst.id] = inst.symbol;
+      }
+    }
+
+    final campaigns = OptionCampaignLedgerService.buildCampaigns(
+      stockOrders: stockOrders.items,
+      optionOrders: optionOrders.items,
+      dividendItems: dividendStore.items,
+      optionEvents: optionEvents.items,
+      instrumentSymbols: symbolMap,
+    );
+    if (campaigns.isEmpty) return const SizedBox.shrink();
+
+    return OptionCampaignLedgerCard(
+      campaigns: campaigns,
+      showBalances: showBalances,
+    );
+  }
+
   Widget _buildPinCliffPortfolioBanner(BuildContext context) {
     final pinResults = PinCliffSimulatorService.scanPortfolio(
       positions: widget.filteredOptionPositions,
@@ -762,7 +816,7 @@ class _OptionPositionsWidgetState extends State<OptionPositionsWidget> {
 
     final top = pinResults.first;
     final zone = top.primaryZone;
-    bool showBalances = true;
+    bool showBalances = false;
     try {
       showBalances =
           Provider.of<AccountStore>(context, listen: false).showBalances;

@@ -1,0 +1,814 @@
+import 'dart:math' as math;
+
+import 'package:robinhood_options_mobile/model/dividend_payment_event.dart';
+import 'package:robinhood_options_mobile/model/instrument_order.dart';
+import 'package:robinhood_options_mobile/model/option_campaign_ledger_models.dart';
+import 'package:robinhood_options_mobile/model/option_event.dart';
+import 'package:robinhood_options_mobile/model/option_leg.dart';
+import 'package:robinhood_options_mobile/model/option_order.dart';
+
+/// Deterministic, on-device ledger that chains filled stock lots, CSPs,
+/// covered calls, multi-leg rolls, option assignments, and paid dividends
+/// into analytical wheel campaigns per underlying ticker.
+///
+/// NOTE: Never mutates brokerage records or IRS Form 8949 tax cost basis.
+class OptionCampaignLedgerService {
+  const OptionCampaignLedgerService._();
+
+  static const String taxBasisDisclaimer =
+      'Analytical adjusted breakeven includes cumulative option credits/debits '
+      'and dividends for tracking purposes only. It is not IRS Form 8949 tax '
+      'cost basis and does not modify brokerage records.';
+
+  /// Builds open and closed [OptionCampaign]s sorted with open campaigns first,
+  /// then most recent activity descending.
+  ///
+  /// When [wheelOnly] is `true` (default), pure buy-and-hold stock lots and
+  /// standalone directional long options are excluded so only CSP, covered
+  /// call, assignment, and roll campaigns appear.
+  static List<OptionCampaign> buildCampaigns({
+    required List<InstrumentOrder> stockOrders,
+    required List<OptionOrder> optionOrders,
+    List<dynamic> dividendItems = const [],
+    List<OptionEvent> optionEvents = const [],
+    Map<String, String> instrumentSymbols = const {},
+    bool wheelOnly = true,
+    DateTime? now,
+  }) {
+    final referenceDate = now ?? DateTime.now();
+    final rawBySymbol = <String, List<_RawLedgerEntry>>{};
+
+    // 1. Ingest filled stock orders (deduplicated by id).
+    final seenStockOrderIds = <String>{};
+    for (final order in stockOrders) {
+      if (order.id.isNotEmpty && !seenStockOrderIds.add(order.id)) continue;
+      final qty = _filledStockQuantity(order);
+      if (qty <= 0) continue;
+      final price = order.averagePrice ?? order.price ?? 0.0;
+      if (price <= 0 || !price.isFinite) continue;
+      final symbol = _resolveStockSymbol(order, instrumentSymbols);
+      if (symbol.isEmpty) continue;
+      final side = order.side.toLowerCase().trim();
+      if (side != 'buy' && side != 'sell') continue;
+      final ts = order.updatedAt ?? order.createdAt ?? referenceDate;
+
+      rawBySymbol.putIfAbsent(symbol, () => []).add(
+            _RawLedgerEntry(
+              timestamp: ts,
+              sortPriority: side == 'buy' ? 10 : 30,
+              stockOrder: order,
+              quantity: qty,
+              price: price,
+            ),
+          );
+    }
+
+    // 2. Ingest filled option orders (deduplicated by id).
+    final seenOptionOrderIds = <String>{};
+    final optionUrlToSymbol = <String, String>{};
+    for (final order in optionOrders) {
+      if (order.id.isNotEmpty && !seenOptionOrderIds.add(order.id)) continue;
+      final qty = _filledOptionQuantity(order);
+      if (qty <= 0) continue;
+      final symbol = _normalizeSymbol(order.chainSymbol);
+      if (symbol.isEmpty) continue;
+      for (final leg in order.legs) {
+        if (leg.option.isNotEmpty) {
+          optionUrlToSymbol[leg.option] = symbol;
+        }
+      }
+      final ts = order.updatedAt ?? order.createdAt ?? referenceDate;
+
+      rawBySymbol.putIfAbsent(symbol, () => []).add(
+            _RawLedgerEntry(
+              timestamp: ts,
+              sortPriority: 20,
+              optionOrder: order,
+              quantity: qty,
+              price: order.price ?? 0.0,
+            ),
+          );
+    }
+
+    // 3. Ingest explicit option assignment events (deduplicated by id).
+    final seenOptionEventIds = <String>{};
+    for (final event in optionEvents) {
+      if (event.id.isNotEmpty && !seenOptionEventIds.add(event.id)) continue;
+      final type = event.type.toLowerCase().trim();
+      final state = event.state.toLowerCase().trim();
+      if (type != 'assignment' && type != 'exercise') continue;
+      if (state == 'cancelled' || state == 'canceled' || state == 'rejected') {
+        continue;
+      }
+      final symbol = _resolveOptionEventSymbol(
+        event,
+        optionUrlToSymbol,
+        instrumentSymbols,
+      );
+      if (symbol.isEmpty) continue;
+      final ts = event.eventDate ?? event.updatedAt ?? event.createdAt;
+      if (ts == null) continue;
+
+      rawBySymbol.putIfAbsent(symbol, () => []).add(
+            _RawLedgerEntry(
+              timestamp: ts,
+              sortPriority: 15,
+              optionEvent: event,
+              quantity: event.quantity ?? 0.0,
+              price: event.underlyingPrice ?? 0.0,
+            ),
+          );
+    }
+
+    // 4. Ingest paid/reinvested dividends (deduplicated).
+    final seenDividendKeys = <String>{};
+    int dividendCounter = 0;
+    for (final raw in dividendItems) {
+      if (raw is! Map) continue;
+      try {
+        final parsed = DividendPaymentEvent.fromDividendMap(raw);
+        if (!parsed.isPaid) continue;
+        final amount = parsed.amount ?? 0.0;
+        if (amount <= 0 || !amount.isFinite) continue;
+        final symbol = _normalizeSymbol(parsed.symbol);
+        if (symbol.isEmpty) continue;
+        final ts = parsed.payableDate ??
+            parsed.recordDate ??
+            parsed.exDividendDate ??
+            referenceDate;
+        final rawId = raw['id']?.toString() ?? '';
+        final dedupKey = rawId.isNotEmpty
+            ? 'id:$rawId'
+            : '$symbol|${ts.toIso8601String()}|${amount.toStringAsFixed(4)}';
+        if (!seenDividendKeys.add(dedupKey)) continue;
+        dividendCounter++;
+        rawBySymbol.putIfAbsent(symbol, () => []).add(
+              _RawLedgerEntry(
+                timestamp: ts,
+                sortPriority: 40,
+                dividend: parsed,
+                dividendKey: 'div_${symbol}_$dividendCounter',
+                quantity: parsed.sharesHeld ?? 0.0,
+                price: amount,
+              ),
+            );
+      } catch (_) {
+        // Ignore malformed dividend entries.
+      }
+    }
+
+    // 5. Chain events chronologically per ticker into campaigns.
+    final campaigns = <OptionCampaign>[];
+    for (final entry in rawBySymbol.entries) {
+      final symbol = entry.key;
+      final items = entry.value
+        ..sort((a, b) {
+          final cmp = a.timestamp.compareTo(b.timestamp);
+          return cmp != 0 ? cmp : a.sortPriority.compareTo(b.sortPriority);
+        });
+      campaigns.addAll(_chainSymbolEntries(symbol, items, referenceDate));
+    }
+
+    // Exclude pure buy-and-hold stocks and standalone directional long options
+    // when wheelOnly is enabled.
+    if (wheelOnly) {
+      campaigns.removeWhere((c) => !c.isWheelCampaign);
+    }
+
+    // Sort open campaigns first, then by most recent event descending.
+    campaigns.sort((a, b) {
+      if (a.isOpen != b.isOpen) {
+        return a.isOpen ? -1 : 1;
+      }
+      final aDate = a.events.isNotEmpty ? a.events.last.timestamp : a.startedAt;
+      final bDate = b.events.isNotEmpty ? b.events.last.timestamp : b.startedAt;
+      final cmp = bDate.compareTo(aDate);
+      return cmp != 0 ? cmp : a.symbol.compareTo(b.symbol);
+    });
+
+    return campaigns;
+  }
+
+  /// Computes portfolio-level summary statistics across [campaigns].
+  static OptionCampaignSummary buildSummary(List<OptionCampaign> campaigns) {
+    int openCount = 0;
+    int closedCount = 0;
+    double totalNetPremium = 0.0;
+    double totalDividendCredits = 0.0;
+    double totalOpenCycleRisk = 0.0;
+    double totalRealizedPnl = 0.0;
+    double weightedYieldNumerator = 0.0;
+    double weightedYieldDenominator = 0.0;
+
+    for (final c in campaigns) {
+      if (c.isOpen) {
+        openCount++;
+      } else {
+        closedCount++;
+        totalRealizedPnl += c.realizedCampaignPnl;
+      }
+      totalNetPremium += c.netOptionPremium;
+      totalDividendCredits += c.netDividendCredits;
+      totalOpenCycleRisk += c.openCycleRisk;
+
+      final yieldPct = c.annualizedCampaignYield;
+      if (yieldPct != null && c.capitalAtRisk > 0) {
+        weightedYieldNumerator += yieldPct * c.capitalAtRisk;
+        weightedYieldDenominator += c.capitalAtRisk;
+      }
+    }
+
+    return OptionCampaignSummary(
+      openCount: openCount,
+      closedCount: closedCount,
+      totalNetPremium: totalNetPremium,
+      totalDividendCredits: totalDividendCredits,
+      totalOpenCycleRisk: totalOpenCycleRisk,
+      totalRealizedPnl: totalRealizedPnl,
+      weightedAnnualizedYield: weightedYieldDenominator > 0
+          ? weightedYieldNumerator / weightedYieldDenominator
+          : null,
+    );
+  }
+
+  static List<OptionCampaign> _chainSymbolEntries(
+    String symbol,
+    List<_RawLedgerEntry> items,
+    DateTime referenceDate,
+  ) {
+    final results = <OptionCampaign>[];
+    _CampaignAccumulator? current;
+    int campaignIndex = 1;
+
+    _CampaignAccumulator ensureAccumulator(DateTime ts) {
+      return current ??= _CampaignAccumulator(
+        id: '${symbol}_$campaignIndex',
+        symbol: symbol,
+        startedAt: ts,
+      );
+    }
+
+    void closeCurrent(DateTime closedAt) {
+      if (current == null) return;
+      results.add(
+        current!.toCampaign(
+          status: OptionCampaignStatus.closed,
+          closedAt: closedAt,
+          referenceDate: referenceDate,
+        ),
+      );
+      current = null;
+      campaignIndex++;
+    }
+
+    for (final item in items) {
+      // Dividends only attach when a campaign is already open for the ticker.
+      if (item.dividend != null) {
+        if (current == null) continue;
+        final div = item.dividend!;
+        final amt = div.amount ?? 0.0;
+        current!.addDividend(
+          OptionCampaignEvent(
+            id: item.dividendKey ??
+                'div_${symbol}_${item.timestamp.millisecondsSinceEpoch}',
+            timestamp: item.timestamp,
+            type: OptionCampaignEventType.dividend,
+            label: 'Dividend paid',
+            cashFlow: amt,
+            quantity: div.sharesHeld ?? 0.0,
+          ),
+          amt,
+        );
+        continue;
+      }
+
+      if (item.stockOrder != null) {
+        final order = item.stockOrder!;
+        final side = order.side.toLowerCase().trim();
+        final qty = item.quantity;
+        final price = item.price;
+        final fees = (order.fees ?? 0.0).abs();
+
+        if (side == 'buy') {
+          final acc = ensureAccumulator(item.timestamp);
+          final cost = qty * price + fees;
+          acc.addStockBuy(
+            event: OptionCampaignEvent(
+              id: 'stk_${order.id}',
+              timestamp: item.timestamp,
+              type: OptionCampaignEventType.stockBuy,
+              label: 'Buy ${_fmtQty(qty)} sh @ \$${price.toStringAsFixed(2)}',
+              cashFlow: -cost,
+              shareDelta: qty,
+              quantity: qty,
+            ),
+            shares: qty,
+            cost: cost,
+          );
+        } else if (side == 'sell') {
+          if (current == null) {
+            // Standalone stock sale with no prior open campaign.
+            continue;
+          }
+          final proceeds = qty * price - fees;
+          final closesPosition = current!.shareCount - qty <= 0.0001;
+          current!.addStockSell(
+            event: OptionCampaignEvent(
+              id: 'stk_${order.id}',
+              timestamp: item.timestamp,
+              type: OptionCampaignEventType.stockSell,
+              label: 'Sell ${_fmtQty(qty)} sh @ \$${price.toStringAsFixed(2)}',
+              cashFlow: proceeds,
+              shareDelta: -qty,
+              quantity: qty,
+            ),
+            shares: qty,
+            proceeds: proceeds,
+          );
+          if (closesPosition && current!.isFlat) {
+            closeCurrent(item.timestamp);
+          }
+        }
+        continue;
+      }
+
+      if (item.optionEvent != null) {
+        final ev = item.optionEvent!;
+        final cashAmt = ev.totalCashAmount ?? 0.0;
+        final acc = ensureAccumulator(item.timestamp);
+        final isPutAssignment = acc.openShortPutContracts > 0 ||
+            (ev.direction.toLowerCase().contains('debit') &&
+                ev.equityComponents.isNotEmpty) ||
+            cashAmt < 0;
+        final evQty = ev.quantity ?? 0.0;
+        final eventType = isPutAssignment
+            ? OptionCampaignEventType.cspAssignment
+            : OptionCampaignEventType.ccAssignment;
+        final label = isPutAssignment
+            ? 'CSP assignment (${_fmtQty(evQty)} contract)'
+            : 'CC assignment (${_fmtQty(evQty)} contract)';
+        // Keep cashFlow 0.0 on the marker event so the linked stock buy/sell
+        // order is the sole cash-flow line in the timeline.
+        acc.addAssignmentEvent(
+          OptionCampaignEvent(
+            id: 'oe_${ev.id}',
+            timestamp: item.timestamp,
+            type: eventType,
+            label: label,
+            cashFlow: 0.0,
+            quantity: evQty,
+          ),
+          isPutAssignment: isPutAssignment,
+          contracts: evQty,
+        );
+        // Do not close a campaign on a put assignment marker before its linked
+        // stock lot is ingested.
+        if (!isPutAssignment && acc.isFlat && acc.events.length > 1) {
+          closeCurrent(item.timestamp);
+        }
+        continue;
+      }
+
+      if (item.optionOrder != null) {
+        final order = item.optionOrder!;
+        final qty = item.quantity;
+        final signedPremium = _signedOptionPremium(order, qty);
+        final isRoll = _isRollOrder(order);
+        final acc = ensureAccumulator(item.timestamp);
+
+        if (isRoll) {
+          final closingLeg = _findLegByEffect(order.legs, 'close');
+          final openingLeg = _findLegByEffect(order.legs, 'open');
+          final strike = openingLeg?.strikePrice ?? closingLeg?.strikePrice;
+          final exp = openingLeg?.expirationDate ?? closingLeg?.expirationDate;
+          final dirLabel = signedPremium >= 0 ? 'credit' : 'debit';
+          acc.addRoll(
+            event: OptionCampaignEvent(
+              id: 'opt_${order.id}',
+              timestamp: item.timestamp,
+              type: OptionCampaignEventType.optionRoll,
+              label:
+                  'Roll ${_fmtQty(qty)}x ${openingLeg?.optionType.toUpperCase() ?? 'OPT'} '
+                  '($dirLabel)',
+              cashFlow: signedPremium,
+              optionStrike: strike,
+              expirationDate: exp,
+              quantity: qty,
+              isRoll: true,
+            ),
+            signedPremium: signedPremium,
+            closingLeg: closingLeg,
+            openingLeg: openingLeg,
+            contracts: qty,
+          );
+        } else {
+          final leg = order.legs.isNotEmpty ? order.legs.first : null;
+          final optType = leg?.optionType.toLowerCase() ?? '';
+          final effect = leg?.positionEffect?.toLowerCase() ?? '';
+          final side = leg?.side?.toLowerCase() ?? '';
+          final isOpenShort = (effect == 'open' ||
+                  (effect.isEmpty && order.openingStrategy != null)) &&
+              side == 'sell';
+          final isCloseShort = (effect == 'close' ||
+                  (effect.isEmpty && order.closingStrategy != null)) &&
+              side == 'buy';
+
+          OptionCampaignEventType type;
+          String label;
+          if (optType == 'put' && isOpenShort) {
+            type = OptionCampaignEventType.cspOpen;
+            label = 'STO ${_fmtQty(qty)}x ${_strikeLabel(leg)} Put';
+          } else if (optType == 'put' && isCloseShort) {
+            type = OptionCampaignEventType.cspClose;
+            label = 'BTC ${_fmtQty(qty)}x ${_strikeLabel(leg)} Put';
+          } else if (optType == 'call' && isOpenShort) {
+            type = OptionCampaignEventType.ccOpen;
+            label = 'STO ${_fmtQty(qty)}x ${_strikeLabel(leg)} Call';
+          } else if (optType == 'call' && isCloseShort) {
+            type = OptionCampaignEventType.ccClose;
+            label = 'BTC ${_fmtQty(qty)}x ${_strikeLabel(leg)} Call';
+          } else if (signedPremium >= 0) {
+            type = OptionCampaignEventType.otherOptionCredit;
+            label = 'Option credit (${_fmtQty(qty)}x)';
+          } else {
+            type = OptionCampaignEventType.otherOptionDebit;
+            label = 'Option debit (${_fmtQty(qty)}x)';
+          }
+
+          acc.addSingleOption(
+            event: OptionCampaignEvent(
+              id: 'opt_${order.id}',
+              timestamp: item.timestamp,
+              type: type,
+              label: label,
+              cashFlow: signedPremium,
+              optionStrike: leg?.strikePrice,
+              expirationDate: leg?.expirationDate,
+              quantity: qty,
+            ),
+            signedPremium: signedPremium,
+            leg: leg,
+            contracts: qty,
+          );
+        }
+
+        if (acc.isFlat && acc.hasActivity) {
+          closeCurrent(item.timestamp);
+        }
+      }
+    }
+
+    if (current != null) {
+      results.add(
+        current!.toCampaign(
+          status: OptionCampaignStatus.open,
+          closedAt: null,
+          referenceDate: referenceDate,
+        ),
+      );
+    }
+
+    return results;
+  }
+
+  static double _filledStockQuantity(InstrumentOrder order) {
+    final state = order.state.toLowerCase().trim();
+    if (_isInactiveState(state)) return 0.0;
+    final cum = order.cumulativeQuantity ?? 0.0;
+    if (cum > 0) return cum;
+    if (state == 'filled' || state == 'executed') {
+      return order.quantity ?? 0.0;
+    }
+    return 0.0;
+  }
+
+  static double _filledOptionQuantity(OptionOrder order) {
+    final state = order.state.toLowerCase().trim();
+    if (_isInactiveState(state)) return 0.0;
+    final processed = order.processedQuantity ?? 0.0;
+    if (processed > 0) return processed;
+    if (state == 'filled' || state == 'executed') {
+      return order.quantity ?? 0.0;
+    }
+    return 0.0;
+  }
+
+  static bool _isInactiveState(String state) {
+    return state == 'cancelled' ||
+        state == 'canceled' ||
+        state == 'rejected' ||
+        state == 'failed' ||
+        state == 'queued' ||
+        state == 'confirmed' ||
+        state == 'unconfirmed' ||
+        state == 'pending';
+  }
+
+  /// Returns positive cash flow for credits, negative for debits.
+  static double _signedOptionPremium(OptionOrder order, double filledQty) {
+    final rawTotal = order.processedPremium?.abs() ??
+        order.premium?.abs() ??
+        ((order.price ?? 0.0).abs() * 100.0 * filledQty);
+    final dir = order.direction.toLowerCase().trim();
+    if (dir == 'debit') return -rawTotal;
+    if (dir == 'credit') return rawTotal;
+    // Fallback to single-leg side if direction is missing.
+    if (order.legs.isNotEmpty) {
+      final side = order.legs.first.side?.toLowerCase() ?? '';
+      return side == 'buy' ? -rawTotal : rawTotal;
+    }
+    return rawTotal;
+  }
+
+  static bool _isRollOrder(OptionOrder order) {
+    final opening = order.openingStrategy?.toLowerCase() ?? '';
+    final closing = order.closingStrategy?.toLowerCase() ?? '';
+    if (opening.contains('roll') || closing.contains('roll')) return true;
+    if (order.legs.length == 2) {
+      final effects = order.legs
+          .map((l) => (l.positionEffect ?? '').toLowerCase().trim())
+          .toSet();
+      final types =
+          order.legs.map((l) => l.optionType.toLowerCase().trim()).toSet();
+      if (effects.contains('open') &&
+          effects.contains('close') &&
+          types.length == 1) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  static OptionLeg? _findLegByEffect(List<OptionLeg> legs, String effect) {
+    for (final leg in legs) {
+      if ((leg.positionEffect ?? '').toLowerCase().trim() == effect) {
+        return leg;
+      }
+    }
+    return null;
+  }
+
+  static String _resolveStockSymbol(
+    InstrumentOrder order,
+    Map<String, String> instrumentSymbols,
+  ) {
+    final fromObj = order.instrumentObj?.symbol;
+    if (fromObj != null && fromObj.trim().isNotEmpty) {
+      return _normalizeSymbol(fromObj);
+    }
+    final fromUrl = instrumentSymbols[order.instrument];
+    if (fromUrl != null && fromUrl.trim().isNotEmpty) {
+      return _normalizeSymbol(fromUrl);
+    }
+    final fromId = instrumentSymbols[order.instrumentId];
+    if (fromId != null && fromId.trim().isNotEmpty) {
+      return _normalizeSymbol(fromId);
+    }
+    return '';
+  }
+
+  static String _resolveOptionEventSymbol(
+    OptionEvent event,
+    Map<String, String> optionUrlToSymbol,
+    Map<String, String> instrumentSymbols,
+  ) {
+    final fromOpt = optionUrlToSymbol[event.option];
+    if (fromOpt != null && fromOpt.isNotEmpty) return fromOpt;
+    for (final comp in event.equityComponents) {
+      final mapped = instrumentSymbols[comp];
+      if (mapped != null && mapped.isNotEmpty) return _normalizeSymbol(mapped);
+    }
+    return '';
+  }
+
+  static String _normalizeSymbol(String raw) {
+    return raw.trim().toUpperCase();
+  }
+
+  static String _fmtQty(double qty) {
+    return qty == qty.roundToDouble()
+        ? qty.toInt().toString()
+        : qty.toStringAsFixed(2);
+  }
+
+  static String _strikeLabel(OptionLeg? leg) {
+    if (leg?.strikePrice == null) return '';
+    final s = leg!.strikePrice!;
+    return s == s.roundToDouble()
+        ? '\$${s.toInt()}'
+        : '\$${s.toStringAsFixed(2)}';
+  }
+}
+
+class _RawLedgerEntry {
+  final DateTime timestamp;
+  final int sortPriority;
+  final InstrumentOrder? stockOrder;
+  final OptionOrder? optionOrder;
+  final OptionEvent? optionEvent;
+  final DividendPaymentEvent? dividend;
+  final String? dividendKey;
+  final double quantity;
+  final double price;
+
+  const _RawLedgerEntry({
+    required this.timestamp,
+    required this.sortPriority,
+    this.stockOrder,
+    this.optionOrder,
+    this.optionEvent,
+    this.dividend,
+    this.dividendKey,
+    required this.quantity,
+    required this.price,
+  });
+}
+
+class _CampaignAccumulator {
+  final String id;
+  final String symbol;
+  final DateTime startedAt;
+  final List<OptionCampaignEvent> events = [];
+
+  double shareCount = 0.0;
+  double grossStockBasis = 0.0;
+  double netOptionPremium = 0.0;
+  double netDividendCredits = 0.0;
+  double totalRollCreditsDebits = 0.0;
+  int rollCount = 0;
+
+  double openShortPutContracts = 0.0;
+  double openShortPutCollateral = 0.0;
+  double openShortCallContracts = 0.0;
+  double realizedCashPnl = 0.0;
+  double peakCapitalAtRisk = 0.0;
+
+  _CampaignAccumulator({
+    required this.id,
+    required this.symbol,
+    required this.startedAt,
+  });
+
+  bool get isFlat =>
+      shareCount.abs() <= 0.0001 &&
+      openShortPutContracts.abs() <= 0.0001 &&
+      openShortCallContracts.abs() <= 0.0001;
+
+  bool get hasActivity => events.isNotEmpty;
+
+  double? get openShortPutStrike {
+    if (openShortPutContracts <= 0) return null;
+    return openShortPutCollateral / (openShortPutContracts * 100.0);
+  }
+
+  void _recordPeakCapital() {
+    final activeCapital =
+        math.max(0.0, grossStockBasis) + openShortPutCollateral;
+    if (activeCapital > peakCapitalAtRisk) {
+      peakCapitalAtRisk = activeCapital;
+    }
+  }
+
+  void addStockBuy({
+    required OptionCampaignEvent event,
+    required double shares,
+    required double cost,
+  }) {
+    events.add(event);
+    shareCount += shares;
+    grossStockBasis += cost;
+    realizedCashPnl -= cost;
+    _recordPeakCapital();
+  }
+
+  void addStockSell({
+    required OptionCampaignEvent event,
+    required double shares,
+    required double proceeds,
+  }) {
+    events.add(event);
+    final sellQty = math.min(shares, shareCount);
+    if (shareCount > 0 && sellQty > 0) {
+      final avgCost = grossStockBasis / shareCount;
+      grossStockBasis = math.max(0.0, grossStockBasis - (avgCost * sellQty));
+      shareCount = math.max(0.0, shareCount - sellQty);
+      realizedCashPnl += shares > 0 ? proceeds * (sellQty / shares) : 0.0;
+    }
+  }
+
+  void addDividend(OptionCampaignEvent event, double amount) {
+    events.add(event);
+    netDividendCredits += amount;
+    realizedCashPnl += amount;
+  }
+
+  void addAssignmentEvent(
+    OptionCampaignEvent event, {
+    required bool isPutAssignment,
+    required double contracts,
+  }) {
+    events.add(event);
+    if (isPutAssignment && openShortPutContracts > 0) {
+      final closeQty = math.min(contracts, openShortPutContracts);
+      final avgStrike = openShortPutStrike ?? 0.0;
+      openShortPutContracts = math.max(0.0, openShortPutContracts - closeQty);
+      openShortPutCollateral =
+          math.max(0.0, openShortPutCollateral - avgStrike * 100.0 * closeQty);
+    } else if (!isPutAssignment && openShortCallContracts > 0) {
+      openShortCallContracts =
+          math.max(0.0, openShortCallContracts - contracts);
+    }
+  }
+
+  void addRoll({
+    required OptionCampaignEvent event,
+    required double signedPremium,
+    required OptionLeg? closingLeg,
+    required OptionLeg? openingLeg,
+    required double contracts,
+  }) {
+    events.add(event);
+    netOptionPremium += signedPremium;
+    totalRollCreditsDebits += signedPremium;
+    realizedCashPnl += signedPremium;
+    rollCount++;
+
+    final closeType = closingLeg?.optionType.toLowerCase() ?? '';
+    final openType = openingLeg?.optionType.toLowerCase() ?? '';
+    if (closeType == 'put') {
+      final prevStrike = openShortPutStrike ?? closingLeg?.strikePrice ?? 0.0;
+      openShortPutContracts = math.max(0.0, openShortPutContracts - contracts);
+      openShortPutCollateral = math.max(
+          0.0, openShortPutCollateral - prevStrike * 100.0 * contracts);
+    } else if (closeType == 'call') {
+      openShortCallContracts =
+          math.max(0.0, openShortCallContracts - contracts);
+    }
+
+    if (openType == 'put') {
+      final strike = openingLeg?.strikePrice ?? 0.0;
+      openShortPutContracts += contracts;
+      openShortPutCollateral += strike * 100.0 * contracts;
+    } else if (openType == 'call') {
+      openShortCallContracts += contracts;
+    }
+    _recordPeakCapital();
+  }
+
+  void addSingleOption({
+    required OptionCampaignEvent event,
+    required double signedPremium,
+    required OptionLeg? leg,
+    required double contracts,
+  }) {
+    events.add(event);
+    netOptionPremium += signedPremium;
+    realizedCashPnl += signedPremium;
+
+    if (event.type == OptionCampaignEventType.cspOpen) {
+      final strike = leg?.strikePrice ?? 0.0;
+      openShortPutContracts += contracts;
+      openShortPutCollateral += strike * 100.0 * contracts;
+    } else if (event.type == OptionCampaignEventType.cspClose) {
+      final avgStrike = openShortPutStrike ?? leg?.strikePrice ?? 0.0;
+      final closeQty = math.min(contracts, openShortPutContracts);
+      openShortPutContracts = math.max(0.0, openShortPutContracts - closeQty);
+      openShortPutCollateral =
+          math.max(0.0, openShortPutCollateral - avgStrike * 100.0 * closeQty);
+    } else if (event.type == OptionCampaignEventType.ccOpen) {
+      openShortCallContracts += contracts;
+    } else if (event.type == OptionCampaignEventType.ccClose) {
+      openShortCallContracts =
+          math.max(0.0, openShortCallContracts - contracts);
+    }
+    _recordPeakCapital();
+  }
+
+  OptionCampaign toCampaign({
+    required OptionCampaignStatus status,
+    required DateTime? closedAt,
+    required DateTime referenceDate,
+  }) {
+    return OptionCampaign(
+      id: id,
+      symbol: symbol,
+      status: status,
+      startedAt: startedAt,
+      closedAt: closedAt,
+      shareCount: shareCount,
+      grossStockBasis: grossStockBasis,
+      netOptionPremium: netOptionPremium,
+      netDividendCredits: netDividendCredits,
+      totalRollCreditsDebits: totalRollCreditsDebits,
+      rollCount: rollCount,
+      openShortPutCollateral: openShortPutCollateral,
+      openShortPutContracts: openShortPutContracts,
+      openShortCallContracts: openShortCallContracts,
+      openShortPutStrike: openShortPutStrike,
+      realizedCampaignPnl: realizedCashPnl,
+      capitalAtRisk: peakCapitalAtRisk,
+      referenceDate: referenceDate,
+      events: List.unmodifiable(events),
+    );
+  }
+}
