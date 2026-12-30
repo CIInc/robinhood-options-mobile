@@ -478,6 +478,88 @@ void main() {
       expect(campaigns, isEmpty);
     });
 
+    test(
+        'excludes unrelated directional long options inside an active wheel campaign',
+        () {
+      final stockOrders = [
+        _stockOrder(
+          id: 'fw1',
+          symbol: 'F',
+          side: 'buy',
+          qty: 100,
+          price: 12,
+          date: DateTime(2026, 10, 1),
+        ),
+      ];
+      final optionOrders = [
+        // Short covered call (+$100 credit)
+        _optionOrder(
+          id: 'fcc1',
+          symbol: 'F',
+          direction: 'credit',
+          premium: 100,
+          qty: 1,
+          date: DateTime(2026, 10, 5),
+          openingStrategy: 'short_call',
+          legs: [
+            _leg(
+              id: 'fl1',
+              optionType: 'call',
+              effect: 'open',
+              side: 'sell',
+              strike: 14,
+              exp: DateTime(2026, 11, 20),
+            ),
+          ],
+        ),
+        // Unrelated directional long call close (+$2,260 credit) on same ticker
+        _optionOrder(
+          id: 'flc1',
+          symbol: 'F',
+          direction: 'credit',
+          premium: 2260,
+          qty: 4,
+          date: DateTime(2026, 10, 15),
+          closingStrategy: 'long_call',
+          legs: [
+            _leg(
+              id: 'fl2',
+              optionType: 'call',
+              effect: 'close',
+              side: 'sell',
+              strike: 10,
+              exp: DateTime(2026, 12, 18),
+            ),
+          ],
+        ),
+      ];
+
+      final wheelCampaigns = OptionCampaignLedgerService.buildCampaigns(
+        stockOrders: stockOrders,
+        optionOrders: optionOrders,
+        now: now,
+      );
+      expect(wheelCampaigns, hasLength(1));
+      final c = wheelCampaigns.first;
+      expect(c.netOptionPremium, closeTo(100, 0.01));
+      // (1200 - 100) / 100 = 11.00 (NOT negative from the long call close)
+      expect(c.effectiveAdjustedBreakeven, closeTo(11.00, 0.01));
+      expect(
+        c.events
+            .any((e) => e.type == OptionCampaignEventType.otherOptionCredit),
+        isFalse,
+      );
+
+      // With wheelOnly: false, the long call credit is included.
+      final allCampaigns = OptionCampaignLedgerService.buildCampaigns(
+        stockOrders: stockOrders,
+        optionOrders: optionOrders,
+        wheelOnly: false,
+        now: now,
+      );
+      expect(allCampaigns.first.netOptionPremium, closeTo(2360, 0.01));
+    });
+
     test('computes CSP breakeven when no shares are assigned yet', () {
       final campaigns = OptionCampaignLedgerService.buildCampaigns(
         stockOrders: const [],

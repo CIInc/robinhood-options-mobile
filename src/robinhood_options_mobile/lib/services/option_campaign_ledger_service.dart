@@ -166,7 +166,14 @@ class OptionCampaignLedgerService {
           final cmp = a.timestamp.compareTo(b.timestamp);
           return cmp != 0 ? cmp : a.sortPriority.compareTo(b.sortPriority);
         });
-      campaigns.addAll(_chainSymbolEntries(symbol, items, referenceDate));
+      campaigns.addAll(
+        _chainSymbolEntries(
+          symbol,
+          items,
+          referenceDate,
+          wheelOnly: wheelOnly,
+        ),
+      );
     }
 
     // Exclude pure buy-and-hold stocks and standalone directional long options
@@ -234,8 +241,9 @@ class OptionCampaignLedgerService {
   static List<OptionCampaign> _chainSymbolEntries(
     String symbol,
     List<_RawLedgerEntry> items,
-    DateTime referenceDate,
-  ) {
+    DateTime referenceDate, {
+    required bool wheelOnly,
+  }) {
     final results = <OptionCampaign>[];
     _CampaignAccumulator? current;
     int campaignIndex = 1;
@@ -374,9 +382,9 @@ class OptionCampaignLedgerService {
         final qty = item.quantity;
         final signedPremium = _signedOptionPremium(order, qty);
         final isRoll = _isRollOrder(order);
-        final acc = ensureAccumulator(item.timestamp);
 
         if (isRoll) {
+          final acc = ensureAccumulator(item.timestamp);
           final closingLeg = _findLegByEffect(order.legs, 'close');
           final openingLeg = _findLegByEffect(order.legs, 'open');
           final strike = openingLeg?.strikePrice ?? closingLeg?.strikePrice;
@@ -401,6 +409,9 @@ class OptionCampaignLedgerService {
             openingLeg: openingLeg,
             contracts: qty,
           );
+          if (acc.isFlat && acc.hasActivity) {
+            closeCurrent(item.timestamp);
+          }
         } else {
           final leg = order.legs.isNotEmpty ? order.legs.first : null;
           final optType = leg?.optionType.toLowerCase() ?? '';
@@ -427,6 +438,10 @@ class OptionCampaignLedgerService {
           } else if (optType == 'call' && isCloseShort) {
             type = OptionCampaignEventType.ccClose;
             label = 'BTC ${_fmtQty(qty)}x ${_strikeLabel(leg)} Call';
+          } else if (wheelOnly) {
+            // Skip unrelated directional long options inside wheel campaigns
+            // so their credits/debits never distort adjusted breakeven.
+            continue;
           } else if (signedPremium >= 0) {
             type = OptionCampaignEventType.otherOptionCredit;
             label = 'Option credit (${_fmtQty(qty)}x)';
@@ -435,6 +450,7 @@ class OptionCampaignLedgerService {
             label = 'Option debit (${_fmtQty(qty)}x)';
           }
 
+          final acc = ensureAccumulator(item.timestamp);
           acc.addSingleOption(
             event: OptionCampaignEvent(
               id: 'opt_${order.id}',
@@ -450,10 +466,9 @@ class OptionCampaignLedgerService {
             leg: leg,
             contracts: qty,
           );
-        }
-
-        if (acc.isFlat && acc.hasActivity) {
-          closeCurrent(item.timestamp);
+          if (acc.isFlat && acc.hasActivity) {
+            closeCurrent(item.timestamp);
+          }
         }
       }
     }
