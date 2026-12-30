@@ -853,26 +853,40 @@ def filter_stale_context(
     brief = digest.get("developer_brief")
     if isinstance(brief, dict):
         brief_date_str = brief.get("brief_date")
-        is_stale_brief = False
-        if isinstance(brief_date_str, str) and brief_date_str:
-            try:
-                bdt = datetime.fromisoformat(brief_date_str.replace("Z", "+00:00"))
-                if bdt.tzinfo is None:
-                    bdt = bdt.replace(tzinfo=timezone.utc)
-                is_stale_brief = bdt.timestamp() < cutoff
-            except ValueError:
-                is_stale_brief = False
 
-        if is_stale_brief:
+        def _is_stale_date(date_str):
+            if not isinstance(date_str, str) or not date_str:
+                return False
+            try:
+                dt = datetime.fromisoformat(date_str.replace("Z", "+00:00"))
+                if dt.tzinfo is None:
+                    dt = dt.replace(tzinfo=timezone.utc)
+                return dt.timestamp() < cutoff
+            except ValueError:
+                return False
+
+        topics = brief.get("topics", [])
+        kept = []
+        for topic in topics if isinstance(topics, list) else []:
+            if not isinstance(topic, dict):
+                continue
+            topic_date = (
+                topic.get("last_updated")
+                or topic.get("first_seen")
+                or brief_date_str
+            )
+            if _is_stale_date(topic_date):
+                continue
+            t_title = str(topic.get("topic", ""))
+            dup = any(compute_token_similarity(t_title, ct) >= 0.6 for ct in closed)
+            if not dup:
+                kept.append(topic)
+
+        if not kept and _is_stale_date(brief_date_str):
+            cleaned.pop("developer_brief", None)
+        elif not kept and isinstance(topics, list) and topics:
             cleaned.pop("developer_brief", None)
         else:
-            topics = brief.get("topics", [])
-            kept = []
-            for topic in topics if isinstance(topics, list) else []:
-                t_title = str(topic.get("topic", ""))
-                dup = any(compute_token_similarity(t_title, ct) >= 0.6 for ct in closed)
-                if not dup:
-                    kept.append(topic)
             updated_brief = dict(brief)
             updated_brief["topics"] = kept
             cleaned["developer_brief"] = updated_brief

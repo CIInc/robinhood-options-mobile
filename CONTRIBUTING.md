@@ -119,7 +119,7 @@ You can use the `./scripts/factory.sh` developer CLI for local simulation, metri
 # 2. View telemetry & performance metrics
 ./scripts/factory.sh metrics
 
-# 3. Validate staged external context schemas & Zero PII
+# 3. Validate staged signal schemas & Zero PII
 ./scripts/factory.sh context check
 
 # 4. Reset tripped circuit breaker state
@@ -146,9 +146,9 @@ You can use the `./scripts/factory.sh` developer CLI for local simulation, metri
 
 ---
 
-## 6. Supplying External Context to the Software Factory
+## 6. Supplying Signals to the Software Factory
 
-Human engineers and product leads can steer autonomous factory cycles by providing structured external context in [`.agents/context/`](.agents/context/README.md):
+Human engineers and product leads can steer autonomous factory cycles by providing structured signals in [`.agents/context/`](.agents/context/README.md):
 
 - **Crash Telemetry (`telemetry_crashes.json`)**: Drop top-frequency Crashlytics/Sentry clusters into `.agents/context/telemetry_crashes.json` using [`telemetry_crashes.template.json`](.agents/context/telemetry_crashes.template.json). The factory will automatically prioritize them as accelerated hotfixes.
 - **User Feedback (`user_feedback.json`)**: Provide review digests or survey summaries using [`user_feedback.template.json`](.agents/context/user_feedback.template.json) to guide UI polish and customer friction remediation.

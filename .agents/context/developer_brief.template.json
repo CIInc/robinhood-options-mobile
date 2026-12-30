@@ -18,7 +18,9 @@
         "src/robinhood_options_mobile/lib/services/schwab_streamer_service.dart",
         "src/robinhood_options_mobile/test/schwab_streamer_service_test.dart"
       ],
-      "priority": "P1"
+      "priority": "P1",
+      "first_seen": "2026-11-24",
+      "last_updated": "2026-11-24"
     }
   ]
 }
