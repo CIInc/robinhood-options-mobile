@@ -37,9 +37,9 @@ This document outlines the planned features, enhancements, and delivery mileston
 **Last reviewed:** December 30, 2026 · **Current app version:** 0.76.10+285
 
 ### Quick Stats
-- **Completed checklist items:** 129+ checked boxes (500+ sub-features)
-- **Planned checklist items:** 22 actionable tasks across focused minor releases (`v0.76.0`: 1, `v0.77.0`: 4, `v0.78.0`: 4, `v0.79.0`: 3, `v0.80.0`: 4, `v1.0.0+` Exploratory: 6)
-- **GitHub issues:** 24 open (all unblocked)
+- **Completed checklist items:** 130+ checked boxes (500+ sub-features)
+- **Planned checklist items:** 21 actionable tasks across focused minor releases (`v0.76.0`: 0 remaining, `v0.77.0`: 4, `v0.78.0`: 4, `v0.79.0`: 3, `v0.80.0`: 4, `v1.0.0+` Exploratory: 6)
+- **GitHub issues:** 23 open (all unblocked)
 - **Planning focus:** Uphold reliability, client-side credential security, and test coverage over speculative breadth; prioritize execution safety, risk circuit breakers, and institutional derivatives analytics.
 
 ### Key Highlights
@@ -94,8 +94,9 @@ RealizeAlpha follows **Semantic Versioning (`MAJOR.MINOR.PATCH`)** for planned w
 - [x] **Cross-Account ETF Look-Through & Underlying Concentration X-Ray** ([#678](https://github.com/CIInc/robinhood-options-mobile/issues/678), [docs](docs/portfolio-look-through-xray.md)):
   - Added pure Dart on-device `PortfolioLookThroughService` and models (`portfolio_look_through_models.dart`) with a bundled snapshot manifest (`Bundled v2026.11`, 19 ETFs incl. `JEPQ`, explicit `asOfDate`, residual `sectorWeights`, and `Fresh`/`Aging`/`Stale` tiers) decomposing direct equity, ETF constituents (with residual bucket and unmapped ETF fallback), and delta-adjusted option exposure (spot backfill + skip reasons) on a short-safe gross basis.
   - Wired `320px`-safe `PortfolioLookThroughCard` and tabbed `PortfolioLookThroughSheet` (*Underlyings*, *Sectors*, *Overlap*) into `RiskSectionPage` Tier 3 with fail-closed `AccountStore.showBalances` masking, consolidated `Semantics`, Demo Mode screenshots, and unit/widget tests (`test/portfolio_look_through_test.dart`).
-- [ ] **Portfolio-Scoped Morning & Weekly Intelligence Brief** ([#686](https://github.com/CIInc/robinhood-options-mobile/issues/686)):
-  - On-device `PortfolioBriefService` aggregating overnight movers, upcoming 7-day catalysts (earnings/ex-div/OPEX/macro), recent Form 4/8-K/Congress filings, and active Action Center alerts scoped strictly to held and watched tickers, with optional anonymized Gemini narrative summaries, provenance timestamps, and `AccountStore.showBalances` masking.
+- [x] **Portfolio-Scoped Morning & Weekly Intelligence Brief** ([#686](https://github.com/CIInc/robinhood-options-mobile/issues/686), [docs](docs/portfolio-intelligence-brief.md)):
+  - Added pure Dart on-device `PortfolioBriefService` and models (`portfolio_brief_models.dart`) aggregating movers, upcoming `7D`/`14D` catalysts (via `CatalystCalendarService`), Form 4/8-K/Congress disclosures, and scoped Action Center alerts with per-section provenance timestamps and `Fresh`/`Aging`/`Stale` tiers, plus opt-in anonymized Gemini prompt sanitization (`includeProfile: false, includePortfolio: false`).
+  - Wired `320px`-safe `PortfolioBriefCard` and `PortfolioBriefSheet` into `InsightsSectionPage` with synced `Morning`/`Weekly` chips, fail-closed `AccountStore.showBalances` masking, consolidated `Semantics`, Demo Mode screenshots, and unit/widget tests (`test/portfolio_brief_test.dart`).
 - [x] **Multi-Strategy Backtest Portfolio Combiner & Correlation Blender** ([#687](https://github.com/CIInc/robinhood-options-mobile/issues/687), [docs](docs/strategy-portfolio-blender.md)):
   - Added pure Dart `StrategyPortfolioBlenderService` (strict UTC date intersection, weight normalization with equal-weight fallback, base-100 daily rebalanced curve, volatility/max DD/Sharpe/Sortino with zero-variance guards, symmetric Pearson correlation matrix, and short-overlap `<30d` / high-correlation `r>=0.75` warnings) and interactive `320px`-safe `StrategyPortfolioBlenderCard` inside `BacktestingWidget` with Demo fallback (`Preview Demo Curves`), semantic slider labels, and unit/widget tests (`test/strategy_portfolio_blender_test.dart`).
   - **PR #718 follow-up:** Added live `Consumer<BacktestingProvider>` saved-runs blending (`History → Blend Runs` chip, empty-run filtering, `Demo ↔ Back to Saved` toggle, inline legend, diversification deltas, Y-axis crosshair, clean short labels), achieved **Auto-Trading ↔ Backtesting parity** (5-Tier Exit Stops, Dynamic ATR Stops & Ratchet, Portfolio Risk Caps, `RegimeGateTogglesSection` inside **Entry Strategies**), consolidated **`Stop 2: Trailing Stop`** to one price-based rule, and curated **33** templates (4 archetypes + 24 Stock/Options + 5 Futures).
