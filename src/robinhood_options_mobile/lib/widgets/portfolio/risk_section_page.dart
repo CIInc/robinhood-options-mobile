@@ -1,10 +1,17 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
+import 'package:robinhood_options_mobile/model/account_store.dart';
 import 'package:robinhood_options_mobile/model/agentic_trading_provider.dart';
 import 'package:robinhood_options_mobile/model/forex_holding_store.dart';
 import 'package:robinhood_options_mobile/model/futures_position_store.dart';
+import 'package:robinhood_options_mobile/model/instrument.dart';
 import 'package:robinhood_options_mobile/model/instrument_position_store.dart';
+import 'package:robinhood_options_mobile/model/instrument_store.dart';
 import 'package:robinhood_options_mobile/model/option_position_store.dart';
+import 'package:robinhood_options_mobile/model/quote_store.dart';
+import 'package:robinhood_options_mobile/services/portfolio_look_through_service.dart';
+import 'package:robinhood_options_mobile/widgets/instrument_widget.dart';
+import 'package:robinhood_options_mobile/widgets/portfolio/portfolio_look_through_card.dart';
 import 'package:robinhood_options_mobile/widgets/analytics_style_card.dart';
 import 'package:robinhood_options_mobile/widgets/portfolio_gex_dashboard_widget.dart';
 import 'package:robinhood_options_mobile/widgets/correlation_matrix_widget.dart';
@@ -53,6 +60,8 @@ class RiskSectionPage extends StatefulWidget {
 
 class _RiskSectionPageState extends State<RiskSectionPage> {
   List<GammaScalpLedgerEntry> _gammaLedger = const [];
+  final Map<String, double> _lookThroughSpotOverrides = {};
+  bool _isFetchingLookThroughSpots = false;
 
   @override
   void initState() {
@@ -173,6 +182,62 @@ class _RiskSectionPageState extends State<RiskSectionPage> {
                 const AnalyticsStyleCard(
                   padding: EdgeInsets.zero,
                   child: RiskHeatmapWidget(),
+                ),
+                Builder(
+                  builder: (context) {
+                    final accountStore =
+                        Provider.of<AccountStore?>(context, listen: true);
+                    final showBalances = accountStore?.showBalances ?? false;
+                    final sourceName = ctx.brokerageUser.source.name;
+                    final brokerLabel = sourceName.isNotEmpty
+                        ? '${sourceName[0].toUpperCase()}'
+                            '${sourceName.substring(1)}'
+                        : 'Account';
+                    final accountLabels = <String, String>{};
+                    if (accountStore != null) {
+                      for (final acct in accountStore.items) {
+                        final num = acct.accountNumber.trim();
+                        final tail = num.length > 4
+                            ? '••${num.substring(num.length - 4)}'
+                            : num;
+                        accountLabels[acct.url.trim()] = tail.isNotEmpty
+                            ? '$brokerLabel $tail'
+                            : brokerLabel;
+                      }
+                    }
+                    final lookThroughReport =
+                        PortfolioLookThroughService.analyze(
+                      positions: store.items,
+                      optionPositions: optionStore.items,
+                      accountLabels: accountLabels,
+                      spotPriceOverrides: _lookThroughSpotOverrides,
+                    );
+                    final exOptionsReport = PortfolioLookThroughService.analyze(
+                      positions: store.items,
+                      optionPositions: optionStore.items,
+                      accountLabels: accountLabels,
+                      spotPriceOverrides: _lookThroughSpotOverrides,
+                      includeOptionExposure: false,
+                    );
+                    final etfOptionsLookThroughReport =
+                        PortfolioLookThroughService.analyze(
+                      positions: store.items,
+                      optionPositions: optionStore.items,
+                      accountLabels: accountLabels,
+                      spotPriceOverrides: _lookThroughSpotOverrides,
+                      lookThroughEtfOptions: true,
+                    );
+                    return PortfolioLookThroughCard(
+                      report: lookThroughReport,
+                      exOptionsReport: exOptionsReport,
+                      etfOptionsLookThroughReport: etfOptionsLookThroughReport,
+                      showBalances: showBalances,
+                      onOpenSymbol: (symbol) =>
+                          _openLookThroughSymbol(context, ctx, store, symbol),
+                      onFetchMissingSpots: (symbols) =>
+                          _fetchMissingLookThroughSpots(context, ctx, symbols),
+                    );
+                  },
                 ),
                 if (isAdvancedResearchEnabled && symbols.isNotEmpty)
                   AnalyticsStyleCard(
@@ -488,6 +553,87 @@ class _RiskSectionPageState extends State<RiskSectionPage> {
           ),
           Icon(Icons.chevron_right, color: theme.colorScheme.onSurfaceVariant),
         ],
+      ),
+    );
+  }
+
+  Future<void> _fetchMissingLookThroughSpots(
+    BuildContext context,
+    PortfolioSectionContext ctx,
+    List<String> symbols,
+  ) async {
+    if (_isFetchingLookThroughSpots || symbols.isEmpty) return;
+    final quoteStore = Provider.of<QuoteStore?>(context, listen: false);
+    if (quoteStore == null) return;
+    _isFetchingLookThroughSpots = true;
+    final fetched = <String, double>{};
+    try {
+      for (final raw in symbols) {
+        final sym = raw.trim().toUpperCase();
+        if (sym.isEmpty || _lookThroughSpotOverrides.containsKey(sym)) {
+          continue;
+        }
+        try {
+          final quote =
+              await ctx.service.getQuote(ctx.brokerageUser, quoteStore, sym);
+          final price =
+              quote.lastExtendedHoursTradePrice ?? quote.lastTradePrice;
+          if (price != null && price.isFinite && price > 0) {
+            fetched[sym] = price;
+          }
+        } catch (_) {
+          // Skip unavailable symbols cleanly without fabricating spot prices.
+        }
+      }
+      if (!mounted || fetched.isEmpty) return;
+      setState(() => _lookThroughSpotOverrides.addAll(fetched));
+    } finally {
+      _isFetchingLookThroughSpots = false;
+    }
+  }
+
+  Future<void> _openLookThroughSymbol(
+    BuildContext context,
+    PortfolioSectionContext ctx,
+    InstrumentPositionStore positionStore,
+    String symbol,
+  ) async {
+    final normalized = symbol.trim().toUpperCase();
+    if (normalized.isEmpty) return;
+    Instrument? instrument;
+    for (final pos in positionStore.items) {
+      if (pos.instrumentObj?.symbol.toUpperCase() == normalized) {
+        instrument = pos.instrumentObj;
+        break;
+      }
+    }
+    if (instrument == null) {
+      final instrumentStore =
+          Provider.of<InstrumentStore?>(context, listen: false);
+      if (instrumentStore != null) {
+        try {
+          instrument = await ctx.service.getInstrumentBySymbol(
+            ctx.brokerageUser,
+            instrumentStore,
+            normalized,
+          );
+        } catch (_) {}
+      }
+    }
+    if (!context.mounted || instrument == null) return;
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => InstrumentWidget(
+          ctx.brokerageUser,
+          ctx.service,
+          instrument!,
+          analytics: ctx.analytics,
+          observer: ctx.observer,
+          generativeService: ctx.generativeService,
+          user: ctx.appUser,
+          userDocRef: ctx.userDocRef,
+        ),
       ),
     );
   }

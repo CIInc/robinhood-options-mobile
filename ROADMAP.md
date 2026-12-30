@@ -37,9 +37,9 @@ This document outlines the planned features, enhancements, and delivery mileston
 **Last reviewed:** December 30, 2026 · **Current app version:** 0.76.10+285
 
 ### Quick Stats
-- **Completed checklist items:** 127+ checked boxes (500+ sub-features)
-- **Planned checklist items:** 25 actionable tasks across focused minor releases (`v0.76.0`: 4 incl. blocked `#350`, `v0.77.0`: 4, `v0.78.0`: 4, `v0.79.0`: 3, `v0.80.0`: 4, `v1.0.0+` Exploratory: 6)
-- **GitHub issues:** 27 open (26 unblocked + blocked `#350`; `#677` closing via PR `#728`)
+- **Completed checklist items:** 128+ checked boxes (500+ sub-features)
+- **Planned checklist items:** 24 actionable tasks across focused minor releases (`v0.76.0`: 3 incl. blocked `#350`, `v0.77.0`: 4, `v0.78.0`: 4, `v0.79.0`: 3, `v0.80.0`: 4, `v1.0.0+` Exploratory: 6)
+- **GitHub issues:** 26 open (25 unblocked + blocked `#350`)
 - **Planning focus:** Uphold reliability, client-side credential security, and test coverage over speculative breadth; prioritize execution safety, risk circuit breakers, and institutional derivatives analytics.
 
 ### Key Highlights
@@ -91,8 +91,9 @@ RealizeAlpha follows **Semantic Versioning (`MAJOR.MINOR.PATCH`)** for planned w
 - [x] **Options Wheel & Roll-Campaign Adjusted Cost-Basis Ledger** ([#677](https://github.com/CIInc/robinhood-options-mobile/issues/677), [docs](docs/options-campaign-ledger.md)):
   - Added pure Dart on-device `OptionCampaignLedgerService` and models (`option_campaign_ledger_models.dart`) chaining deduplicated filled stock lots, CSPs, covered calls, multi-leg rolls, explicit `OptionEvent` assignments, and paid/reinvested dividends by ticker into open/closed campaigns with Net Premium Collected, Effective Adjusted Breakeven, Annualized Campaign Yield, and Open Cycle Risk.
   - Wired `320px`-safe `OptionCampaignLedgerCard` and filterable `OptionCampaignLedgerSheet` into `OptionPositionsWidget`, plus `OptionCampaignTickerBanner` into `OptionDefensePlaybookWidget`, with fail-closed `AccountStore.showBalances` masking, consolidated `Semantics`, explicit IRS Form 8949 disclaimer, and Demo Mode screenshots (`test/option_campaign_ledger_test.dart`).
-- [ ] **Cross-Account ETF Look-Through & Underlying Concentration X-Ray** ([#678](https://github.com/CIInc/robinhood-options-mobile/issues/678)):
-  - Compute on-device look-through exposure across all linked accounts (direct equity + cached top-ETF constituent weights + delta-adjusted option exposure) to surface effective `%` single-name/sector weight and hidden overlap alerts with explicit constituent-data freshness badges.
+- [x] **Cross-Account ETF Look-Through & Underlying Concentration X-Ray** ([#678](https://github.com/CIInc/robinhood-options-mobile/issues/678), [docs](docs/portfolio-look-through-xray.md)):
+  - Added pure Dart on-device `PortfolioLookThroughService` and models (`portfolio_look_through_models.dart`) with a bundled snapshot manifest (`Bundled v2026.11`, 19 ETFs incl. `JEPQ`, explicit `asOfDate`, residual `sectorWeights`, and `Fresh`/`Aging`/`Stale` tiers) decomposing direct equity, ETF constituents (with residual bucket and unmapped ETF fallback), and delta-adjusted option exposure (spot backfill + skip reasons) on a short-safe gross basis.
+  - Wired `320px`-safe `PortfolioLookThroughCard` and tabbed `PortfolioLookThroughSheet` (*Underlyings*, *Sectors*, *Overlap*) into `RiskSectionPage` Tier 3 with fail-closed `AccountStore.showBalances` masking, consolidated `Semantics`, Demo Mode screenshots, and unit/widget tests (`test/portfolio_look_through_test.dart`).
 - [ ] **Multi-Broker Execution Quality & Slippage Scorecard** ([#680](https://github.com/CIInc/robinhood-options-mobile/issues/680)):
   - Aggregate realized fill quality on-device across Robinhood, Schwab, Public.com, and Paper by broker, asset class, order type, and trading session (`30D`/`90D`/`1Y`), surfacing median/p90 `bps` slippage, partial-fill rates, and sample-size (`n`) provenance badges linked from `SmartOrderRouterCard`.
 - [ ] **Portfolio-Scoped Morning & Weekly Intelligence Brief** ([#686](https://github.com/CIInc/robinhood-options-mobile/issues/686)):
