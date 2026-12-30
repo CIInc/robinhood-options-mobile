@@ -5,6 +5,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:collection/collection.dart';
+import 'package:robinhood_options_mobile/constants.dart';
 import 'package:robinhood_options_mobile/model/brokerage_user.dart';
 import 'package:robinhood_options_mobile/model/user.dart';
 import 'package:robinhood_options_mobile/model/gamma_exposure_model.dart';
@@ -354,7 +355,7 @@ class _GammaExposureDashboardWidgetState
                     children: [
                       if (lastPrice != null)
                         Text(
-                          '\$${lastPrice.toStringAsFixed(2)}',
+                          formatCurrency.format(lastPrice),
                           style: theme.textTheme.titleMedium?.copyWith(
                             fontWeight: FontWeight.bold,
                           ),
@@ -368,7 +369,7 @@ class _GammaExposureDashboardWidgetState
                         ),
                       if (change != null && changePct != null)
                         Text(
-                          '$changeSign\$${change.toStringAsFixed(2)} ($changeSign${changePct.toStringAsFixed(2)}%)',
+                          '${change > 0 ? '+' : (change < 0 ? '-' : '')}${formatCurrency.format(change.abs())} ($changeSign${changePct.toStringAsFixed(2)}%)',
                           style: theme.textTheme.labelSmall?.copyWith(
                             color: changeColor,
                             fontWeight: FontWeight.bold,
@@ -857,7 +858,7 @@ class _GammaExposureDashboardWidgetState
                               ),
                             ),
                             Text(
-                              '\$${item.spotPrice.toStringAsFixed(2)}',
+                              formatCurrency.format(item.spotPrice),
                               style: theme.textTheme.labelSmall
                                   ?.copyWith(color: theme.colorScheme.outline),
                             ),
