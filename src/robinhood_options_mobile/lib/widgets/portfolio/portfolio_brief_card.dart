@@ -1,5 +1,7 @@
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:robinhood_options_mobile/model/portfolio_alert.dart';
 import 'package:robinhood_options_mobile/model/portfolio_brief_models.dart';
 import 'package:robinhood_options_mobile/services/portfolio_brief_service.dart';
@@ -39,6 +41,10 @@ class PortfolioBriefCard extends StatefulWidget {
   /// inside the sheet (e.g. to open `InstrumentWidget`).
   final ValueChanged<String>? onOpenSymbol;
 
+  /// Optional callback invoked when the user taps an Action Center alert row
+  /// inside the sheet.
+  final ValueChanged<PortfolioAlert>? onAlertTap;
+
   const PortfolioBriefCard({
     super.key,
     required this.morningReport,
@@ -46,6 +52,7 @@ class PortfolioBriefCard extends StatefulWidget {
     this.showBalances = false,
     this.onGenerateAiSummary,
     this.onOpenSymbol,
+    this.onAlertTap,
   });
 
   @override
@@ -55,6 +62,44 @@ class PortfolioBriefCard extends StatefulWidget {
 class _PortfolioBriefCardState extends State<PortfolioBriefCard> {
   PortfolioBriefCadence _cadence = PortfolioBriefCadence.morning;
   final Map<PortfolioBriefCadence, String> _cachedSummaries = {};
+
+  @override
+  void initState() {
+    super.initState();
+    _loadPersistedSummaries();
+  }
+
+  static String _summaryPrefKey(PortfolioBriefCadence cadence) {
+    final now = DateTime.now().toUtc();
+    final day = '${now.year}-${now.month.toString().padLeft(2, '0')}-'
+        '${now.day.toString().padLeft(2, '0')}';
+    return 'brief_ai_summary::${cadence.name}::$day';
+  }
+
+  Future<void> _loadPersistedSummaries() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final loaded = <PortfolioBriefCadence, String>{};
+      for (final c in PortfolioBriefCadence.values) {
+        final v = prefs.getString(_summaryPrefKey(c));
+        if (v != null && v.trim().isNotEmpty) {
+          loaded[c] = v.trim();
+        }
+      }
+      if (!mounted || loaded.isEmpty) return;
+      setState(() => _cachedSummaries.addAll(loaded));
+    } catch (_) {}
+  }
+
+  Future<void> _persistSummary(
+    PortfolioBriefCadence cadence,
+    String summary,
+  ) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_summaryPrefKey(cadence), summary);
+    } catch (_) {}
+  }
 
   PortfolioBriefReport get _activeReport =>
       _cadence == PortfolioBriefCadence.morning
@@ -99,9 +144,11 @@ class _PortfolioBriefCardState extends State<PortfolioBriefCard> {
           },
           onSummaryGenerated: (cadence, summary) {
             if (mounted) setState(() => _cachedSummaries[cadence] = summary);
+            _persistSummary(cadence, summary);
           },
           onGenerateAiSummary: widget.onGenerateAiSummary,
           onOpenSymbol: widget.onOpenSymbol,
+          onAlertTap: widget.onAlertTap,
         );
 
     return AnalyticsStyleCard(
@@ -360,6 +407,7 @@ class PortfolioBriefSheet extends StatefulWidget {
   final bool showBalances;
   final Future<String?> Function(String anonymizedPrompt)? onGenerateAiSummary;
   final ValueChanged<String>? onOpenSymbol;
+  final ValueChanged<PortfolioAlert>? onAlertTap;
 
   const PortfolioBriefSheet({
     super.key,
@@ -372,6 +420,7 @@ class PortfolioBriefSheet extends StatefulWidget {
     this.showBalances = false,
     this.onGenerateAiSummary,
     this.onOpenSymbol,
+    this.onAlertTap,
   });
 
   static Future<void> show(
@@ -386,6 +435,7 @@ class PortfolioBriefSheet extends StatefulWidget {
     bool showBalances = false,
     Future<String?> Function(String anonymizedPrompt)? onGenerateAiSummary,
     ValueChanged<String>? onOpenSymbol,
+    ValueChanged<PortfolioAlert>? onAlertTap,
   }) {
     return showModalBottomSheet<void>(
       context: context,
@@ -404,6 +454,7 @@ class PortfolioBriefSheet extends StatefulWidget {
           showBalances: showBalances,
           onGenerateAiSummary: onGenerateAiSummary,
           onOpenSymbol: onOpenSymbol,
+          onAlertTap: onAlertTap,
         ),
       ),
     );
@@ -414,10 +465,14 @@ class PortfolioBriefSheet extends StatefulWidget {
 }
 
 class _PortfolioBriefSheetState extends State<PortfolioBriefSheet> {
+  static const String _morningDigestPref = 'brief_digest_morning_enabled';
+  static const String _weeklyDigestPref = 'brief_digest_weekly_enabled';
+
   late PortfolioBriefCadence _cadence;
   late Map<PortfolioBriefCadence, String> _summaries;
   String? _aiError;
   bool _isGenerating = false;
+  bool _digestEnabled = false;
 
   @override
   void initState() {
@@ -426,6 +481,43 @@ class _PortfolioBriefSheetState extends State<PortfolioBriefSheet> {
     _summaries = Map<PortfolioBriefCadence, String>.from(
       widget.cachedSummaries,
     );
+    _loadDigestPref();
+  }
+
+  Future<void> _loadDigestPref() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final key = _cadence == PortfolioBriefCadence.morning
+          ? _morningDigestPref
+          : _weeklyDigestPref;
+      final enabled = prefs.getBool(key) ?? false;
+      if (!mounted) return;
+      setState(() => _digestEnabled = enabled);
+    } catch (_) {}
+  }
+
+  Future<void> _toggleDigest(bool value) async {
+    setState(() => _digestEnabled = value);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final key = _cadence == PortfolioBriefCadence.morning
+          ? _morningDigestPref
+          : _weeklyDigestPref;
+      await prefs.setBool(key, value);
+    } catch (_) {}
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          duration: const Duration(seconds: 2),
+          content: Text(
+            value
+                ? '${_cadence.label} brief digest preference enabled.'
+                : '${_cadence.label} brief digest preference turned off.',
+          ),
+        ),
+      );
   }
 
   PortfolioBriefReport get _report => _cadence == PortfolioBriefCadence.morning
@@ -496,6 +588,7 @@ class _PortfolioBriefSheetState extends State<PortfolioBriefSheet> {
                   _cadence = PortfolioBriefCadence.morning;
                   _aiError = null;
                 });
+                _loadDigestPref();
                 widget.onCadenceChanged?.call(_cadence);
               },
             ),
@@ -508,8 +601,25 @@ class _PortfolioBriefSheetState extends State<PortfolioBriefSheet> {
                   _cadence = PortfolioBriefCadence.weekly;
                   _aiError = null;
                 });
+                _loadDigestPref();
                 widget.onCadenceChanged?.call(_cadence);
               },
+            ),
+            FilterChip(
+              avatar: Icon(
+                _digestEnabled
+                    ? Icons.notifications_active_outlined
+                    : Icons.notifications_off_outlined,
+                size: 16,
+              ),
+              label: Text(
+                _digestEnabled
+                    ? '${_cadence.label} digest on'
+                    : '${_cadence.label} digest',
+              ),
+              selected: _digestEnabled,
+              visualDensity: VisualDensity.compact,
+              onSelected: _toggleDigest,
             ),
           ],
         ),
@@ -553,9 +663,33 @@ class _PortfolioBriefSheetState extends State<PortfolioBriefSheet> {
                   const SizedBox(height: 8),
                   if (_isGenerating)
                     const LinearProgressIndicator()
-                  else if (currentSummary != null && currentSummary.isNotEmpty)
-                    Text(currentSummary, style: theme.textTheme.bodySmall)
-                  else ...[
+                  else if (currentSummary != null &&
+                      currentSummary.isNotEmpty) ...[
+                    Text(currentSummary, style: theme.textTheme.bodySmall),
+                    const SizedBox(height: 8),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        onPressed: () async {
+                          await Clipboard.setData(
+                            ClipboardData(text: currentSummary),
+                          );
+                          if (!context.mounted) return;
+                          ScaffoldMessenger.of(context)
+                            ..hideCurrentSnackBar()
+                            ..showSnackBar(
+                              const SnackBar(
+                                duration: Duration(seconds: 2),
+                                content:
+                                    Text('AI summary copied to clipboard.'),
+                              ),
+                            );
+                        },
+                        icon: const Icon(Icons.copy_rounded, size: 16),
+                        label: const Text('Copy Summary'),
+                      ),
+                    ),
+                  ] else ...[
                     if (_aiError != null) ...[
                       Text(
                         _aiError!,
@@ -713,11 +847,12 @@ class _PortfolioBriefSheetState extends State<PortfolioBriefSheet> {
             theme, colors, 'Action Center Alerts', report.alertsMeta),
         if (report.alerts.isEmpty)
           _emptyNote(theme, colors, 'No active scoped alerts.'),
-        ...report.alerts.map(
-          (a) => Padding(
-            padding: const EdgeInsets.symmetric(vertical: 4),
+        ...report.alerts.map((a) {
+          final canOpen = widget.onAlertTap != null;
+          final row = Padding(
+            padding: const EdgeInsets.symmetric(vertical: 5),
             child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 Icon(
                   Icons.circle,
@@ -728,10 +863,25 @@ class _PortfolioBriefSheetState extends State<PortfolioBriefSheet> {
                 Expanded(
                   child: Text(a.title, style: theme.textTheme.bodySmall),
                 ),
+                if (canOpen) ...[
+                  const SizedBox(width: 4),
+                  Icon(
+                    Icons.chevron_right_rounded,
+                    size: 16,
+                    color: colors.onSurfaceVariant,
+                  ),
+                ],
               ],
             ),
-          ),
-        ),
+          );
+          return canOpen
+              ? InkWell(
+                  borderRadius: BorderRadius.circular(8),
+                  onTap: () => widget.onAlertTap!(a),
+                  child: row,
+                )
+              : row;
+        }),
       ],
     );
   }
