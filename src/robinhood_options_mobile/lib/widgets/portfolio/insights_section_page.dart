@@ -1,12 +1,25 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 import 'package:robinhood_options_mobile/enums.dart';
 import 'package:robinhood_options_mobile/main.dart' as app_main;
+import 'package:robinhood_options_mobile/model/account_store.dart';
+import 'package:robinhood_options_mobile/model/instrument.dart';
+import 'package:robinhood_options_mobile/model/instrument_position.dart';
+import 'package:robinhood_options_mobile/model/instrument_position_store.dart';
+import 'package:robinhood_options_mobile/model/instrument_store.dart';
+import 'package:robinhood_options_mobile/model/option_aggregate_position.dart';
+import 'package:robinhood_options_mobile/model/option_position_store.dart';
+import 'package:robinhood_options_mobile/model/portfolio_brief_models.dart';
 import 'package:robinhood_options_mobile/services/feature_access_service.dart';
+import 'package:robinhood_options_mobile/services/portfolio_alert_service.dart';
+import 'package:robinhood_options_mobile/services/portfolio_brief_service.dart';
 import 'package:robinhood_options_mobile/widgets/analytics_style_card.dart';
 import 'package:robinhood_options_mobile/widgets/chat_widget.dart';
 import 'package:robinhood_options_mobile/widgets/home/options_flow_card_widget.dart';
+import 'package:robinhood_options_mobile/widgets/instrument_widget.dart';
 import 'package:robinhood_options_mobile/widgets/personalized_coaching_widget.dart';
 import 'package:robinhood_options_mobile/widgets/portfolio/analytics/ai_insights_card.dart';
+import 'package:robinhood_options_mobile/widgets/portfolio/portfolio_brief_card.dart';
 import 'package:robinhood_options_mobile/widgets/portfolio/portfolio_section_context.dart';
 import 'package:robinhood_options_mobile/widgets/portfolio/portfolio_section_scaffold.dart';
 
@@ -49,6 +62,52 @@ class _InsightsSectionPageState extends State<InsightsSectionPage> {
         title: 'Insights',
         subtitle: 'AI brief, coaching & options flow',
         cards: [
+          Builder(
+            builder: (context) {
+              final accountStore =
+                  Provider.of<AccountStore?>(context, listen: true);
+              final stockStore =
+                  Provider.of<InstrumentPositionStore?>(context, listen: true);
+              final optionStore =
+                  Provider.of<OptionPositionStore?>(context, listen: true);
+              final showBalances = accountStore?.showBalances ?? false;
+              final List<InstrumentPosition> positions =
+                  stockStore?.items.toList() ?? const [];
+              final List<OptionAggregatePosition> options =
+                  optionStore?.items.toList() ?? const [];
+              final alerts = PortfolioAlertService.buildAlerts(
+                instrumentPositions: positions,
+                optionPositions: options,
+                account: ctx.account,
+                analytics: controller.hasMetrics ? controller.metrics : null,
+              );
+              final morningReport = PortfolioBriefService.build(
+                cadence: PortfolioBriefCadence.morning,
+                positions: positions,
+                optionPositions: options,
+                alerts: alerts,
+              );
+              final weeklyReport = PortfolioBriefService.build(
+                cadence: PortfolioBriefCadence.weekly,
+                positions: positions,
+                optionPositions: options,
+                alerts: alerts,
+              );
+              return PortfolioBriefCard(
+                morningReport: morningReport,
+                weeklyReport: weeklyReport,
+                showBalances: showBalances,
+                onOpenSymbol: (symbol) =>
+                    _openBriefSymbol(context, ctx, stockStore, symbol),
+                onGenerateAiSummary: (anonymizedPrompt) =>
+                    ctx.generativeService.sendChatMessage(
+                  anonymizedPrompt,
+                  includeProfile: false,
+                  includePortfolio: false,
+                ),
+              );
+            },
+          ),
           if (controller.hasMetrics)
             AiInsightsCard(
               data: controller.metrics,
@@ -136,6 +195,54 @@ class _InsightsSectionPageState extends State<InsightsSectionPage> {
         ),
         trailing: const Icon(Icons.chevron_right),
         onTap: onTap,
+      ),
+    );
+  }
+
+  Future<void> _openBriefSymbol(
+    BuildContext context,
+    PortfolioSectionContext ctx,
+    InstrumentPositionStore? stockStore,
+    String symbol,
+  ) async {
+    final normalized = symbol.trim().toUpperCase();
+    if (normalized.isEmpty) return;
+    Instrument? instrument;
+    if (stockStore != null) {
+      for (final pos in stockStore.items) {
+        if (pos.instrumentObj?.symbol.toUpperCase() == normalized) {
+          instrument = pos.instrumentObj;
+          break;
+        }
+      }
+    }
+    if (instrument == null) {
+      final instrumentStore =
+          Provider.of<InstrumentStore?>(context, listen: false);
+      if (instrumentStore != null) {
+        try {
+          instrument = await ctx.service.getInstrumentBySymbol(
+            ctx.brokerageUser,
+            instrumentStore,
+            normalized,
+          );
+        } catch (_) {}
+      }
+    }
+    if (!context.mounted || instrument == null) return;
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => InstrumentWidget(
+          ctx.brokerageUser,
+          ctx.service,
+          instrument!,
+          analytics: ctx.analytics,
+          observer: ctx.observer,
+          generativeService: ctx.generativeService,
+          user: ctx.appUser,
+          userDocRef: ctx.userDocRef,
+        ),
       ),
     );
   }
