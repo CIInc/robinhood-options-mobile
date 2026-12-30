@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.76.17] - 2026-12-30
+
+### Fixed
+- fix(streaming): hard-disable Robinhood Legend DXLink streaming
+
 ## [0.76.16] - 2026-12-30
 
 ### Added
