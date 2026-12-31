@@ -4266,9 +4266,8 @@ class _AgenticTradingSettingsWidgetState
           subtitle: Builder(
             builder: (context) {
               final isDemoMode = widget.service?.name.toLowerCase() == 'demo';
-              final displayHistoryCount = isDemoMode
-                  ? _demoAutoTradeHistory().length
-                  : historyCount;
+              final displayHistoryCount =
+                  isDemoMode ? _demoAutoTradeHistory().length : historyCount;
               final skipSummary = AutoTradeGateAuditService.summarize(
                 isDemoMode
                     ? AutoTradeGateAuditService.demoDecisions()
