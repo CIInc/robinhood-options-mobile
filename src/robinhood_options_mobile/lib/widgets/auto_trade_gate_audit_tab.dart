@@ -738,7 +738,7 @@ class _DecisionRow extends StatelessWidget {
                       ),
                     if (decision.signalStrength != null)
                       Text(
-                        'Strength: ${decision.signalStrength!.toStringAsFixed(1)}%',
+                        'All Indicators: ${decision.signalStrength!.toStringAsFixed(1)}%',
                         style: theme.textTheme.labelSmall?.copyWith(
                           color: colorScheme.onSurfaceVariant,
                           fontSize: 10,
@@ -888,9 +888,16 @@ void _showDecisionDetailSheet(
                   label: 'Broker Source',
                   value: decision.brokerageSource!.trim(),
                 ),
+              if (decision.category == AutoTradeGateCategory.signalStrength)
+                if (_extractFilteredStrength(decision.reason)
+                    case final localStrength?)
+                  _DetailMetaRow(
+                    label: 'Your Indicators',
+                    value: '$localStrength%',
+                  ),
               if (decision.signalStrength != null)
                 _DetailMetaRow(
-                  label: 'Signal Strength',
+                  label: 'All Indicators',
                   value: '${decision.signalStrength!.toStringAsFixed(1)}%',
                 ),
               if (onAdjustGate != null &&
@@ -1028,6 +1035,11 @@ IconData _categoryIcon(AutoTradeGateCategory category) {
     case AutoTradeGateCategory.other:
       return Icons.info_outline;
   }
+}
+
+String? _extractFilteredStrength(String reason) {
+  final match = RegExp(r'Strength\s+([\d.]+)%').firstMatch(reason);
+  return match?.group(1);
 }
 
 String _formatRelativeTime(DateTime timestamp) {
