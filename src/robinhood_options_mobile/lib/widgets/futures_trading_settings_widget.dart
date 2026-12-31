@@ -13,6 +13,7 @@ import 'package:robinhood_options_mobile/model/user.dart';
 import 'package:robinhood_options_mobile/services/agentic_trading_run_journal.dart';
 import 'package:robinhood_options_mobile/services/auto_trade_gate_audit_service.dart';
 import 'package:robinhood_options_mobile/services/demo_service.dart';
+import 'package:robinhood_options_mobile/services/futures_entry_guard.dart';
 import 'package:robinhood_options_mobile/services/ibrokerage_service.dart';
 import 'package:robinhood_options_mobile/services/strategy_drift_monitor_service.dart';
 import 'package:robinhood_options_mobile/model/agentic_trading_config.dart';
@@ -50,6 +51,16 @@ class _FuturesTradingSettingsWidgetState
     extends State<FuturesTradingSettingsWidget> {
   final _formKey = GlobalKey<FormState>();
   final GlobalKey _instrumentsKey = GlobalKey();
+  final GlobalKey _signalsKey = GlobalKey();
+  final GlobalKey _minStrengthFieldKey = GlobalKey();
+  final GlobalKey _executionKey = GlobalKey();
+  final GlobalKey _riskKey = GlobalKey();
+  final GlobalKey _cooldownFieldKey = GlobalKey();
+  final GlobalKey _macroRiskOffFieldKey = GlobalKey();
+  final GlobalKey _macroBlackoutFieldKey = GlobalKey();
+  final GlobalKey _sessionKey = GlobalKey();
+  GlobalKey? _autoExpandTargetKey;
+  int _autoExpandNonce = 0;
   final TextEditingController _contractsController = TextEditingController();
   final TextEditingController _maxContractsController = TextEditingController();
   final TextEditingController _maxNotionalController = TextEditingController();
@@ -124,9 +135,11 @@ class _FuturesTradingSettingsWidgetState
     'MYM',
     'M2K',
     'MCL',
+    'MNG',
     'MGC',
     '1OZ',
     'SIL',
+    'SIC',
     'MHG',
     // Micro FX & Crypto
     'M6E',
@@ -141,6 +154,7 @@ class _FuturesTradingSettingsWidgetState
     'YM',
     'RTY',
     'CL',
+    'NG',
     'GC',
     'SI',
     'HG',
@@ -151,6 +165,9 @@ class _FuturesTradingSettingsWidgetState
     'ZW',
     'ZS',
     '6E',
+    '6B',
+    '6A',
+    '6J',
     'BTC',
     'ETH'
   ];
@@ -174,7 +191,15 @@ class _FuturesTradingSettingsWidgetState
 
     final provider =
         Provider.of<FuturesAutoTradingProvider>(context, listen: false);
-    final config = widget.user.futuresTradingConfig ?? provider.config;
+    final config = provider.hasLoadedConfig
+        ? provider.config
+        : (widget.user.futuresTradingConfig ?? provider.config);
+    if (!provider.hasLoadedConfig && widget.user.futuresTradingConfig != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        provider.loadConfigFromUser(widget.user.futuresTradingConfig);
+      });
+    }
 
     _selectedTemplateId = config.strategyTemplateId;
     _contractsController.text = config.strategyConfig.contractIds.join(',');
@@ -504,8 +529,8 @@ class _FuturesTradingSettingsWidgetState
   }
 
   void _toggleSymbol(String symbol) {
-    symbol = symbol.trim().toUpperCase();
-    if (symbol.isEmpty) return;
+    final cleaned = symbol.trim().toUpperCase();
+    if (cleaned.isEmpty) return;
 
     final symbols = _contractsController.text
         .split(',')
@@ -513,12 +538,32 @@ class _FuturesTradingSettingsWidgetState
         .where((s) => s.isNotEmpty)
         .toList();
 
-    if (symbols.contains(symbol)) {
-      symbols.remove(symbol);
+    final hasMatchingRoot =
+        symbols.any((s) => FuturesEntryGuard.matchesRoot(s, cleaned));
+    if (hasMatchingRoot) {
+      symbols.removeWhere((s) => FuturesEntryGuard.matchesRoot(s, cleaned));
     } else {
-      symbols.add(symbol);
+      final resolved = FuturesEntryGuard.resolveActiveContractSymbol(cleaned);
+      if (!symbols.contains(resolved)) {
+        symbols.add(resolved);
+      }
+      _maybeShowMarginWarning(cleaned);
     }
 
+    setState(() {
+      _contractsController.text = symbols.join(',');
+    });
+    _refreshDirtyState();
+  }
+
+  void _removeExactSymbol(String symbol) {
+    final target = symbol.trim().toUpperCase();
+    if (target.isEmpty) return;
+    final symbols = _contractsController.text
+        .split(',')
+        .map((s) => s.trim().toUpperCase())
+        .where((s) => s.isNotEmpty && s != target)
+        .toList();
     setState(() {
       _contractsController.text = symbols.join(',');
     });
@@ -617,7 +662,16 @@ class _FuturesTradingSettingsWidgetState
     if (!_formKey.currentState!.validate()) return;
     final provider =
         Provider.of<FuturesAutoTradingProvider>(context, listen: false);
-    await provider.updateConfig(_buildConfig(), widget.userDocRef);
+    final newConfig = _buildConfig();
+    widget.user.futuresTradingConfig = newConfig;
+    await provider.updateConfig(newConfig, widget.userDocRef);
+  }
+
+  Future<void> _autoSaveConfig(FuturesAutoTradingProvider provider) async {
+    final newConfig = _buildConfig();
+    widget.user.futuresTradingConfig = newConfig;
+    await provider.updateConfig(newConfig, widget.userDocRef);
+    if (mounted) _refreshDirtyState();
   }
 
   bool _hasUnsavedChanges(FuturesTradingConfig savedConfig) {
@@ -687,258 +741,246 @@ class _FuturesTradingSettingsWidgetState
           ),
           body: Form(
             key: _formKey,
-            child: ListView(
+            child: SingleChildScrollView(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-              children: [
-                _buildStatusHeader(provider),
-                if (_uiMode == AgenticTradingUiMode.simplified) ...[
-                  if (!_autoTradeEnabled &&
-                      !provider.emergencyStopActivated) ...[
-                    const SizedBox(height: 10),
-                    SizedBox(
-                      width: double.infinity,
-                      child: OutlinedButton.icon(
-                        key: const ValueKey(
-                            'futures-simplified-emergency-stop-button'),
-                        onPressed: () {
-                          provider.activateEmergencyStop(
-                            userDocRef: widget.userDocRef,
-                          );
-                        },
-                        icon: Icon(
-                          Icons.emergency_outlined,
-                          size: 18,
-                          color: Theme.of(context).colorScheme.error,
-                        ),
-                        label: Text(
-                          'Activate Emergency Stop',
-                          style: TextStyle(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _buildStatusHeader(provider),
+                  if (_uiMode == AgenticTradingUiMode.simplified) ...[
+                    if (!_autoTradeEnabled &&
+                        !provider.emergencyStopActivated) ...[
+                      const SizedBox(height: 10),
+                      SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton.icon(
+                          key: const ValueKey(
+                              'futures-simplified-emergency-stop-button'),
+                          onPressed: () {
+                            provider.activateEmergencyStop(
+                              userDocRef: widget.userDocRef,
+                            );
+                          },
+                          icon: Icon(
+                            Icons.emergency_outlined,
+                            size: 18,
                             color: Theme.of(context).colorScheme.error,
-                            fontWeight: FontWeight.w600,
                           ),
-                        ),
-                        style: OutlinedButton.styleFrom(
-                          side: BorderSide(
-                            color: Theme.of(context)
-                                .colorScheme
-                                .error
-                                .withValues(alpha: 0.45),
-                          ),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 12,
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 16),
-                  _buildTemplateList(),
-                  const SizedBox(height: 16),
-                  _buildMarginBudgetCard(provider),
-                  const SizedBox(height: 16),
-                  FuturesRiskComfortCard(
-                    currentQuantity:
-                        int.tryParse(_tradeQuantityController.text) ?? 1,
-                    currentStopLossPct:
-                        double.tryParse(_stopLossController.text) ?? 2.0,
-                    currentTakeProfitPct:
-                        double.tryParse(_takeProfitController.text),
-                    onSelected: (level) async {
-                      setState(() {
-                        _tradeQuantityController.text =
-                            level.tradeQuantity.toString();
-                        _stopLossController.text =
-                            level.stopLossPct.toStringAsFixed(1);
-                        _takeProfitController.text =
-                            level.takeProfitPct.toStringAsFixed(1);
-                      });
-                      await provider.updateConfig(
-                        _buildConfig(),
-                        widget.userDocRef,
-                      );
-                      _refreshDirtyState();
-                    },
-                  ),
-                  const SizedBox(height: 16),
-                  FuturesUiModeBar(
-                    mode: _uiMode,
-                    onChanged: (next) async {
-                      setState(() => _uiMode = next);
-                      await provider.updateConfig(
-                        _buildConfig(),
-                        widget.userDocRef,
-                      );
-                      _refreshDirtyState();
-                    },
-                  ),
-                ] else ...[
-                  const SizedBox(height: 12),
-                  FuturesUiModeBar(
-                    mode: _uiMode,
-                    onChanged: (next) async {
-                      setState(() => _uiMode = next);
-                      await provider.updateConfig(
-                        _buildConfig(),
-                        widget.userDocRef,
-                      );
-                      _refreshDirtyState();
-                    },
-                  ),
-                  const SizedBox(height: 16),
-                  _buildTemplateList(),
-                  const SizedBox(height: 12),
-                  FuturesExecutionModeBanner(
-                    isPaperMode: _paperTradingMode,
-                    tradingMode: _tradingMode,
-                    onTradingModeChanged: (next) async {
-                      setState(() => _tradingMode = next);
-                      await provider.updateConfig(
-                        _buildConfig(),
-                        widget.userDocRef,
-                      );
-                      _refreshDirtyState();
-                    },
-                  ),
-                  const SizedBox(height: 16),
-                  _buildInstrumentsSection(provider),
-                  const SizedBox(height: 16),
-                  _buildExecutionSettings(),
-                  const SizedBox(height: 16),
-                  _buildRiskManagement(provider),
-                  const SizedBox(height: 16),
-                  _buildSection(
-                    title: 'Entry Strategies',
-                    icon: Icons.login,
-                    subtitle: Text(
-                      'Indicators, consensus threshold & signal periods',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                    children: [
-                      EntryStrategiesWidget(
-                        requireAllIndicatorsGreen: _requireAllIndicatorsGreen,
-                        onRequireStrictEntryChanged: (v) =>
-                            setState(() => _requireAllIndicatorsGreen = v),
-                        minSignalStrengthController:
-                            _minSignalStrengthController,
-                        enabledIndicators: _enabledIndicators,
-                        indicatorReasons: _indicatorReasons,
-                        onToggleIndicator: _onToggleIndicator,
-                        onToggleAllIndicators: _onToggleAllIndicators,
-                        rsiPeriodController: _rsiPeriodController,
-                        rocPeriodController: _rocPeriodController,
-                        smaFastController: _smaFastController,
-                        smaSlowController: _smaSlowController,
-                        marketIndexController: _marketIndexController,
-                        onAddCustomIndicator: () {},
-                        onEditCustomIndicator: (_) {},
-                        onRemoveCustomIndicator: (_) {},
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  _buildExitStrategies(),
-                  const SizedBox(height: 16),
-                  _buildSessionRules(),
-                  const SizedBox(height: 16),
-                  _buildNotificationSettings(),
-                  const SizedBox(height: 16),
-                  _buildBacktestingCard(),
-                  const SizedBox(height: 16),
-                  Card(
-                    elevation: 0,
-                    margin: EdgeInsets.zero,
-                    color: Theme.of(context)
-                        .colorScheme
-                        .surfaceContainerHighest
-                        .withValues(alpha: 0.3),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
-                      side: BorderSide(
-                        color: Theme.of(context)
-                            .colorScheme
-                            .outline
-                            .withValues(alpha: 0.15),
-                      ),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.all(14),
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.tune,
-                            size: 20,
-                            color: Theme.of(context).colorScheme.primary,
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'Prefer a streamlined view?',
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .titleSmall
-                                      ?.copyWith(fontWeight: FontWeight.bold),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  'Switch back to Simplified mode anytime. All custom Quant Pro parameters are preserved.',
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .bodySmall
-                                      ?.copyWith(
-                                        color: Theme.of(context)
-                                            .colorScheme
-                                            .onSurfaceVariant,
-                                        fontSize: 11,
-                                      ),
-                                ),
-                              ],
+                          label: Text(
+                            'Activate Emergency Stop',
+                            style: TextStyle(
+                              color: Theme.of(context).colorScheme.error,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
-                          const SizedBox(width: 8),
-                          OutlinedButton(
-                            key: const ValueKey(
-                                'futures-bottom-switch-to-simplified-button'),
-                            onPressed: () async {
-                              setState(() =>
-                                  _uiMode = AgenticTradingUiMode.simplified);
-                              await provider.updateConfig(
-                                _buildConfig(),
-                                widget.userDocRef,
-                              );
-                              _refreshDirtyState();
-                            },
-                            child: const Text('Simplified'),
+                          style: OutlinedButton.styleFrom(
+                            side: BorderSide(
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .error
+                                  .withValues(alpha: 0.45),
+                            ),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 12,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
                           ),
-                        ],
+                        ),
                       ),
+                    ],
+                    const SizedBox(height: 16),
+                    _buildTemplateList(),
+                    const SizedBox(height: 16),
+                    _buildSimplifiedContractsCard(provider),
+                    const SizedBox(height: 16),
+                    _buildMarginBudgetCard(provider),
+                    const SizedBox(height: 16),
+                    FuturesRiskComfortCard(
+                      title: '4. Risk Comfort Level',
+                      currentQuantity:
+                          int.tryParse(_tradeQuantityController.text) ?? 1,
+                      currentStopLossPct:
+                          double.tryParse(_stopLossController.text) ?? 2.0,
+                      currentTakeProfitPct:
+                          double.tryParse(_takeProfitController.text),
+                      onSelected: (level) async {
+                        setState(() {
+                          _tradeQuantityController.text =
+                              level.tradeQuantity.toString();
+                          _stopLossController.text =
+                              level.stopLossPct.toStringAsFixed(1);
+                          _takeProfitController.text =
+                              level.takeProfitPct.toStringAsFixed(1);
+                        });
+                        await _autoSaveConfig(provider);
+                      },
                     ),
-                  ),
-                  const SizedBox(height: 16),
-                ],
-                if (_uiMode == AgenticTradingUiMode.quantPro)
-                  ElevatedButton.icon(
-                    onPressed: _saveConfig,
-                    icon: const Icon(Icons.save),
-                    label: const Text('Save All Settings'),
-                    style: ElevatedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 16),
+                    const SizedBox(height: 16),
+                    FuturesUiModeBar(
+                      mode: _uiMode,
+                      onChanged: (next) async {
+                        setState(() => _uiMode = next);
+                        await _autoSaveConfig(provider);
+                      },
+                    ),
+                  ] else ...[
+                    const SizedBox(height: 12),
+                    FuturesUiModeBar(
+                      mode: _uiMode,
+                      onChanged: (next) async {
+                        setState(() => _uiMode = next);
+                        await _autoSaveConfig(provider);
+                      },
+                    ),
+                    const SizedBox(height: 16),
+                    _buildTemplateList(),
+                    const SizedBox(height: 12),
+                    FuturesExecutionModeBanner(
+                      isPaperMode: _paperTradingMode,
+                      tradingMode: _tradingMode,
+                      onTradingModeChanged: (next) async {
+                        setState(() => _tradingMode = next);
+                        await _autoSaveConfig(provider);
+                      },
+                    ),
+                    const SizedBox(height: 16),
+                    _buildInstrumentsSection(provider),
+                    const SizedBox(height: 16),
+                    _buildExecutionSettings(),
+                    const SizedBox(height: 16),
+                    _buildRiskManagement(provider),
+                    const SizedBox(height: 16),
+                    _buildSection(
+                      key: _signalsKey,
+                      title: 'Entry Strategies',
+                      icon: Icons.login,
+                      subtitle: Text(
+                        'Indicators, consensus threshold & signal periods',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                      children: [
+                        EntryStrategiesWidget(
+                          minSignalStrengthKey: _minStrengthFieldKey,
+                          requireAllIndicatorsGreen: _requireAllIndicatorsGreen,
+                          onRequireStrictEntryChanged: (v) =>
+                              setState(() => _requireAllIndicatorsGreen = v),
+                          minSignalStrengthController:
+                              _minSignalStrengthController,
+                          enabledIndicators: _enabledIndicators,
+                          indicatorReasons: _indicatorReasons,
+                          onToggleIndicator: _onToggleIndicator,
+                          onToggleAllIndicators: _onToggleAllIndicators,
+                          rsiPeriodController: _rsiPeriodController,
+                          rocPeriodController: _rocPeriodController,
+                          smaFastController: _smaFastController,
+                          smaSlowController: _smaSlowController,
+                          marketIndexController: _marketIndexController,
+                          onAddCustomIndicator: () {},
+                          onEditCustomIndicator: (_) {},
+                          onRemoveCustomIndicator: (_) {},
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    _buildExitStrategies(),
+                    const SizedBox(height: 16),
+                    _buildSessionRules(),
+                    const SizedBox(height: 16),
+                    _buildNotificationSettings(),
+                    const SizedBox(height: 16),
+                    _buildBacktestingCard(),
+                    const SizedBox(height: 16),
+                    Card(
+                      elevation: 0,
+                      margin: EdgeInsets.zero,
+                      color: Theme.of(context)
+                          .colorScheme
+                          .surfaceContainerHighest
+                          .withValues(alpha: 0.3),
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: BorderRadius.circular(16),
+                        side: BorderSide(
+                          color: Theme.of(context)
+                              .colorScheme
+                              .outline
+                              .withValues(alpha: 0.15),
+                        ),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.tune,
+                              size: 20,
+                              color: Theme.of(context).colorScheme.primary,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Prefer a streamlined view?',
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleSmall
+                                        ?.copyWith(fontWeight: FontWeight.bold),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    'Switch back to Simplified mode anytime. All custom Quant Pro parameters are preserved.',
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .bodySmall
+                                        ?.copyWith(
+                                          color: Theme.of(context)
+                                              .colorScheme
+                                              .onSurfaceVariant,
+                                          fontSize: 11,
+                                        ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            OutlinedButton(
+                              key: const ValueKey(
+                                  'futures-bottom-switch-to-simplified-button'),
+                              onPressed: () async {
+                                setState(() =>
+                                    _uiMode = AgenticTradingUiMode.simplified);
+                                await _autoSaveConfig(provider);
+                              },
+                              child: const Text('Simplified'),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
-                  ),
-                const SizedBox(height: 32),
-              ],
+                    const SizedBox(height: 16),
+                  ],
+                  if (_uiMode == AgenticTradingUiMode.quantPro)
+                    ElevatedButton.icon(
+                      onPressed: _saveConfig,
+                      icon: const Icon(Icons.save),
+                      label: const Text('Save All Settings'),
+                      style: ElevatedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 16),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                    ),
+                  const SizedBox(height: 32),
+                ],
+              ),
             ),
           ),
         );
@@ -1136,9 +1178,7 @@ class _FuturesTradingSettingsWidgetState
                     if (confirmed != true) return;
                   }
                   setState(() => _autoTradeEnabled = value);
-                  await provider.updateConfig(
-                      _buildConfig(), widget.userDocRef);
-                  _refreshDirtyState();
+                  await _autoSaveConfig(provider);
                 },
                 title: Row(
                   children: [
@@ -1229,9 +1269,7 @@ class _FuturesTradingSettingsWidgetState
                 value: _paperTradingMode,
                 onChanged: (value) async {
                   setState(() => _paperTradingMode = value);
-                  await provider.updateConfig(
-                      _buildConfig(), widget.userDocRef);
-                  _refreshDirtyState();
+                  await _autoSaveConfig(provider);
                 },
                 activeThumbColor: Colors.blue,
                 title: Wrap(
@@ -1286,9 +1324,7 @@ class _FuturesTradingSettingsWidgetState
                 activeThumbColor: Colors.amber[800],
                 onChanged: (value) async {
                   setState(() => _requireApproval = value);
-                  await provider.updateConfig(
-                      _buildConfig(), widget.userDocRef);
-                  _refreshDirtyState();
+                  await _autoSaveConfig(provider);
                 },
                 title: Wrap(
                   crossAxisAlignment: WrapCrossAlignment.center,
@@ -2722,25 +2758,30 @@ class _FuturesTradingSettingsWidgetState
                   ),
                 ),
                 const SizedBox(height: 8),
-                // Features Wrap/Row
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  physics: const BouncingScrollPhysics(),
-                  child: Row(
-                    children: [
-                      _buildFeatureChip(
-                          context,
-                          Icons.show_chart_rounded,
-                          template.config.contractIds.isEmpty
-                              ? "All Mapped"
-                              : (template.config.contractIds.length > 3
-                                  ? "${template.config.contractIds.take(3).join(', ')} +${template.config.contractIds.length - 3}"
-                                  : template.config.contractIds.join(', '))),
-                      const SizedBox(width: 8),
-                      _buildFeatureChip(context, Icons.layers_outlined,
-                          _getIndicatorsSummary(template.config)),
-                    ],
-                  ),
+                // Features Row (ellipsized cleanly without clipping against card border)
+                Row(
+                  children: [
+                    Flexible(
+                      child: _buildFeatureChip(
+                        context,
+                        Icons.show_chart_rounded,
+                        template.config.contractIds.isEmpty
+                            ? "All Mapped"
+                            : (template.config.contractIds.length > 3
+                                ? "${template.config.contractIds.take(3).join(', ')} +${template.config.contractIds.length - 3}"
+                                : template.config.contractIds.join(', ')),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      flex: 2,
+                      child: _buildFeatureChip(
+                        context,
+                        Icons.layers_outlined,
+                        _getIndicatorsSummary(template.config),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -2883,6 +2924,811 @@ class _FuturesTradingSettingsWidgetState
     }
   }
 
+  bool _showAllSimplifiedContracts = false;
+  String _contractSizeFilter = 'micros'; // 'micros' | 'standards' | 'all'
+  static const Set<String> _microRoots = {
+    'MES',
+    'MNQ',
+    'MYM',
+    'M2K',
+    'MCL',
+    'MNG',
+    'MGC',
+    '1OZ',
+    'SIL',
+    'SIC',
+    'MHG',
+    'M6E',
+    'M6B',
+    'M6A',
+    'M6J',
+    'MBT',
+    'MET',
+  };
+  static const Map<String, String> _futureShortLabels = {
+    'MES': 'S&P',
+    'MNQ': 'Nasdaq',
+    'MYM': 'Dow',
+    'M2K': 'Russell',
+    'MCL': 'Crude',
+    'MNG': 'NatGas',
+    'MGC': 'Gold',
+    '1OZ': 'Gold 1oz',
+    'SIL': 'Silver',
+    'SIC': 'Ag 100',
+    'MHG': 'Copper',
+    'M6E': 'EUR',
+    'M6B': 'GBP',
+    'M6A': 'AUD',
+    'M6J': 'JPY',
+    'MBT': 'BTC',
+    'MET': 'ETH',
+    'ES': 'S&P',
+    'NQ': 'Nasdaq',
+    'YM': 'Dow',
+    'RTY': 'Russell',
+    'CL': 'Crude',
+    'NG': 'NatGas',
+    'GC': 'Gold',
+    'SI': 'Silver',
+    'HG': 'Copper',
+    'ZB': '30Y',
+    'ZN': '10Y',
+    'ZF': '5Y',
+    'ZC': 'Corn',
+    'ZW': 'Wheat',
+    'ZS': 'Beans',
+    '6E': 'EUR',
+    '6B': 'GBP',
+    '6A': 'AUD',
+    '6J': 'JPY',
+    'BTC': 'BTC',
+    'ETH': 'ETH',
+  };
+  static const List<({String label, List<String> symbols, bool core})>
+      _futuresContractGroups = [
+    (
+      label: 'Equity Indexes',
+      symbols: ['MES', 'MNQ', 'MYM', 'M2K', 'ES', 'NQ', 'YM', 'RTY'],
+      core: true,
+    ),
+    (
+      label: 'Energy',
+      symbols: ['MCL', 'CL', 'MNG', 'NG'],
+      core: true,
+    ),
+    (
+      label: 'Metals',
+      symbols: ['MGC', '1OZ', 'GC', 'SIL', 'SIC', 'SI', 'MHG', 'HG'],
+      core: true,
+    ),
+    (
+      label: 'Crypto',
+      symbols: ['MBT', 'MET', 'BTC', 'ETH'],
+      core: true,
+    ),
+    (
+      label: 'FX',
+      symbols: ['M6E', 'M6B', 'M6A', 'M6J', '6E', '6B', '6A', '6J'],
+      core: false,
+    ),
+    (
+      label: 'Rates',
+      symbols: ['ZB', 'ZN', 'ZF'],
+      core: false,
+    ),
+    (
+      label: 'Grains',
+      symbols: ['ZC', 'ZW', 'ZS'],
+      core: false,
+    ),
+  ];
+
+  List<String> _overBudgetRoots(List<String> currentSymbols) {
+    final accountStore = Provider.of<AccountStore>(context, listen: false);
+    final paperStore = Provider.of<PaperTradingStore>(context, listen: false);
+    final available = _paperTradingMode
+        ? paperStore.cashBalance
+        : (accountStore.items.isNotEmpty
+            ? (accountStore.items.first.buyingPower ?? 0.0)
+            : 0.0);
+    final maxNotional =
+        double.tryParse(_maxNotionalController.text) ?? 250000.0;
+    return FuturesEntryGuard.evaluateContractsBudget(
+      contracts: currentSymbols,
+      maxNotional: maxNotional,
+      availableBuyingPower: available,
+    ).overBudgetRoots;
+  }
+
+  void _maybeShowMarginWarning(String symbolOrRoot) {
+    if (!mounted) return;
+    final root = FuturesEntryGuard.extractRoot(symbolOrRoot);
+    final spec = FuturesEntryGuard.estimatedContractSize(root);
+    if (spec == null) return;
+
+    final accountStore = Provider.of<AccountStore>(context, listen: false);
+    final paperStore = Provider.of<PaperTradingStore>(context, listen: false);
+    final available = _paperTradingMode
+        ? paperStore.cashBalance
+        : (accountStore.items.isNotEmpty
+            ? (accountStore.items.first.buyingPower ?? 0.0)
+            : 0.0);
+    final maxNotional =
+        double.tryParse(_maxNotionalController.text) ?? 250000.0;
+    final exceedsNotional = maxNotional > 0 && spec.notional > maxNotional;
+    final exceedsMargin = available > 0 && spec.margin > available;
+    if (!exceedsNotional && !exceedsMargin) return;
+
+    final microHint =
+        spec.micro != null ? ' Try ${spec.micro} (~1/10 size).' : '';
+    final reason = exceedsMargin
+        ? 'typical margin exceeds buying power'
+        : 'typical notional exceeds your Margin Budget';
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          content: Text(
+            '$root added for monitoring, but its $reason.$microHint Entries may be skipped at trade time.',
+          ),
+          duration: const Duration(seconds: 5),
+        ),
+      );
+  }
+
+  static const Map<String, String> _futureContractDescriptions = {
+    // Micro Contracts
+    'MES': 'Micro E-mini S&P 500 (1/10 size of ES)',
+    'MNQ': 'Micro E-mini Nasdaq-100 (1/10 size of NQ)',
+    'MYM': 'Micro E-mini Dow Jones (1/10 size of YM)',
+    'M2K': 'Micro E-mini Russell 2000 (1/10 size of RTY)',
+    'MCL': 'Micro WTI Crude Oil (1/10 size of CL)',
+    'MNG': 'Micro Henry Hub Natural Gas (1/10 size of NG)',
+    'MGC': 'Micro Gold (1/10 size of GC)',
+    '1OZ': '1-Ounce Gold',
+    'SIL': 'Micro Silver (1/5 size of SI)',
+    'SIC': '100-Ounce Silver',
+    'MHG': 'Micro Copper',
+    'M6E': 'Micro Euro/USD FX',
+    'M6B': 'Micro British Pound/USD FX',
+    'M6A': 'Micro Australian Dollar/USD FX',
+    'M6J': 'Micro Japanese Yen/USD FX',
+    'MBT': 'Micro Bitcoin',
+    'MET': 'Micro Ether',
+    // Standard Contracts
+    'ES': 'E-mini S&P 500',
+    'NQ': 'E-mini Nasdaq-100',
+    'YM': 'E-mini Dow Jones',
+    'RTY': 'E-mini Russell 2000',
+    'CL': 'WTI Crude Oil',
+    'NG': 'Henry Hub Natural Gas',
+    'GC': 'Gold',
+    'SI': 'Silver',
+    'HG': 'Copper',
+    'ZB': '30-Year U.S. Treasury Bond',
+    'ZN': '10-Year U.S. Treasury Note',
+    'ZF': '5-Year U.S. Treasury Note',
+    'ZC': 'Corn',
+    'ZW': 'Wheat',
+    'ZS': 'Soybeans',
+    '6E': 'Euro/USD FX',
+    '6B': 'British Pound/USD FX',
+    '6A': 'Australian Dollar/USD FX',
+    '6J': 'Japanese Yen/USD FX',
+    'BTC': 'Bitcoin',
+    'ETH': 'Ether',
+  };
+
+  void _showMonitoredContractsHelpDialog() {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    showDialog<void>(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        title: const Text('Monitored Contracts'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Automated futures trading only evaluates the contracts selected here. '
+                'If this list is empty, auto-trading cycles and background scheduling stay paused. '
+                'Tapping a root chip (like MES) automatically selects the active front-month '
+                'contract outside the 5-day expiration/First-Notice roll buffer.',
+                style: theme.textTheme.bodyMedium,
+              ),
+              const SizedBox(height: 12),
+              Text(
+                'Micro vs. Standard Contracts',
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Micro contracts (usually starting with "M") are a smaller fraction—typically 1/10th—of the '
+                'corresponding Standard contract. They require much less margin and are generally preferred for '
+                'smaller accounts or testing strategies.',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                'Supported Symbol Guide (${_commonFutures.length} roots)',
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 6),
+              for (final symbol in _commonFutures)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SizedBox(
+                        width: 48,
+                        child: Text(
+                          symbol,
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            fontWeight: FontWeight.w700,
+                            color: colorScheme.primary,
+                          ),
+                        ),
+                      ),
+                      Expanded(
+                        child: Text(
+                          _futureContractDescriptions[symbol] ?? '',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              const SizedBox(height: 12),
+              Text(
+                'How to Read Dated Symbols',
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'A chip like MESH27 combines the root symbol (MES = Micro S&P 500), '
+                'a delivery month code, and the 2-digit year (27 = 2027):\n'
+                'F = Jan · G = Feb · H = Mar · J = Apr · K = May · M = Jun\n'
+                'N = Jul · Q = Aug · U = Sep · V = Oct · X = Nov · Z = Dec',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                'Tips',
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                '• Tap a highlighted root chip again to remove its matching dated contract(s), or tap × on an individual chip.\n'
+                '• Tap "More categories" to reveal FX, Rates, and Grains.\n'
+                '• Long-press any contract chip to see its full plain-English name.\n'
+                '• Tapping a Strategy Template pre-fills its suggested contracts automatically.\n'
+                '• Use Quant Pro mode to type custom or specific dated contract symbols (manual Save required).\n'
+                '• Live brokerage quotes & execution currently support Robinhood; Paper mode uses Yahoo Finance proxies when needed.',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogCtx),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildContractQuickAddWrap({
+    required FuturesAutoTradingProvider provider,
+    required List<String> currentSymbols,
+    required bool autoSave,
+    required String keyPrefix,
+    bool showShortLabels = false,
+  }) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final categoryGroups = _showAllSimplifiedContracts
+        ? _futuresContractGroups
+        : _futuresContractGroups.where((g) => g.core).toList();
+    final visibleGroups = categoryGroups
+        .map(
+          (g) => (
+            label: g.label,
+            core: g.core,
+            symbols: g.symbols.where((s) {
+              if (_contractSizeFilter == 'all') return true;
+              final isMicro = _microRoots.contains(s);
+              return _contractSizeFilter == 'micros' ? isMicro : !isMicro;
+            }).toList(),
+          ),
+        )
+        .where((g) => g.symbols.isNotEmpty)
+        .toList();
+    final extraCount = _futuresContractGroups
+        .where((g) => !g.core)
+        .fold<int>(0, (total, g) => total + g.symbols.length);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          width: double.infinity,
+          child: SegmentedButton<String>(
+            key: ValueKey('$keyPrefix-size-filter'),
+            segments: const [
+              ButtonSegment<String>(
+                value: 'micros',
+                label: Text('Micros'),
+              ),
+              ButtonSegment<String>(
+                value: 'standards',
+                label: Text('Standards'),
+              ),
+              ButtonSegment<String>(
+                value: 'all',
+                label: Text('All'),
+              ),
+            ],
+            selected: {_contractSizeFilter},
+            showSelectedIcon: false,
+            style: SegmentedButton.styleFrom(
+              visualDensity: VisualDensity.compact,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              textStyle: theme.textTheme.labelSmall?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            onSelectionChanged: (selection) {
+              setState(() {
+                _contractSizeFilter = selection.first;
+              });
+            },
+          ),
+        ),
+        const SizedBox(height: 6),
+        for (final group in visibleGroups) ...[
+          Padding(
+            padding: const EdgeInsets.only(top: 6, bottom: 4),
+            child: Text(
+              group.label.toUpperCase(),
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: colorScheme.onSurfaceVariant,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.6,
+                fontSize: 10,
+              ),
+            ),
+          ),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              for (final symbol in group.symbols)
+                Builder(
+                  builder: (context) {
+                    final matchCount = currentSymbols
+                        .where((s) => FuturesEntryGuard.matchesRoot(s, symbol))
+                        .length;
+                    final isSelected = matchCount > 0;
+                    final description = _futureContractDescriptions[symbol];
+                    final shortLabel =
+                        showShortLabels ? _futureShortLabels[symbol] : null;
+                    final baseText =
+                        shortLabel != null ? '$symbol · $shortLabel' : symbol;
+                    final chipText =
+                        matchCount > 1 ? '$baseText ($matchCount)' : baseText;
+                    return FilterChip(
+                      key: ValueKey('$keyPrefix-chip-$symbol'),
+                      tooltip: description != null
+                          ? '$symbol: $description'
+                          : symbol,
+                      label: Text(chipText),
+                      selected: isSelected,
+                      onSelected: (_) async {
+                        _toggleSymbol(symbol);
+                        if (autoSave) {
+                          await _autoSaveConfig(provider);
+                        }
+                      },
+                      visualDensity: VisualDensity.compact,
+                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      backgroundColor: colorScheme.surfaceContainerLow,
+                      selectedColor: colorScheme.primaryContainer,
+                      labelStyle: TextStyle(
+                        color: isSelected
+                            ? colorScheme.onPrimaryContainer
+                            : colorScheme.onSurfaceVariant,
+                        fontWeight: isSelected ? FontWeight.bold : null,
+                      ),
+                    );
+                  },
+                ),
+            ],
+          ),
+        ],
+        const SizedBox(height: 8),
+        ActionChip(
+          key: ValueKey('$keyPrefix-more-chip'),
+          label: Text(
+            _showAllSimplifiedContracts
+                ? 'Show fewer categories'
+                : 'More categories: FX, Rates & Grains (+$extraCount)',
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: colorScheme.primary,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          visualDensity: VisualDensity.compact,
+          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
+          side: BorderSide(
+            color: colorScheme.primary.withValues(alpha: 0.35),
+          ),
+          onPressed: () {
+            setState(() {
+              _showAllSimplifiedContracts = !_showAllSimplifiedContracts;
+            });
+          },
+        ),
+      ],
+    );
+  }
+
+  Widget _buildActiveContractsSection({
+    required FuturesAutoTradingProvider provider,
+    required List<String> currentSymbols,
+    required bool autoSave,
+    required String keyPrefix,
+  }) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final overBudget = _overBudgetRoots(currentSymbols);
+    final suggestions = overBudget
+        .map((r) => FuturesEntryGuard.estimatedContractSize(r)?.micro)
+        .whereType<String>()
+        .toSet()
+        .toList();
+    final marginHint = suggestions.isNotEmpty
+        ? ' Consider ${suggestions.join(', ')} for lower margin.'
+        : '';
+    final overlaps = FuturesEntryGuard.findUnderlyingOverlaps(currentSymbols);
+    final overlapSummary = overlaps
+        .map((o) => '${o.contracts.join(' & ')} (${o.underlying})')
+        .join(' · ');
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (overBudget.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: Container(
+              key: ValueKey('$keyPrefix-margin-warning-banner'),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(
+                color: colorScheme.tertiaryContainer.withValues(alpha: 0.55),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    Icons.info_outline_rounded,
+                    size: 16,
+                    color: colorScheme.onTertiaryContainer,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      '${overBudget.join(', ')} may exceed your current Margin Budget or buying power—entries may be skipped at trade time.$marginHint',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colorScheme.onTertiaryContainer,
+                        fontSize: 11,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        if (overlaps.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Container(
+              key: ValueKey('$keyPrefix-overlap-warning-banner'),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color:
+                    colorScheme.surfaceContainerHighest.withValues(alpha: 0.6),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    Icons.layers_outlined,
+                    size: 15,
+                    color: colorScheme.primary,
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      'Overlap: $overlapSummary share the same underlying market.',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                        fontSize: 11,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        const SizedBox(height: 12),
+        Divider(
+          height: 1,
+          color: colorScheme.outlineVariant.withValues(alpha: 0.5),
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'ACTIVE CONTRACTS (${currentSymbols.length})',
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.6,
+                  fontSize: 10,
+                ),
+              ),
+            ),
+            TextButton(
+              key: ValueKey('$keyPrefix-contracts-clear'),
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                minimumSize: const Size(0, 28),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                visualDensity: VisualDensity.compact,
+                foregroundColor: colorScheme.error,
+              ),
+              onPressed: () async {
+                setState(() => _contractsController.clear());
+                if (autoSave) {
+                  await _autoSaveConfig(provider);
+                } else {
+                  _refreshDirtyState();
+                }
+              },
+              child: const Text('Clear'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            ...currentSymbols.map((s) {
+              final display = s.replaceFirst('/', '').split(':').first;
+              final rollTarget = FuturesEntryGuard.suggestRollTarget(display);
+              final needsRoll = rollTarget != null;
+              return InputChip(
+                key: ValueKey('$keyPrefix-active-chip-$display'),
+                avatar: needsRoll
+                    ? Icon(
+                        Icons.schedule_rounded,
+                        size: 15,
+                        color: Colors.amber.shade700,
+                      )
+                    : null,
+                tooltip: needsRoll
+                    ? 'Within 5 days of expiry / First Notice. Tap to roll to $rollTarget.'
+                    : null,
+                label: Text(
+                  needsRoll ? '$display → $rollTarget' : display,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: needsRoll ? Colors.amber.shade800 : null,
+                  ),
+                ),
+                side: needsRoll
+                    ? BorderSide(
+                        color: Colors.amber.shade700.withValues(alpha: 0.5),
+                      )
+                    : null,
+                onPressed: needsRoll
+                    ? () async {
+                        final updated = currentSymbols
+                            .map((c) => c == s ? rollTarget : c)
+                            .toSet()
+                            .toList();
+                        setState(() {
+                          _contractsController.text = updated.join(',');
+                        });
+                        if (autoSave) {
+                          await _autoSaveConfig(provider);
+                        } else {
+                          _refreshDirtyState();
+                        }
+                        if (mounted) {
+                          ScaffoldMessenger.of(context)
+                            ..hideCurrentSnackBar()
+                            ..showSnackBar(
+                              SnackBar(
+                                behavior: SnackBarBehavior.floating,
+                                content: Text(
+                                  'Rolled $display → $rollTarget.',
+                                ),
+                              ),
+                            );
+                        }
+                      }
+                    : null,
+                visualDensity: VisualDensity.compact,
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                onDeleted: () async {
+                  _removeExactSymbol(s);
+                  if (autoSave) {
+                    await _autoSaveConfig(provider);
+                  }
+                },
+              );
+            }),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSimplifiedContractsCard(FuturesAutoTradingProvider provider) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final currentSymbols = _contractsController.text
+        .split(',')
+        .map((s) => s.trim().toUpperCase())
+        .where((s) => s.isNotEmpty)
+        .toList();
+    final isEmpty = currentSymbols.isEmpty;
+
+    return Card(
+      key: const ValueKey('futures-simplified-contracts-card'),
+      elevation: 0,
+      margin: EdgeInsets.zero,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: BorderSide(
+          color: isEmpty
+              ? colorScheme.error.withValues(alpha: 0.45)
+              : colorScheme.outlineVariant.withValues(alpha: 0.5),
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  Icons.show_chart_rounded,
+                  size: 18,
+                  color: isEmpty ? colorScheme.error : colorScheme.primary,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    '2. Monitored Contracts',
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  key: const ValueKey(
+                      'futures-simplified-contracts-info-button'),
+                  tooltip: 'About Monitored Contracts',
+                  visualDensity: VisualDensity.compact,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(
+                    minWidth: 32,
+                    minHeight: 32,
+                  ),
+                  icon: Icon(
+                    Icons.info_outline,
+                    size: 18,
+                    color: colorScheme.primary,
+                  ),
+                  onPressed: _showMonitoredContractsHelpDialog,
+                ),
+                const SizedBox(width: 4),
+                Semantics(
+                  label: isEmpty
+                      ? 'No contracts selected, required'
+                      : '${currentSymbols.length} ${currentSymbols.length == 1 ? 'contract' : 'contracts'} active',
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: isEmpty
+                          ? colorScheme.errorContainer
+                          : colorScheme.primaryContainer,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      isEmpty ? 'Required' : '${currentSymbols.length} active',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: isEmpty
+                            ? colorScheme.onErrorContainer
+                            : colorScheme.onPrimaryContainer,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              isEmpty
+                  ? 'Select at least 1 contract to enable automated trading. Micros (MES, MNQ) use lower margin than standards (ES, NQ).'
+                  : 'Tap chips to add or remove contracts. Changes save automatically.',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color:
+                    isEmpty ? colorScheme.error : colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 12),
+            _buildContractQuickAddWrap(
+              provider: provider,
+              currentSymbols: currentSymbols,
+              autoSave: true,
+              keyPrefix: 'futures-simplified-contract',
+              showShortLabels: true,
+            ),
+            if (currentSymbols.isNotEmpty)
+              _buildActiveContractsSection(
+                provider: provider,
+                currentSymbols: currentSymbols,
+                autoSave: true,
+                keyPrefix: 'futures-simplified',
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildInstrumentsSection(FuturesAutoTradingProvider provider) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
@@ -2904,45 +3750,41 @@ class _FuturesTradingSettingsWidgetState
         ),
       ),
       children: [
-        Text(
-          'Quick Add Popular Futures',
-          style: theme.textTheme.labelLarge?.copyWith(
-            color: colorScheme.onSurfaceVariant,
-            fontWeight: FontWeight.w600,
-          ),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Quick Add Popular Futures',
+                style: theme.textTheme.labelLarge?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            IconButton(
+              key: const ValueKey('futures-quant-contracts-info-button'),
+              tooltip: 'About Monitored Contracts',
+              visualDensity: VisualDensity.compact,
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(
+                minWidth: 32,
+                minHeight: 32,
+              ),
+              icon: Icon(
+                Icons.info_outline,
+                size: 18,
+                color: colorScheme.primary,
+              ),
+              onPressed: _showMonitoredContractsHelpDialog,
+            ),
+          ],
         ),
         const SizedBox(height: 8),
-        SizedBox(
-          height: 48,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            itemCount: _commonFutures.length,
-            separatorBuilder: (context, index) => const SizedBox(width: 8),
-            itemBuilder: (context, index) {
-              final symbol = _commonFutures[index];
-              final upperRoot = symbol.toUpperCase();
-              final isSelected = currentSymbols.any((s) {
-                final clean = s.toUpperCase().replaceAll('/', '');
-                return clean == upperRoot || clean.startsWith(upperRoot);
-              });
-              return FilterChip(
-                label: Text(symbol),
-                selected: isSelected,
-                onSelected: (_) => _toggleSymbol(symbol),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                backgroundColor: colorScheme.surfaceContainerLow,
-                selectedColor: colorScheme.primaryContainer,
-                labelStyle: TextStyle(
-                  color: isSelected
-                      ? colorScheme.onPrimaryContainer
-                      : colorScheme.onSurfaceVariant,
-                  fontWeight: isSelected ? FontWeight.bold : null,
-                ),
-              );
-            },
-          ),
+        _buildContractQuickAddWrap(
+          provider: provider,
+          currentSymbols: currentSymbols,
+          autoSave: false,
+          keyPrefix: 'futures-quant-contract',
         ),
         const SizedBox(height: 16),
         _buildNumberField(
@@ -2955,38 +3797,14 @@ class _FuturesTradingSettingsWidgetState
           skipValidation: true,
         ),
         const SizedBox(height: 16),
-        if (currentSymbols.isNotEmpty) ...[
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                'Active Monitors: ${currentSymbols.length}',
-                style: theme.textTheme.labelLarge?.copyWith(
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              TextButton.icon(
-                onPressed: () {
-                  setState(() => _contractsController.clear());
-                  _refreshDirtyState();
-                },
-                icon: const Icon(Icons.clear_all, size: 16),
-                label: const Text('Clear All'),
-                style: TextButton.styleFrom(
-                  foregroundColor: colorScheme.error,
-                  visualDensity: VisualDensity.compact,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children:
-                currentSymbols.map((s) => _buildInstrumentBadge(s)).toList(),
-          ),
-        ] else
+        if (currentSymbols.isNotEmpty)
+          _buildActiveContractsSection(
+            provider: provider,
+            currentSymbols: currentSymbols,
+            autoSave: false,
+            keyPrefix: 'futures-quant',
+          )
+        else
           Container(
             padding: const EdgeInsets.symmetric(vertical: 24),
             width: double.infinity,
@@ -3025,44 +3843,65 @@ class _FuturesTradingSettingsWidgetState
     );
   }
 
-  Widget _buildInstrumentBadge(String symbol) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-    return Container(
-      padding: const EdgeInsets.only(left: 10, right: 4),
-      height: 32,
-      decoration: BoxDecoration(
-        color: colorScheme.secondaryContainer.withValues(alpha: 0.5),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: colorScheme.secondary.withValues(alpha: 0.2)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            symbol,
-            style: theme.textTheme.labelLarge?.copyWith(
-              color: colorScheme.onSecondaryContainer,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          const SizedBox(width: 4),
-          InkWell(
-            onTap: () => _toggleSymbol(symbol),
-            borderRadius: BorderRadius.circular(16),
-            child: Icon(
-              Icons.cancel,
-              size: 18,
-              color: colorScheme.onSecondaryContainer.withValues(alpha: 0.5),
-            ),
-          ),
-        ],
+  Future<void> _openApprovalsAndHandleGate({int initialTabIndex = 0}) async {
+    final category = await Navigator.push<AutoTradeGateCategory>(
+      context,
+      MaterialPageRoute(
+        builder: (context) => FuturesApprovalsWidget(
+          user: widget.user,
+          userDocRef: widget.userDocRef,
+          service: widget.service,
+          initialTabIndex: initialTabIndex,
+        ),
       ),
     );
+    if (!mounted || category == null) return;
+    final targetKey = switch (category) {
+      AutoTradeGateCategory.signalStrength ||
+      AutoTradeGateCategory.consensus =>
+        _signalsKey,
+      AutoTradeGateCategory.marketHours => _sessionKey,
+      AutoTradeGateCategory.cooldown ||
+      AutoTradeGateCategory.riskGuard ||
+      AutoTradeGateCategory.macroRiskOff ||
+      AutoTradeGateCategory.macroBlackout ||
+      AutoTradeGateCategory.quoteDeviation ||
+      AutoTradeGateCategory.duplicatePosition ||
+      AutoTradeGateCategory.emergencyStop =>
+        _riskKey,
+      _ => _executionKey,
+    };
+    final focusKey = switch (category) {
+      AutoTradeGateCategory.signalStrength => _minStrengthFieldKey,
+      AutoTradeGateCategory.cooldown => _cooldownFieldKey,
+      AutoTradeGateCategory.macroRiskOff => _macroRiskOffFieldKey,
+      AutoTradeGateCategory.macroBlackout => _macroBlackoutFieldKey,
+      _ => targetKey,
+    };
+    setState(() {
+      _uiMode = AgenticTradingUiMode.quantPro;
+      _autoExpandTargetKey = targetKey;
+      _autoExpandNonce++;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      await Future<void>.delayed(const Duration(milliseconds: 280));
+      if (!mounted) return;
+      final scrollKey = focusKey.currentContext != null ? focusKey : targetKey;
+      final ctx = scrollKey.currentContext;
+      if (ctx != null && ctx.mounted) {
+        Scrollable.ensureVisible(
+          ctx,
+          duration: const Duration(milliseconds: 400),
+          curve: Curves.easeInOut,
+          alignment: 0.12,
+        );
+      }
+    });
   }
 
   Widget _buildExecutionSettings() {
     return _buildSection(
+      key: _executionKey,
       title: 'Execution Settings',
       icon: Icons.play_circle_outline,
       subtitle: Text(
@@ -3195,6 +4034,7 @@ class _FuturesTradingSettingsWidgetState
 
   Widget _buildRiskManagement(FuturesAutoTradingProvider provider) {
     return _buildSection(
+      key: _riskKey,
       title: 'Risk Management',
       icon: Icons.security,
       subtitle: Text(
@@ -3216,6 +4056,7 @@ class _FuturesTradingSettingsWidgetState
             ),
             const SizedBox(width: 12),
             Expanded(
+              key: _cooldownFieldKey,
               child: _buildNumberField(
                 controller: _cooldownController,
                 label: 'Cooldown (m)',
@@ -3244,6 +4085,7 @@ class _FuturesTradingSettingsWidgetState
         ),
         const SizedBox(height: 8),
         Wrap(
+          key: _macroRiskOffFieldKey,
           spacing: 8,
           runSpacing: 6,
           children: [
@@ -3279,15 +4121,18 @@ class _FuturesTradingSettingsWidgetState
             },
           ),
         ],
-        _buildSwitchListTile(
-          'Macro Event Blackout',
-          'Pause entries -${_macroPreEventMinutes}m / +${_macroPostEventMinutes}m around CPI, FOMC, NFP',
-          _macroEventBlackoutEnabled,
-          (value) {
-            setState(() => _macroEventBlackoutEnabled = value);
-            _refreshDirtyState();
-          },
-          icon: Icons.event_busy_outlined,
+        KeyedSubtree(
+          key: _macroBlackoutFieldKey,
+          child: _buildSwitchListTile(
+            'Macro Event Blackout',
+            'Pause entries -${_macroPreEventMinutes}m / +${_macroPostEventMinutes}m around CPI, FOMC, NFP',
+            _macroEventBlackoutEnabled,
+            (value) {
+              setState(() => _macroEventBlackoutEnabled = value);
+              _refreshDirtyState();
+            },
+            icon: Icons.event_busy_outlined,
+          ),
         ),
       ],
     );
@@ -3428,6 +4273,7 @@ class _FuturesTradingSettingsWidgetState
 
   Widget _buildSessionRules() {
     return _buildSection(
+      key: _sessionKey,
       title: 'Session Rules',
       icon: Icons.event_available,
       subtitle: Text(
@@ -3806,14 +4652,20 @@ class _FuturesTradingSettingsWidgetState
         : (accountStore.items.isNotEmpty
             ? (accountStore.items.first.buyingPower ?? 0.0)
             : 0.0);
+    final selectedContracts = _contractsController.text
+        .split(',')
+        .map((s) => s.trim().toUpperCase())
+        .where((s) => s.isNotEmpty)
+        .toList();
     return FuturesMarginBudgetCard(
       title: _uiMode == AgenticTradingUiMode.simplified
-          ? '2. Margin Budget'
+          ? '3. Margin Budget'
           : 'Margin Budget',
       availableBuyingPower: avail,
       maxNotional: double.tryParse(_maxNotionalController.text) ?? 250000.0,
       maxContracts: int.tryParse(_maxContractsController.text) ?? 3,
       showBalances: accountStore.showBalances,
+      selectedContracts: selectedContracts,
       onMaxNotionalChanged: (value) {
         setState(() {
           _maxNotionalController.text = value.round().toString();
@@ -3824,11 +4676,7 @@ class _FuturesTradingSettingsWidgetState
         setState(() {
           _maxNotionalController.text = value.round().toString();
         });
-        await provider.updateConfig(
-          _buildConfig(),
-          widget.userDocRef,
-        );
-        _refreshDirtyState();
+        await _autoSaveConfig(provider);
       },
     );
   }
@@ -4080,19 +4928,7 @@ class _FuturesTradingSettingsWidgetState
             },
           ),
           trailing: const Icon(Icons.chevron_right, size: 18),
-          onTap: () {
-            Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (context) => FuturesApprovalsWidget(
-                  user: widget.user,
-                  userDocRef: widget.userDocRef,
-                  service: widget.service,
-                  initialTabIndex: 1,
-                ),
-              ),
-            );
-          },
+          onTap: () => _openApprovalsAndHandleGate(initialTabIndex: 1),
         ),
       );
     }
@@ -4154,18 +4990,7 @@ class _FuturesTradingSettingsWidgetState
                 'All & History',
                 style: TextStyle(fontSize: 12),
               ),
-              onPressed: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (context) => FuturesApprovalsWidget(
-                      user: widget.user,
-                      userDocRef: widget.userDocRef,
-                      service: widget.service,
-                    ),
-                  ),
-                );
-              },
+              onPressed: () => _openApprovalsAndHandleGate(),
             ),
           ],
         ),
@@ -4211,18 +5036,7 @@ class _FuturesTradingSettingsWidgetState
           Align(
             alignment: Alignment.centerRight,
             child: TextButton(
-              onPressed: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (context) => FuturesApprovalsWidget(
-                      user: widget.user,
-                      userDocRef: widget.userDocRef,
-                      service: widget.service,
-                    ),
-                  ),
-                );
-              },
+              onPressed: () => _openApprovalsAndHandleGate(),
               style: TextButton.styleFrom(
                 visualDensity: VisualDensity.compact,
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 0),
@@ -4265,7 +5079,11 @@ class _FuturesTradingSettingsWidgetState
               colorScheme.surfaceContainerHighest.withValues(alpha: 0.3),
         ),
         child: ExpansionTile(
-          initiallyExpanded: initiallyExpanded,
+          key: (key != null && key == _autoExpandTargetKey)
+              ? ValueKey('expand_${title}_$_autoExpandNonce')
+              : null,
+          initiallyExpanded:
+              initiallyExpanded || (key != null && key == _autoExpandTargetKey),
           expandedCrossAxisAlignment: CrossAxisAlignment.start,
           backgroundColor: colorScheme.surfaceContainer.withValues(alpha: 0.2),
           collapsedBackgroundColor:

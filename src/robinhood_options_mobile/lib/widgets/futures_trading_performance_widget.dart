@@ -72,6 +72,18 @@ class _FuturesTradingPerformanceWidgetState
           'Contract')
       .toString();
 
+  double? _explicitPnl(Map<String, dynamic> trade) {
+    for (final key in const ['pnl', 'realizedPnl', 'netPnl']) {
+      final raw = trade[key];
+      if (raw is num && raw.isFinite) return raw.toDouble();
+      if (raw is String && raw.trim().isNotEmpty) {
+        final parsed = double.tryParse(raw.trim());
+        if (parsed != null && parsed.isFinite) return parsed;
+      }
+    }
+    return null;
+  }
+
   List<Map<String, dynamic>> _filterByRange(
     List<Map<String, dynamic>> history,
   ) {
@@ -177,29 +189,31 @@ class _FuturesTradingPerformanceWidgetState
       totalContracts += effectiveQty;
       totalNotional += effectiveQty * price * (mult > 0 ? mult : 1.0);
 
-      final pnl = _parseDouble(trade['pnl']);
-      totalPnl += pnl;
-      if (pnl > 0) {
-        wins++;
-        grossWin += pnl;
-      } else if (pnl < 0) {
-        losses++;
-        grossLoss += pnl.abs();
-      }
-      if (bestPnl == null || pnl > bestPnl) {
-        bestPnl = pnl;
-        bestTrade = trade;
-      }
-      if (worstPnl == null || pnl < worstPnl) {
-        worstPnl = pnl;
-        worstTrade = trade;
+      final pnl = _explicitPnl(trade);
+      if (pnl != null) {
+        totalPnl += pnl;
+        if (pnl > 0) {
+          wins++;
+          grossWin += pnl;
+        } else if (pnl < 0) {
+          losses++;
+          grossLoss += pnl.abs();
+        }
+        if (bestPnl == null || pnl > bestPnl) {
+          bestPnl = pnl;
+          bestTrade = trade;
+        }
+        if (worstPnl == null || pnl < worstPnl) {
+          worstPnl = pnl;
+          worstTrade = trade;
+        }
       }
     }
 
     final executed = filtered.length - rejected;
     final closedWithPnl = wins + losses;
     final winRate = closedWithPnl > 0 ? (wins / closedWithPnl) * 100.0 : 0.0;
-    final avgPnl = executed > 0 ? totalPnl / executed : 0.0;
+    final avgPnl = closedWithPnl > 0 ? totalPnl / closedWithPnl : 0.0;
     final profitFactor =
         grossLoss > 0 ? grossWin / grossLoss : (grossWin > 0 ? 99.9 : 0.0);
 
@@ -305,9 +319,13 @@ class _FuturesTradingPerformanceWidgetState
                       child: _buildStatTile(
                         context,
                         'Avg P&L',
-                        _formatMoney(avgPnl, showBalances, signed: true),
+                        closedWithPnl > 0
+                            ? _formatMoney(avgPnl, showBalances, signed: true)
+                            : '—',
                         Icons.show_chart,
-                        valueColor: avgPnl >= 0 ? Colors.green : Colors.red,
+                        valueColor: closedWithPnl > 0
+                            ? (avgPnl >= 0 ? Colors.green : Colors.red)
+                            : colorScheme.onSurfaceVariant,
                       ),
                     ),
                     Expanded(
@@ -511,7 +529,7 @@ class _FuturesTradingPerformanceWidgetState
       if (_isRejected(trade)) continue;
       final dt = _parseDate(trade['timestamp']);
       if (dt == null) continue;
-      running += _parseDouble(trade['pnl']);
+      running += _explicitPnl(trade) ?? 0.0;
       pnlPoints.add((time: dt.toLocal(), pnl: running));
     }
 

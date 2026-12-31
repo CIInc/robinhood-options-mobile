@@ -88,7 +88,14 @@ For detailed file-by-file references, also consult [`.github/copilot-instruction
 - **Live simulator inspection & UI verification (`flutter_dart-mcp-server`):**
   - When a Flutter simulator/device is running, connect via `dtd` (`listDtdUris` → `connect`) instead of assuming there is no UI access.
   - Use `hot_restart` / `hot_reload`, `get_runtime_errors`, `widget_inspector` (`get_widget_tree`), and `flutter_driver_command` (`tap`, `scroll`, `get_text`, `screenshot`) to inspect live state and verify fixes directly in the app.
-  - If driver `waitFor` / `tap` times out due to continuous home-screen animations, call `flutter_driver_command` with `command: "set_frame_sync", enabled: "false"` first.
+  - If driver `waitFor` / `tap` times out due to continuous home-screen animations, call `flutter_driver_command` with `command: "set_frame_sync", enabled: "false"` first (and restore `enabled: "true"` when finished).
+  - **Simulator Navigation Recipes (Flutter Driver):**
+    - Prefer `ByType: "BackButton"` or `Descendant(of: ByType "AppBar", matching: ByType "IconButton", firstMatchOnly: "true")` over `PageBack` (which times out on custom/sliver leading buttons).
+    - **`AutoTradeStatusBadgeWidget` (top-right pill):** Tapping the widget by type hits the dead-center divider. Use `Descendant` with `firstMatchOnly: "true"`: match `ByType: "Text"` to open **Auto-Trading Settings** (ignores the ticking countdown value) or match `ByType: "Icon"` to open the **Profile / Account** sheet.
+    - **Scrolling `CustomScrollView` pages:** `ByType: "CustomScrollView"` is ambiguous (vertical page + horizontal `CarouselView`). Scroll using a visible `ByText` anchor (e.g., `text: "Allocation"` or `text: "App Settings"`, `dy: "-700"`).
+    - **Fast path to Futures Auto-Trading & Performance:** Tap the avatar `Icon` inside `AutoTradeStatusBadgeWidget` → scroll down on `ByText: "App Settings"` (`dy: "-700"`) → tap `ByText: "Futures Auto-Trading"` → tap `ByText: "Performance"`.
+    - **Note:** `hot_restart` is required (not `hot_reload`) after merging upstream changes or when you need providers to re-fetch fresh Firestore data.
+    - **Self-updating rule:** Whenever a simulator navigation slowdown, ambiguous finder, or timeout occurs and is resolved, append a concise 1-line recipe here so future sessions navigate faster.
 
 ---
 
