@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.77.4] - 2026-12-31
+
+### Fixed
+- fix(audit-log): clarify All Indicators label and wire View Symbol action ([#756](https://github.com/CIInc/robinhood-options-mobile/pull/756))
+
 ## [0.77.3] - 2026-12-31
 
 ### Added
