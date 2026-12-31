@@ -1317,33 +1317,65 @@ class _FuturesTradingSettingsWidgetState
                     builder: (sheetCtx) => SafeArea(
                       child: SingleChildScrollView(
                         padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
-                        child: FuturesSafeStartCard(
-                          config: current,
-                          brokerageUserStore: Provider.of<BrokerageUserStore>(
-                            sheetCtx,
-                            listen: false,
-                          ),
-                          accountStore: Provider.of<AccountStore>(
-                            sheetCtx,
-                            listen: false,
-                          ),
-                          paperTradingStore: Provider.of<PaperTradingStore>(
-                            sheetCtx,
-                            listen: false,
-                          ),
-                          onRemediate: (checkId) {
-                            Navigator.pop(sheetCtx);
-                            setState(() {
-                              if (checkId == 'risk_guard') {
-                                _skipRiskGuard = false;
-                              } else if (checkId == 'macro_blackout') {
-                                _macroEventBlackoutEnabled = true;
-                              } else if (checkId == 'account_mode') {
-                                _paperTradingMode = true;
-                              }
-                            });
-                            _refreshDirtyState();
-                          },
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            FuturesSafeStartCard(
+                              config: current,
+                              brokerageUserStore:
+                                  Provider.of<BrokerageUserStore>(
+                                sheetCtx,
+                                listen: false,
+                              ),
+                              accountStore: Provider.of<AccountStore>(
+                                sheetCtx,
+                                listen: false,
+                              ),
+                              paperTradingStore: Provider.of<PaperTradingStore>(
+                                sheetCtx,
+                                listen: false,
+                              ),
+                              onRemediate: (checkId) {
+                                Navigator.pop(sheetCtx);
+                                setState(() {
+                                  if (checkId == 'risk_guard') {
+                                    _skipRiskGuard = false;
+                                  } else if (checkId == 'macro_blackout') {
+                                    _macroEventBlackoutEnabled = true;
+                                  } else if (checkId == 'account_mode') {
+                                    _paperTradingMode = true;
+                                  }
+                                });
+                                _refreshDirtyState();
+                              },
+                            ),
+                            const SizedBox(height: 12),
+                            OutlinedButton.icon(
+                              onPressed: () async {
+                                final result =
+                                    await provider.runDryRunCycle();
+                                if (!sheetCtx.mounted) return;
+                                await showDialog<void>(
+                                  context: sheetCtx,
+                                  builder: (dialogCtx) => AlertDialog(
+                                    title: const Text('Futures Dry-Run'),
+                                    content: Text(result.summary),
+                                    actions: [
+                                      TextButton(
+                                        onPressed: () =>
+                                            Navigator.pop(dialogCtx),
+                                        child: const Text('Close'),
+                                      ),
+                                    ],
+                                  ),
+                                );
+                              },
+                              icon: const Icon(Icons.science_outlined,
+                                  size: 16),
+                              label: const Text('Dry-Run Simulation'),
+                            ),
+                          ],
                         ),
                       ),
                     ),
@@ -1749,37 +1781,6 @@ class _FuturesTradingSettingsWidgetState
                                   ),
                                 ),
                               ],
-                            ),
-                            const SizedBox(height: 8),
-                            SizedBox(
-                              width: double.infinity,
-                              child: OutlinedButton.icon(
-                                onPressed: () async {
-                                  final result =
-                                      await provider.runDryRunCycle();
-                                  if (!mounted) return;
-                                  await showDialog<void>(
-                                    context: context,
-                                    builder: (dialogCtx) => AlertDialog(
-                                      title: const Text('Futures Dry-Run'),
-                                      content: Text(result.summary),
-                                      actions: [
-                                        TextButton(
-                                          onPressed: () =>
-                                              Navigator.pop(dialogCtx),
-                                          child: const Text('Close'),
-                                        ),
-                                      ],
-                                    ),
-                                  );
-                                },
-                                icon: const Icon(Icons.science_outlined,
-                                    size: 16),
-                                label: const Text('Dry-Run Simulation'),
-                                style: OutlinedButton.styleFrom(
-                                  visualDensity: VisualDensity.compact,
-                                ),
-                              ),
                             ),
                           ],
                         ),
