@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.77.3] - 2026-12-31
+
+### Added
+- feat(audit-log): detail sheet, cycle budget, masking, capital anchor, and payload fix ([#755](https://github.com/CIInc/robinhood-options-mobile/pull/755))
+
+### Fixed
+- fix(functions): format RiskGuard budget breakdown and fix Alpha Driven by names ([#754](https://github.com/CIInc/robinhood-options-mobile/pull/754))
+
 ## [0.77.2] - 2026-12-31
 
 ### Added
