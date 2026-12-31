@@ -63,7 +63,8 @@ class _AutoTradeGateAuditTabState extends State<AutoTradeGateAuditTab> {
   List<AutoTradeGateDecision> get _effectiveDecisions {
     if (widget.decisions.isNotEmpty) return widget.decisions;
     if (widget.useSampleDataWhenEmpty) {
-      return widget.sampleDecisions ?? AutoTradeGateAuditService.demoDecisions();
+      return widget.sampleDecisions ??
+          AutoTradeGateAuditService.demoDecisions();
     }
     return const [];
   }

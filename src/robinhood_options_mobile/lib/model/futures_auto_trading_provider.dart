@@ -100,6 +100,7 @@ class FuturesAutoTradingProvider with ChangeNotifier {
       ),
     );
   }
+
   final Map<String, Map<String, dynamic>> _latestSignals = {};
   static const String _highWaterMarksPrefsKey =
       'futures_trailing_high_water_marks_v1';
@@ -1203,7 +1204,8 @@ class FuturesAutoTradingProvider with ChangeNotifier {
         now.difference(_lastAutoTradeTime!) < cooldown;
     if (isEntryCooldownActive) {
       _log('⏳ Entry cooldown active — monitoring open SL/TP only');
-      final remaining = (cooldown - now.difference(_lastAutoTradeTime!)).inMinutes;
+      final remaining =
+          (cooldown - now.difference(_lastAutoTradeTime!)).inMinutes;
       _recordGateDecision(
         AutoTradeGateDecision(
           symbol: 'CYCLE',
@@ -1211,7 +1213,8 @@ class FuturesAutoTradingProvider with ChangeNotifier {
           trigger: 'foreground',
           category: AutoTradeGateCategory.cooldown,
           passed: false,
-          reason: 'Cooldown active (${remaining < 0 ? 0 : remaining} min remaining)',
+          reason:
+              'Cooldown active (${remaining < 0 ? 0 : remaining} min remaining)',
           isPaperMode: _config.paperTradingMode,
         ),
       );

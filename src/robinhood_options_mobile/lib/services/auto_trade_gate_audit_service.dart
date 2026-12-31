@@ -742,7 +742,8 @@ class AutoTradeGateAuditService {
         trigger: 'foreground',
         category: AutoTradeGateCategory.riskGuard,
         passed: false,
-        reason: 'Margin guard blocked entry: contract initial margin exceeds cap',
+        reason:
+            'Margin guard blocked entry: contract initial margin exceeds cap',
         action: 'BUY',
         signalStrength: 74.0,
         isSample: true,
