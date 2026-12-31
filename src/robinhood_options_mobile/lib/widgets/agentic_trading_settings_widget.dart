@@ -16,6 +16,7 @@ import 'package:robinhood_options_mobile/widgets/trading_strategies_page.dart';
 import 'package:robinhood_options_mobile/widgets/shared/entry_strategies_widget.dart';
 import 'package:robinhood_options_mobile/widgets/shared/exit_strategies_widget.dart';
 import 'package:robinhood_options_mobile/widgets/shared/regime_gate_calibration_card.dart';
+import 'package:robinhood_options_mobile/widgets/shared/single_leg_options_settings_card.dart';
 import 'package:robinhood_options_mobile/widgets/shared/strategy_details_bottom_sheet.dart';
 import 'package:robinhood_options_mobile/widgets/trade_signal_notification_settings_widget.dart';
 import 'package:robinhood_options_mobile/services/auto_trade_gate_audit_service.dart';
@@ -335,6 +336,7 @@ class _AgenticTradingSettingsWidgetState
   final TextEditingController _newSymbolController = TextEditingController();
   final CarouselController _templateScrollController = CarouselController();
   final ScrollController _intervalScrollController = ScrollController();
+  final ScrollController _mainScrollController = ScrollController();
   bool _hasScrolledToTemplate = false;
   // final Map<String, bool> _switchValues = {};
   AgenticTradingProvider? _configProvider;
@@ -593,6 +595,7 @@ class _AgenticTradingSettingsWidgetState
     _newSymbolController.dispose();
     _templateScrollController.dispose();
     _intervalScrollController.dispose();
+    _mainScrollController.dispose();
     super.dispose();
   }
 
@@ -996,6 +999,21 @@ class _AgenticTradingSettingsWidgetState
       yieldMaxDte: configSource.yieldMaxDte,
       yieldMinAnnualizedPercent: configSource.yieldMinAnnualizedPercent,
       yieldAutoRollEnabled: configSource.yieldAutoRollEnabled,
+      stocksAutoTradeEnabled: configSource.stocksAutoTradeEnabled,
+      singleLegOptionsAutoEnabled: configSource.singleLegOptionsAutoEnabled,
+      directionalOptionsEnabled: configSource.directionalOptionsEnabled,
+      optionsTargetDeltaMin: configSource.optionsTargetDeltaMin,
+      optionsTargetDeltaMax: configSource.optionsTargetDeltaMax,
+      optionsMinDte: configSource.optionsMinDte,
+      optionsMaxDte: configSource.optionsMaxDte,
+      optionsMaxIvRank: configSource.optionsMaxIvRank,
+      optionsMaxSpreadPercent: configSource.optionsMaxSpreadPercent,
+      optionsMaxPremiumRisk: configSource.optionsMaxPremiumRisk,
+      optionsCollarPercent: configSource.optionsCollarPercent,
+      optionsTakeProfitPercent: configSource.optionsTakeProfitPercent,
+      optionsStopLossPercent: configSource.optionsStopLossPercent,
+      optionsMinExitDte: configSource.optionsMinExitDte,
+      optionsPinProximityPercent: configSource.optionsPinProximityPercent,
       requireApproval: configSource.requireApproval,
       tradeStrategyTemplateId: _selectedTemplateId,
     );
@@ -1697,7 +1715,22 @@ class _AgenticTradingSettingsWidgetState
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Automated Trading'),
+        title: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () {
+            if (_mainScrollController.hasClients) {
+              _mainScrollController.animateTo(
+                0,
+                duration: const Duration(milliseconds: 300),
+                curve: Curves.easeOutCubic,
+              );
+            }
+          },
+          child: const SizedBox(
+            width: double.infinity,
+            child: Text('Automated Trading'),
+          ),
+        ),
       ),
       body: GestureDetector(
         onTap: () {
@@ -1729,6 +1762,7 @@ class _AgenticTradingSettingsWidgetState
             return Form(
               key: _formKey,
               child: SingleChildScrollView(
+                controller: _mainScrollController,
                 keyboardDismissBehavior:
                     ScrollViewKeyboardDismissBehavior.onDrag,
                 padding: const EdgeInsets.all(16.0),
@@ -1823,6 +1857,8 @@ class _AgenticTradingSettingsWidgetState
                                 widget.initialSection == 'entryStrategies',
                             key: _entryStrategiesKey),
                         exitStrategiesSection: _buildExitStrategies(
+                            context, agenticTradingProvider),
+                        optionsAutoTradingSection: _buildOptionsAutoTrading(
                             context, agenticTradingProvider),
                         notificationSettingsSection: _buildNotificationSettings(
                             context, agenticTradingProvider),
@@ -5509,6 +5545,104 @@ class _AgenticTradingSettingsWidgetState
           contentPadding:
               const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
         ),
+        const Divider(height: 1),
+        Builder(
+          builder: (context) {
+            final config = agenticTradingProvider.config;
+            final selected = <String>{
+              if (config.stocksAutoTradeEnabled) 'stocks',
+              if (config.singleLegOptionsAutoEnabled) 'options',
+            };
+            final String subtitleText;
+            final bool showWarning =
+                config.autoTradeEnabled && selected.isEmpty;
+            if (selected.length == 2) {
+              subtitleText = 'Trading Stocks & Options';
+            } else if (config.stocksAutoTradeEnabled) {
+              subtitleText = 'Trading Stocks only';
+            } else if (config.singleLegOptionsAutoEnabled) {
+              subtitleText = 'Trading Options only';
+            } else {
+              subtitleText = 'Select at least one asset class';
+            }
+
+            return Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Asset Classes',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w600,
+                            fontSize: 15,
+                            color: colorScheme.onSurface,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      FilterChip(
+                        key: const ValueKey('asset-class-stocks-chip'),
+                        label: const Text('Stocks'),
+                        selected: config.stocksAutoTradeEnabled,
+                        visualDensity: VisualDensity.compact,
+                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        shape: const StadiumBorder(),
+                        onSelected: (value) {
+                          final newConfig = _createFullConfigFromSettings(
+                            agenticTradingProvider,
+                            baseConfig: config.copyWith(
+                              stocksAutoTradeEnabled: value,
+                            ),
+                          );
+                          agenticTradingProvider.updateConfig(
+                            newConfig,
+                            widget.userDocRef,
+                          );
+                        },
+                      ),
+                      const SizedBox(width: 6),
+                      FilterChip(
+                        key: const ValueKey('asset-class-options-chip'),
+                        label: const Text('Options'),
+                        selected: config.singleLegOptionsAutoEnabled,
+                        visualDensity: VisualDensity.compact,
+                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        shape: const StadiumBorder(),
+                        onSelected: (value) {
+                          final newConfig = _createFullConfigFromSettings(
+                            agenticTradingProvider,
+                            baseConfig: config.copyWith(
+                              singleLegOptionsAutoEnabled: value,
+                            ),
+                          );
+                          agenticTradingProvider.updateConfig(
+                            newConfig,
+                            widget.userDocRef,
+                          );
+                        },
+                      ),
+                    ],
+                  ),
+                  if (showWarning) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      subtitleText,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                        color: colorScheme.error,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            );
+          },
+        ),
       ],
     );
   }
@@ -7344,198 +7478,61 @@ class _AgenticTradingSettingsWidgetState
             agenticTradingProvider.updateConfig(newConfig, widget.userDocRef);
           },
         ),
-        const SizedBox(height: 16),
-        _buildSwitchListTile(
-          'preEarningsIvHarvesterEnabled',
-          'Pre-Earnings IV Expansion Harvester',
-          'Opt-in: enter calendar/straddle ${agenticTradingProvider.config.preEarningsIvEntryMinDays}–${agenticTradingProvider.config.preEarningsIvEntryMaxDays}d pre-earnings and auto-exit ${agenticTradingProvider.config.preEarningsIvExitHoursBefore}h before report.',
-          agenticTradingProvider,
-          defaultValue: false,
-          value: agenticTradingProvider.config.preEarningsIvHarvesterEnabled,
-          titleWidget: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Flexible(
-                child: Text(
-                  'Pre-Earnings IV Expansion Harvester',
-                  style: TextStyle(
-                    fontWeight: FontWeight.w600,
-                    fontSize: 15,
-                    color: Theme.of(context).colorScheme.onSurface,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 6),
-              Tooltip(
-                message: 'Learn about Pre-Earnings IV Expansion Harvester',
-                child: InkWell(
-                  key: const ValueKey('preEarningsIvHarvesterHelpButton'),
-                  borderRadius: BorderRadius.circular(12),
-                  onTap: () => _showPreEarningsIvHarvesterHelpDialog(context),
-                  child: Padding(
-                    padding: const EdgeInsets.all(2.0),
-                    child: Icon(
-                      Icons.info_outline,
-                      size: 16,
-                      color: Theme.of(context).colorScheme.primary,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          onChanged: (value) {
-            final newConfig = _createFullConfigFromSettings(
-              agenticTradingProvider,
-              baseConfig: agenticTradingProvider.config.copyWith(
-                preEarningsIvHarvesterEnabled: value,
-              ),
-            );
-            agenticTradingProvider.updateConfig(newConfig, widget.userDocRef);
-          },
-        ),
-        const SizedBox(height: 12),
-        _buildSwitchListTile(
-          'coveredCallHarvestingEnabled',
-          'Systematic Covered Call Yield Harvesting',
-          'Write Δ${agenticTradingProvider.config.yieldTargetDeltaMin.toStringAsFixed(2)}–${agenticTradingProvider.config.yieldTargetDeltaMax.toStringAsFixed(2)} calls (${agenticTradingProvider.config.yieldMinDte}–${agenticTradingProvider.config.yieldMaxDte}d, ≥${agenticTradingProvider.config.yieldMinAnnualizedPercent.toStringAsFixed(0)}% ann.) on ≥100-share lots when overbought.',
-          agenticTradingProvider,
-          defaultValue: false,
-          value: agenticTradingProvider.config.coveredCallHarvestingEnabled,
-          titleWidget: _buildSettingsHelpTitle(
-            context,
-            'Systematic Covered Call Yield Harvesting',
-            'Learn about Systematic Covered Call Yield Harvesting',
-            () => _showCoveredCallHelpDialog(context),
-          ),
-          onChanged: (value) {
-            final newConfig = _createFullConfigFromSettings(
-              agenticTradingProvider,
-              baseConfig: agenticTradingProvider.config.copyWith(
-                coveredCallHarvestingEnabled: value,
-              ),
-            );
-            agenticTradingProvider.updateConfig(newConfig, widget.userDocRef);
-          },
-        ),
-        _buildSwitchListTile(
-          'cashSecuredPutHarvestingEnabled',
-          'Systematic Cash-Secured Put (CSP) Harvesting',
-          'Write 100%-cash-collateralized puts at support/pivot levels on qualified BUY setups.',
-          agenticTradingProvider,
-          defaultValue: false,
-          value: agenticTradingProvider.config.cashSecuredPutHarvestingEnabled,
-          titleWidget: _buildSettingsHelpTitle(
-            context,
-            'Systematic Cash-Secured Put (CSP) Harvesting',
-            'Learn about Cash-Secured Put Harvesting',
-            () => _showCashSecuredPutHelpDialog(context),
-          ),
-          onChanged: (value) {
-            final newConfig = _createFullConfigFromSettings(
-              agenticTradingProvider,
-              baseConfig: agenticTradingProvider.config.copyWith(
-                cashSecuredPutHarvestingEnabled: value,
-              ),
-            );
-            agenticTradingProvider.updateConfig(newConfig, widget.userDocRef);
-          },
-        ),
-        if (agenticTradingProvider.config.coveredCallHarvestingEnabled ||
-            agenticTradingProvider.config.cashSecuredPutHarvestingEnabled) ...[
-          _buildSwitchListTile(
-            'yieldAutoRollEnabled',
-            'Defensive Short-Leg Roll Triggers',
-            'Trigger Options Defense Playbook roll alerts when |Δ| ≥ 0.50 or DTE ≤ 7.',
-            agenticTradingProvider,
-            defaultValue: true,
-            value: agenticTradingProvider.config.yieldAutoRollEnabled,
-            titleWidget: _buildSettingsHelpTitle(
-              context,
-              'Defensive Short-Leg Roll Triggers',
-              'Learn about Defensive Short-Leg Roll Triggers',
-              () => _showYieldRollHelpDialog(context),
-            ),
-            onChanged: (value) {
-              final newConfig = _createFullConfigFromSettings(
-                agenticTradingProvider,
-                baseConfig: agenticTradingProvider.config.copyWith(
-                  yieldAutoRollEnabled: value,
-                ),
-              );
-              agenticTradingProvider.updateConfig(newConfig, widget.userDocRef);
-            },
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 6,
-              children: [
-                for (final targetYield in [8.0, 12.0, 18.0, 24.0])
-                  ChoiceChip(
-                    label: Text('Min ${targetYield.toStringAsFixed(0)}% Ann.'),
-                    selected: (agenticTradingProvider
-                                    .config.yieldMinAnnualizedPercent -
-                                targetYield)
-                            .abs() <
-                        0.5,
-                    onSelected: (_) {
-                      final newConfig = _createFullConfigFromSettings(
-                        agenticTradingProvider,
-                        baseConfig: agenticTradingProvider.config.copyWith(
-                          yieldMinAnnualizedPercent: targetYield,
-                        ),
-                      );
-                      agenticTradingProvider.updateConfig(
-                        newConfig,
-                        widget.userDocRef,
-                      );
-                    },
-                  ),
-              ],
-            ),
-          ),
-        ],
       ],
     );
   }
 
-  Widget _buildSettingsHelpTitle(
-    BuildContext context,
-    String title,
-    String tooltip,
-    VoidCallback onTap,
-  ) {
-    final theme = Theme.of(context);
-    return Row(
-      mainAxisSize: MainAxisSize.min,
+  Widget _buildOptionsAutoTrading(
+      BuildContext context, AgenticTradingProvider agenticTradingProvider) {
+    final config = agenticTradingProvider.config;
+    final activeStrategies = <String>[
+      if (config.directionalOptionsEnabled) 'Directional',
+      if (config.coveredCallHarvestingEnabled) 'CC',
+      if (config.cashSecuredPutHarvestingEnabled) 'CSP',
+      if (config.preEarningsIvHarvesterEnabled) 'IV Harvest',
+    ];
+    final subtitle = config.singleLegOptionsAutoEnabled
+        ? (activeStrategies.isNotEmpty
+            ? activeStrategies.join(' · ')
+            : 'Enabled — select a strategy below')
+        : 'Disabled — enable Options above to configure';
+
+    return _buildSection(
+      context: context,
+      title: 'Options Auto-Trading',
+      subtitle: Text(subtitle),
+      icon: Icons.candlestick_chart,
+      initiallyExpanded: config.singleLegOptionsAutoEnabled,
       children: [
-        Flexible(
-          child: Text(
-            title,
-            style: TextStyle(
-              fontWeight: FontWeight.w600,
-              fontSize: 15,
-              color: theme.colorScheme.onSurface,
-            ),
-          ),
-        ),
-        const SizedBox(width: 6),
-        Tooltip(
-          message: tooltip,
-          child: InkWell(
-            borderRadius: BorderRadius.circular(12),
-            onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsets.all(2.0),
-              child: Icon(
-                Icons.info_outline,
-                size: 16,
-                color: theme.colorScheme.primary,
-              ),
-            ),
-          ),
+        Builder(
+          builder: (context) {
+            bool showBalances = true;
+            try {
+              showBalances = context.watch<AccountStore>().showBalances;
+            } on ProviderNotFoundException {
+              showBalances = true;
+            }
+            return SingleLegOptionsSettingsCard(
+              config: config,
+              showBalances: showBalances,
+              onCoveredCallHelp: () => _showCoveredCallHelpDialog(context),
+              onCashSecuredPutHelp: () =>
+                  _showCashSecuredPutHelpDialog(context),
+              onPreEarningsHelp: () =>
+                  _showPreEarningsIvHarvesterHelpDialog(context),
+              onYieldRollHelp: () => _showYieldRollHelpDialog(context),
+              onChanged: (updated) {
+                final newConfig = _createFullConfigFromSettings(
+                  agenticTradingProvider,
+                  baseConfig: updated,
+                );
+                agenticTradingProvider.updateConfig(
+                  newConfig,
+                  widget.userDocRef,
+                );
+              },
+            );
+          },
         ),
       ],
     );

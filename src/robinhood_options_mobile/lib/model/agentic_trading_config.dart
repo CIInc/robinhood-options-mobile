@@ -150,6 +150,21 @@ class AgenticTradingConfig {
   int yieldMaxDte;
   double yieldMinAnnualizedPercent;
   bool yieldAutoRollEnabled;
+  bool stocksAutoTradeEnabled;
+  bool singleLegOptionsAutoEnabled;
+  bool directionalOptionsEnabled;
+  double optionsTargetDeltaMin;
+  double optionsTargetDeltaMax;
+  int optionsMinDte;
+  int optionsMaxDte;
+  double optionsMaxIvRank;
+  double optionsMaxSpreadPercent;
+  double optionsMaxPremiumRisk;
+  double optionsCollarPercent;
+  double optionsTakeProfitPercent;
+  double optionsStopLossPercent;
+  int optionsMinExitDte;
+  double optionsPinProximityPercent;
   bool requireApproval;
   int checkIntervalMinutes;
   int autoTradeCooldownMinutes;
@@ -200,6 +215,21 @@ class AgenticTradingConfig {
     this.yieldMaxDte = 45,
     this.yieldMinAnnualizedPercent = 12.0,
     this.yieldAutoRollEnabled = true,
+    this.stocksAutoTradeEnabled = true,
+    this.singleLegOptionsAutoEnabled = false,
+    this.directionalOptionsEnabled = true,
+    this.optionsTargetDeltaMin = 0.35,
+    this.optionsTargetDeltaMax = 0.65,
+    this.optionsMinDte = 14,
+    this.optionsMaxDte = 45,
+    this.optionsMaxIvRank = 70.0,
+    this.optionsMaxSpreadPercent = 10.0,
+    this.optionsMaxPremiumRisk = 1000.0,
+    this.optionsCollarPercent = 0.15,
+    this.optionsTakeProfitPercent = 50.0,
+    this.optionsStopLossPercent = 35.0,
+    this.optionsMinExitDte = 3,
+    this.optionsPinProximityPercent = 1.0,
     this.requireApproval = false,
     this.tradeStrategyTemplateId,
   });
@@ -263,6 +293,33 @@ class AgenticTradingConfig {
         yieldMinAnnualizedPercent =
             (json['yieldMinAnnualizedPercent'] as num?)?.toDouble() ?? 12.0,
         yieldAutoRollEnabled = json['yieldAutoRollEnabled'] as bool? ?? true,
+        stocksAutoTradeEnabled =
+            json['stocksAutoTradeEnabled'] as bool? ?? true,
+        singleLegOptionsAutoEnabled =
+            json['singleLegOptionsAutoEnabled'] as bool? ?? false,
+        directionalOptionsEnabled =
+            json['directionalOptionsEnabled'] as bool? ?? true,
+        optionsTargetDeltaMin =
+            (json['optionsTargetDeltaMin'] as num?)?.toDouble() ?? 0.35,
+        optionsTargetDeltaMax =
+            (json['optionsTargetDeltaMax'] as num?)?.toDouble() ?? 0.65,
+        optionsMinDte = (json['optionsMinDte'] as num?)?.toInt() ?? 14,
+        optionsMaxDte = (json['optionsMaxDte'] as num?)?.toInt() ?? 45,
+        optionsMaxIvRank =
+            (json['optionsMaxIvRank'] as num?)?.toDouble() ?? 70.0,
+        optionsMaxSpreadPercent =
+            (json['optionsMaxSpreadPercent'] as num?)?.toDouble() ?? 10.0,
+        optionsMaxPremiumRisk =
+            (json['optionsMaxPremiumRisk'] as num?)?.toDouble() ?? 1000.0,
+        optionsCollarPercent =
+            (json['optionsCollarPercent'] as num?)?.toDouble() ?? 0.15,
+        optionsTakeProfitPercent =
+            (json['optionsTakeProfitPercent'] as num?)?.toDouble() ?? 50.0,
+        optionsStopLossPercent =
+            (json['optionsStopLossPercent'] as num?)?.toDouble() ?? 35.0,
+        optionsMinExitDte = (json['optionsMinExitDte'] as num?)?.toInt() ?? 3,
+        optionsPinProximityPercent =
+            (json['optionsPinProximityPercent'] as num?)?.toDouble() ?? 1.0,
         requireApproval = json['requireApproval'] as bool? ?? false,
         tradeStrategyTemplateId = json['selectedTemplateId'] as String?,
         strategyConfig = json['strategyConfig'] != null
@@ -307,6 +364,21 @@ class AgenticTradingConfig {
       'yieldMaxDte': yieldMaxDte,
       'yieldMinAnnualizedPercent': yieldMinAnnualizedPercent,
       'yieldAutoRollEnabled': yieldAutoRollEnabled,
+      'stocksAutoTradeEnabled': stocksAutoTradeEnabled,
+      'singleLegOptionsAutoEnabled': singleLegOptionsAutoEnabled,
+      'directionalOptionsEnabled': directionalOptionsEnabled,
+      'optionsTargetDeltaMin': optionsTargetDeltaMin,
+      'optionsTargetDeltaMax': optionsTargetDeltaMax,
+      'optionsMinDte': optionsMinDte,
+      'optionsMaxDte': optionsMaxDte,
+      'optionsMaxIvRank': optionsMaxIvRank,
+      'optionsMaxSpreadPercent': optionsMaxSpreadPercent,
+      'optionsMaxPremiumRisk': optionsMaxPremiumRisk,
+      'optionsCollarPercent': optionsCollarPercent,
+      'optionsTakeProfitPercent': optionsTakeProfitPercent,
+      'optionsStopLossPercent': optionsStopLossPercent,
+      'optionsMinExitDte': optionsMinExitDte,
+      'optionsPinProximityPercent': optionsPinProximityPercent,
       'requireApproval': requireApproval,
       'selectedTemplateId': tradeStrategyTemplateId,
     };
@@ -358,6 +430,21 @@ class AgenticTradingConfig {
     int? yieldMaxDte,
     double? yieldMinAnnualizedPercent,
     bool? yieldAutoRollEnabled,
+    bool? stocksAutoTradeEnabled,
+    bool? singleLegOptionsAutoEnabled,
+    bool? directionalOptionsEnabled,
+    double? optionsTargetDeltaMin,
+    double? optionsTargetDeltaMax,
+    int? optionsMinDte,
+    int? optionsMaxDte,
+    double? optionsMaxIvRank,
+    double? optionsMaxSpreadPercent,
+    double? optionsMaxPremiumRisk,
+    double? optionsCollarPercent,
+    double? optionsTakeProfitPercent,
+    double? optionsStopLossPercent,
+    int? optionsMinExitDte,
+    double? optionsPinProximityPercent,
     bool? requireApproval,
     String? selectedTemplateId,
   }) {
@@ -414,6 +501,31 @@ class AgenticTradingConfig {
       yieldMinAnnualizedPercent:
           yieldMinAnnualizedPercent ?? this.yieldMinAnnualizedPercent,
       yieldAutoRollEnabled: yieldAutoRollEnabled ?? this.yieldAutoRollEnabled,
+      stocksAutoTradeEnabled:
+          stocksAutoTradeEnabled ?? this.stocksAutoTradeEnabled,
+      singleLegOptionsAutoEnabled:
+          singleLegOptionsAutoEnabled ?? this.singleLegOptionsAutoEnabled,
+      directionalOptionsEnabled:
+          directionalOptionsEnabled ?? this.directionalOptionsEnabled,
+      optionsTargetDeltaMin:
+          optionsTargetDeltaMin ?? this.optionsTargetDeltaMin,
+      optionsTargetDeltaMax:
+          optionsTargetDeltaMax ?? this.optionsTargetDeltaMax,
+      optionsMinDte: optionsMinDte ?? this.optionsMinDte,
+      optionsMaxDte: optionsMaxDte ?? this.optionsMaxDte,
+      optionsMaxIvRank: optionsMaxIvRank ?? this.optionsMaxIvRank,
+      optionsMaxSpreadPercent:
+          optionsMaxSpreadPercent ?? this.optionsMaxSpreadPercent,
+      optionsMaxPremiumRisk:
+          optionsMaxPremiumRisk ?? this.optionsMaxPremiumRisk,
+      optionsCollarPercent: optionsCollarPercent ?? this.optionsCollarPercent,
+      optionsTakeProfitPercent:
+          optionsTakeProfitPercent ?? this.optionsTakeProfitPercent,
+      optionsStopLossPercent:
+          optionsStopLossPercent ?? this.optionsStopLossPercent,
+      optionsMinExitDte: optionsMinExitDte ?? this.optionsMinExitDte,
+      optionsPinProximityPercent:
+          optionsPinProximityPercent ?? this.optionsPinProximityPercent,
       requireApproval: requireApproval ?? this.requireApproval,
       tradeStrategyTemplateId: selectedTemplateId ?? tradeStrategyTemplateId,
     );

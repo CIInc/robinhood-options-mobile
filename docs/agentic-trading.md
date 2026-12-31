@@ -53,6 +53,18 @@ When Market Close Exit is enabled, new automated entries are blocked once its co
 
 The session date uses Eastern Time and handles DST, standard NYSE holidays, and recurring 1:00 p.m. early closes on July 3, Christmas Eve, and the day after Thanksgiving. Unscheduled exchange closures are not represented and require manual verification. Status records are stored per user, tracked trade, and session date. Missed exits are not retried after the market closes. The emergency stop is stored on the user document and checked before each order submission; if its state cannot be loaded or the user-document reference is unavailable, the auto-trade cycle fails closed. A request already submitted to a brokerage cannot be recalled by activating the stop.
 
+## Single-Leg Directional & Yield Options Auto-Execution
+
+`SingleLegOptionsExecutionService` (`lib/services/single_leg_options_execution_service.dart`, [#743](https://github.com/CIInc/robinhood-options-mobile/issues/743)) converts directional trade signals and `OptionsYieldHarvestingService` candidates into approval-gated, Paper-first single-leg option proposals (`BUY_TO_OPEN` long calls/puts; `SELL_TO_OPEN` covered calls/CSPs):
+
+- **Naked-short blocking:** Every `SELL_TO_OPEN` yield proposal delegates unconditionally to `OptionsYieldHarvestingService.validateYieldOrder` to verify full share coverage or cash collateral.
+- **Guards & collared limits:** Enforces delta/DTE/IV-rank selection, bid/ask spread caps, `maxPremiumRisk` limits, earnings/macro blackouts, midpoint collared limits clamped inside `[bid, ask]`, `shouldRetryOrder: false`, and `hasValidQuote`-gated TP/SL/DTE/pin/ex-dividend exits.
+- **Configuration & UI:** Configured via 13 backward-compatible `AgenticTradingConfig` fields and the `320px`-safe, balance-masked `SingleLegOptionsSettingsCard` inside `AgenticTradingSettingsWidget`.
+
+| Asset Classes selector | Options Auto-Trading (expanded) |
+| :---: | :---: |
+| ![Automated Trading Asset Classes selector](images/single-leg-options-auto/asset-classes.png) | ![Options Auto-Trading Groups A-D expanded](images/single-leg-options-auto/settings-expanded.png) |
+
 ## Cycle Diagnostics
 
 Foreground and Workmanager cycles keep separate bounded journals (up to 40 records per trigger) in device preferences; the settings activity panel displays the latest eight background events. Background records include task entry, auth restoration, loaded brokerage source types, cycle outcome, and whether a terminal diagnostic was uploaded. They contain no account names, user IDs, credentials, symbols, prices, or quantities. Sanitized terminal summaries can also be sent through the authenticated `logAgenticTradingCycle` callable; the server validates phase, trigger, reason, execution mode, quote source, and bounded counters before writing a structured Cloud Logging entry. Repeated background reasons are coalesced to at most one upload per hour; a changed reason uploads immediately. Cloud events include the authenticated user ID and per-cycle ID, but never symbols, prices, quantities, portfolio data, brokerage credentials, or raw exception messages.

@@ -11,6 +11,7 @@ class QuantProSettingsView extends StatelessWidget {
   final Widget riskManagementSection;
   final Widget entryStrategiesSection;
   final Widget exitStrategiesSection;
+  final Widget? optionsAutoTradingSection;
   final Widget notificationSettingsSection;
   final Widget backtestingSection;
   final VoidCallback onSwitchToSimplified;
@@ -22,6 +23,7 @@ class QuantProSettingsView extends StatelessWidget {
     required this.riskManagementSection,
     required this.entryStrategiesSection,
     required this.exitStrategiesSection,
+    this.optionsAutoTradingSection,
     required this.notificationSettingsSection,
     required this.backtestingSection,
     required this.onSwitchToSimplified,
@@ -89,6 +91,7 @@ class QuantProSettingsView extends StatelessWidget {
         riskManagementSection,
         entryStrategiesSection,
         exitStrategiesSection,
+        if (optionsAutoTradingSection != null) optionsAutoTradingSection!,
         notificationSettingsSection,
         backtestingSection,
         const SizedBox(height: 16),

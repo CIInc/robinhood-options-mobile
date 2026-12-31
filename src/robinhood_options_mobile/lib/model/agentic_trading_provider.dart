@@ -13,6 +13,7 @@ import 'package:robinhood_options_mobile/model/option_aggregate_position.dart';
 import 'package:robinhood_options_mobile/model/option_instrument.dart';
 import 'package:robinhood_options_mobile/model/quote.dart';
 import 'package:robinhood_options_mobile/services/options_yield_harvesting_service.dart';
+import 'package:robinhood_options_mobile/services/single_leg_options_execution_service.dart';
 import 'package:robinhood_options_mobile/services/pairs_trading_service.dart';
 import 'package:robinhood_options_mobile/utils/market_hours.dart';
 import 'package:provider/provider.dart';
@@ -241,6 +242,222 @@ class AgenticTradingProvider with ChangeNotifier {
     }
     if (!_isDisposed) notifyListeners();
     return (candidates: candidates, triggers: triggers);
+  }
+
+  /// Evaluates single-leg directional and yield option proposals using
+  /// [SingleLegOptionsExecutionService], enforcing approval-gated, Paper-first
+  /// defaults and unconditional naked-short blocking.
+  ///
+  /// Evaluations are logged via [AutoTradeGateAuditService].
+  List<SingleLegOptionEvaluationResult> evaluateSingleLegOptionProposals({
+    required List<({String symbol, bool isBullish, double? ivRank})> signals,
+    required Map<String, List<OptionInstrument>> optionChainsBySymbol,
+    List<YieldHarvestCandidate> yieldCandidates = const [],
+    List<InstrumentPosition> equityPositions = const [],
+    List<OptionAggregatePosition> existingOptionPositions = const [],
+    double availableCash = 0.0,
+    Set<String> earningsBlackoutSymbols = const {},
+    bool? inMacroBlackout,
+    DateTime? now,
+  }) {
+    if (!_config.singleLegOptionsAutoEnabled) return const [];
+    final results = <SingleLegOptionEvaluationResult>[];
+    final decisions = <AutoTradeGateDecision>[];
+    final resolvedMacroBlackout =
+        inMacroBlackout ?? evaluateMacroBlackout(now: now).isBlackoutActive;
+
+    if (_config.directionalOptionsEnabled) {
+      for (final signal in signals) {
+        final sym = signal.symbol.trim().toUpperCase();
+        final chain = optionChainsBySymbol[sym] ?? const [];
+        final isEarningsBlocked = earningsBlackoutSymbols.contains(sym) ||
+            checkEarningsBlackoutForSymbol(sym, now: now).isBlackoutActive;
+        final eval = SingleLegOptionsExecutionService.buildDirectionalProposal(
+          symbol: sym,
+          isBullish: signal.isBullish,
+          optionChain: chain,
+          minDelta: _config.optionsTargetDeltaMin,
+          maxDelta: _config.optionsTargetDeltaMax,
+          minDte: _config.optionsMinDte,
+          maxDte: _config.optionsMaxDte,
+          ivRank: signal.ivRank,
+          maxIvRank: _config.optionsMaxIvRank,
+          maxSpreadPercent: _config.optionsMaxSpreadPercent,
+          maxPremiumRisk: _config.optionsMaxPremiumRisk,
+          collarPercent: _config.optionsCollarPercent,
+          inEarningsBlackout: isEarningsBlocked,
+          inMacroBlackout: resolvedMacroBlackout,
+          isPaperMode: _config.paperTradingMode,
+          requireApproval: true,
+          now: now,
+        );
+        results.add(eval);
+        decisions.add(eval.toAuditDecision(now: now));
+      }
+    }
+
+    for (final candidate in yieldCandidates) {
+      final sym = candidate.symbol.trim().toUpperCase();
+      final isEarningsBlocked = earningsBlackoutSymbols.contains(sym) ||
+          checkEarningsBlackoutForSymbol(sym, now: now).isBlackoutActive;
+      final eval = SingleLegOptionsExecutionService.buildYieldProposal(
+        candidate: candidate,
+        equityPositions: equityPositions,
+        existingOptionPositions: existingOptionPositions,
+        availableCash: availableCash,
+        maxSpreadPercent: _config.optionsMaxSpreadPercent,
+        collarPercent: _config.optionsCollarPercent,
+        inEarningsBlackout: isEarningsBlocked,
+        inMacroBlackout: resolvedMacroBlackout,
+        isPaperMode: _config.paperTradingMode,
+        requireApproval: true,
+        now: now,
+      );
+      results.add(eval);
+      decisions.add(eval.toAuditDecision(now: now));
+    }
+
+    if (decisions.isNotEmpty) {
+      _recordGateDecisions(decisions);
+    }
+    return results;
+  }
+
+  /// Submits an approved [SingleLegOptionProposal] through the isolated Paper
+  /// ledger when `isPaperMode` is true, or enqueues an approval-gated Live
+  /// option proposal for manual review (never submits Live orders unattended).
+  Future<bool> submitSingleLegOptionProposal({
+    required SingleLegOptionProposal proposal,
+    required PaperTradingStore paperStore,
+    DocumentReference? userDocRef,
+  }) async {
+    if (proposal.shouldRetryOrder) {
+      _log(
+          '🛡️ Blocked option proposal with unsafe retry flag for ${proposal.symbol}');
+      return false;
+    }
+
+    if (proposal.isPaperMode) {
+      final isBuy = proposal.action == SingleLegOptionAction.buyToOpen ||
+          proposal.action == SingleLegOptionAction.buyToClose;
+      final positionEffect =
+          (proposal.action == SingleLegOptionAction.buyToOpen ||
+                  proposal.action == SingleLegOptionAction.sellToOpen)
+              ? 'open'
+              : 'close';
+      await paperStore.executeOptionOrder(
+        optionInstrument: proposal.optionInstrument,
+        quantity: proposal.contracts.toDouble(),
+        price: proposal.collaredLimitPrice,
+        side: isBuy ? 'buy' : 'sell',
+        orderType: 'limit',
+        positionEffect: positionEffect,
+      );
+      _log(
+        '🧪 Paper option executed: ${proposal.strategy.label} '
+        '${proposal.symbol} \$${proposal.strike} (${proposal.dte}d) '
+        '@ \$${proposal.collaredLimitPrice.toStringAsFixed(2)}',
+      );
+      return true;
+    }
+
+    if (userDocRef == null) {
+      _log('⚠️ Cannot enqueue live option proposal: missing userDocRef.');
+      return false;
+    }
+
+    final payload = <String, dynamic>{
+      'symbol': proposal.symbol,
+      'assetType': 'option',
+      'optionStrategy': proposal.strategy.label,
+      'action': proposal.action.label,
+      'quantity': proposal.contracts,
+      'strike': proposal.strike,
+      'dte': proposal.dte,
+      'delta': proposal.delta,
+      if (proposal.ivRank != null) 'ivRank': proposal.ivRank,
+      'price': proposal.collaredLimitPrice,
+      'collaredLimitPrice': proposal.collaredLimitPrice,
+      'estimatedPremiumRisk': proposal.estimatedPremiumRisk,
+      'requiresApproval': true,
+      'status': 'pending',
+      'timestamp': DateTime.now().toIso8601String(),
+      'rationale': proposal.rationale,
+    };
+    await userDocRef.collection('auto_trade_proposals').add(payload);
+    _log(
+      '📝 Live option proposal queued for approval: ${proposal.strategy.label} '
+      '${proposal.symbol} \$${proposal.strike} (${proposal.dte}d)',
+    );
+    return true;
+  }
+
+  /// Convenience cycle hook evaluating and routing approved single-leg option
+  /// proposals (Paper fills via [paperStore], Live proposals queued for
+  /// approval in `auto_trade_proposals`). Returns the count submitted/queued.
+  Future<int> runSingleLegOptionsCycle({
+    required List<({String symbol, bool isBullish, double? ivRank})> signals,
+    required Map<String, List<OptionInstrument>> optionChainsBySymbol,
+    required PaperTradingStore paperStore,
+    List<YieldHarvestCandidate> yieldCandidates = const [],
+    List<InstrumentPosition> equityPositions = const [],
+    List<OptionAggregatePosition> existingOptionPositions = const [],
+    double availableCash = 0.0,
+    DocumentReference? userDocRef,
+    DateTime? now,
+  }) async {
+    if (!_config.singleLegOptionsAutoEnabled) return 0;
+    final evaluations = evaluateSingleLegOptionProposals(
+      signals: signals,
+      optionChainsBySymbol: optionChainsBySymbol,
+      yieldCandidates: yieldCandidates,
+      equityPositions: equityPositions,
+      existingOptionPositions: existingOptionPositions,
+      availableCash: availableCash,
+      now: now,
+    );
+    var submitted = 0;
+    for (final eval in evaluations) {
+      if (!eval.approved || eval.proposal == null) continue;
+      final ok = await submitSingleLegOptionProposal(
+        proposal: eval.proposal!,
+        paperStore: paperStore,
+        userDocRef: userDocRef,
+      );
+      if (ok) submitted++;
+    }
+    return submitted;
+  }
+
+  /// Evaluates automated TP, SL, DTE time-stop, pin-risk, and ex-dividend
+  /// early-assignment exits for open single-leg option positions.
+  SingleLegOptionExitDecision evaluateSingleLegOptionExit({
+    required bool isShort,
+    required bool isCall,
+    required double entryPrice,
+    required double currentBid,
+    required double currentAsk,
+    required double strike,
+    required double underlyingPrice,
+    required int dte,
+    bool hasExDividendAssignmentRisk = false,
+  }) {
+    return SingleLegOptionsExecutionService.evaluateExit(
+      isShort: isShort,
+      isCall: isCall,
+      entryPrice: entryPrice,
+      currentBid: currentBid,
+      currentAsk: currentAsk,
+      strike: strike,
+      underlyingPrice: underlyingPrice,
+      dte: dte,
+      takeProfitPercent: _config.optionsTakeProfitPercent,
+      stopLossPercent: _config.optionsStopLossPercent,
+      minExitDte: _config.optionsMinExitDte,
+      pinProximityPercent: _config.optionsPinProximityPercent,
+      collarPercent: _config.optionsCollarPercent,
+      hasExDividendAssignmentRisk: hasExDividendAssignmentRisk,
+    );
   }
 
   @visibleForTesting
@@ -661,6 +878,7 @@ class AgenticTradingProvider with ChangeNotifier {
   bool _showAutoTradingVisual =
       false; // Extended visual state (persists for 3s)
   Timer? _autoTradingVisualTimer;
+  Timer? _logNotifyTimer;
   Timer? _autoTradeTimer;
   DocumentReference? _autoTradeUserDocRef;
   bool _isMonitoringExits = false;
@@ -1192,7 +1410,13 @@ class AgenticTradingProvider with ChangeNotifier {
     if (_activityLog.length > 200) {
       _activityLog.removeLast();
     }
-    notifyListeners();
+    // Coalesce rapid log bursts during scheduled runs to avoid full-page
+    // flicker in Automated Trading settings.
+    if (_isDisposed || (_logNotifyTimer?.isActive ?? false)) return;
+    _logNotifyTimer = Timer(const Duration(milliseconds: 250), () {
+      _logNotifyTimer = null;
+      if (!_isDisposed) notifyListeners();
+    });
   }
 
   void clearLog() {
@@ -1423,6 +1647,7 @@ class AgenticTradingProvider with ChangeNotifier {
   @override
   void dispose() {
     _isDisposed = true;
+    _logNotifyTimer?.cancel();
     _log('🧹 Disposing AgenticTradingProvider');
     _autoTradingVisualTimer?.cancel();
     _autoTradeTimer?.cancel();
@@ -4370,6 +4595,25 @@ class AgenticTradingProvider with ChangeNotifier {
                     takeProfitPrice: bracket.takeProfitPrice,
                   );
                 }
+                continue;
+              }
+
+              if (!_config.stocksAutoTradeEnabled) {
+                _log(
+                    '⏭️ Skipping stock entry for $symbol: Stocks asset class disabled.');
+                _recordGateDecisions([
+                  AutoTradeGateDecision(
+                    symbol: symbol,
+                    timestamp: DateTime.now(),
+                    trigger: 'auto_trade',
+                    category: AutoTradeGateCategory.other,
+                    passed: false,
+                    reason:
+                        'Stocks asset class disabled in Auto-Trading settings.',
+                    action: normalizedAction,
+                    isPaperMode: _config.paperTradingMode,
+                  ),
+                ]);
                 continue;
               }
 
