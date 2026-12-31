@@ -1609,6 +1609,7 @@ class FuturesAutoTradingProvider with ChangeNotifier {
             'entryPrice': avgPrice,
             'price': exitFillPrice,
             'multiplier': exitMultiplier,
+            'reduceOnly': true,
             'pnl': realizedExitPnl,
             'timestamp': DateTime.now().toIso8601String(),
             'proposal': {
@@ -2544,19 +2545,36 @@ class FuturesAutoTradingProvider with ChangeNotifier {
           : double.tryParse(order['price']?.toString() ?? '') ?? 0.0;
       final multiplier = order['multiplier'] is num
           ? (order['multiplier'] as num).toDouble()
-          : double.tryParse(order['multiplier']?.toString() ?? '') ?? 1.0;
+          : double.tryParse(order['multiplier']?.toString() ?? '') ?? 0.0;
       if (contractId.isEmpty || qty <= 0 || price <= 0) {
         _log('⚠️ Skipping invalid paper futures trade for $symbol');
         return false;
       }
-      final persisted = await paperStore.applyFuturesTrade(
+      final spec = FuturesEntryGuard.contractSpec(symbol);
+      final persisted = await paperStore.executeFuturesOrder(
         contractId: contractId,
         symbol: symbol,
         side: order['action'] == 'SELL' ? 'sell' : 'buy',
         quantity: qty,
         price: price,
-        multiplier: multiplier > 0 ? multiplier : 1.0,
+        multiplier: multiplier > 0 ? multiplier : spec?.multiplier,
+        tickSize: spec?.tickSize,
+        initialMarginPerContract: spec?.initialMargin,
+        maintenanceMarginPerContract: spec?.maintenanceMargin,
+        reduceOnly: order['reduceOnly'] == true,
         userDocRef: userDocRef,
+        onRejected: (reason) =>
+            _log('🛡️ Paper futures order rejected for $symbol: $reason'),
+        onFillDetails: ({
+          required executedPrice,
+          required realizedPnL,
+          required totalFee,
+        }) {
+          order['price'] = executedPrice;
+          if (order.containsKey('pnl')) {
+            order['pnl'] = realizedPnL - totalFee;
+          }
+        },
       );
       if (!persisted) {
         _log('❌ Failed to persist paper futures trade for $symbol');

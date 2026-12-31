@@ -166,6 +166,61 @@ class FakePaperTradingStore extends ChangeNotifier
   }
 
   @override
+  Future<bool> executeFuturesOrder({
+    required String contractId,
+    required String symbol,
+    required String side,
+    required int quantity,
+    required double price,
+    double? multiplier,
+    double? tickSize,
+    double? initialMarginPerContract,
+    double? maintenanceMarginPerContract,
+    double? slippage,
+    double? commission,
+    bool reduceOnly = false,
+    DocumentReference? userDocRef,
+    void Function(String reason)? onRejected,
+    void Function(String fillId)? onFilled,
+    void Function({
+      required double executedPrice,
+      required double realizedPnL,
+      required double totalFee,
+    })? onFillDetails,
+  }) async {
+    executedStock = true;
+    onFilled?.call('fake_futures_fill');
+    onFillDetails?.call(
+      executedPrice: price,
+      realizedPnL: 0.0,
+      totalFee: commission ?? 0.0,
+    );
+    notifyListeners();
+    return true;
+  }
+
+  @override
+  Future<PaperOrderResult> submitFuturesOrder({
+    required String contractId,
+    required String symbol,
+    required String side,
+    required int quantity,
+    required double price,
+    double? multiplier,
+    double? tickSize,
+    double? initialMarginPerContract,
+    double? maintenanceMarginPerContract,
+    double? slippage,
+    double? commission,
+    bool reduceOnly = false,
+    DocumentReference? userDocRef,
+  }) async {
+    executedStock = true;
+    notifyListeners();
+    return PaperOrderResult('fake_futures_fill', 'filled');
+  }
+
+  @override
   void updateFuturesPrice(String contractId, double lastPrice) {}
 
   @override
@@ -229,9 +284,21 @@ class FakePaperTradingStore extends ChangeNotifier
       [];
 
   @override
-  Future<bool> processMarginCalls(
-          {required Map<String, double> stockPrices, bool? marketOpen}) async =>
+  Future<bool> processMarginCalls({
+    required Map<String, double> stockPrices,
+    Map<String, double>? futuresPrices,
+    bool? marketOpen,
+  }) async =>
       false;
+
+  @override
+  double get futuresInitialMarginReserved => 0.0;
+
+  @override
+  double get futuresMaintenanceMarginReserved => 0.0;
+
+  @override
+  double get futuresAvailableMargin => 100000.0;
 
   @override
   List<PendingPaperOrder> get pendingOrders => [];

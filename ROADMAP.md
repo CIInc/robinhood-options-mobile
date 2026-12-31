@@ -38,7 +38,7 @@ This document outlines the planned features, enhancements, and delivery mileston
 
 ### Quick Stats
 - **Completed checklist items:** 130+ checked boxes (500+ sub-features)
-- **Planned checklist items:** 25 actionable tasks across focused minor releases (`v0.76.0`: 0 remaining, `v0.77.0`: 7, `v0.78.0`: 5, `v0.79.0`: 3, `v0.80.0`: 4, `v1.0.0+` Exploratory: 6)
+- **Planned checklist items:** 24 actionable tasks across focused minor releases (`v0.76.0`: 0 remaining, `v0.77.0`: 6, `v0.78.0`: 5, `v0.79.0`: 3, `v0.80.0`: 4, `v1.0.0+` Exploratory: 6)
 - **GitHub issues:** 27 open (all unblocked)
 - **Planning focus:** Uphold reliability, client-side credential security, and test coverage over speculative breadth; prioritize execution safety, risk circuit breakers, and institutional derivatives analytics.
 
@@ -117,8 +117,8 @@ RealizeAlpha follows **Semantic Versioning (`MAJOR.MINOR.PATCH`)** for planned w
 - [ ] **Tastytrade Brokerage API Integration** ([#357](https://github.com/CIInc/robinhood-options-mobile/issues/357)):
   - Integrate Tastytrade Open API (`TastytradeService`, `BrokerageSource.tastytrade`) with OAuth 2.0, DXLink WebSocket streaming, multi-leg & index options, futures, and dry-run margin validation.
 - [ ] **Real-Time Market-Data Subscription Expansion** ([#121](https://github.com/CIInc/robinhood-options-mobile/issues/121)): Extend current Yahoo preset and basic-data support with reliable real-time market-data subscriptions.
-- [ ] **Futures Paper Trading Execution Ledger & Fill Simulation Parity** ([#740](https://github.com/CIInc/robinhood-options-mobile/issues/740)):
-  - Add serialized/atomic `submitFuturesOrder` & `executeFuturesOrder` in `PaperTradingStore` with contract multipliers, tick rounding, initial/maintenance margin reservation, slippage/commission simulation, and isolated Paper session-close exits feeding `StrategyDriftMonitorService` / `PromotionReadinessReport`.
+- [x] **Futures Paper Trading Execution Ledger & Fill Simulation Parity** ([#740](https://github.com/CIInc/robinhood-options-mobile/issues/740), [docs](docs/futures.md)):
+  - Added canonical `FuturesEntryGuard.contractSpec` metadata (multiplier, tick size, initial/maintenance margin), extended `FuturesPaperPosition` with backward-compatible margin/tick fields, and added serialized/atomic `submitFuturesOrder` & `executeFuturesOrder` in `PaperTradingStore` (delegating `applyFuturesTrade`) with tick-size rounding, directional slippage, per-contract commission, initial margin reservation subtracted from `availableBuyingPower`, `reduceOnly` exit isolation on automated risk/session-close exits, realized P&L history logging, and fixed full-snapshot rollback on `batch.commit()` failure (`test/paper_trading_futures_test.dart`).
 - [ ] **Live Broker Order Reconciliation & Orphaned-Position Recovery** ([#741](https://github.com/CIInc/robinhood-options-mobile/issues/741)):
   - Add a read-only-first `ExecutionReconciliationService` on app resume, Safe Start, and pre-cycle to classify pending execution claims (`matched`, `partialFill`, `externallyClosed`, `rejected`, `unknown`) without blindly retrying ambiguous broker submissions, with `AutoTradeGateAuditService` logging and 1-tap recovery actions.
 - [ ] **Single-Leg Directional & Yield Options Auto-Execution (Long Calls/Puts + CC/CSP Submit & Exit)** ([#743](https://github.com/CIInc/robinhood-options-mobile/issues/743)):

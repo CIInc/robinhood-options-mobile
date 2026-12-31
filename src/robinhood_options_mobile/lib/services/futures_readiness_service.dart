@@ -126,7 +126,7 @@ class FuturesReadinessService {
     // Optional buying power / initial margin check
     if (accountStore != null || paperTradingStore != null) {
       final available = config.paperTradingMode
-          ? (paperTradingStore?.cashBalance ?? 0.0)
+          ? (paperTradingStore?.futuresAvailableMargin ?? 0.0)
           : (accountStore?.items.isNotEmpty == true
               ? (accountStore!.items.first.buyingPower ?? 0.0)
               : 0.0);

@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- **Futures Paper Trading Execution Ledger & Fill Simulation Parity ([#740](https://github.com/CIInc/robinhood-options-mobile/issues/740), [docs](docs/futures.md)):** Added canonical `FuturesEntryGuard.contractSpec` (multiplier, tick size, initial/maintenance margin), extended `FuturesPaperPosition` with backward-compatible margin/tick fields, added serialized/atomic `submitFuturesOrder` & `executeFuturesOrder` in `PaperTradingStore` (tick rounding, directional slippage, commission, margin reservation subtracted from `availableBuyingPower`, `reduceOnly` exit isolation, realized P&L history logging), wired `FuturesAutoTradingProvider` Paper execution and risk exits as `reduceOnly: true`, fixed `_history` / `_pendingHistoryWrites` snapshot rollback on `batch.commit()` failure, and added unit tests (`test/paper_trading_futures_test.dart`).
+
 ## [0.76.21] - 2026-12-31
 
 ### Fixed
