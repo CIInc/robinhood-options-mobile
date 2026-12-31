@@ -733,8 +733,8 @@ class _AutomatedTradingApprovalsWidgetState
             initialSymbolFilter: widget.initialSymbolFilter,
             onClear: provider.clearGateDecisions,
             onRefresh: () => provider.loadGateDecisions(force: true),
-            onAdjustGate: (category) =>
-                _openSettings(initialSection: _settingsSectionForGate(category)),
+            onAdjustGate: (category) => _openSettings(
+                initialSection: _settingsSectionForGate(category)),
           ),
         ],
       ),

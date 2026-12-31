@@ -4229,8 +4229,7 @@ class _AgenticTradingSettingsWidgetState
               final skipSummary = AutoTradeGateAuditService.summarize(
                 agenticTradingProvider.gateDecisions,
                 window: AutoTradeAuditWindow.last7d,
-                paperModeFilter:
-                    agenticTradingProvider.config.paperTradingMode,
+                paperModeFilter: agenticTradingProvider.config.paperTradingMode,
               );
               final parts = <String>[
                 if (historyCount > 0) '$historyCount history',
@@ -6109,68 +6108,68 @@ class _AgenticTradingSettingsWidgetState
                     'Earnings Blackout Gate',
                     style: TextStyle(
                       fontWeight: FontWeight.w600,
-                    fontSize: 15,
-                    color: Theme.of(context).colorScheme.onSurface,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 6),
-              Tooltip(
-                message: 'Learn about Earnings Blackout Gate',
-                child: InkWell(
-                  key: const ValueKey('earningsBlackoutHelpButton'),
-                  borderRadius: BorderRadius.circular(12),
-                  onTap: () => _showEarningsBlackoutHelpDialog(context),
-                  child: Padding(
-                    padding: const EdgeInsets.all(2.0),
-                    child: Icon(
-                      Icons.info_outline,
-                      size: 16,
-                      color: Theme.of(context).colorScheme.primary,
+                      fontSize: 15,
+                      color: Theme.of(context).colorScheme.onSurface,
                     ),
                   ),
                 ),
-              ),
-            ],
-          ),
-          onChanged: (value) {
-            final newConfig = _createFullConfigFromSettings(
-              agenticTradingProvider,
-              baseConfig: agenticTradingProvider.config.copyWith(
-                earningsBlackoutEnabled: value,
-              ),
-            );
-            agenticTradingProvider.updateConfig(newConfig, widget.userDocRef);
-          },
-          extraContent: Wrap(
-            spacing: 8,
-            runSpacing: 4,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Text(
-                'Blackout Window:',
-                style: TextStyle(
-                  fontSize: 12,
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-              ),
-              for (final days in [1, 3, 5, 7])
-                ChoiceChip(
-                  label: Text('${days}d'),
-                  selected:
-                      agenticTradingProvider.config.earningsBlackoutDays ==
-                          days,
-                  onSelected: (_) {
-                    final newConfig = _createFullConfigFromSettings(
-                      agenticTradingProvider,
-                      baseConfig: agenticTradingProvider.config.copyWith(
-                        earningsBlackoutDays: days,
+                const SizedBox(width: 6),
+                Tooltip(
+                  message: 'Learn about Earnings Blackout Gate',
+                  child: InkWell(
+                    key: const ValueKey('earningsBlackoutHelpButton'),
+                    borderRadius: BorderRadius.circular(12),
+                    onTap: () => _showEarningsBlackoutHelpDialog(context),
+                    child: Padding(
+                      padding: const EdgeInsets.all(2.0),
+                      child: Icon(
+                        Icons.info_outline,
+                        size: 16,
+                        color: Theme.of(context).colorScheme.primary,
                       ),
-                    );
-                    agenticTradingProvider.updateConfig(
-                        newConfig, widget.userDocRef);
-                  },
+                    ),
+                  ),
                 ),
+              ],
+            ),
+            onChanged: (value) {
+              final newConfig = _createFullConfigFromSettings(
+                agenticTradingProvider,
+                baseConfig: agenticTradingProvider.config.copyWith(
+                  earningsBlackoutEnabled: value,
+                ),
+              );
+              agenticTradingProvider.updateConfig(newConfig, widget.userDocRef);
+            },
+            extraContent: Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                  'Blackout Window:',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                for (final days in [1, 3, 5, 7])
+                  ChoiceChip(
+                    label: Text('${days}d'),
+                    selected:
+                        agenticTradingProvider.config.earningsBlackoutDays ==
+                            days,
+                    onSelected: (_) {
+                      final newConfig = _createFullConfigFromSettings(
+                        agenticTradingProvider,
+                        baseConfig: agenticTradingProvider.config.copyWith(
+                          earningsBlackoutDays: days,
+                        ),
+                      );
+                      agenticTradingProvider.updateConfig(
+                          newConfig, widget.userDocRef);
+                    },
+                  ),
               ],
             ),
           ),
@@ -6193,59 +6192,59 @@ class _AgenticTradingSettingsWidgetState
               );
               agenticTradingProvider.updateConfig(newConfig, widget.userDocRef);
             },
-          extraContent: Wrap(
-            spacing: 8,
-            runSpacing: 4,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Text(
-                'Pre-Event:',
-                style: TextStyle(
-                  fontSize: 12,
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+            extraContent: Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                  'Pre-Event:',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
                 ),
-              ),
-              for (final mins in [30, 60, 90])
-                ChoiceChip(
-                  label: Text('${mins}m'),
-                  selected:
-                      agenticTradingProvider.config.macroPreEventMinutes ==
-                          mins,
-                  onSelected: (_) {
-                    final newConfig = _createFullConfigFromSettings(
-                      agenticTradingProvider,
-                      baseConfig: agenticTradingProvider.config.copyWith(
-                        macroPreEventMinutes: mins,
-                      ),
-                    );
-                    agenticTradingProvider.updateConfig(
-                        newConfig, widget.userDocRef);
-                  },
+                for (final mins in [30, 60, 90])
+                  ChoiceChip(
+                    label: Text('${mins}m'),
+                    selected:
+                        agenticTradingProvider.config.macroPreEventMinutes ==
+                            mins,
+                    onSelected: (_) {
+                      final newConfig = _createFullConfigFromSettings(
+                        agenticTradingProvider,
+                        baseConfig: agenticTradingProvider.config.copyWith(
+                          macroPreEventMinutes: mins,
+                        ),
+                      );
+                      agenticTradingProvider.updateConfig(
+                          newConfig, widget.userDocRef);
+                    },
+                  ),
+                Text(
+                  'Post-Event:',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
                 ),
-              Text(
-                'Post-Event:',
-                style: TextStyle(
-                  fontSize: 12,
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-              ),
-              for (final mins in [15, 30, 60])
-                ChoiceChip(
-                  label: Text('${mins}m'),
-                  selected:
-                      agenticTradingProvider.config.macroPostEventMinutes ==
-                          mins,
-                  onSelected: (_) {
-                    final newConfig = _createFullConfigFromSettings(
-                      agenticTradingProvider,
-                      baseConfig: agenticTradingProvider.config.copyWith(
-                        macroPostEventMinutes: mins,
-                      ),
-                    );
-                    agenticTradingProvider.updateConfig(
-                        newConfig, widget.userDocRef);
-                  },
-                ),
+                for (final mins in [15, 30, 60])
+                  ChoiceChip(
+                    label: Text('${mins}m'),
+                    selected:
+                        agenticTradingProvider.config.macroPostEventMinutes ==
+                            mins,
+                    onSelected: (_) {
+                      final newConfig = _createFullConfigFromSettings(
+                        agenticTradingProvider,
+                        baseConfig: agenticTradingProvider.config.copyWith(
+                          macroPostEventMinutes: mins,
+                        ),
+                      );
+                      agenticTradingProvider.updateConfig(
+                          newConfig, widget.userDocRef);
+                    },
+                  ),
               ],
             ),
           ),

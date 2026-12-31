@@ -273,8 +273,8 @@ class _AutoTradeGateAuditTabState extends State<AutoTradeGateAuditTab> {
                           ActionChip(
                             key: const Key('adjust_top_gate_chip'),
                             avatar: const Icon(Icons.tune, size: 14),
-                            label:
-                                Text('Adjust ${summary.topBlocker!.shortLabel}'),
+                            label: Text(
+                                'Adjust ${summary.topBlocker!.shortLabel}'),
                             visualDensity: VisualDensity.compact,
                             materialTapTargetSize:
                                 MaterialTapTargetSize.shrinkWrap,
@@ -394,9 +394,8 @@ class _StackedGateBar extends StatelessWidget {
   Widget build(BuildContext context) {
     if (totalBlocked <= 0 || breakdown.isEmpty) return const SizedBox.shrink();
     final top = breakdown.take(4).toList();
-    final remaining = breakdown
-        .skip(4)
-        .fold<int>(0, (sum, entry) => sum + entry.value);
+    final remaining =
+        breakdown.skip(4).fold<int>(0, (sum, entry) => sum + entry.value);
 
     return ClipRRect(
       borderRadius: BorderRadius.circular(6),
