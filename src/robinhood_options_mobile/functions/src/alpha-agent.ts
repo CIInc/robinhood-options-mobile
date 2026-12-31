@@ -678,12 +678,13 @@ export async function handleAlphaTask(marketData: any,
 
 
   // Calculate indicator statistics for reporting
-  const indicatorValues = [
-    ...Object.values(multiIndicatorResult.indicators),
+  const indicatorEntries: Array<[string, any]> = [
+    ...Object.entries(multiIndicatorResult.indicators || {}),
     ...(multiIndicatorResult.customIndicators ?
-      Object.values(multiIndicatorResult.customIndicators) : []),
+      Object.entries(multiIndicatorResult.customIndicators) : []),
   ];
-  const totalIndicators = indicatorValues.length;
+  const indicatorValues = indicatorEntries.map(([, val]) => val);
+  const totalIndicators = indicatorEntries.length;
   const buyCount = indicatorValues.filter(
     (i: any) => i.signal === "BUY").length;
   const sellCount = indicatorValues.filter(
@@ -702,12 +703,15 @@ export async function handleAlphaTask(marketData: any,
       total: totalIndicators,
       aligned: alignedCount,
     },
-    supportingIndicators: indicatorValues
-      .filter((i: any) => i.signal === overallSignal)
-      .map((i: any) => i.name),
-    conflictingIndicators: indicatorValues
-      .filter((i: any) => i.signal !== overallSignal && i.signal !== "HOLD")
-      .map((i: any) => i.name),
+    supportingIndicators: indicatorEntries
+      .filter(([, i]: [string, any]) => i?.signal === overallSignal)
+      .map(([key, i]: [string, any]) => String(i?.name || key).trim())
+      .filter(Boolean),
+    conflictingIndicators: indicatorEntries
+      .filter(([, i]: [string, any]) =>
+        i?.signal !== overallSignal && i?.signal !== "HOLD")
+      .map(([key, i]: [string, any]) => String(i?.name || key).trim())
+      .filter(Boolean),
     macroImpact: multiIndicatorResult.macroAssessment ? {
       status: multiIndicatorResult.macroAssessment.status,
       score: multiIndicatorResult.macroAssessment.score,
