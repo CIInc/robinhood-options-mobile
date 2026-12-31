@@ -3224,6 +3224,21 @@ class AgenticTradingProvider with ChangeNotifier {
     return 'Market is closed ($etLabel · $cutoff)';
   }
 
+  static String? _extractBrokerageSource(dynamic brokerageService) {
+    if (brokerageService == null) return null;
+    if (brokerageService is String) {
+      return brokerageService.isEmpty ? null : brokerageService;
+    }
+    try {
+      final dynamic name = brokerageService.name;
+      return name is String && name.isNotEmpty ? name : null;
+    } on NoSuchMethodError {
+      return null;
+    } on UnimplementedError {
+      return null;
+    }
+  }
+
   /// Helper to fetch instrument safely
   Future<dynamic> _getInstrument(
     dynamic brokerageService,
@@ -3530,7 +3545,7 @@ class AgenticTradingProvider with ChangeNotifier {
 
     try {
       final isPaperMode = _config.paperTradingMode;
-      final activeBrokerageSource = brokerageService?.name?.toString();
+      final activeBrokerageSource = _extractBrokerageSource(brokerageService);
 
       // Validate required parameters
       if ((!isPaperMode &&

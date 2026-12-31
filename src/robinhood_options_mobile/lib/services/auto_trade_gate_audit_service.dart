@@ -571,9 +571,7 @@ class AutoTradeGateAuditService {
       }
       results.sort((a, b) => b.timestamp.compareTo(a.timestamp));
       return results;
-    } on FormatException {
-      return const [];
-    } on TypeError {
+    } catch (_) {
       return const [];
     }
   }

@@ -20,6 +20,7 @@ import 'package:robinhood_options_mobile/model/quote_store.dart';
 import 'package:robinhood_options_mobile/model/user.dart';
 import 'package:robinhood_options_mobile/services/auto_trade_gate_audit_service.dart';
 import 'package:robinhood_options_mobile/services/auto_trading_safety_guard.dart';
+import 'package:robinhood_options_mobile/services/demo_service.dart';
 import 'package:robinhood_options_mobile/services/generative_service.dart';
 import 'package:robinhood_options_mobile/services/ibrokerage_service.dart';
 import 'package:robinhood_options_mobile/widgets/agentic_trading_settings_widget.dart';
@@ -624,8 +625,7 @@ class _AutomatedTradingApprovalsWidgetState
                       children: [
                         const Text('Skipped'),
                         Builder(builder: (context) {
-                          final isDemoMode =
-                              widget.service?.name.toLowerCase() == 'demo';
+                          final isDemoMode = widget.service is DemoService;
                           final activeMode = provider.config.paperTradingMode;
                           final skippedCount = isDemoMode
                               ? AutoTradeGateAuditService.demoDecisions()
@@ -727,7 +727,7 @@ class _AutomatedTradingApprovalsWidgetState
           _buildPendingTab(context, provider, allProposals, filteredProposals),
           _buildHistoryTab(context, provider),
           AutoTradeGateAuditTab(
-            decisions: widget.service?.name.toLowerCase() == 'demo'
+            decisions: widget.service is DemoService
                 ? const []
                 : provider.gateDecisions.isNotEmpty
                     ? provider.gateDecisions
@@ -736,8 +736,7 @@ class _AutomatedTradingApprovalsWidgetState
                         isPaperMode: provider.config.paperTradingMode,
                         brokerageSource: widget.service?.name,
                       ),
-            useSampleDataWhenEmpty:
-                widget.service?.name.toLowerCase() == 'demo',
+            useSampleDataWhenEmpty: widget.service is DemoService,
             paperModeFilter: provider.config.paperTradingMode,
             initialSymbolFilter: widget.initialSymbolFilter,
             onClear: provider.clearGateDecisions,

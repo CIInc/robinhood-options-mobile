@@ -19,6 +19,7 @@ import 'package:robinhood_options_mobile/widgets/shared/regime_gate_calibration_
 import 'package:robinhood_options_mobile/widgets/shared/strategy_details_bottom_sheet.dart';
 import 'package:robinhood_options_mobile/widgets/trade_signal_notification_settings_widget.dart';
 import 'package:robinhood_options_mobile/services/auto_trade_gate_audit_service.dart';
+import 'package:robinhood_options_mobile/services/demo_service.dart';
 import 'package:robinhood_options_mobile/services/ibrokerage_service.dart';
 import 'package:robinhood_options_mobile/services/strategy_drift_monitor_service.dart';
 import 'package:robinhood_options_mobile/services/agentic_trading_background_service.dart';
@@ -3637,7 +3638,7 @@ class _AgenticTradingSettingsWidgetState
       _ => null,
     };
 
-    final isDemoMode = widget.service?.name.toLowerCase() == 'demo';
+    final isDemoMode = widget.service is DemoService;
     final effectiveAutoTradeHistory = isDemoMode
         ? _demoAutoTradeHistory()
         : agenticTradingProvider.autoTradeHistory;
@@ -4265,7 +4266,7 @@ class _AgenticTradingSettingsWidgetState
           ),
           subtitle: Builder(
             builder: (context) {
-              final isDemoMode = widget.service?.name.toLowerCase() == 'demo';
+              final isDemoMode = widget.service is DemoService;
               final displayHistoryCount =
                   isDemoMode ? _demoAutoTradeHistory().length : historyCount;
               final skipSummary = AutoTradeGateAuditService.summarize(
