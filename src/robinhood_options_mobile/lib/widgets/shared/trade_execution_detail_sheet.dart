@@ -33,6 +33,7 @@ class TradeExecutionDetailSheet extends StatelessWidget {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      showDragHandle: false,
       backgroundColor: Colors.transparent,
       builder: (context) => TradeExecutionDetailSheet(
         trade: trade,

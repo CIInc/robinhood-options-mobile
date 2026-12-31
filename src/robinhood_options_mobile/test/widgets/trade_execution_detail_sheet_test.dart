@@ -102,7 +102,7 @@ void main() {
     });
 
     testWidgets(
-        'Performance History tab surfaces Latest Cycle Diagnostics card',
+        'Performance History tab omits cycle diagnostics when only skipped cycles exist',
         (tester) async {
       final provider = AgenticTradingProvider();
       provider.updateLastAutoTradeResult({
@@ -138,16 +138,12 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final diagCard =
-          find.byKey(const ValueKey('history-latest-cycle-diagnostics-card'));
-      expect(diagCard, findsOneWidget);
-      expect(find.text('Latest Cycle Diagnostics'), findsOneWidget);
-      expect(find.text('No Action'), findsOneWidget);
-
-      await tester.tap(find.text('Latest Cycle Diagnostics'));
-      await tester.pumpAndSettle();
-      expect(find.textContaining('TSLA'), findsOneWidget);
-      expect(find.text('Signal strength 55 < 70 threshold'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('history-latest-cycle-diagnostics-card')),
+        findsNothing,
+      );
+      expect(find.text('Latest Cycle Diagnostics'), findsNothing);
+      expect(find.text('No trade history'), findsOneWidget);
 
       await tester.pumpWidget(const SizedBox.shrink());
       provider.dispose();
@@ -249,15 +245,9 @@ void main() {
       provider.dispose();
     });
 
-    testWidgets(
-        'Latest Cycle Diagnostics shows Market Closed and timeframe chips filter trades',
+    testWidgets('History tab timeframe chips filter executed trades',
         (tester) async {
       final provider = AgenticTradingProvider();
-      provider.updateLastAutoTradeResult({
-        'success': false,
-        'message': 'Auto-trade conditions not met: Market is closed',
-        'timestamp': DateTime.now().toIso8601String(),
-      });
       provider.autoTradeHistory.addAll([
         {
           'symbol': 'AAPL',
@@ -293,8 +283,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Market Closed'), findsOneWidget);
-      expect(find.text('Failed'), findsNothing);
+      expect(find.text('Latest Cycle Diagnostics'), findsNothing);
       expect(find.text('AAPL'), findsOneWidget);
       expect(find.text('MSFT'), findsOneWidget);
 

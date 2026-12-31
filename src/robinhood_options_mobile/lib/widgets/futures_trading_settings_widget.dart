@@ -11,6 +11,8 @@ import 'package:robinhood_options_mobile/model/futures_strategy_config.dart';
 import 'package:robinhood_options_mobile/model/paper_trading_store.dart';
 import 'package:robinhood_options_mobile/model/user.dart';
 import 'package:robinhood_options_mobile/services/agentic_trading_run_journal.dart';
+import 'package:robinhood_options_mobile/services/auto_trade_gate_audit_service.dart';
+import 'package:robinhood_options_mobile/services/demo_service.dart';
 import 'package:robinhood_options_mobile/services/ibrokerage_service.dart';
 import 'package:robinhood_options_mobile/services/strategy_drift_monitor_service.dart';
 import 'package:robinhood_options_mobile/model/agentic_trading_config.dart';
@@ -944,18 +946,48 @@ class _FuturesTradingSettingsWidgetState
     );
   }
 
+  static List<Map<String, dynamic>> _demoFuturesHistory() {
+    final now = DateTime.now();
+    return [
+      {
+        'symbol': '/ESH27',
+        'action': 'BUY',
+        'quantity': 1,
+        'price': 5982.50,
+        'pnl': 187.50,
+        'paperMode': true,
+        'timestamp':
+            now.subtract(const Duration(minutes: 35)).millisecondsSinceEpoch,
+      },
+      {
+        'symbol': '/NQH27',
+        'action': 'SELL',
+        'quantity': 1,
+        'price': 21450.00,
+        'pnl': 125.00,
+        'paperMode': true,
+        'timestamp':
+            now.subtract(const Duration(days: 1)).millisecondsSinceEpoch,
+      },
+    ];
+  }
+
   Widget _buildStatusHeader(FuturesAutoTradingProvider provider) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
 
-    final history = provider.autoTradeHistory;
+    final history = widget.service is DemoService
+        ? _demoFuturesHistory()
+        : provider.autoTradeHistory;
     final today = DateTime.now();
     final todayHistory = history.where((t) {
       final timestamp = t['timestamp'];
       if (timestamp == null) return false;
       final date = timestamp is Timestamp
           ? timestamp.toDate()
-          : DateTime.parse(timestamp.toString());
+          : timestamp is int
+              ? DateTime.fromMillisecondsSinceEpoch(timestamp)
+              : DateTime.parse(timestamp.toString());
       return date.year == today.year &&
           date.month == today.month &&
           date.day == today.day;
@@ -1315,33 +1347,64 @@ class _FuturesTradingSettingsWidgetState
                     builder: (sheetCtx) => SafeArea(
                       child: SingleChildScrollView(
                         padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
-                        child: FuturesSafeStartCard(
-                          config: current,
-                          brokerageUserStore: Provider.of<BrokerageUserStore>(
-                            sheetCtx,
-                            listen: false,
-                          ),
-                          accountStore: Provider.of<AccountStore>(
-                            sheetCtx,
-                            listen: false,
-                          ),
-                          paperTradingStore: Provider.of<PaperTradingStore>(
-                            sheetCtx,
-                            listen: false,
-                          ),
-                          onRemediate: (checkId) {
-                            Navigator.pop(sheetCtx);
-                            setState(() {
-                              if (checkId == 'risk_guard') {
-                                _skipRiskGuard = false;
-                              } else if (checkId == 'macro_blackout') {
-                                _macroEventBlackoutEnabled = true;
-                              } else if (checkId == 'account_mode') {
-                                _paperTradingMode = true;
-                              }
-                            });
-                            _refreshDirtyState();
-                          },
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            FuturesSafeStartCard(
+                              config: current,
+                              brokerageUserStore:
+                                  Provider.of<BrokerageUserStore>(
+                                sheetCtx,
+                                listen: false,
+                              ),
+                              accountStore: Provider.of<AccountStore>(
+                                sheetCtx,
+                                listen: false,
+                              ),
+                              paperTradingStore: Provider.of<PaperTradingStore>(
+                                sheetCtx,
+                                listen: false,
+                              ),
+                              onRemediate: (checkId) {
+                                Navigator.pop(sheetCtx);
+                                setState(() {
+                                  if (checkId == 'risk_guard') {
+                                    _skipRiskGuard = false;
+                                  } else if (checkId == 'macro_blackout') {
+                                    _macroEventBlackoutEnabled = true;
+                                  } else if (checkId == 'account_mode') {
+                                    _paperTradingMode = true;
+                                  }
+                                });
+                                _refreshDirtyState();
+                              },
+                            ),
+                            const SizedBox(height: 12),
+                            OutlinedButton.icon(
+                              onPressed: () async {
+                                final result = await provider.runDryRunCycle();
+                                if (!sheetCtx.mounted) return;
+                                await showDialog<void>(
+                                  context: sheetCtx,
+                                  builder: (dialogCtx) => AlertDialog(
+                                    title: const Text('Futures Dry-Run'),
+                                    content: Text(result.summary),
+                                    actions: [
+                                      TextButton(
+                                        onPressed: () =>
+                                            Navigator.pop(dialogCtx),
+                                        child: const Text('Close'),
+                                      ),
+                                    ],
+                                  ),
+                                );
+                              },
+                              icon:
+                                  const Icon(Icons.science_outlined, size: 16),
+                              label: const Text('Dry-Run Simulation'),
+                            ),
+                          ],
                         ),
                       ),
                     ),
@@ -1747,37 +1810,6 @@ class _FuturesTradingSettingsWidgetState
                                   ),
                                 ),
                               ],
-                            ),
-                            const SizedBox(height: 8),
-                            SizedBox(
-                              width: double.infinity,
-                              child: OutlinedButton.icon(
-                                onPressed: () async {
-                                  final result =
-                                      await provider.runDryRunCycle();
-                                  if (!mounted) return;
-                                  await showDialog<void>(
-                                    context: context,
-                                    builder: (dialogCtx) => AlertDialog(
-                                      title: const Text('Futures Dry-Run'),
-                                      content: Text(result.summary),
-                                      actions: [
-                                        TextButton(
-                                          onPressed: () =>
-                                              Navigator.pop(dialogCtx),
-                                          child: const Text('Close'),
-                                        ),
-                                      ],
-                                    ),
-                                  );
-                                },
-                                icon: const Icon(Icons.science_outlined,
-                                    size: 16),
-                                label: const Text('Dry-Run Simulation'),
-                                style: OutlinedButton.styleFrom(
-                                  visualDensity: VisualDensity.compact,
-                                ),
-                              ),
                             ),
                           ],
                         ),
@@ -4017,15 +4049,35 @@ class _FuturesTradingSettingsWidgetState
             color: colorScheme.onSurfaceVariant,
           ),
           title: const Text(
-            'Recent Approvals & History',
+            'Futures Audit Log',
             style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
           ),
-          subtitle: Text(
-            'Review past futures proposals and executions',
-            style: TextStyle(
-              fontSize: 11,
-              color: colorScheme.onSurfaceVariant,
-            ),
+          subtitle: Builder(
+            builder: (context) {
+              final isDemoMode = widget.service is DemoService;
+              final skipSummary = AutoTradeGateAuditService.summarize(
+                isDemoMode
+                    ? AutoTradeGateAuditService.futuresDemoDecisions()
+                    : provider.gateDecisions,
+                window: AutoTradeAuditWindow.last7d,
+                paperModeFilter:
+                    isDemoMode ? null : provider.config.paperTradingMode,
+              );
+              final text = skipSummary.blockedCount > 0
+                  ? '${skipSummary.blockedCount} skipped'
+                      '${skipSummary.topBlocker != null ? ' (Top: ${skipSummary.topBlocker!.shortLabel})' : ''}'
+                      ' · Review proposals & history'
+                  : 'Review proposals, executions & skipped cycles';
+              return Text(
+                text,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 11,
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              );
+            },
           ),
           trailing: const Icon(Icons.chevron_right, size: 18),
           onTap: () {

@@ -18,9 +18,13 @@ import 'package:robinhood_options_mobile/model/instrument_position_store.dart';
 import 'package:robinhood_options_mobile/model/paper_trading_store.dart';
 import 'package:robinhood_options_mobile/model/quote_store.dart';
 import 'package:robinhood_options_mobile/model/user.dart';
+import 'package:robinhood_options_mobile/services/auto_trade_gate_audit_service.dart';
+import 'package:robinhood_options_mobile/services/auto_trading_safety_guard.dart';
+import 'package:robinhood_options_mobile/services/demo_service.dart';
 import 'package:robinhood_options_mobile/services/generative_service.dart';
 import 'package:robinhood_options_mobile/services/ibrokerage_service.dart';
 import 'package:robinhood_options_mobile/widgets/agentic_trading_settings_widget.dart';
+import 'package:robinhood_options_mobile/widgets/auto_trade_gate_audit_tab.dart';
 import 'package:robinhood_options_mobile/widgets/automated_trade_proposal_detail_widget.dart';
 
 enum ProposalSortOption {
@@ -56,6 +60,7 @@ class AutomatedTradingApprovalsWidget extends StatefulWidget {
   final String? initialProposalId;
   final String? initialNotificationAction;
   final int initialTabIndex;
+  final String initialSymbolFilter;
 
   const AutomatedTradingApprovalsWidget({
     super.key,
@@ -69,6 +74,7 @@ class AutomatedTradingApprovalsWidget extends StatefulWidget {
     this.initialProposalId,
     this.initialNotificationAction,
     this.initialTabIndex = 0,
+    this.initialSymbolFilter = '',
   });
 
   @override
@@ -99,9 +105,9 @@ class _AutomatedTradingApprovalsWidgetState
   void initState() {
     super.initState();
     _tabController = TabController(
-      length: 2,
+      length: 3,
       vsync: this,
-      initialIndex: widget.initialTabIndex.clamp(0, 1),
+      initialIndex: widget.initialTabIndex.clamp(0, 2),
     );
     _tabController.addListener(() {
       if (_tabController.indexIsChanging) {
@@ -110,6 +116,8 @@ class _AutomatedTradingApprovalsWidgetState
     });
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      context.read<AgenticTradingProvider>().loadGateDecisions();
       _checkInitialProposal();
     });
   }
@@ -549,7 +557,12 @@ class _AutomatedTradingApprovalsWidgetState
           : AppBar(
               title: Row(
                 children: [
-                  const Text('Trading Approvals'),
+                  const Flexible(
+                    child: Text(
+                      'Auto-Trade Audit Log',
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
                   const SizedBox(width: 8),
                   Container(
                     padding:
@@ -579,13 +592,14 @@ class _AutomatedTradingApprovalsWidgetState
                   Tab(
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.center,
+                      mainAxisSize: MainAxisSize.min,
                       children: [
                         const Text('Pending'),
                         if (allProposals.isNotEmpty) ...[
-                          const SizedBox(width: 6),
+                          const SizedBox(width: 5),
                           Container(
                             padding: const EdgeInsets.symmetric(
-                                horizontal: 6, vertical: 1.5),
+                                horizontal: 5, vertical: 1.5),
                             decoration: BoxDecoration(
                               color: colorScheme.tertiaryContainer,
                               borderRadius: BorderRadius.circular(10),
@@ -604,6 +618,52 @@ class _AutomatedTradingApprovalsWidgetState
                     ),
                   ),
                   const Tab(text: 'History'),
+                  Tab(
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Text('Skipped'),
+                        Builder(builder: (context) {
+                          final isDemoMode = widget.service is DemoService;
+                          final activeMode = provider.config.paperTradingMode;
+                          final skippedCount = isDemoMode
+                              ? AutoTradeGateAuditService.demoDecisions()
+                                  .where((d) => !d.passed)
+                                  .length
+                              : provider.gateDecisions
+                                  .where((d) =>
+                                      !d.passed &&
+                                      (d.isPaperMode == null ||
+                                          d.isPaperMode == activeMode))
+                                  .length;
+                          if (skippedCount == 0) return const SizedBox.shrink();
+                          return Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const SizedBox(width: 5),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 5, vertical: 1.5),
+                                decoration: BoxDecoration(
+                                  color: colorScheme.secondaryContainer,
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: Text(
+                                  '$skippedCount',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.bold,
+                                    color: colorScheme.onSecondaryContainer,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          );
+                        }),
+                      ],
+                    ),
+                  ),
                 ],
               ),
               actions: [
@@ -666,12 +726,30 @@ class _AutomatedTradingApprovalsWidgetState
         children: [
           _buildPendingTab(context, provider, allProposals, filteredProposals),
           _buildHistoryTab(context, provider),
+          AutoTradeGateAuditTab(
+            decisions: widget.service is DemoService
+                ? const []
+                : provider.gateDecisions.isNotEmpty
+                    ? provider.gateDecisions
+                    : AutoTradeGateAuditService.fromSignalProcessingHistory(
+                        provider.signalProcessingHistory,
+                        isPaperMode: provider.config.paperTradingMode,
+                        brokerageSource: widget.service?.name,
+                      ),
+            useSampleDataWhenEmpty: widget.service is DemoService,
+            paperModeFilter: provider.config.paperTradingMode,
+            initialSymbolFilter: widget.initialSymbolFilter,
+            onClear: provider.clearGateDecisions,
+            onRefresh: () => provider.loadGateDecisions(force: true),
+            onAdjustGate: (category) => _openSettings(
+                initialSection: _settingsSectionForGate(category)),
+          ),
         ],
       ),
     );
   }
 
-  void _openSettings() {
+  void _openSettings({String? initialSection}) {
     if (widget.user != null && widget.userDocRef != null) {
       Navigator.push(
         context,
@@ -680,10 +758,33 @@ class _AutomatedTradingApprovalsWidgetState
             user: widget.user!,
             userDocRef: widget.userDocRef!,
             service: widget.service,
+            initialSection: initialSection,
           ),
         ),
       );
     }
+  }
+
+  String? _settingsSectionForGate(AutoTradeGateCategory category) {
+    return switch (category) {
+      AutoTradeGateCategory.marketHours => 'executionHours',
+      AutoTradeGateCategory.cooldown => 'cooldown',
+      AutoTradeGateCategory.earningsBlackout => 'earningsBlackout',
+      AutoTradeGateCategory.macroBlackout => 'macroBlackout',
+      AutoTradeGateCategory.sectorVelocity => 'sectorVelocity',
+      AutoTradeGateCategory.signalStrength ||
+      AutoTradeGateCategory.consensus ||
+      AutoTradeGateCategory.macroRiskOff =>
+        'entryStrategies',
+      AutoTradeGateCategory.riskGuard ||
+      AutoTradeGateCategory.quoteDeviation ||
+      AutoTradeGateCategory.duplicatePosition =>
+        'riskManagement',
+      AutoTradeGateCategory.emergencyStop ||
+      AutoTradeGateCategory.other ||
+      AutoTradeGateCategory.accepted =>
+        null,
+    };
   }
 
   Widget _buildPendingTab(
@@ -729,6 +830,13 @@ class _AutomatedTradingApprovalsWidgetState
                 style: theme.textTheme.bodyMedium?.copyWith(
                   color: colorScheme.onSurfaceVariant,
                 ),
+              ),
+              const SizedBox(height: 16),
+              OutlinedButton.icon(
+                key: const Key('pending_view_skipped_button'),
+                onPressed: () => _tabController.animateTo(2),
+                icon: const Icon(Icons.fact_check_outlined, size: 18),
+                label: const Text('View Skipped Cycles'),
               ),
             ],
           ),
@@ -1108,7 +1216,31 @@ class _AutomatedTradingApprovalsWidgetState
                         final showSector = sectorGate != null &&
                             sectorGate.sectorEtf != null &&
                             provider?.sectorBreadthSnapshot != null;
-                        if (!blackout.isBlackoutActive && !showSector) {
+                        final quoteStore =
+                            Provider.of<QuoteStore?>(context, listen: false);
+                        double? livePrice;
+                        final cached = quoteStore?.items
+                            .where((q) =>
+                                q.symbol.toUpperCase() ==
+                                proposal.symbol.toUpperCase())
+                            .firstOrNull;
+                        if (cached != null) {
+                          livePrice = cached.lastExtendedHoursTradePrice ??
+                              cached.lastTradePrice;
+                        }
+                        final quoteDrifted = livePrice != null &&
+                            AutoTradingSafetyGuard.isLiveQuoteDeviationBlocked(
+                              signalPrice: proposal.price,
+                              livePrice: livePrice,
+                            );
+                        final isStale = DateTime.now()
+                                .difference(proposal.timestamp)
+                                .inHours >=
+                            2;
+                        if (!blackout.isBlackoutActive &&
+                            !showSector &&
+                            !quoteDrifted &&
+                            !isStale) {
                           return const SizedBox.shrink();
                         }
                         return Padding(
@@ -1117,6 +1249,20 @@ class _AutomatedTradingApprovalsWidgetState
                             spacing: 6,
                             runSpacing: 4,
                             children: [
+                              if (quoteDrifted)
+                                _buildWarningBadge(
+                                  context,
+                                  label: 'Quote >3%',
+                                  icon: Icons.compare_arrows_outlined,
+                                  color: Colors.orange.shade300,
+                                ),
+                              if (isStale)
+                                _buildWarningBadge(
+                                  context,
+                                  label: 'Stale',
+                                  icon: Icons.schedule_outlined,
+                                  color: Colors.amber.shade300,
+                                ),
                               if (blackout.isBlackoutActive)
                                 EarningsBlackoutBadge(blackout: blackout),
                               if (showSector)
@@ -1308,6 +1454,13 @@ class _AutomatedTradingApprovalsWidgetState
                 textAlign: TextAlign.center,
                 style: TextStyle(color: colorScheme.onSurfaceVariant),
               ),
+              const SizedBox(height: 16),
+              OutlinedButton.icon(
+                key: const Key('history_view_skipped_button'),
+                onPressed: () => _tabController.animateTo(2),
+                icon: const Icon(Icons.fact_check_outlined, size: 18),
+                label: const Text('View Skipped Cycles'),
+              ),
             ],
           ),
         ),
@@ -1498,6 +1651,39 @@ class _AutomatedTradingApprovalsWidgetState
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildWarningBadge(
+    BuildContext context, {
+    required String label,
+    required IconData icon,
+    required Color color,
+  }) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final fg = isDark ? color : Colors.orange.shade900;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+      decoration: BoxDecoration(
+        color: fg.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: fg.withValues(alpha: 0.4)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 12, color: fg),
+          const SizedBox(width: 4),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 10,
+              fontWeight: FontWeight.w700,
+              color: fg,
+            ),
+          ),
+        ],
+      ),
     );
   }
 

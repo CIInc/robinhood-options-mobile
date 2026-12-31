@@ -37,6 +37,7 @@ import 'package:robinhood_options_mobile/services/strategy_drift_monitor_service
 import 'package:robinhood_options_mobile/model/agentic_trading_config.dart';
 import 'package:robinhood_options_mobile/services/agentic_trading_brokerage_service_factory.dart';
 import 'package:robinhood_options_mobile/services/agentic_trading_run_journal.dart';
+import 'package:robinhood_options_mobile/services/auto_trade_gate_audit_service.dart';
 import 'package:robinhood_options_mobile/model/macro_assessment.dart';
 import 'package:robinhood_options_mobile/model/automated_trade_proposal.dart';
 import 'package:robinhood_options_mobile/model/trade_lifecycle_event.dart';
@@ -687,6 +688,8 @@ class AgenticTradingProvider with ChangeNotifier {
   // Last auto-trade execution result
   Map<String, dynamic>? _lastAutoTradeResult;
   List<Map<String, dynamic>> _signalProcessingHistory = [];
+  List<AutoTradeGateDecision> _gateDecisions = [];
+  bool _gateDecisionsLoaded = false;
 
   // Signal processing tracking
   final Map<String, int> _processedSignalTimestamps = {};
@@ -1238,6 +1241,43 @@ class AgenticTradingProvider with ChangeNotifier {
   Map<String, dynamic>? get lastAutoTradeResult => _lastAutoTradeResult;
   List<Map<String, dynamic>> get signalProcessingHistory =>
       _signalProcessingHistory;
+  List<AutoTradeGateDecision> get gateDecisions =>
+      List.unmodifiable(_gateDecisions);
+
+  /// Loads persisted cycle gate decisions lazily for the audit inspector.
+  Future<void> loadGateDecisions({bool force = false}) async {
+    if (_gateDecisionsLoaded && !force) return;
+    _gateDecisionsLoaded = true;
+    final loaded = await AutoTradeGateAuditService.load();
+    if (loaded.isEmpty && _gateDecisions.isEmpty) return;
+    final merged = <AutoTradeGateDecision>[..._gateDecisions, ...loaded];
+    merged.sort((a, b) => b.timestamp.compareTo(a.timestamp));
+    _gateDecisions = merged.length > AutoTradeGateAuditService.maxEntries
+        ? merged.sublist(0, AutoTradeGateAuditService.maxEntries)
+        : merged;
+    notifyListeners();
+  }
+
+  /// Clears locally persisted cycle gate decisions.
+  Future<void> clearGateDecisions() async {
+    _gateDecisions = [];
+    _signalProcessingHistory = [];
+    await AutoTradeGateAuditService.clear();
+    notifyListeners();
+  }
+
+  void _recordGateDecisions(List<AutoTradeGateDecision> decisions) {
+    if (decisions.isEmpty) return;
+    final combined = <AutoTradeGateDecision>[
+      ...decisions.where((d) => !d.isSample),
+      ..._gateDecisions,
+    ];
+    combined.sort((a, b) => b.timestamp.compareTo(a.timestamp));
+    _gateDecisions = combined.length > AutoTradeGateAuditService.maxEntries
+        ? combined.sublist(0, AutoTradeGateAuditService.maxEntries)
+        : combined;
+    unawaited(AutoTradeGateAuditService.recordBatch(decisions));
+  }
 
   /// Evaluates realized Live execution drift against [baseline] and, when
   /// `autoDemoteToPaperOnDrift` is enabled, reverts Live auto-trading back to
@@ -1809,6 +1849,7 @@ class AgenticTradingProvider with ChangeNotifier {
         userDocRef: userDocRef,
         quoteStore: quoteStore,
         requireFreshQuotes: cycleDependencies.requireFreshQuotes,
+        trigger: trigger,
       );
 
       if (_config.coveredCallHarvestingEnabled ||
@@ -3125,7 +3166,7 @@ class AgenticTradingProvider with ChangeNotifier {
           allowPreMarket: _config.allowPreMarketTrading,
           allowAfterHours: _config.allowAfterHoursTrading,
         ))) {
-      return 'Market is closed';
+      return _formatMarketClosedReason();
     }
 
     final marketCloseEntryBlockReason = _marketCloseEntryBlockReason();
@@ -3155,6 +3196,47 @@ class AgenticTradingProvider with ChangeNotifier {
     }
 
     return null;
+  }
+
+  String _formatMarketClosedReason() => formatMarketClosedReason(
+        instant: MarketHours.testTime ?? DateTime.now(),
+        allowPreMarket: _config.allowPreMarketTrading,
+        allowAfterHours: _config.allowAfterHoursTrading,
+      );
+
+  /// Formats a descriptive market-closed gate reason with ET wall-clock time
+  /// and the active extended-hours session cutoff.
+  static String formatMarketClosedReason({
+    required DateTime instant,
+    required bool allowPreMarket,
+    required bool allowAfterHours,
+  }) {
+    final nowEt = MarketHours.easternWallTime(instant);
+    final hour12 = nowEt.hour % 12 == 0 ? 12 : nowEt.hour % 12;
+    final minute = nowEt.minute.toString().padLeft(2, '0');
+    final period = nowEt.hour >= 12 ? 'PM' : 'AM';
+    final etLabel = '$hour12:$minute $period ET';
+    final cutoff = allowAfterHours
+        ? 'After-Hours ends 8:00 PM ET'
+        : allowPreMarket
+            ? 'Pre-Market 4:00–9:30 AM ET'
+            : 'Regular session 9:30 AM–4:00 PM ET';
+    return 'Market is closed ($etLabel · $cutoff)';
+  }
+
+  static String? _extractBrokerageSource(dynamic brokerageService) {
+    if (brokerageService == null) return null;
+    if (brokerageService is String) {
+      return brokerageService.isEmpty ? null : brokerageService;
+    }
+    try {
+      final dynamic name = brokerageService.name;
+      return name is String && name.isNotEmpty ? name : null;
+    } on NoSuchMethodError {
+      return null;
+    } on UnimplementedError {
+      return null;
+    }
   }
 
   /// Helper to fetch instrument safely
@@ -3452,6 +3534,7 @@ class AgenticTradingProvider with ChangeNotifier {
     PaperTradingStore? paperTradingStore,
     dynamic quoteStore,
     bool requireFreshQuotes = false,
+    String trigger = 'foreground',
   }) async {
     _isAutoTrading = true;
     _showAutoTradingVisual = true;
@@ -3462,6 +3545,7 @@ class AgenticTradingProvider with ChangeNotifier {
 
     try {
       final isPaperMode = _config.paperTradingMode;
+      final activeBrokerageSource = _extractBrokerageSource(brokerageService);
 
       // Validate required parameters
       if ((!isPaperMode &&
@@ -3485,6 +3569,18 @@ class AgenticTradingProvider with ChangeNotifier {
       }
 
       if (await _shouldHaltForEmergencyStop(userDocRef)) {
+        _recordGateDecisions([
+          AutoTradeGateDecision(
+            symbol: 'CYCLE',
+            timestamp: DateTime.now().toUtc(),
+            trigger: trigger,
+            category: AutoTradeGateCategory.emergencyStop,
+            passed: false,
+            reason: 'Emergency stop is activated or unavailable',
+            isPaperMode: isPaperMode,
+            brokerageSource: activeBrokerageSource,
+          ),
+        ]);
         _isAutoTrading = false;
         _scheduleVisualStateReset();
         notifyListeners();
@@ -3502,6 +3598,21 @@ class AgenticTradingProvider with ChangeNotifier {
       // Check if auto-trading can proceed
       final conditionCheck = _checkAutoTradeConditions();
       if (conditionCheck != null) {
+        _recordGateDecisions([
+          AutoTradeGateDecision(
+            symbol: 'CYCLE',
+            timestamp: DateTime.now().toUtc(),
+            trigger: trigger,
+            category: AutoTradeGateAuditService.classifyReason(
+              passed: false,
+              reason: conditionCheck,
+            ),
+            passed: false,
+            reason: AutoTradeGateAuditService.redactReason(conditionCheck),
+            isPaperMode: isPaperMode,
+            brokerageSource: activeBrokerageSource,
+          ),
+        ]);
         _isAutoTrading = false;
         _scheduleVisualStateReset();
         _log('❌ Conditions not met: $conditionCheck');
@@ -3522,6 +3633,24 @@ class AgenticTradingProvider with ChangeNotifier {
               (o['action'] as String?)?.toUpperCase() == 'BUY' &&
               ((portfolioState[o['symbol']]?['quantity'] as num?) ?? 0) > 0)
           .toList();
+      if (staleBuys.isNotEmpty) {
+        final nowUtc = DateTime.now().toUtc();
+        _recordGateDecisions([
+          for (final stale in staleBuys)
+            AutoTradeGateDecision(
+              symbol: (stale['symbol'] ?? 'UNKNOWN').toString().toUpperCase(),
+              timestamp: nowUtc,
+              trigger: trigger,
+              category: AutoTradeGateCategory.duplicatePosition,
+              passed: false,
+              reason:
+                  'Dropped pending BUY for ${stale['symbol']}: position already held',
+              action: 'BUY',
+              isPaperMode: isPaperMode,
+              brokerageSource: activeBrokerageSource,
+            ),
+        ]);
+      }
       for (final stale in staleBuys) {
         _log(
             '\u23ed\ufe0f Dropped pending BUY for ${stale['symbol']}: position already held');
@@ -3766,6 +3895,22 @@ class AgenticTradingProvider with ChangeNotifier {
       if (_signalProcessingHistory.length > 50) {
         _signalProcessingHistory = _signalProcessingHistory.sublist(0, 50);
       }
+      if (processedSignals.isNotEmpty) {
+        final batchTimestamp = DateTime.now().toUtc();
+        _recordGateDecisions(
+          processedSignals
+              .map(
+                (signalMap) => AutoTradeGateAuditService.fromSignalMap(
+                  signalMap,
+                  trigger: trigger,
+                  fallbackTimestamp: batchTimestamp,
+                  isPaperMode: isPaperMode,
+                  brokerageSource: activeBrokerageSource,
+                ),
+              )
+              .toList(growable: false),
+        );
+      }
 
       if (buySignals.isEmpty) {
         // _log('📭 No BUY signals available matching enabled indicators');
@@ -3977,11 +4122,38 @@ class AgenticTradingProvider with ChangeNotifier {
                   (portfolioState[symbol]?['quantity'] as num?) ?? 0;
               if (heldQuantity > 0) {
                 _log('⏭️ Skipping BUY for $symbol: position already held');
+                _recordGateDecisions([
+                  AutoTradeGateDecision(
+                    symbol: symbol.toUpperCase(),
+                    timestamp: DateTime.now().toUtc(),
+                    trigger: trigger,
+                    category: AutoTradeGateCategory.duplicatePosition,
+                    passed: false,
+                    reason: 'Skipped BUY for $symbol: position already held',
+                    action: 'BUY',
+                    isPaperMode: isPaperMode,
+                    brokerageSource: activeBrokerageSource,
+                  ),
+                ]);
                 continue;
               }
               if (!buySymbolsThisCycle.add(symbol.toUpperCase())) {
                 _log(
                     '⏭️ Skipping BUY for $symbol: already proposed this cycle');
+                _recordGateDecisions([
+                  AutoTradeGateDecision(
+                    symbol: symbol.toUpperCase(),
+                    timestamp: DateTime.now().toUtc(),
+                    trigger: trigger,
+                    category: AutoTradeGateCategory.duplicatePosition,
+                    passed: false,
+                    reason:
+                        'Skipped BUY for $symbol: already proposed this cycle',
+                    action: 'BUY',
+                    isPaperMode: isPaperMode,
+                    brokerageSource: activeBrokerageSource,
+                  ),
+                ]);
                 continue;
               }
 
@@ -3993,7 +4165,23 @@ class AgenticTradingProvider with ChangeNotifier {
                 price: currentPrice,
                 requireFreshQuote: requireFreshQuotes,
               );
-              if (confirmedPrice == null) continue;
+              if (confirmedPrice == null) {
+                _recordGateDecisions([
+                  AutoTradeGateDecision(
+                    symbol: symbol.toUpperCase(),
+                    timestamp: DateTime.now().toUtc(),
+                    trigger: trigger,
+                    category: AutoTradeGateCategory.quoteDeviation,
+                    passed: false,
+                    reason:
+                        'Live quote deviated beyond 3% entry guard or fetch failed',
+                    action: 'BUY',
+                    isPaperMode: isPaperMode,
+                    brokerageSource: activeBrokerageSource,
+                  ),
+                ]);
+                continue;
+              }
               liveQuotePrice = confirmedPrice;
               currentPrice = confirmedPrice;
             }
@@ -4002,8 +4190,22 @@ class AgenticTradingProvider with ChangeNotifier {
             if (action.toUpperCase() == 'BUY' && !isPaperMode) {
               final cost = quantity * currentPrice;
               if (cost > estimatedBuyingPower) {
-                _log(
-                    '⚠️ Insufficient buying power for $symbol (Cost: \$${cost.toStringAsFixed(2)}, Avail: \$${estimatedBuyingPower.toStringAsFixed(2)})');
+                final bpReason =
+                    'Insufficient buying power for $symbol (Cost: \$${cost.toStringAsFixed(2)}, Avail: \$${estimatedBuyingPower.toStringAsFixed(2)})';
+                _log('⚠️ $bpReason');
+                _recordGateDecisions([
+                  AutoTradeGateDecision(
+                    symbol: symbol.toUpperCase(),
+                    timestamp: DateTime.now().toUtc(),
+                    trigger: trigger,
+                    category: AutoTradeGateCategory.riskGuard,
+                    passed: false,
+                    reason: AutoTradeGateAuditService.redactReason(bpReason),
+                    action: 'BUY',
+                    isPaperMode: isPaperMode,
+                    brokerageSource: activeBrokerageSource,
+                  ),
+                ]);
                 continue;
               }
               estimatedBuyingPower -= cost;
@@ -4421,6 +4623,22 @@ class AgenticTradingProvider with ChangeNotifier {
               }
             } else {
               _log('❌ Trade proposal rejected for $symbol: $reasonToLog');
+              _recordGateDecisions([
+                AutoTradeGateDecision(
+                  symbol: symbol.toUpperCase(),
+                  timestamp: DateTime.now().toUtc(),
+                  trigger: trigger,
+                  category: AutoTradeGateAuditService.classifyReason(
+                    passed: false,
+                    reason: reasonToLog,
+                  ),
+                  passed: false,
+                  reason: AutoTradeGateAuditService.redactReason(reasonToLog),
+                  action: signal['action']?.toString().toUpperCase(),
+                  isPaperMode: isPaperMode,
+                  brokerageSource: activeBrokerageSource,
+                ),
+              ]);
             }
           }
 

@@ -262,16 +262,12 @@ class _AgenticTradingPerformanceWidgetState
           ({
             int autoTradeCount,
             Object? firstAutoTradeTs,
-            int signalHistoryCount,
-            Map<String, dynamic>? lastResult,
           })>(
         selector: (_, provider) => (
           autoTradeCount: provider.autoTradeHistory.length,
           firstAutoTradeTs: provider.autoTradeHistory.isNotEmpty
               ? provider.autoTradeHistory.first['timestamp']
               : null,
-          signalHistoryCount: provider.signalProcessingHistory.length,
-          lastResult: provider.lastAutoTradeResult,
         ),
         builder: (context, _, child) {
           final provider =
@@ -400,12 +396,10 @@ class _AgenticTradingPerformanceWidgetState
   ) {
     final allHistory = _normalizedAutoTradeHistory(provider);
     final history = _filterHistory(allHistory);
-    final hasCycleDiagnostics = provider.lastAutoTradeResult != null ||
-        provider.signalProcessingHistory.isNotEmpty;
     final showFilterRow = allHistory.isNotEmpty;
-    final headerCount = (showFilterRow ? 1 : 0) + (hasCycleDiagnostics ? 1 : 0);
+    final headerCount = showFilterRow ? 1 : 0;
 
-    if (history.isEmpty && !hasCycleDiagnostics && !showFilterRow) {
+    if (history.isEmpty && !showFilterRow) {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
@@ -441,6 +435,39 @@ class _AgenticTradingPerformanceWidgetState
       );
     }
 
+    if (history.isEmpty) {
+      return ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: _buildFilterChips(allHistory, colorScheme),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 48),
+            child: Column(
+              children: [
+                Icon(
+                  Icons.history,
+                  size: 56,
+                  color: colorScheme.onSurface.withValues(alpha: 0.3),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  'No executed trades for the selected filter',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    color: colorScheme.onSurface.withValues(alpha: 0.7),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      );
+    }
+
     return ListView.builder(
       padding: const EdgeInsets.all(16),
       itemCount: history.length + headerCount,
@@ -451,227 +478,10 @@ class _AgenticTradingPerformanceWidgetState
             child: _buildFilterChips(allHistory, colorScheme),
           );
         }
-        final diagIndex = showFilterRow ? 1 : 0;
-        if (hasCycleDiagnostics && index == diagIndex) {
-          return Column(
-            children: [
-              _buildLatestCycleDiagnosticsCard(
-                context,
-                provider,
-                colorScheme,
-              ),
-              if (history.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 48),
-                  child: Column(
-                    children: [
-                      Icon(
-                        Icons.history,
-                        size: 56,
-                        color: colorScheme.onSurface.withValues(alpha: 0.3),
-                      ),
-                      const SizedBox(height: 12),
-                      Text(
-                        allHistory.isEmpty
-                            ? 'No executed trades yet'
-                            : 'No executed trades for the selected filter',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                          color: colorScheme.onSurface.withValues(alpha: 0.7),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-            ],
-          );
-        }
         final tradeIndex = index - headerCount;
         final trade = history[tradeIndex];
         return _buildTradeCard(trade, colorScheme);
       },
-    );
-  }
-
-  Widget _buildLatestCycleDiagnosticsCard(
-    BuildContext context,
-    AgenticTradingProvider provider,
-    ColorScheme colorScheme,
-  ) {
-    final result = provider.lastAutoTradeResult;
-    final isSuccess = result?['success'] == true;
-    final message =
-        result?['message']?.toString() ?? 'Recent signal evaluation history';
-    final lowerMsg = message.toLowerCase();
-    final isMarketClosed = lowerMsg.contains('market is closed');
-    final isPausedOrSkipped = !isSuccess &&
-        !isMarketClosed &&
-        (lowerMsg.contains('no trades executed') ||
-            lowerMsg.contains('no buy signals') ||
-            lowerMsg.contains('no signals') ||
-            lowerMsg.contains('cooldown') ||
-            lowerMsg.contains('disabled') ||
-            lowerMsg.contains('daily trade limit'));
-
-    DateTime? executionTime;
-    final ts = result?['timestamp'];
-    if (ts is String) {
-      executionTime = DateTime.tryParse(ts);
-    } else if (ts is int) {
-      executionTime = DateTime.fromMillisecondsSinceEpoch(ts);
-    }
-
-    final rawSignals = result?['processedSignals'] is List &&
-            (result!['processedSignals'] as List).isNotEmpty
-        ? (result['processedSignals'] as List)
-        : provider.signalProcessingHistory.take(20).toList();
-
-    final statusColor = result == null
-        ? colorScheme.primary
-        : isSuccess
-            ? Colors.green
-            : isMarketClosed
-                ? colorScheme.primary
-                : (isPausedOrSkipped ? Colors.orange : colorScheme.error);
-    final statusLabel = result == null
-        ? 'Signal Log'
-        : isSuccess
-            ? 'Success'
-            : isMarketClosed
-                ? 'Market Closed'
-                : (isPausedOrSkipped ? 'No Action' : 'Failed');
-
-    return Card(
-      key: const ValueKey('history-latest-cycle-diagnostics-card'),
-      elevation: 0,
-      margin: const EdgeInsets.only(bottom: 14),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: statusColor.withValues(alpha: 0.3)),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: ExpansionTile(
-        leading: Icon(
-          result == null
-              ? Icons.radar
-              : isSuccess
-                  ? Icons.check_circle_outline
-                  : isMarketClosed
-                      ? Icons.schedule
-                      : (isPausedOrSkipped
-                          ? Icons.info_outline
-                          : Icons.error_outline),
-          color: statusColor,
-        ),
-        title: Row(
-          children: [
-            const Expanded(
-              child: Text(
-                'Latest Cycle Diagnostics',
-                style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
-              ),
-            ),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-              decoration: BoxDecoration(
-                color: statusColor.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Text(
-                statusLabel,
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.bold,
-                  color: statusColor,
-                ),
-              ),
-            ),
-          ],
-        ),
-        subtitle: Text(
-          executionTime != null
-              ? '${_dateFormat.format(executionTime)} • $message'
-              : message,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontSize: 12,
-            color: colorScheme.onSurfaceVariant,
-          ),
-        ),
-        childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
-        children: [
-          if (rawSignals.isEmpty)
-            Text(
-              'No evaluated signals recorded in this cycle.',
-              style: TextStyle(
-                fontSize: 12,
-                color: colorScheme.onSurfaceVariant,
-              ),
-            )
-          else
-            ...rawSignals.map((s) {
-              final signalMap =
-                  s is Map ? Map<String, dynamic>.from(s) : <String, dynamic>{};
-              final symbol = signalMap['symbol']?.toString() ?? 'Unknown';
-              final status = signalMap['processedStatus']?.toString();
-              final isAccepted = status == 'Accepted';
-              final isRetrying = status == 'Retry';
-              final rejectionReason = signalMap['rejectionReason']?.toString();
-              final price = (signalMap['currentPrice'] as num?)?.toDouble();
-              final badgeColor = isAccepted
-                  ? Colors.green
-                  : isRetrying
-                      ? Colors.orange
-                      : colorScheme.error;
-
-              return Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Icon(
-                      isAccepted
-                          ? Icons.check_circle
-                          : isRetrying
-                              ? Icons.schedule
-                              : Icons.cancel,
-                      size: 16,
-                      color: badgeColor,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            price != null
-                                ? '$symbol • ${_currencyFormat.format(price)}'
-                                : symbol,
-                            style: const TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          if (rejectionReason != null &&
-                              rejectionReason.isNotEmpty)
-                            Text(
-                              rejectionReason,
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: colorScheme.onSurfaceVariant,
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            }),
-        ],
-      ),
     );
   }
 

@@ -18,6 +18,8 @@ import 'package:robinhood_options_mobile/widgets/shared/exit_strategies_widget.d
 import 'package:robinhood_options_mobile/widgets/shared/regime_gate_calibration_card.dart';
 import 'package:robinhood_options_mobile/widgets/shared/strategy_details_bottom_sheet.dart';
 import 'package:robinhood_options_mobile/widgets/trade_signal_notification_settings_widget.dart';
+import 'package:robinhood_options_mobile/services/auto_trade_gate_audit_service.dart';
+import 'package:robinhood_options_mobile/services/demo_service.dart';
 import 'package:robinhood_options_mobile/services/ibrokerage_service.dart';
 import 'package:robinhood_options_mobile/services/strategy_drift_monitor_service.dart';
 import 'package:robinhood_options_mobile/services/agentic_trading_background_service.dart';
@@ -279,6 +281,12 @@ class _AgenticTradingSettingsWidgetState
   final _formKey = GlobalKey<FormState>();
   final GlobalKey _entryStrategiesKey = GlobalKey();
   final GlobalKey _riskManagementKey = GlobalKey();
+  final GlobalKey _executionHoursKey = GlobalKey();
+  final GlobalKey _cooldownKey = GlobalKey();
+  final GlobalKey _earningsBlackoutKey = GlobalKey();
+  final GlobalKey _macroBlackoutKey = GlobalKey();
+  final GlobalKey _sectorVelocityKey = GlobalKey();
+  String? _highlightedSection;
   // Pending orders currently being approved or rejected, keyed by symbol and action.
   final Set<String> _busyOrders = {};
   late TextEditingController _tradeQuantityController;
@@ -355,35 +363,43 @@ class _AgenticTradingSettingsWidgetState
     _configProvider = provider..addListener(_syncUserConfig);
     unawaited(provider.refreshEmergencyStopState(widget.userDocRef));
     unawaited(provider.loadLatestMarketCloseExitStatus(widget.userDocRef));
+    unawaited(provider.loadGateDecisions());
     // Other screens pass a possibly stale User; a loaded provider config is newer.
     final providerHasConfig = provider.hasLoadedConfig;
     final initialConfig =
         providerHasConfig ? provider.config : widget.user.agenticTradingConfig;
 
-    if (widget.initialSection == 'entryStrategies') {
+    final targetSection = widget.initialSection;
+    final targetKey = switch (targetSection) {
+      'entryStrategies' => _entryStrategiesKey,
+      'riskManagement' => _riskManagementKey,
+      'executionHours' => _executionHoursKey,
+      'cooldown' => _cooldownKey,
+      'earningsBlackout' => _earningsBlackoutKey,
+      'macroBlackout' => _macroBlackoutKey,
+      'sectorVelocity' => _sectorVelocityKey,
+      _ => null,
+    };
+    if (targetKey != null && targetSection != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) async {
         await provider.setUiMode(AgenticTradingUiMode.quantPro);
-        // Add a small delay to ensure the widget is fully built and expanded
         await Future.delayed(const Duration(milliseconds: 300));
-        if (_entryStrategiesKey.currentContext != null) {
+        if (!mounted) return;
+        final ctx = targetKey.currentContext;
+        if (ctx != null && ctx.mounted) {
           Scrollable.ensureVisible(
-            _entryStrategiesKey.currentContext!,
+            ctx,
             duration: const Duration(milliseconds: 500),
             curve: Curves.easeInOut,
-            alignment: 0.0,
+            alignment: 0.12,
           );
-        }
-      });
-    } else if (widget.initialSection == 'riskManagement') {
-      WidgetsBinding.instance.addPostFrameCallback((_) async {
-        await provider.setUiMode(AgenticTradingUiMode.quantPro);
-        await Future.delayed(const Duration(milliseconds: 300));
-        if (_riskManagementKey.currentContext != null) {
-          Scrollable.ensureVisible(
-            _riskManagementKey.currentContext!,
-            duration: const Duration(milliseconds: 500),
-            curve: Curves.easeInOut,
-            alignment: 0.0,
+          setState(() => _highlightedSection = targetSection);
+          unawaited(
+            Future.delayed(const Duration(milliseconds: 1800), () {
+              if (mounted && _highlightedSection == targetSection) {
+                setState(() => _highlightedSection = null);
+              }
+            }),
           );
         }
       });
@@ -1794,7 +1810,13 @@ class _AgenticTradingSettingsWidgetState
                             context, agenticTradingProvider),
                         riskManagementSection: _buildRiskManagement(
                             context, agenticTradingProvider,
-                            key: _riskManagementKey),
+                            key: _riskManagementKey,
+                            initiallyExpanded: const {
+                              'riskManagement',
+                              'earningsBlackout',
+                              'macroBlackout',
+                              'sectorVelocity',
+                            }.contains(widget.initialSection)),
                         entryStrategiesSection: _buildEntryStrategies(
                             context, agenticTradingProvider,
                             initiallyExpanded:
@@ -3564,6 +3586,41 @@ class _AgenticTradingSettingsWidgetState
     );
   }
 
+  static List<Map<String, dynamic>> _demoAutoTradeHistory() {
+    final now = DateTime.now();
+    return [
+      {
+        'symbol': 'AAPL',
+        'action': 'BUY',
+        'quantity': 5,
+        'price': 228.40,
+        'paperMode': true,
+        'timestamp':
+            now.subtract(const Duration(minutes: 42)).millisecondsSinceEpoch,
+      },
+      {
+        'symbol': 'SPY',
+        'action': 'SELL',
+        'quantity': 4,
+        'price': 594.25,
+        'profitLoss': 268.40,
+        'paperMode': true,
+        'timestamp':
+            now.subtract(const Duration(days: 1)).millisecondsSinceEpoch,
+      },
+      {
+        'symbol': 'MSFT',
+        'action': 'SELL',
+        'quantity': 3,
+        'price': 442.10,
+        'profitLoss': 152.10,
+        'paperMode': true,
+        'timestamp':
+            now.subtract(const Duration(days: 3)).millisecondsSinceEpoch,
+      },
+    ];
+  }
+
   Widget _buildMonitoringCard(
       BuildContext context, AgenticTradingProvider agenticTradingProvider) {
     final colorScheme = Theme.of(context).colorScheme;
@@ -3581,14 +3638,19 @@ class _AgenticTradingSettingsWidgetState
       _ => null,
     };
 
+    final isDemoMode = widget.service is DemoService;
+    final effectiveAutoTradeHistory = isDemoMode
+        ? _demoAutoTradeHistory()
+        : agenticTradingProvider.autoTradeHistory;
+
     // Pre-calculate Last Trade / Last Action
     String lastActionLabel = 'Last Trade';
     String lastActionValue = '--:--';
     Color? lastActionColor;
     IconData lastActionIcon = Icons.history;
 
-    if (agenticTradingProvider.autoTradeHistory.isNotEmpty) {
-      final last = agenticTradingProvider.autoTradeHistory.first;
+    if (effectiveAutoTradeHistory.isNotEmpty) {
+      final last = effectiveAutoTradeHistory.first;
       final isRejected =
           last['rejected'] == true || last['status'] == 'rejected';
       final symbol = last['symbol']?.toString() ?? '';
@@ -3666,10 +3728,10 @@ class _AgenticTradingSettingsWidgetState
                         );
                       }
 
-                      if (agenticTradingProvider.autoTradeHistory.isNotEmpty) {
+                      if (effectiveAutoTradeHistory.isNotEmpty) {
                         TradeExecutionDetailSheet.show(
                           context,
-                          trade: agenticTradingProvider.autoTradeHistory.first,
+                          trade: effectiveAutoTradeHistory.first,
                           onViewHistory: openPerformanceHistory,
                         );
                       } else {
@@ -3705,7 +3767,7 @@ class _AgenticTradingSettingsWidgetState
                     borderRadius: BorderRadius.circular(12),
                     child: Builder(builder: (context) {
                       final todayTrades = AgenticTradingProvider.countTradesOn(
-                        agenticTradingProvider.autoTradeHistory,
+                        effectiveAutoTradeHistory,
                         DateTime.now(),
                       );
                       return _buildSummaryItem(
@@ -3736,8 +3798,7 @@ class _AgenticTradingSettingsWidgetState
                     child: Builder(builder: (context) {
                       double totalPnl = 0;
                       int closedCount = 0;
-                      for (var trade
-                          in agenticTradingProvider.autoTradeHistory) {
+                      for (var trade in effectiveAutoTradeHistory) {
                         if (trade['profitLoss'] != null) {
                           totalPnl += (trade['profitLoss'] as num).toDouble();
                           closedCount++;
@@ -4200,17 +4261,42 @@ class _AgenticTradingSettingsWidgetState
             ),
           ),
           title: const Text(
-            'Trade Proposals & Audit Log',
+            'Auto-Trade Audit Log',
             style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
           ),
-          subtitle: Text(
-            historyCount > 0
-                ? 'Inspect $historyCount historical AI proposals, GEX levels & rejections'
-                : 'Audit AI reasoning thesis, institutional GEX levels & rejections',
-            style: TextStyle(
-              fontSize: 11,
-              color: colorScheme.onSurfaceVariant,
-            ),
+          subtitle: Builder(
+            builder: (context) {
+              final isDemoMode = widget.service is DemoService;
+              final displayHistoryCount =
+                  isDemoMode ? _demoAutoTradeHistory().length : historyCount;
+              final skipSummary = AutoTradeGateAuditService.summarize(
+                isDemoMode
+                    ? AutoTradeGateAuditService.demoDecisions()
+                    : agenticTradingProvider.gateDecisions,
+                window: AutoTradeAuditWindow.last7d,
+                paperModeFilter: isDemoMode
+                    ? null
+                    : agenticTradingProvider.config.paperTradingMode,
+              );
+              final parts = <String>[
+                if (displayHistoryCount > 0) '$displayHistoryCount history',
+                if (skipSummary.blockedCount > 0)
+                  '${skipSummary.blockedCount} skipped'
+                      '${skipSummary.topBlocker != null ? ' (Top: ${skipSummary.topBlocker!.shortLabel})' : ''}',
+              ];
+              final text = parts.isNotEmpty
+                  ? parts.join(' · ')
+                  : 'Audit pending proposals, executions & skipped cycles';
+              return Text(
+                text,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 11,
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              );
+            },
           ),
           trailing: const Icon(Icons.chevron_right, size: 18),
           onTap: () {
@@ -5453,7 +5539,8 @@ class _AgenticTradingSettingsWidgetState
           color: Theme.of(context).colorScheme.onSurfaceVariant,
         ),
       ),
-      initiallyExpanded: false,
+      initiallyExpanded: widget.initialSection == 'executionHours' ||
+          widget.initialSection == 'cooldown',
       children: [
         if (agenticTradingProvider.config.paperTradingMode)
           _buildPaperQuoteSourceSelector(
@@ -5542,20 +5629,28 @@ class _AgenticTradingSettingsWidgetState
           suffixText: 'min',
         ),
         const SizedBox(height: 16),
-        _buildNumberField(
-          controller: _autoTradeCooldownController,
-          label: 'Cooldown Period (minutes)',
-          helperText:
-              'Minimum wait time between automated trades to prevent over-trading',
-          icon: Icons.timer,
-          min: 1,
-          suffixText: 'min',
+        _highlightWrap(
+          'cooldown',
+          _cooldownKey,
+          _buildNumberField(
+            controller: _autoTradeCooldownController,
+            label: 'Cooldown Period (minutes)',
+            helperText:
+                'Minimum wait time between automated trades to prevent over-trading',
+            icon: Icons.timer,
+            min: 1,
+            suffixText: 'min',
+          ),
         ),
         const SizedBox(height: 16),
         const _BackgroundActivityPanel(),
         const SizedBox(height: 16),
         // Extended Trading Hours Section
-        _buildSubsectionTitle(context, 'Extended Hours'),
+        _highlightWrap(
+          'executionHours',
+          _executionHoursKey,
+          _buildSubsectionTitle(context, 'Extended Hours'),
+        ),
         const SizedBox(height: 12),
         Container(
           decoration: BoxDecoration(
@@ -5702,9 +5797,29 @@ class _AgenticTradingSettingsWidgetState
     );
   }
 
+  Widget _highlightWrap(String sectionId, GlobalKey key, Widget child) {
+    final isHighlighted = _highlightedSection == sectionId;
+    final colorScheme = Theme.of(context).colorScheme;
+    return AnimatedContainer(
+      key: key,
+      duration: const Duration(milliseconds: 350),
+      padding: isHighlighted ? const EdgeInsets.all(6) : EdgeInsets.zero,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(12),
+        color: isHighlighted
+            ? colorScheme.primary.withValues(alpha: 0.1)
+            : Colors.transparent,
+        border: isHighlighted
+            ? Border.all(color: colorScheme.primary.withValues(alpha: 0.6))
+            : null,
+      ),
+      child: child,
+    );
+  }
+
   Widget _buildRiskManagement(
       BuildContext context, AgenticTradingProvider agenticTradingProvider,
-      {Key? key}) {
+      {Key? key, bool initiallyExpanded = false}) {
     final dollarCap =
         _formattedCapitalBudgetCap(context, agenticTradingProvider);
     final strategy = agenticTradingProvider.config.strategyConfig;
@@ -5723,6 +5838,7 @@ class _AgenticTradingSettingsWidgetState
           color: Theme.of(context).colorScheme.onSurfaceVariant,
         ),
       ),
+      initiallyExpanded: initiallyExpanded,
       children: [
         // -------------------------------------------------------------
         // Pillar 1: Sizing Engine (Order & Position Sizing + Simulator)
@@ -6022,171 +6138,183 @@ class _AgenticTradingSettingsWidgetState
             agenticTradingProvider.updateConfig(newConfig, widget.userDocRef);
           },
         ),
-        _buildSwitchListTile(
-          'earningsBlackoutEnabled',
-          'Earnings Blackout Gate',
-          'Pause automated BUY entries within ${agenticTradingProvider.config.earningsBlackoutDays} ${agenticTradingProvider.config.earningsBlackoutDays == 1 ? 'day' : 'days'} of corporate earnings.',
-          agenticTradingProvider,
-          value: agenticTradingProvider.config.earningsBlackoutEnabled,
-          titleWidget: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Flexible(
-                child: Text(
-                  'Earnings Blackout Gate',
-                  style: TextStyle(
-                    fontWeight: FontWeight.w600,
-                    fontSize: 15,
-                    color: Theme.of(context).colorScheme.onSurface,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 6),
-              Tooltip(
-                message: 'Learn about Earnings Blackout Gate',
-                child: InkWell(
-                  key: const ValueKey('earningsBlackoutHelpButton'),
-                  borderRadius: BorderRadius.circular(12),
-                  onTap: () => _showEarningsBlackoutHelpDialog(context),
-                  child: Padding(
-                    padding: const EdgeInsets.all(2.0),
-                    child: Icon(
-                      Icons.info_outline,
-                      size: 16,
-                      color: Theme.of(context).colorScheme.primary,
+        _highlightWrap(
+          'earningsBlackout',
+          _earningsBlackoutKey,
+          _buildSwitchListTile(
+            'earningsBlackoutEnabled',
+            'Earnings Blackout Gate',
+            'Pause automated BUY entries within ${agenticTradingProvider.config.earningsBlackoutDays} ${agenticTradingProvider.config.earningsBlackoutDays == 1 ? 'day' : 'days'} of corporate earnings.',
+            agenticTradingProvider,
+            value: agenticTradingProvider.config.earningsBlackoutEnabled,
+            titleWidget: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(
+                  child: Text(
+                    'Earnings Blackout Gate',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w600,
+                      fontSize: 15,
+                      color: Theme.of(context).colorScheme.onSurface,
                     ),
                   ),
                 ),
-              ),
-            ],
-          ),
-          onChanged: (value) {
-            final newConfig = _createFullConfigFromSettings(
-              agenticTradingProvider,
-              baseConfig: agenticTradingProvider.config.copyWith(
-                earningsBlackoutEnabled: value,
-              ),
-            );
-            agenticTradingProvider.updateConfig(newConfig, widget.userDocRef);
-          },
-          extraContent: Wrap(
-            spacing: 8,
-            runSpacing: 4,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Text(
-                'Blackout Window:',
-                style: TextStyle(
-                  fontSize: 12,
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-              ),
-              for (final days in [1, 3, 5, 7])
-                ChoiceChip(
-                  label: Text('${days}d'),
-                  selected:
-                      agenticTradingProvider.config.earningsBlackoutDays ==
-                          days,
-                  onSelected: (_) {
-                    final newConfig = _createFullConfigFromSettings(
-                      agenticTradingProvider,
-                      baseConfig: agenticTradingProvider.config.copyWith(
-                        earningsBlackoutDays: days,
+                const SizedBox(width: 6),
+                Tooltip(
+                  message: 'Learn about Earnings Blackout Gate',
+                  child: InkWell(
+                    key: const ValueKey('earningsBlackoutHelpButton'),
+                    borderRadius: BorderRadius.circular(12),
+                    onTap: () => _showEarningsBlackoutHelpDialog(context),
+                    child: Padding(
+                      padding: const EdgeInsets.all(2.0),
+                      child: Icon(
+                        Icons.info_outline,
+                        size: 16,
+                        color: Theme.of(context).colorScheme.primary,
                       ),
-                    );
-                    agenticTradingProvider.updateConfig(
-                        newConfig, widget.userDocRef);
-                  },
+                    ),
+                  ),
                 ),
-            ],
-          ),
-        ),
-        _buildSwitchListTile(
-          'macroEventBlackoutEnabled',
-          'Macro Catalyst Blackout',
-          'Pause automated BUY entries -${agenticTradingProvider.config.macroPreEventMinutes}m / +${agenticTradingProvider.config.macroPostEventMinutes}m around FOMC, CPI, PCE, NFP & OPEX.',
-          agenticTradingProvider,
-          value: agenticTradingProvider.config.macroEventBlackoutEnabled,
-          onChanged: (value) {
-            final newConfig = _createFullConfigFromSettings(
-              agenticTradingProvider,
-              baseConfig: agenticTradingProvider.config.copyWith(
-                macroEventBlackoutEnabled: value,
-              ),
-            );
-            agenticTradingProvider.updateConfig(newConfig, widget.userDocRef);
-          },
-          extraContent: Wrap(
-            spacing: 8,
-            runSpacing: 4,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Text(
-                'Pre-Event:',
-                style: TextStyle(
-                  fontSize: 12,
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ],
+            ),
+            onChanged: (value) {
+              final newConfig = _createFullConfigFromSettings(
+                agenticTradingProvider,
+                baseConfig: agenticTradingProvider.config.copyWith(
+                  earningsBlackoutEnabled: value,
                 ),
-              ),
-              for (final mins in [30, 60, 90])
-                ChoiceChip(
-                  label: Text('${mins}m'),
-                  selected:
-                      agenticTradingProvider.config.macroPreEventMinutes ==
-                          mins,
-                  onSelected: (_) {
-                    final newConfig = _createFullConfigFromSettings(
-                      agenticTradingProvider,
-                      baseConfig: agenticTradingProvider.config.copyWith(
-                        macroPreEventMinutes: mins,
-                      ),
-                    );
-                    agenticTradingProvider.updateConfig(
-                        newConfig, widget.userDocRef);
-                  },
+              );
+              agenticTradingProvider.updateConfig(newConfig, widget.userDocRef);
+            },
+            extraContent: Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                  'Blackout Window:',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
                 ),
-              Text(
-                'Post-Event:',
-                style: TextStyle(
-                  fontSize: 12,
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-              ),
-              for (final mins in [15, 30, 60])
-                ChoiceChip(
-                  label: Text('${mins}m'),
-                  selected:
-                      agenticTradingProvider.config.macroPostEventMinutes ==
-                          mins,
-                  onSelected: (_) {
-                    final newConfig = _createFullConfigFromSettings(
-                      agenticTradingProvider,
-                      baseConfig: agenticTradingProvider.config.copyWith(
-                        macroPostEventMinutes: mins,
-                      ),
-                    );
-                    agenticTradingProvider.updateConfig(
-                        newConfig, widget.userDocRef);
-                  },
-                ),
-            ],
+                for (final days in [1, 3, 5, 7])
+                  ChoiceChip(
+                    label: Text('${days}d'),
+                    selected:
+                        agenticTradingProvider.config.earningsBlackoutDays ==
+                            days,
+                    onSelected: (_) {
+                      final newConfig = _createFullConfigFromSettings(
+                        agenticTradingProvider,
+                        baseConfig: agenticTradingProvider.config.copyWith(
+                          earningsBlackoutDays: days,
+                        ),
+                      );
+                      agenticTradingProvider.updateConfig(
+                          newConfig, widget.userDocRef);
+                    },
+                  ),
+              ],
+            ),
           ),
         ),
-        _buildSwitchListTile(
-          'enableSectorBreadthFilter',
-          'Sector Velocity Pre-Entry Gate',
-          'Suppress BUY entries in lagging SPDR sectors and prioritize leading sectors vs. SPY.',
-          agenticTradingProvider,
-          value: agenticTradingProvider.config.enableSectorBreadthFilter,
-          onChanged: (value) {
-            final newConfig = _createFullConfigFromSettings(
-              agenticTradingProvider,
-              baseConfig: agenticTradingProvider.config.copyWith(
-                enableSectorBreadthFilter: value,
-              ),
-            );
-            agenticTradingProvider.updateConfig(newConfig, widget.userDocRef);
-          },
+        _highlightWrap(
+          'macroBlackout',
+          _macroBlackoutKey,
+          _buildSwitchListTile(
+            'macroEventBlackoutEnabled',
+            'Macro Catalyst Blackout',
+            'Pause automated BUY entries -${agenticTradingProvider.config.macroPreEventMinutes}m / +${agenticTradingProvider.config.macroPostEventMinutes}m around FOMC, CPI, PCE, NFP & OPEX.',
+            agenticTradingProvider,
+            value: agenticTradingProvider.config.macroEventBlackoutEnabled,
+            onChanged: (value) {
+              final newConfig = _createFullConfigFromSettings(
+                agenticTradingProvider,
+                baseConfig: agenticTradingProvider.config.copyWith(
+                  macroEventBlackoutEnabled: value,
+                ),
+              );
+              agenticTradingProvider.updateConfig(newConfig, widget.userDocRef);
+            },
+            extraContent: Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                  'Pre-Event:',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                for (final mins in [30, 60, 90])
+                  ChoiceChip(
+                    label: Text('${mins}m'),
+                    selected:
+                        agenticTradingProvider.config.macroPreEventMinutes ==
+                            mins,
+                    onSelected: (_) {
+                      final newConfig = _createFullConfigFromSettings(
+                        agenticTradingProvider,
+                        baseConfig: agenticTradingProvider.config.copyWith(
+                          macroPreEventMinutes: mins,
+                        ),
+                      );
+                      agenticTradingProvider.updateConfig(
+                          newConfig, widget.userDocRef);
+                    },
+                  ),
+                Text(
+                  'Post-Event:',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                for (final mins in [15, 30, 60])
+                  ChoiceChip(
+                    label: Text('${mins}m'),
+                    selected:
+                        agenticTradingProvider.config.macroPostEventMinutes ==
+                            mins,
+                    onSelected: (_) {
+                      final newConfig = _createFullConfigFromSettings(
+                        agenticTradingProvider,
+                        baseConfig: agenticTradingProvider.config.copyWith(
+                          macroPostEventMinutes: mins,
+                        ),
+                      );
+                      agenticTradingProvider.updateConfig(
+                          newConfig, widget.userDocRef);
+                    },
+                  ),
+              ],
+            ),
+          ),
+        ),
+        _highlightWrap(
+          'sectorVelocity',
+          _sectorVelocityKey,
+          _buildSwitchListTile(
+            'enableSectorBreadthFilter',
+            'Sector Velocity Pre-Entry Gate',
+            'Suppress BUY entries in lagging SPDR sectors and prioritize leading sectors vs. SPY.',
+            agenticTradingProvider,
+            value: agenticTradingProvider.config.enableSectorBreadthFilter,
+            onChanged: (value) {
+              final newConfig = _createFullConfigFromSettings(
+                agenticTradingProvider,
+                baseConfig: agenticTradingProvider.config.copyWith(
+                  enableSectorBreadthFilter: value,
+                ),
+              );
+              agenticTradingProvider.updateConfig(newConfig, widget.userDocRef);
+            },
+          ),
         ),
         const SizedBox(height: 4),
 
