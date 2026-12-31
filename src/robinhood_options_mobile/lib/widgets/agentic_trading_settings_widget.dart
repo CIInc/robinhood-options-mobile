@@ -5574,56 +5574,74 @@ class _AgenticTradingSettingsWidgetState
                   Row(
                     children: [
                       Expanded(
-                        child: Text(
-                          'Asset Classes',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w600,
-                            fontSize: 15,
-                            color: colorScheme.onSurface,
-                          ),
+                        child: Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: 8,
+                          runSpacing: 6,
+                          children: [
+                            Text(
+                              'Asset Classes',
+                              style: TextStyle(
+                                fontWeight: FontWeight.w600,
+                                fontSize: 15,
+                                color: colorScheme.onSurface,
+                              ),
+                            ),
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 6,
+                              children: [
+                                FilterChip(
+                                  key:
+                                      const ValueKey('asset-class-stocks-chip'),
+                                  label: const Text('Stocks'),
+                                  selected: config.stocksAutoTradeEnabled,
+                                  visualDensity: VisualDensity.compact,
+                                  materialTapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                  shape: const StadiumBorder(),
+                                  onSelected: (value) {
+                                    final newConfig =
+                                        _createFullConfigFromSettings(
+                                      agenticTradingProvider,
+                                      baseConfig: config.copyWith(
+                                        stocksAutoTradeEnabled: value,
+                                      ),
+                                    );
+                                    agenticTradingProvider.updateConfig(
+                                      newConfig,
+                                      widget.userDocRef,
+                                    );
+                                  },
+                                ),
+                                FilterChip(
+                                  key: const ValueKey(
+                                      'asset-class-options-chip'),
+                                  label: const Text('Options'),
+                                  selected: config.singleLegOptionsAutoEnabled,
+                                  visualDensity: VisualDensity.compact,
+                                  materialTapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                  shape: const StadiumBorder(),
+                                  onSelected: (value) {
+                                    final newConfig =
+                                        _createFullConfigFromSettings(
+                                      agenticTradingProvider,
+                                      baseConfig: config.copyWith(
+                                        singleLegOptionsAutoEnabled: value,
+                                      ),
+                                    );
+                                    agenticTradingProvider.updateConfig(
+                                      newConfig,
+                                      widget.userDocRef,
+                                    );
+                                  },
+                                ),
+                              ],
+                            ),
+                          ],
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      FilterChip(
-                        key: const ValueKey('asset-class-stocks-chip'),
-                        label: const Text('Stocks'),
-                        selected: config.stocksAutoTradeEnabled,
-                        visualDensity: VisualDensity.compact,
-                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        shape: const StadiumBorder(),
-                        onSelected: (value) {
-                          final newConfig = _createFullConfigFromSettings(
-                            agenticTradingProvider,
-                            baseConfig: config.copyWith(
-                              stocksAutoTradeEnabled: value,
-                            ),
-                          );
-                          agenticTradingProvider.updateConfig(
-                            newConfig,
-                            widget.userDocRef,
-                          );
-                        },
-                      ),
-                      const SizedBox(width: 6),
-                      FilterChip(
-                        key: const ValueKey('asset-class-options-chip'),
-                        label: const Text('Options'),
-                        selected: config.singleLegOptionsAutoEnabled,
-                        visualDensity: VisualDensity.compact,
-                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        shape: const StadiumBorder(),
-                        onSelected: (value) {
-                          final newConfig = _createFullConfigFromSettings(
-                            agenticTradingProvider,
-                            baseConfig: config.copyWith(
-                              singleLegOptionsAutoEnabled: value,
-                            ),
-                          );
-                          agenticTradingProvider.updateConfig(
-                            newConfig,
-                            widget.userDocRef,
-                          );
-                        },
                       ),
                     ],
                   ),
