@@ -171,236 +171,245 @@ class ExpandedSliverAppBar extends StatelessWidget {
                         return Semantics(
                           label:
                               '${user.userName ?? 'Unknown'}, $sourceLabel${isExpired ? ', session expired' : ''}, ${isUserSelected ? 'active account' : 'inactive account'}',
-                          child: Container(
-                            margin: const EdgeInsets.symmetric(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
                               horizontal: 8,
-                              vertical: 3,
+                              vertical: 2,
                             ),
-                            decoration: BoxDecoration(
+                            child: Material(
                               color: isUserSelected
                                   ? colorScheme.primaryContainer
                                       .withValues(alpha: 0.25)
                                   : Colors.transparent,
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(
-                                color: isUserSelected
-                                    ? colorScheme.primary
-                                        .withValues(alpha: 0.55)
-                                    : Colors.transparent,
-                                width: 1.2,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                                side: BorderSide(
+                                  color: isUserSelected
+                                      ? colorScheme.primary
+                                          .withValues(alpha: 0.55)
+                                      : Colors.transparent,
+                                  width: 1.2,
+                                ),
                               ),
-                            ),
-                            clipBehavior: Clip.antiAlias,
-                            child: Column(
-                              children: [
-                                ListTile(
-                                  contentPadding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                    vertical: 2,
-                                  ),
-                                  leading: Badge(
-                                    alignment: Alignment.bottomRight,
-                                    smallSize: 10,
-                                    backgroundColor:
-                                        isExpired ? Colors.red : Colors.green,
-                                    child: CircleAvatar(
-                                      backgroundColor: isUserSelected
-                                          ? colorScheme.primary
-                                          : colorScheme.surfaceContainerHighest,
-                                      foregroundColor: isUserSelected
-                                          ? colorScheme.onPrimary
-                                          : colorScheme.onSurfaceVariant,
-                                      child: isUserSelected
-                                          ? const Icon(
-                                              Icons.check_rounded,
-                                              size: 20,
-                                            )
-                                          : Text(
-                                              user.source
-                                                  .enumValue()
-                                                  .substring(0, 1)
-                                                  .toUpperCase(),
-                                              style: const TextStyle(
-                                                fontWeight: FontWeight.w600,
-                                              ),
-                                            ),
+                              clipBehavior: Clip.antiAlias,
+                              child: Column(
+                                children: [
+                                  ListTile(
+                                    dense: true,
+                                    visualDensity: VisualDensity.compact,
+                                    contentPadding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 0,
                                     ),
-                                  ),
-                                  title: Text(
-                                    user.userName ?? 'Unknown',
-                                    overflow: TextOverflow.ellipsis,
-                                    maxLines: 1,
-                                    style: TextStyle(
-                                      fontWeight: isUserSelected
-                                          ? FontWeight.w700
-                                          : FontWeight.w500,
-                                    ),
-                                  ),
-                                  subtitle: Row(
-                                    children: [
-                                      Text(
-                                        sourceLabel,
-                                        style: TextStyle(
-                                          color: isUserSelected
-                                              ? colorScheme.onSurface
-                                                  .withValues(alpha: 0.85)
-                                              : colorScheme.onSurfaceVariant,
-                                        ),
-                                      ),
-                                      if (isUserSelected) ...[
-                                        const SizedBox(width: 8),
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 7,
-                                            vertical: 2,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: colorScheme.primaryContainer,
-                                            borderRadius:
-                                                BorderRadius.circular(999),
-                                          ),
-                                          child: Row(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              Icon(
-                                                Icons.check_circle_rounded,
-                                                size: 11,
-                                                color: colorScheme
-                                                    .onPrimaryContainer,
-                                              ),
-                                              const SizedBox(width: 3),
-                                              Text(
-                                                'Active',
-                                                style: TextStyle(
-                                                  fontSize: 10,
-                                                  color: colorScheme
-                                                      .onPrimaryContainer,
-                                                  fontWeight: FontWeight.bold,
+                                    leading: Badge(
+                                      alignment: Alignment.bottomRight,
+                                      smallSize: 10,
+                                      backgroundColor:
+                                          isExpired ? Colors.red : Colors.green,
+                                      child: CircleAvatar(
+                                        backgroundColor: isUserSelected
+                                            ? colorScheme.primary
+                                            : colorScheme
+                                                .surfaceContainerHighest,
+                                        foregroundColor: isUserSelected
+                                            ? colorScheme.onPrimary
+                                            : colorScheme.onSurfaceVariant,
+                                        child: isUserSelected
+                                            ? const Icon(
+                                                Icons.check_rounded,
+                                                size: 20,
+                                              )
+                                            : Text(
+                                                user.source
+                                                    .enumValue()
+                                                    .substring(0, 1)
+                                                    .toUpperCase(),
+                                                style: const TextStyle(
+                                                  fontWeight: FontWeight.w600,
                                                 ),
                                               ),
-                                            ],
-                                          ),
-                                        ),
-                                      ],
-                                      if (isExpired) ...[
-                                        const SizedBox(width: 8),
-                                        const Text(
-                                          'Session Expired',
-                                          style: TextStyle(
-                                            color: Colors.red,
-                                            fontSize: 10,
-                                          ),
-                                        ),
-                                      ],
-                                    ],
-                                  ),
-                                  trailing: null,
-                                  onTap: () async {
-                                    if ((!isUserSelected ||
-                                            brokerageUserStore
-                                                .aggregateAllAccounts) &&
-                                        !await confirmLiveBrokerageSwitch(
-                                            context, user)) {
-                                      return;
-                                    }
-                                    if (!context.mounted) return;
-                                    Navigator.pop(context);
-                                    if (!isUserSelected ||
-                                        brokerageUserStore
-                                            .aggregateAllAccounts) {
-                                      brokerageUserStore
-                                          .setAggregateAllAccounts(false);
-                                      brokerageUserStore
-                                          .setCurrentUserIndex(index);
-                                      _clearPortfolioStores(
-                                          context, accountStore);
-                                      await brokerageUserStore.save();
-                                      if (onChange != null) {
-                                        onChange!();
-                                      }
-                                    }
-                                  },
-                                ),
-                                if (isUserSelected &&
-                                    accountStore.items.length > 1)
-                                  ...accountStore.items.map((account) {
-                                    final isSelectedAccount =
-                                        accountStore.selectedAccountNumber ==
-                                            account.accountNumber;
-                                    return Padding(
-                                      padding:
-                                          const EdgeInsets.only(left: 32.0),
-                                      child: ListTile(
-                                        dense: true,
-                                        leading: Icon(
-                                          account.isAgentic
-                                              ? Icons.auto_awesome
-                                              : (account.isRetirement
-                                                  ? Icons.savings_outlined
-                                                  : Icons
-                                                      .account_balance_wallet_outlined),
-                                          size: 20,
-                                          color: account.isAgentic
-                                              ? Colors.amber
-                                              : (account.isRetirement
-                                                  ? (isSelectedAccount
-                                                      ? Theme.of(context)
-                                                          .colorScheme
-                                                          .primary
-                                                      : Colors.teal)
-                                                  : (isSelectedAccount
-                                                      ? Theme.of(context)
-                                                          .colorScheme
-                                                          .primary
-                                                      : null)),
-                                        ),
-                                        title: Text(
-                                          'Account ${account.accountNumber}',
-                                          style: TextStyle(
-                                              fontSize: 13,
-                                              fontWeight: isSelectedAccount
-                                                  ? FontWeight.bold
-                                                  : FontWeight.normal),
-                                        ),
-                                        subtitle: Text(
-                                          "${account.displayType}${(account.totalValue ?? account.portfolioCash) != null ? " • ${showBalances ? formatCurrency.format(account.totalValue ?? account.portfolioCash) : '\$••••••'}" : ""}",
-                                          style: const TextStyle(fontSize: 11),
-                                        ),
-                                        trailing: isSelectedAccount
-                                            ? Icon(Icons.check_circle,
-                                                size: 20,
-                                                color: Theme.of(context)
-                                                    .colorScheme
-                                                    .primary)
-                                            : null,
-                                        onTap: () async {
-                                          Navigator.pop(context);
-                                          if (!isSelectedAccount) {
-                                            accountStore
-                                                .setSelectedAccountNumber(
-                                                    account.accountNumber);
-                                            final activeUser =
-                                                brokerageUserStore.currentUser;
-                                            if (activeUser != null) {
-                                              final storageKey = AccountStore
-                                                  .selectionStorageKey(
-                                                      source: activeUser.source
-                                                          .enumValue(),
-                                                      userName:
-                                                          activeUser.userName);
-                                              await accountStore
-                                                  .saveSelectedAccountNumber(
-                                                      storageKey);
-                                            }
-                                            if (onChange != null) {
-                                              onChange!();
-                                            }
-                                          }
-                                        },
                                       ),
-                                    );
-                                  }),
-                              ],
+                                    ),
+                                    title: Text(
+                                      user.userName ?? 'Unknown',
+                                      overflow: TextOverflow.ellipsis,
+                                      maxLines: 1,
+                                      style: TextStyle(
+                                        fontWeight: isUserSelected
+                                            ? FontWeight.w700
+                                            : FontWeight.w500,
+                                      ),
+                                    ),
+                                    subtitle: Row(
+                                      children: [
+                                        Text(
+                                          sourceLabel,
+                                          style: TextStyle(
+                                            color: isUserSelected
+                                                ? colorScheme.onSurface
+                                                    .withValues(alpha: 0.85)
+                                                : colorScheme.onSurfaceVariant,
+                                          ),
+                                        ),
+                                        if (isUserSelected) ...[
+                                          const SizedBox(width: 8),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 7,
+                                              vertical: 2,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color:
+                                                  colorScheme.primaryContainer,
+                                              borderRadius:
+                                                  BorderRadius.circular(999),
+                                            ),
+                                            child: Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Icon(
+                                                  Icons.check_circle_rounded,
+                                                  size: 11,
+                                                  color: colorScheme
+                                                      .onPrimaryContainer,
+                                                ),
+                                                const SizedBox(width: 3),
+                                                Text(
+                                                  'Active',
+                                                  style: TextStyle(
+                                                    fontSize: 10,
+                                                    color: colorScheme
+                                                        .onPrimaryContainer,
+                                                    fontWeight: FontWeight.bold,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ],
+                                        if (isExpired) ...[
+                                          const SizedBox(width: 8),
+                                          const Text(
+                                            'Session Expired',
+                                            style: TextStyle(
+                                              color: Colors.red,
+                                              fontSize: 10,
+                                            ),
+                                          ),
+                                        ],
+                                      ],
+                                    ),
+                                    trailing: null,
+                                    onTap: () async {
+                                      if ((!isUserSelected ||
+                                              brokerageUserStore
+                                                  .aggregateAllAccounts) &&
+                                          !await confirmLiveBrokerageSwitch(
+                                              context, user)) {
+                                        return;
+                                      }
+                                      if (!context.mounted) return;
+                                      Navigator.pop(context);
+                                      if (!isUserSelected ||
+                                          brokerageUserStore
+                                              .aggregateAllAccounts) {
+                                        brokerageUserStore
+                                            .setAggregateAllAccounts(false);
+                                        brokerageUserStore
+                                            .setCurrentUserIndex(index);
+                                        _clearPortfolioStores(
+                                            context, accountStore);
+                                        await brokerageUserStore.save();
+                                        if (onChange != null) {
+                                          onChange!();
+                                        }
+                                      }
+                                    },
+                                  ),
+                                  if (isUserSelected &&
+                                      accountStore.items.length > 1)
+                                    ...accountStore.items.map((account) {
+                                      final isSelectedAccount =
+                                          accountStore.selectedAccountNumber ==
+                                              account.accountNumber;
+                                      return Padding(
+                                        padding:
+                                            const EdgeInsets.only(left: 32.0),
+                                        child: ListTile(
+                                          dense: true,
+                                          leading: Icon(
+                                            account.isAgentic
+                                                ? Icons.auto_awesome
+                                                : (account.isRetirement
+                                                    ? Icons.savings_outlined
+                                                    : Icons
+                                                        .account_balance_wallet_outlined),
+                                            size: 20,
+                                            color: account.isAgentic
+                                                ? Colors.amber
+                                                : (account.isRetirement
+                                                    ? (isSelectedAccount
+                                                        ? Theme.of(context)
+                                                            .colorScheme
+                                                            .primary
+                                                        : Colors.teal)
+                                                    : (isSelectedAccount
+                                                        ? Theme.of(context)
+                                                            .colorScheme
+                                                            .primary
+                                                        : null)),
+                                          ),
+                                          title: Text(
+                                            'Account ${account.accountNumber}',
+                                            style: TextStyle(
+                                                fontSize: 13,
+                                                fontWeight: isSelectedAccount
+                                                    ? FontWeight.bold
+                                                    : FontWeight.normal),
+                                          ),
+                                          subtitle: Text(
+                                            "${account.displayType}${(account.totalValue ?? account.portfolioCash) != null ? " • ${showBalances ? formatCurrency.format(account.totalValue ?? account.portfolioCash) : '\$••••••'}" : ""}",
+                                            style:
+                                                const TextStyle(fontSize: 11),
+                                          ),
+                                          trailing: isSelectedAccount
+                                              ? Icon(Icons.check_circle,
+                                                  size: 20,
+                                                  color: Theme.of(context)
+                                                      .colorScheme
+                                                      .primary)
+                                              : null,
+                                          onTap: () async {
+                                            Navigator.pop(context);
+                                            if (!isSelectedAccount) {
+                                              accountStore
+                                                  .setSelectedAccountNumber(
+                                                      account.accountNumber);
+                                              final activeUser =
+                                                  brokerageUserStore
+                                                      .currentUser;
+                                              if (activeUser != null) {
+                                                final storageKey = AccountStore
+                                                    .selectionStorageKey(
+                                                        source: activeUser
+                                                            .source
+                                                            .enumValue(),
+                                                        userName: activeUser
+                                                            .userName);
+                                                await accountStore
+                                                    .saveSelectedAccountNumber(
+                                                        storageKey);
+                                              }
+                                              if (onChange != null) {
+                                                onChange!();
+                                              }
+                                            }
+                                          },
+                                        ),
+                                      );
+                                    }),
+                                ],
+                              ),
                             ),
                           ),
                         );

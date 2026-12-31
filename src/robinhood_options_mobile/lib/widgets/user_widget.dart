@@ -1243,13 +1243,13 @@ class _UserWidgetState extends State<UserWidget> {
                                               return Semantics(
                                                 label:
                                                     '${brokerageUser.userName}, $sourceLabel, ${isActive ? 'active account' : 'inactive account'}',
-                                                child: Container(
-                                                  margin: const EdgeInsets
+                                                child: Padding(
+                                                  padding: const EdgeInsets
                                                       .symmetric(
                                                     horizontal: 8,
                                                     vertical: 3,
                                                   ),
-                                                  decoration: BoxDecoration(
+                                                  child: Material(
                                                     color: isActive
                                                         ? colorScheme
                                                             .primaryContainer
@@ -1257,327 +1257,338 @@ class _UserWidgetState extends State<UserWidget> {
                                                             alpha: 0.25,
                                                           )
                                                         : Colors.transparent,
-                                                    borderRadius:
-                                                        BorderRadius.circular(
-                                                      12,
-                                                    ),
-                                                    border: Border.all(
-                                                      color: isActive
-                                                          ? colorScheme.primary
-                                                              .withValues(
-                                                              alpha: 0.55,
-                                                            )
-                                                          : Colors.transparent,
-                                                      width: 1.2,
-                                                    ),
-                                                  ),
-                                                  clipBehavior: Clip.antiAlias,
-                                                  child: ExpansionTile(
-                                                    shape: const Border(),
-                                                    collapsedShape:
-                                                        const Border(),
-                                                    tilePadding:
-                                                        const EdgeInsets
-                                                            .symmetric(
-                                                      horizontal: 12,
-                                                      vertical: 2,
-                                                    ),
-                                                    leading: CircleAvatar(
-                                                      backgroundColor: isActive
-                                                          ? colorScheme.primary
-                                                          : colorScheme
-                                                              .surfaceContainerHighest,
-                                                      foregroundColor: isActive
-                                                          ? colorScheme
-                                                              .onPrimary
-                                                          : colorScheme
-                                                              .onSurfaceVariant,
-                                                      child: isActive
-                                                          ? const Icon(
-                                                              Icons
-                                                                  .check_rounded,
-                                                              size: 20,
-                                                            )
-                                                          : Text(
-                                                              brokerageUser
-                                                                  .source
-                                                                  .enumValue()
-                                                                  .substring(
-                                                                      0, 1)
-                                                                  .toUpperCase(),
-                                                              style:
-                                                                  const TextStyle(
-                                                                fontWeight:
-                                                                    FontWeight
-                                                                        .w600,
-                                                              ),
-                                                            ),
-                                                    ),
-                                                    title: Text(
-                                                      brokerageUser.userName!,
-                                                      overflow:
-                                                          TextOverflow.ellipsis,
-                                                      maxLines: 1,
-                                                      style: TextStyle(
-                                                        fontWeight: isActive
-                                                            ? FontWeight.w700
-                                                            : FontWeight.w500,
+                                                    shape:
+                                                        RoundedRectangleBorder(
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                        12,
+                                                      ),
+                                                      side: BorderSide(
+                                                        color: isActive
+                                                            ? colorScheme
+                                                                .primary
+                                                                .withValues(
+                                                                alpha: 0.55,
+                                                              )
+                                                            : Colors
+                                                                .transparent,
+                                                        width: 1.2,
                                                       ),
                                                     ),
-                                                    subtitle: Row(
-                                                      children: [
-                                                        Text(
-                                                          sourceLabel,
-                                                          style: TextStyle(
-                                                            color: isActive
-                                                                ? colorScheme
-                                                                    .onSurface
-                                                                    .withValues(
-                                                                    alpha: 0.85,
-                                                                  )
-                                                                : colorScheme
-                                                                    .onSurfaceVariant,
-                                                          ),
-                                                        ),
-                                                        if (isActive) ...[
-                                                          const SizedBox(
-                                                              width: 8),
-                                                          Container(
-                                                            padding:
-                                                                const EdgeInsets
-                                                                    .symmetric(
-                                                              horizontal: 7,
-                                                              vertical: 2,
-                                                            ),
-                                                            decoration:
-                                                                BoxDecoration(
-                                                              color: colorScheme
-                                                                  .primaryContainer,
-                                                              borderRadius:
-                                                                  BorderRadius
-                                                                      .circular(
-                                                                999,
+                                                    clipBehavior:
+                                                        Clip.antiAlias,
+                                                    child: ExpansionTile(
+                                                      shape: const Border(),
+                                                      collapsedShape:
+                                                          const Border(),
+                                                      tilePadding:
+                                                          const EdgeInsets
+                                                              .symmetric(
+                                                        horizontal: 12,
+                                                        vertical: 2,
+                                                      ),
+                                                      leading: CircleAvatar(
+                                                        backgroundColor: isActive
+                                                            ? colorScheme
+                                                                .primary
+                                                            : colorScheme
+                                                                .surfaceContainerHighest,
+                                                        foregroundColor: isActive
+                                                            ? colorScheme
+                                                                .onPrimary
+                                                            : colorScheme
+                                                                .onSurfaceVariant,
+                                                        child: isActive
+                                                            ? const Icon(
+                                                                Icons
+                                                                    .check_rounded,
+                                                                size: 20,
+                                                              )
+                                                            : Text(
+                                                                brokerageUser
+                                                                    .source
+                                                                    .enumValue()
+                                                                    .substring(
+                                                                        0, 1)
+                                                                    .toUpperCase(),
+                                                                style:
+                                                                    const TextStyle(
+                                                                  fontWeight:
+                                                                      FontWeight
+                                                                          .w600,
+                                                                ),
                                                               ),
-                                                            ),
-                                                            child: Row(
-                                                              mainAxisSize:
-                                                                  MainAxisSize
-                                                                      .min,
-                                                              children: [
-                                                                Icon(
-                                                                  Icons
-                                                                      .check_circle_rounded,
-                                                                  size: 11,
-                                                                  color: colorScheme
-                                                                      .onPrimaryContainer,
-                                                                ),
-                                                                const SizedBox(
-                                                                  width: 3,
-                                                                ),
-                                                                Text(
-                                                                  'Active',
-                                                                  style:
-                                                                      TextStyle(
-                                                                    fontSize:
-                                                                        10,
-                                                                    color: colorScheme
-                                                                        .onPrimaryContainer,
-                                                                    fontWeight:
-                                                                        FontWeight
-                                                                            .bold,
-                                                                  ),
-                                                                ),
-                                                              ],
+                                                      ),
+                                                      title: Text(
+                                                        brokerageUser.userName!,
+                                                        overflow: TextOverflow
+                                                            .ellipsis,
+                                                        maxLines: 1,
+                                                        style: TextStyle(
+                                                          fontWeight: isActive
+                                                              ? FontWeight.w700
+                                                              : FontWeight.w500,
+                                                        ),
+                                                      ),
+                                                      subtitle: Row(
+                                                        children: [
+                                                          Text(
+                                                            sourceLabel,
+                                                            style: TextStyle(
+                                                              color: isActive
+                                                                  ? colorScheme
+                                                                      .onSurface
+                                                                      .withValues(
+                                                                      alpha:
+                                                                          0.85,
+                                                                    )
+                                                                  : colorScheme
+                                                                      .onSurfaceVariant,
                                                             ),
                                                           ),
-                                                        ],
-                                                      ],
-                                                    ),
-                                                    trailing:
-                                                        isCurrentUserProfileView &&
-                                                                !isActive
-                                                            ? Row(
+                                                          if (isActive) ...[
+                                                            const SizedBox(
+                                                                width: 8),
+                                                            Container(
+                                                              padding:
+                                                                  const EdgeInsets
+                                                                      .symmetric(
+                                                                horizontal: 7,
+                                                                vertical: 2,
+                                                              ),
+                                                              decoration:
+                                                                  BoxDecoration(
+                                                                color: colorScheme
+                                                                    .primaryContainer,
+                                                                borderRadius:
+                                                                    BorderRadius
+                                                                        .circular(
+                                                                  999,
+                                                                ),
+                                                              ),
+                                                              child: Row(
                                                                 mainAxisSize:
                                                                     MainAxisSize
                                                                         .min,
                                                                 children: [
-                                                                  FilledButton
-                                                                      .tonal(
-                                                                          style: FilledButton
-                                                                              .styleFrom(
-                                                                            padding:
-                                                                                const EdgeInsets.symmetric(horizontal: 12),
-                                                                            minimumSize:
-                                                                                const Size(60, 32),
-                                                                          ),
-                                                                          onPressed:
-                                                                              () async {
-                                                                            var userStore =
-                                                                                Provider.of<BrokerageUserStore>(context, listen: false);
-                                                                            var userIndex = userStore.items.indexWhere((u) =>
-                                                                                u.userName == brokerageUser.userName &&
-                                                                                u.source == brokerageUser.source);
-                                                                            if (userIndex !=
-                                                                                -1) {
-                                                                              final confirmed = await confirmLiveBrokerageSwitch(context, brokerageUser);
-                                                                              if (!confirmed || !context.mounted) {
-                                                                                return;
-                                                                              }
-                                                                              final accountStore = Provider.of<AccountStore>(context, listen: false);
-                                                                              accountStore.removeAll();
-                                                                              accountStore.clearSelection();
-                                                                              Provider.of<PortfolioStore>(context, listen: false).removeAll();
-                                                                              Provider.of<PortfolioHistoricalsStore>(context, listen: false).removeAll();
-                                                                              Provider.of<ForexHoldingStore>(context, listen: false).removeAll();
-                                                                              Provider.of<OptionPositionStore>(context, listen: false).removeAll();
-                                                                              Provider.of<InstrumentPositionStore>(context, listen: false).removeAll();
-                                                                              try {
-                                                                                Provider.of<FuturesPositionStore>(context, listen: false).removeAll();
-                                                                              } catch (_) {}
-
-                                                                              userStore.setAggregateAllAccounts(false);
-                                                                              userStore.setCurrentUserIndex(userIndex);
-                                                                              await userStore.save();
-                                                                              if (context.mounted) {
-                                                                                Navigator.pop(context); // close the user widget
-                                                                              }
-                                                                            }
-                                                                          },
-                                                                          child:
-                                                                              const Text('Switch')),
+                                                                  Icon(
+                                                                    Icons
+                                                                        .check_circle_rounded,
+                                                                    size: 11,
+                                                                    color: colorScheme
+                                                                        .onPrimaryContainer,
+                                                                  ),
                                                                   const SizedBox(
-                                                                      width: 8),
-                                                                  const Icon(Icons
-                                                                      .expand_more)
+                                                                    width: 3,
+                                                                  ),
+                                                                  Text(
+                                                                    'Active',
+                                                                    style:
+                                                                        TextStyle(
+                                                                      fontSize:
+                                                                          10,
+                                                                      color: colorScheme
+                                                                          .onPrimaryContainer,
+                                                                      fontWeight:
+                                                                          FontWeight
+                                                                              .bold,
+                                                                    ),
+                                                                  ),
                                                                 ],
-                                                              )
-                                                            : null,
-                                                    children: [
-                                                      if (brokerageUser
-                                                                  .source ==
-                                                              BrokerageSource
-                                                                  .paper &&
-                                                          isCurrentUserProfileView) ...[
-                                                        Consumer<
-                                                            PaperTradingStore>(
-                                                          builder: (context,
-                                                              paperStore, _) {
-                                                            final posCount = paperStore
-                                                                    .positions
-                                                                    .length +
-                                                                paperStore
-                                                                    .optionPositions
-                                                                    .length +
-                                                                paperStore
-                                                                    .futuresPositions
-                                                                    .length;
-                                                            return ListTile(
-                                                              leading: Icon(
-                                                                Icons
-                                                                    .restart_alt,
-                                                                color: Theme.of(
-                                                                        context)
-                                                                    .colorScheme
-                                                                    .error,
                                                               ),
-                                                              title: const Text(
-                                                                  'Paper Account'),
-                                                              subtitle: Text(
-                                                                'Cash: ${NumberFormat.simpleCurrency().format(paperStore.cashBalance)} • $posCount open position${posCount == 1 ? '' : 's'}',
-                                                              ),
-                                                              trailing:
-                                                                  OutlinedButton
-                                                                      .icon(
-                                                                key: const ValueKey(
-                                                                    'resetPaperAccountButton'),
-                                                                icon:
-                                                                    const Icon(
+                                                            ),
+                                                          ],
+                                                        ],
+                                                      ),
+                                                      trailing:
+                                                          isCurrentUserProfileView &&
+                                                                  !isActive
+                                                              ? Row(
+                                                                  mainAxisSize:
+                                                                      MainAxisSize
+                                                                          .min,
+                                                                  children: [
+                                                                    FilledButton.tonal(
+                                                                        style: FilledButton.styleFrom(
+                                                                          padding: const EdgeInsets
+                                                                              .symmetric(
+                                                                              horizontal: 12),
+                                                                          minimumSize: const Size(
+                                                                              60,
+                                                                              32),
+                                                                        ),
+                                                                        onPressed: () async {
+                                                                          var userStore = Provider.of<BrokerageUserStore>(
+                                                                              context,
+                                                                              listen: false);
+                                                                          var userIndex = userStore.items.indexWhere((u) =>
+                                                                              u.userName == brokerageUser.userName &&
+                                                                              u.source == brokerageUser.source);
+                                                                          if (userIndex !=
+                                                                              -1) {
+                                                                            final confirmed =
+                                                                                await confirmLiveBrokerageSwitch(context, brokerageUser);
+                                                                            if (!confirmed ||
+                                                                                !context.mounted) {
+                                                                              return;
+                                                                            }
+                                                                            final accountStore =
+                                                                                Provider.of<AccountStore>(context, listen: false);
+                                                                            accountStore.removeAll();
+                                                                            accountStore.clearSelection();
+                                                                            Provider.of<PortfolioStore>(context, listen: false).removeAll();
+                                                                            Provider.of<PortfolioHistoricalsStore>(context, listen: false).removeAll();
+                                                                            Provider.of<ForexHoldingStore>(context, listen: false).removeAll();
+                                                                            Provider.of<OptionPositionStore>(context, listen: false).removeAll();
+                                                                            Provider.of<InstrumentPositionStore>(context, listen: false).removeAll();
+                                                                            try {
+                                                                              Provider.of<FuturesPositionStore>(context, listen: false).removeAll();
+                                                                            } catch (_) {}
+
+                                                                            userStore.setAggregateAllAccounts(false);
+                                                                            userStore.setCurrentUserIndex(userIndex);
+                                                                            await userStore.save();
+                                                                            if (context.mounted) {
+                                                                              Navigator.pop(context); // close the user widget
+                                                                            }
+                                                                          }
+                                                                        },
+                                                                        child: const Text('Switch')),
+                                                                    const SizedBox(
+                                                                        width:
+                                                                            8),
+                                                                    const Icon(Icons
+                                                                        .expand_more)
+                                                                  ],
+                                                                )
+                                                              : null,
+                                                      children: [
+                                                        if (brokerageUser
+                                                                    .source ==
+                                                                BrokerageSource
+                                                                    .paper &&
+                                                            isCurrentUserProfileView) ...[
+                                                          Consumer<
+                                                              PaperTradingStore>(
+                                                            builder: (context,
+                                                                paperStore, _) {
+                                                              final posCount = paperStore
+                                                                      .positions
+                                                                      .length +
+                                                                  paperStore
+                                                                      .optionPositions
+                                                                      .length +
+                                                                  paperStore
+                                                                      .futuresPositions
+                                                                      .length;
+                                                              return ListTile(
+                                                                leading: Icon(
                                                                   Icons
                                                                       .restart_alt,
-                                                                  size: 16,
+                                                                  color: Theme.of(
+                                                                          context)
+                                                                      .colorScheme
+                                                                      .error,
                                                                 ),
-                                                                label:
-                                                                    const Text(
-                                                                        'Reset'),
-                                                                style: OutlinedButton
-                                                                    .styleFrom(
-                                                                  foregroundColor:
-                                                                      Theme.of(
-                                                                              context)
-                                                                          .colorScheme
-                                                                          .error,
-                                                                  side:
-                                                                      BorderSide(
-                                                                    color: Theme.of(
+                                                                title: const Text(
+                                                                    'Paper Account'),
+                                                                subtitle: Text(
+                                                                  'Cash: ${NumberFormat.simpleCurrency().format(paperStore.cashBalance)} • $posCount open position${posCount == 1 ? '' : 's'}',
+                                                                ),
+                                                                trailing:
+                                                                    OutlinedButton
+                                                                        .icon(
+                                                                  key: const ValueKey(
+                                                                      'resetPaperAccountButton'),
+                                                                  icon:
+                                                                      const Icon(
+                                                                    Icons
+                                                                        .restart_alt,
+                                                                    size: 16,
+                                                                  ),
+                                                                  label: const Text(
+                                                                      'Reset'),
+                                                                  style: OutlinedButton
+                                                                      .styleFrom(
+                                                                    foregroundColor: Theme.of(
                                                                             context)
                                                                         .colorScheme
                                                                         .error,
+                                                                    side:
+                                                                        BorderSide(
+                                                                      color: Theme.of(
+                                                                              context)
+                                                                          .colorScheme
+                                                                          .error,
+                                                                    ),
+                                                                  ),
+                                                                  onPressed: () =>
+                                                                      showResetPaperAccountDialog(
+                                                                    context,
+                                                                    store:
+                                                                        paperStore,
                                                                   ),
                                                                 ),
-                                                                onPressed: () =>
-                                                                    showResetPaperAccountDialog(
-                                                                  context,
-                                                                  store:
-                                                                      paperStore,
-                                                                ),
-                                                              ),
-                                                            );
-                                                          },
-                                                        ),
-                                                      ] else if (brokerageUser
-                                                              .userInfo !=
-                                                          null) ...[
-                                                        Padding(
-                                                          padding:
-                                                              const EdgeInsets
-                                                                  .all(8.0),
-                                                          child: UserInfoWidget(
-                                                            user: brokerageUser
-                                                                .userInfo!,
-                                                            brokerageUser:
-                                                                brokerageUser,
-                                                            firestoreService:
-                                                                _firestoreService,
-                                                            service:
-                                                                widget.service,
-                                                            analytics: widget
-                                                                .analytics,
-                                                            observer:
-                                                                widget.observer,
+                                                              );
+                                                            },
                                                           ),
-                                                        )
-                                                      ] else if (isCurrentUserProfileView &&
-                                                          widget.userInfo !=
-                                                              null) ...[
-                                                        Padding(
-                                                          padding:
-                                                              const EdgeInsets
-                                                                  .all(8.0),
-                                                          child: UserInfoWidget(
-                                                            user: widget
-                                                                .userInfo!,
-                                                            brokerageUser:
-                                                                brokerageUser,
-                                                            firestoreService:
-                                                                _firestoreService,
-                                                            service:
-                                                                widget.service,
-                                                            analytics: widget
-                                                                .analytics,
-                                                            observer:
-                                                                widget.observer,
-                                                          ),
-                                                        )
-                                                      ] else ...[
-                                                        Padding(
-                                                          padding:
-                                                              const EdgeInsets
-                                                                  .all(16.0),
-                                                          child: Text(
-                                                              'No user info available.'),
-                                                        )
-                                                      ]
-                                                    ],
+                                                        ] else if (brokerageUser
+                                                                .userInfo !=
+                                                            null) ...[
+                                                          Padding(
+                                                            padding:
+                                                                const EdgeInsets
+                                                                    .all(8.0),
+                                                            child:
+                                                                UserInfoWidget(
+                                                              user: brokerageUser
+                                                                  .userInfo!,
+                                                              brokerageUser:
+                                                                  brokerageUser,
+                                                              firestoreService:
+                                                                  _firestoreService,
+                                                              service: widget
+                                                                  .service,
+                                                              analytics: widget
+                                                                  .analytics,
+                                                              observer: widget
+                                                                  .observer,
+                                                            ),
+                                                          )
+                                                        ] else if (isCurrentUserProfileView &&
+                                                            widget.userInfo !=
+                                                                null) ...[
+                                                          Padding(
+                                                            padding:
+                                                                const EdgeInsets
+                                                                    .all(8.0),
+                                                            child:
+                                                                UserInfoWidget(
+                                                              user: widget
+                                                                  .userInfo!,
+                                                              brokerageUser:
+                                                                  brokerageUser,
+                                                              firestoreService:
+                                                                  _firestoreService,
+                                                              service: widget
+                                                                  .service,
+                                                              analytics: widget
+                                                                  .analytics,
+                                                              observer: widget
+                                                                  .observer,
+                                                            ),
+                                                          )
+                                                        ] else ...[
+                                                          Padding(
+                                                            padding:
+                                                                const EdgeInsets
+                                                                    .all(16.0),
+                                                            child: Text(
+                                                                'No user info available.'),
+                                                          )
+                                                        ]
+                                                      ],
+                                                    ),
                                                   ),
                                                 ),
                                               );
