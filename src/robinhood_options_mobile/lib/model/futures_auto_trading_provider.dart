@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_analytics/firebase_analytics.dart';
+import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -32,6 +33,18 @@ import 'package:robinhood_options_mobile/services/risk_circuit_breaker_service.d
 import 'package:robinhood_options_mobile/services/strategy_drift_monitor_service.dart';
 
 class FuturesAutoTradingProvider with ChangeNotifier {
+  static final NumberFormat _priceFormat = NumberFormat.currency(
+    symbol: '\$',
+    decimalDigits: 2,
+  );
+
+  /// Formats a futures price with `$` and thousand separators (e.g. `$3,554.25`).
+  @visibleForTesting
+  static String formatExitPrice(double price) {
+    if (!price.isFinite) return '—';
+    return _priceFormat.format(price);
+  }
+
   final FirebaseAnalytics _analytics;
   final RiskCircuitBreakerService? _riskCircuitBreakerService;
   final FuturesMarketDataService _marketDataService =
@@ -1516,7 +1529,7 @@ class FuturesAutoTradingProvider with ChangeNotifier {
                 (qty < 0 && lastPrice >= lossThreshold)) {
               shouldExit = true;
               exitReason =
-                  'Stop Loss (${lastPrice.toStringAsFixed(2)} vs ${lossThreshold.toStringAsFixed(2)})';
+                  'Stop Loss (${formatExitPrice(lastPrice)} vs ${formatExitPrice(lossThreshold)})';
             }
           }
 
@@ -1529,18 +1542,18 @@ class FuturesAutoTradingProvider with ChangeNotifier {
                 (qty < 0 && lastPrice <= profitThreshold)) {
               shouldExit = true;
               exitReason =
-                  'Take Profit (${lastPrice.toStringAsFixed(2)} vs ${profitThreshold.toStringAsFixed(2)})';
+                  'Take Profit (${formatExitPrice(lastPrice)} vs ${formatExitPrice(profitThreshold)})';
             }
           }
 
           final slText = lossThreshold != null
-              ? 'SL \$${lossThreshold.toStringAsFixed(2)}'
+              ? 'SL ${formatExitPrice(lossThreshold)}'
               : 'SL off';
           final tpText = profitThreshold != null
-              ? 'TP \$${profitThreshold.toStringAsFixed(2)}'
+              ? 'TP ${formatExitPrice(profitThreshold)}'
               : 'TP off';
           _log(
-            '🛡️ SL/TP $displayLabel: \$${lastPrice.toStringAsFixed(2)} '
+            '🛡️ SL/TP $displayLabel: ${formatExitPrice(lastPrice)} '
             '($slText · $tpText · ${movePct >= 0 ? '+' : ''}${movePct.toStringAsFixed(2)}%)',
           );
 

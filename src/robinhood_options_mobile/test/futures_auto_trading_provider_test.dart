@@ -253,5 +253,20 @@ void main() {
       await provider.clearGateDecisions();
       expect(provider.gateDecisions, isEmpty);
     });
+
+    test('formatExitPrice includes dollar sign, commas, and guards non-finite',
+        () {
+      expect(FuturesAutoTradingProvider.formatExitPrice(3554.25), '\$3,554.25');
+      expect(FuturesAutoTradingProvider.formatExitPrice(3560.28), '\$3,560.28');
+      expect(
+          FuturesAutoTradingProvider.formatExitPrice(21450.5), '\$21,450.50');
+      expect(FuturesAutoTradingProvider.formatExitPrice(0), '\$0.00');
+      expect(FuturesAutoTradingProvider.formatExitPrice(double.nan), '—');
+      expect(FuturesAutoTradingProvider.formatExitPrice(double.infinity), '—');
+      expect(
+        FuturesAutoTradingProvider.formatExitPrice(double.negativeInfinity),
+        '—',
+      );
+    });
   });
 }
