@@ -14,6 +14,8 @@ import 'package:robinhood_options_mobile/model/option_leg.dart';
 import 'package:robinhood_options_mobile/model/instrument_order.dart';
 import 'package:robinhood_options_mobile/model/option_order.dart';
 import 'package:robinhood_options_mobile/model/quote_store.dart';
+import 'package:robinhood_options_mobile/services/extended_hours_liquidity_guard.dart';
+import 'package:robinhood_options_mobile/services/futures_entry_guard.dart';
 import 'package:robinhood_options_mobile/services/ibrokerage_service.dart';
 import 'package:robinhood_options_mobile/utils/market_hours.dart';
 import 'package:uuid/uuid.dart';
@@ -25,6 +27,9 @@ class FuturesPaperPosition {
   double avgPrice;
   double multiplier;
   double lastPrice;
+  double? initialMarginPerContract;
+  double? maintenanceMarginPerContract;
+  double? tickSize;
 
   FuturesPaperPosition({
     required this.contractId,
@@ -33,9 +38,29 @@ class FuturesPaperPosition {
     required this.avgPrice,
     required this.multiplier,
     required this.lastPrice,
+    this.initialMarginPerContract,
+    this.maintenanceMarginPerContract,
+    this.tickSize,
   });
 
   double get openPnl => (lastPrice - avgPrice) * quantity * multiplier;
+
+  double get resolvedInitialMarginPerContract =>
+      initialMarginPerContract ??
+      FuturesEntryGuard.contractSpec(symbol)?.initialMargin ??
+      0.0;
+
+  double get resolvedMaintenanceMarginPerContract =>
+      maintenanceMarginPerContract ??
+      FuturesEntryGuard.contractSpec(symbol)?.maintenanceMargin ??
+      resolvedInitialMarginPerContract *
+          FuturesEntryGuard.defaultMaintenanceFactor;
+
+  double get reservedInitialMargin =>
+      quantity.abs() * resolvedInitialMarginPerContract;
+
+  double get reservedMaintenanceMargin =>
+      quantity.abs() * resolvedMaintenanceMarginPerContract;
 
   Map<String, dynamic> toJson() {
     return {
@@ -45,6 +70,11 @@ class FuturesPaperPosition {
       'avgPrice': avgPrice,
       'multiplier': multiplier,
       'lastPrice': lastPrice,
+      if (initialMarginPerContract != null)
+        'initialMarginPerContract': initialMarginPerContract,
+      if (maintenanceMarginPerContract != null)
+        'maintenanceMarginPerContract': maintenanceMarginPerContract,
+      if (tickSize != null) 'tickSize': tickSize,
     };
   }
 
@@ -56,6 +86,11 @@ class FuturesPaperPosition {
       avgPrice: (json['avgPrice'] as num?)?.toDouble() ?? 0.0,
       multiplier: (json['multiplier'] as num?)?.toDouble() ?? 1.0,
       lastPrice: (json['lastPrice'] as num?)?.toDouble() ?? 0.0,
+      initialMarginPerContract:
+          (json['initialMarginPerContract'] as num?)?.toDouble(),
+      maintenanceMarginPerContract:
+          (json['maintenanceMarginPerContract'] as num?)?.toDouble(),
+      tickSize: (json['tickSize'] as num?)?.toDouble(),
     );
   }
 }
@@ -546,9 +581,24 @@ class PaperTradingStore extends ChangeNotifier {
         return total + (p.quantity ?? 0) * 100.0;
       });
 
-  /// Buying power net of working buy-order reservations and short collateral.
+  /// Total initial margin reserved across open paper futures positions.
+  double get futuresInitialMarginReserved => _futuresPositions.fold(
+      0.0, (total, pos) => total + pos.reservedInitialMargin);
+
+  /// Total maintenance margin required across open paper futures positions.
+  double get futuresMaintenanceMarginReserved => _futuresPositions.fold(
+      0.0, (total, pos) => total + pos.reservedMaintenanceMargin);
+
+  /// Buying power net of working buy-order reservations, short collateral,
+  /// and reserved futures initial margin.
   double get availableBuyingPower =>
-      _cashBalance - reservedCash - collateralCash;
+      _cashBalance -
+      reservedCash -
+      collateralCash -
+      futuresInitialMarginReserved;
+
+  /// Available margin for new paper futures entries.
+  double get futuresAvailableMargin => availableBuyingPower;
 
   double get equity {
     double posValue = _calculatePositionsValue();
@@ -1806,8 +1856,11 @@ class PaperTradingStore extends ChangeNotifier {
   /// first, buying back only as many shares as needed to restore margin.
   /// [stockPrices] is keyed by symbol; positions without a price are skipped.
   /// Returns true when any forced liquidation happened.
-  Future<bool> processMarginCalls(
-      {required Map<String, double> stockPrices, bool? marketOpen}) async {
+  Future<bool> processMarginCalls({
+    required Map<String, double> stockPrices,
+    Map<String, double>? futuresPrices,
+    bool? marketOpen,
+  }) async {
     // Forced liquidations execute at market prices, so they only run
     // while the market is open (prices are static after hours anyway).
     if (!(marketOpen ?? _isMarketOpen())) return false;
@@ -1818,6 +1871,20 @@ class PaperTradingStore extends ChangeNotifier {
         p.averageBuyPrice ??
         0;
 
+    double futuresPriceFor(FuturesPaperPosition p) =>
+        futuresPrices?[p.contractId] ??
+        futuresPrices?[p.symbol] ??
+        (p.lastPrice > 0 ? p.lastPrice : p.avgPrice);
+
+    double futuresOpenPnl() => _futuresPositions.fold(
+        0.0,
+        (total, p) =>
+            total +
+            (futuresPriceFor(p) - p.avgPrice) * p.quantity * p.multiplier);
+
+    double futuresMaintenance() => _futuresPositions.fold(
+        0.0, (total, p) => total + p.reservedMaintenanceMargin);
+
     double maintenance() => _positions.where((p) => (p.quantity ?? 0) < 0).fold(
         0.0,
         (total, p) =>
@@ -1827,7 +1894,11 @@ class PaperTradingStore extends ChangeNotifier {
                 shortStockMaintenanceMultiplier);
 
     double deficit() =>
-        reservedCash + maintenance() + shortPutCollateral - _cashBalance;
+        reservedCash +
+        maintenance() +
+        shortPutCollateral +
+        futuresMaintenance() -
+        (_cashBalance + futuresOpenPnl());
 
     if (deficit() <= 0.01) return false;
 
@@ -1867,6 +1938,49 @@ class PaperTradingStore extends ChangeNotifier {
           instrumentUrl: instrument.url,
           profitLoss: profitLoss);
       liquidated = true;
+    }
+
+    // If maintenance deficit remains, liquidate largest futures positions
+    // (by reserved maintenance margin) at current mark price.
+    if (deficit() > 0.01 && _futuresPositions.isNotEmpty) {
+      final futuresByMargin = List<FuturesPaperPosition>.from(_futuresPositions)
+        ..sort((a, b) =>
+            b.reservedMaintenanceMargin.compareTo(a.reservedMaintenanceMargin));
+      for (final pos in futuresByMargin) {
+        final currentDeficit = deficit();
+        if (currentDeficit <= 0.01) break;
+        final maintPerContract = pos.resolvedMaintenanceMarginPerContract;
+        if (maintPerContract <= 0) continue;
+        final held = pos.quantity.abs().floor();
+        if (held <= 0) continue;
+        final qtyToClose =
+            (currentDeficit / maintPerContract).ceil().clamp(1, held);
+        final price = futuresPriceFor(pos);
+        final direction = pos.quantity > 0 ? 1.0 : -1.0;
+        final profitLoss =
+            (price - pos.avgPrice) * qtyToClose * pos.multiplier * direction;
+        _cashBalance += profitLoss;
+        final remaining = pos.quantity - (direction * qtyToClose);
+        if (remaining.abs() < 0.000001) {
+          _futuresPositions.removeWhere((p) => p.contractId == pos.contractId);
+        } else {
+          pos.quantity = remaining;
+          pos.lastPrice = price;
+        }
+        _addToHistory(
+          'futures',
+          direction > 0 ? 'sell' : 'buy',
+          pos.symbol,
+          qtyToClose.toDouble(),
+          price,
+          detail: 'Margin call: liquidated $qtyToClose ${pos.symbol} at '
+              '${price.toStringAsFixed(2)}',
+          orderType: 'market',
+          profitLoss: profitLoss,
+          multiplier: pos.multiplier,
+        );
+        liquidated = true;
+      }
     }
 
     if (deficit() > 0.01) {
@@ -2760,17 +2874,207 @@ class PaperTradingStore extends ChangeNotifier {
     }
   }
 
-  Future<bool> applyFuturesTrade({
+  /// Serialized and atomic paper futures order submission returning a
+  /// [PaperOrderResult] on fill or throwing on invalid input, margin
+  /// rejection, or persistence failure.
+  Future<PaperOrderResult> submitFuturesOrder({
     required String contractId,
     required String symbol,
     required String side,
     required int quantity,
     required double price,
-    required double multiplier,
+    double? multiplier,
+    double? tickSize,
+    double? initialMarginPerContract,
+    double? maintenanceMarginPerContract,
+    double? slippage,
+    double? commission,
+    bool reduceOnly = false,
     DocumentReference? userDocRef,
   }) async {
-    if (quantity <= 0 || !price.isFinite || price <= 0) return false;
+    String? rejectionReason;
+    String? fillId;
+    final filled = await executeFuturesOrder(
+      contractId: contractId,
+      symbol: symbol,
+      side: side,
+      quantity: quantity,
+      price: price,
+      multiplier: multiplier,
+      tickSize: tickSize,
+      initialMarginPerContract: initialMarginPerContract,
+      maintenanceMarginPerContract: maintenanceMarginPerContract,
+      slippage: slippage,
+      commission: commission,
+      reduceOnly: reduceOnly,
+      userDocRef: userDocRef,
+      onRejected: (reason) => rejectionReason = reason,
+      onFilled: (id) => fillId = id,
+    );
+    if (!filled) {
+      throw StateError(rejectionReason ?? 'Futures paper order rejected.');
+    }
+    return PaperOrderResult(
+      fillId ?? 'paper_${DateTime.now().microsecondsSinceEpoch}',
+      'filled',
+    );
+  }
+
+  /// Executes a paper futures order with canonical contract spec lookup,
+  /// tick-size rounding, directional slippage, initial/maintenance margin
+  /// reservation, reduce-only exit isolation, and atomic Firestore persistence.
+  Future<bool> executeFuturesOrder({
+    required String contractId,
+    required String symbol,
+    required String side,
+    required int quantity,
+    required double price,
+    double? multiplier,
+    double? tickSize,
+    double? initialMarginPerContract,
+    double? maintenanceMarginPerContract,
+    double? slippage,
+    double? commission,
+    bool reduceOnly = false,
+    DocumentReference? userDocRef,
+    void Function(String reason)? onRejected,
+    void Function(String fillId)? onFilled,
+    void Function({
+      required double executedPrice,
+      required double realizedPnL,
+      required double totalFee,
+    })? onFillDetails,
+  }) async {
+    final normalizedSide = side.trim().toLowerCase();
+    if (contractId.trim().isEmpty) {
+      onRejected?.call('Contract ID is required.');
+      return false;
+    }
+    if (normalizedSide != 'buy' && normalizedSide != 'sell') {
+      onRejected?.call('Invalid futures side: $side.');
+      return false;
+    }
+    if (quantity <= 0 || !price.isFinite || price <= 0) {
+      onRejected?.call('Quantity and price must be positive finite values.');
+      return false;
+    }
+
+    final spec = FuturesEntryGuard.contractSpec(symbol);
+    final effectiveMultiplier =
+        (multiplier != null && multiplier.isFinite && multiplier > 0)
+            ? multiplier
+            : (spec?.multiplier ?? 1.0);
+    final effectiveTick =
+        (tickSize != null && tickSize.isFinite && tickSize > 0)
+            ? tickSize
+            : spec?.tickSize;
+    final effectiveInitialMargin = (initialMarginPerContract != null &&
+            initialMarginPerContract.isFinite &&
+            initialMarginPerContract >= 0)
+        ? initialMarginPerContract
+        : (spec?.initialMargin ?? 0.0);
+    final effectiveMaintMargin = (maintenanceMarginPerContract != null &&
+            maintenanceMarginPerContract.isFinite &&
+            maintenanceMarginPerContract >= 0)
+        ? maintenanceMarginPerContract
+        : (spec?.maintenanceMargin ??
+            effectiveInitialMargin *
+                FuturesEntryGuard.defaultMaintenanceFactor);
+    final effectiveSlippage =
+        (slippage != null && slippage.isFinite && slippage >= 0)
+            ? slippage
+            : (_slippage.isFinite && _slippage >= 0 ? _slippage : 0.0);
+    final effectiveCommission =
+        (commission != null && commission.isFinite && commission >= 0)
+            ? commission
+            : (_commission.isFinite && _commission >= 0 ? _commission : 0.0);
+
+    // Apply directional slippage and snap to the contract's minimum tick size.
+    final slippedPrice = normalizedSide == 'buy'
+        ? price + effectiveSlippage
+        : (price - effectiveSlippage)
+            .clamp(effectiveTick ?? 0.0000001, double.infinity);
+    final executionPrice = ExtendedHoursLiquidityGuard.snapToTick(
+      slippedPrice,
+      tickSize: effectiveTick,
+    );
+    if (!executionPrice.isFinite || executionPrice <= 0) {
+      onRejected?.call('Execution price is invalid after tick rounding.');
+      return false;
+    }
+
     return _runSerialized(() async {
+      final idx =
+          _futuresPositions.indexWhere((p) => p.contractId == contractId);
+      final existing = idx >= 0 ? _futuresPositions[idx] : null;
+      final currentQty = existing?.quantity ?? 0.0;
+      final sign = normalizedSide == 'sell' ? -1 : 1;
+
+      var effectiveQty = quantity;
+      if (reduceOnly) {
+        if (currentQty == 0 ||
+            (currentQty > 0 && sign > 0) ||
+            (currentQty < 0 && sign < 0)) {
+          onRejected?.call(
+              'Reduce-only futures order rejected: no opposing position for $symbol.');
+          return false;
+        }
+        final maxClose = currentQty.abs().floor();
+        if (maxClose <= 0) {
+          onRejected?.call(
+              'Reduce-only futures order rejected: position size below 1 contract.');
+          return false;
+        }
+        if (effectiveQty > maxClose) effectiveQty = maxClose;
+      }
+
+      final signedTradeQty = sign * effectiveQty;
+      final prevMarginReserved = existing?.reservedInitialMargin ?? 0.0;
+      final posInitMargin = existing != null &&
+              existing.initialMarginPerContract != null &&
+              initialMarginPerContract == null
+          ? existing.initialMarginPerContract!
+          : effectiveInitialMargin;
+      final posMaintMargin = existing != null &&
+              existing.maintenanceMarginPerContract != null &&
+              maintenanceMarginPerContract == null
+          ? existing.maintenanceMarginPerContract!
+          : effectiveMaintMargin;
+
+      final isClosing = existing != null &&
+          ((currentQty > 0 && signedTradeQty < 0) ||
+              (currentQty < 0 && signedTradeQty > 0));
+      double realizedPnL = 0.0;
+      double newAbsQty = (currentQty + signedTradeQty).abs();
+      if (isClosing) {
+        final qtyToClose = signedTradeQty.abs() > currentQty.abs()
+            ? currentQty.abs()
+            : signedTradeQty.abs();
+        realizedPnL = (executionPrice - existing.avgPrice) *
+            qtyToClose *
+            existing.multiplier *
+            (currentQty > 0 ? 1 : -1);
+      }
+      final newMarginReserved =
+          newAbsQty < 0.000001 ? 0.0 : newAbsQty * posInitMargin;
+      final incrementalMargin = newMarginReserved - prevMarginReserved;
+
+      // Enforce initial margin check only when expanding exposure or flipping
+      // to a larger opposite position. Reduce-only exits always proceed.
+      final requiresMarginCheck = !reduceOnly && incrementalMargin > 0;
+      final totalFee = effectiveCommission * effectiveQty;
+      if (requiresMarginCheck) {
+        final availableAfterRealized = availableBuyingPower + realizedPnL;
+        if (availableAfterRealized < incrementalMargin + totalFee) {
+          onRejected?.call(
+            'Insufficient paper margin for $effectiveQty $symbol: '
+            'need \$${(incrementalMargin + totalFee).toStringAsFixed(2)}, '
+            'available \$${availableAfterRealized.toStringAsFixed(2)}.',
+          );
+          return false;
+        }
+      }
+
       final prevCash = _cashBalance;
       final prevPositions = _futuresPositions
           .map((p) => FuturesPaperPosition(
@@ -2780,76 +3084,80 @@ class PaperTradingStore extends ChangeNotifier {
                 avgPrice: p.avgPrice,
                 multiplier: p.multiplier,
                 lastPrice: p.lastPrice,
+                initialMarginPerContract: p.initialMarginPerContract,
+                maintenanceMarginPerContract: p.maintenanceMarginPerContract,
+                tickSize: p.tickSize,
               ))
           .toList();
-      final prevHistoryLen = _history.length;
-      final prevPendingWritesLen = _pendingHistoryWrites.length;
+      final prevHistory = List<Map<String, dynamic>>.from(_history);
+      final prevPendingWrites =
+          List<Map<String, dynamic>>.from(_pendingHistoryWrites);
 
-      final signedTradeQty =
-          side.toLowerCase() == 'sell' ? -quantity : quantity;
-
-      final idx =
-          _futuresPositions.indexWhere((p) => p.contractId == contractId);
       if (idx >= 0) {
         final pos = _futuresPositions[idx];
-        final currentQty = pos.quantity;
-
-        // Check if we are closing part of the position or adding to it
-        final isClosing = (currentQty > 0 && signedTradeQty < 0) ||
-            (currentQty < 0 && signedTradeQty > 0);
-
         if (isClosing) {
-          final qtyToClose = signedTradeQty.abs() > currentQty.abs()
-              ? currentQty.abs()
-              : signedTradeQty.abs();
-
-          // Realize P&L for closed portion
-          final realizedPnL = (price - pos.avgPrice) *
-              qtyToClose *
-              pos.multiplier *
-              (currentQty > 0 ? 1 : -1);
           _cashBalance += realizedPnL;
-
           final newQty = currentQty + signedTradeQty;
           if (newQty.abs() < 0.000001) {
             _futuresPositions.removeAt(idx);
           } else {
-            // If we reversed the position (went from long to short or vice-versa)
             if ((currentQty > 0 && newQty < 0) ||
                 (currentQty < 0 && newQty > 0)) {
-              pos.avgPrice = price; // The "open" price for the reversed portion
+              pos.avgPrice = executionPrice;
             }
-            // If we just reduced the position, avgPrice stays the same
             pos.quantity = newQty;
-            pos.lastPrice = price;
+            pos.lastPrice = executionPrice;
+            pos.initialMarginPerContract = posInitMargin;
+            pos.maintenanceMarginPerContract = posMaintMargin;
+            pos.tickSize = effectiveTick ?? pos.tickSize;
           }
         } else {
-          // Adding to existing position
-          final totalCost =
-              (pos.avgPrice * currentQty.abs()) + (price * quantity);
+          final totalCost = (pos.avgPrice * currentQty.abs()) +
+              (executionPrice * effectiveQty);
           final newQty = currentQty + signedTradeQty;
           pos.avgPrice = totalCost / newQty.abs();
           pos.quantity = newQty;
-          pos.lastPrice = price;
+          pos.lastPrice = executionPrice;
+          pos.initialMarginPerContract = posInitMargin;
+          pos.maintenanceMarginPerContract = posMaintMargin;
+          pos.tickSize = effectiveTick ?? pos.tickSize;
         }
       } else {
-        // New position
         _futuresPositions.add(FuturesPaperPosition(
           contractId: contractId,
           symbol: symbol,
           quantity: signedTradeQty.toDouble(),
-          avgPrice: price,
-          multiplier: multiplier,
-          lastPrice: price,
+          avgPrice: executionPrice,
+          multiplier: effectiveMultiplier,
+          lastPrice: executionPrice,
+          initialMarginPerContract: posInitMargin,
+          maintenanceMarginPerContract: posMaintMargin,
+          tickSize: effectiveTick,
         ));
       }
 
-      _cashBalance -= _commission; // Fee for opening/adjusting position
+      _cashBalance -= totalFee;
 
+      final detailParts = <String>[
+        'Contract ID: $contractId',
+        'Multiplier: $effectiveMultiplier',
+        if (effectiveTick != null) 'Tick: $effectiveTick',
+        if (effectiveSlippage > 0) 'Slippage: $effectiveSlippage',
+        if (totalFee > 0) 'Commission: $totalFee',
+        if (posInitMargin > 0) 'InitMargin/ct: $posInitMargin',
+      ];
       _addToHistory(
-          "futures", side.toLowerCase(), symbol, quantity.toDouble(), price,
-          detail: "Contract ID: $contractId, Multiplier: $multiplier",
-          multiplier: multiplier);
+        'futures',
+        normalizedSide,
+        symbol,
+        effectiveQty.toDouble(),
+        executionPrice,
+        detail: detailParts.join(', '),
+        profitLoss: isClosing ? realizedPnL - totalFee : null,
+        multiplier: effectiveMultiplier,
+      );
+      final fillId = _history.first['id']?.toString() ??
+          'paper_${DateTime.now().microsecondsSinceEpoch}';
 
       // Persist atomically: prefer explicit userDocRef so unhydrated _user
       // in background/guest transitions never silently diverts to local storage.
@@ -2860,6 +3168,12 @@ class PaperTradingStore extends ChangeNotifier {
       if (targetUserDoc == null) {
         _pendingHistoryWrites.clear();
         await _saveLocal();
+        onFilled?.call(fillId);
+        onFillDetails?.call(
+          executedPrice: executionPrice,
+          realizedPnL: realizedPnL,
+          totalFee: totalFee,
+        );
         notifyListeners();
         return true;
       }
@@ -2879,6 +3193,12 @@ class PaperTradingStore extends ChangeNotifier {
           batch.set(targetUserDoc.collection('paper_orders').doc(id), entry);
         }
         await batch.commit().timeout(const Duration(seconds: 10));
+        onFilled?.call(fillId);
+        onFillDetails?.call(
+          executedPrice: executionPrice,
+          realizedPnL: realizedPnL,
+          totalFee: totalFee,
+        );
         notifyListeners();
         return true;
       } catch (e) {
@@ -2886,16 +3206,36 @@ class PaperTradingStore extends ChangeNotifier {
         // recording a phantom exit in futures_auto_trade_history.
         _cashBalance = prevCash;
         _futuresPositions = prevPositions;
-        if (_history.length > prevHistoryLen) {
-          _history.removeRange(prevHistoryLen, _history.length);
-        }
-        while (_pendingHistoryWrites.length > prevPendingWritesLen) {
-          _pendingHistoryWrites.removeLast();
-        }
-        debugPrint("Error saving paper futures trade: $e");
+        _history = prevHistory;
+        _pendingHistoryWrites
+          ..clear()
+          ..addAll(prevPendingWrites);
+        onRejected?.call('Failed to persist paper futures trade: $e');
+        debugPrint('Error saving paper futures trade: $e');
         notifyListeners();
         return false;
       }
     });
+  }
+
+  /// Backward-compatible wrapper around [executeFuturesOrder].
+  Future<bool> applyFuturesTrade({
+    required String contractId,
+    required String symbol,
+    required String side,
+    required int quantity,
+    required double price,
+    required double multiplier,
+    DocumentReference? userDocRef,
+  }) {
+    return executeFuturesOrder(
+      contractId: contractId,
+      symbol: symbol,
+      side: side,
+      quantity: quantity,
+      price: price,
+      multiplier: multiplier,
+      userDocRef: userDocRef,
+    );
   }
 }

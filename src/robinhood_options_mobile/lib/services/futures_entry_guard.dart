@@ -1,3 +1,5 @@
+import 'package:robinhood_options_mobile/services/futures_margin_risk_service.dart';
+
 /// Pure-Dart pre-entry safety guard for Futures Auto-Trading enforcing
 /// expiration / First-Notice roll windows and margin utilization caps.
 class FuturesEntryGuard {
@@ -130,6 +132,76 @@ class FuturesEntryGuard {
   static ({double notional, double margin, String? micro})?
       estimatedContractSize(String symbolOrRoot) {
     return _estimatedContractSpecs[extractRoot(symbolOrRoot)];
+  }
+
+  static const Map<String, ({double multiplier, double tickSize})>
+      _contractMechanicsByRoot = {
+    // Micros
+    'MES': (multiplier: 5.0, tickSize: 0.25),
+    'MNQ': (multiplier: 2.0, tickSize: 0.25),
+    'MYM': (multiplier: 0.5, tickSize: 1.0),
+    'M2K': (multiplier: 5.0, tickSize: 0.10),
+    'MCL': (multiplier: 100.0, tickSize: 0.01),
+    'MNG': (multiplier: 1000.0, tickSize: 0.001),
+    'MGC': (multiplier: 10.0, tickSize: 0.10),
+    '1OZ': (multiplier: 1.0, tickSize: 0.25),
+    'SIL': (multiplier: 1000.0, tickSize: 0.005),
+    'SIC': (multiplier: 100.0, tickSize: 0.01),
+    'MHG': (multiplier: 2500.0, tickSize: 0.0005),
+    'M6E': (multiplier: 12500.0, tickSize: 0.00005),
+    'M6B': (multiplier: 6250.0, tickSize: 0.0001),
+    'M6A': (multiplier: 10000.0, tickSize: 0.0001),
+    'M6J': (multiplier: 1250000.0, tickSize: 0.0000005),
+    'MBT': (multiplier: 0.1, tickSize: 5.0),
+    'MET': (multiplier: 0.1, tickSize: 0.50),
+    // Standards
+    'ES': (multiplier: 50.0, tickSize: 0.25),
+    'NQ': (multiplier: 20.0, tickSize: 0.25),
+    'YM': (multiplier: 5.0, tickSize: 1.0),
+    'RTY': (multiplier: 50.0, tickSize: 0.10),
+    'CL': (multiplier: 1000.0, tickSize: 0.01),
+    'NG': (multiplier: 10000.0, tickSize: 0.001),
+    'GC': (multiplier: 100.0, tickSize: 0.10),
+    'SI': (multiplier: 5000.0, tickSize: 0.005),
+    'HG': (multiplier: 25000.0, tickSize: 0.0005),
+    'ZB': (multiplier: 1000.0, tickSize: 0.03125),
+    'ZN': (multiplier: 1000.0, tickSize: 0.015625),
+    'ZF': (multiplier: 1000.0, tickSize: 0.0078125),
+    'ZC': (multiplier: 50.0, tickSize: 0.25),
+    'ZW': (multiplier: 50.0, tickSize: 0.25),
+    'ZS': (multiplier: 50.0, tickSize: 0.25),
+    '6E': (multiplier: 125000.0, tickSize: 0.00005),
+    '6B': (multiplier: 62500.0, tickSize: 0.0001),
+    '6A': (multiplier: 100000.0, tickSize: 0.0001),
+    '6J': (multiplier: 12500000.0, tickSize: 0.0000005),
+    'BTC': (multiplier: 5.0, tickSize: 5.0),
+    'ETH': (multiplier: 50.0, tickSize: 0.50),
+  };
+
+  /// Default maintenance-to-initial margin ratio shared with
+  /// [FuturesMarginRiskService.defaultMaintenanceFactor].
+  static const double defaultMaintenanceFactor =
+      FuturesMarginRiskService.defaultMaintenanceFactor;
+
+  /// Returns canonical contract multiplier, minimum tick size, and estimated
+  /// initial/maintenance margin per contract for [symbolOrRoot], or `null` if
+  /// the root is unknown.
+  static ({
+    double multiplier,
+    double tickSize,
+    double initialMargin,
+    double maintenanceMargin,
+  })? contractSpec(String symbolOrRoot) {
+    final root = extractRoot(symbolOrRoot);
+    final mechanics = _contractMechanicsByRoot[root];
+    final size = _estimatedContractSpecs[root];
+    if (mechanics == null || size == null) return null;
+    return (
+      multiplier: mechanics.multiplier,
+      tickSize: mechanics.tickSize,
+      initialMargin: size.margin,
+      maintenanceMargin: size.margin * defaultMaintenanceFactor,
+    );
   }
 
   /// Evaluates selected [contracts] against [maxNotional] and
