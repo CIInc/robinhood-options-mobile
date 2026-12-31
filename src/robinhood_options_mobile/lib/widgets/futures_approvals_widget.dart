@@ -4,7 +4,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:robinhood_options_mobile/model/futures_auto_trading_provider.dart';
 import 'package:robinhood_options_mobile/model/user.dart';
+import 'package:robinhood_options_mobile/services/auto_trade_gate_audit_service.dart';
+import 'package:robinhood_options_mobile/services/demo_service.dart';
 import 'package:robinhood_options_mobile/services/ibrokerage_service.dart';
+import 'package:robinhood_options_mobile/widgets/auto_trade_gate_audit_tab.dart';
 import 'package:robinhood_options_mobile/widgets/futures_proposal_detail_widget.dart';
 
 /// Shared styled card representing a single Futures auto-trading proposal,
@@ -377,10 +380,14 @@ class _FuturesApprovalsWidgetState extends State<FuturesApprovalsWidget>
   void initState() {
     super.initState();
     _tabController = TabController(
-      length: 2,
+      length: 3,
       vsync: this,
-      initialIndex: widget.initialTabIndex.clamp(0, 1),
+      initialIndex: widget.initialTabIndex.clamp(0, 2),
     );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      context.read<FuturesAutoTradingProvider>().loadGateDecisions();
+    });
   }
 
   @override
@@ -462,20 +469,50 @@ class _FuturesApprovalsWidgetState extends State<FuturesApprovalsWidget>
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Futures Approvals'),
+        title: Row(
+          children: [
+            const Flexible(
+              child: Text(
+                'Futures Audit Log',
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+              decoration: BoxDecoration(
+                color: provider.config.paperTradingMode
+                    ? Colors.blue.withValues(alpha: 0.15)
+                    : Colors.green.withValues(alpha: 0.15),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Text(
+                provider.config.paperTradingMode ? 'PAPER' : 'LIVE',
+                style: TextStyle(
+                  color: provider.config.paperTradingMode
+                      ? Colors.blue
+                      : Colors.green,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 10,
+                ),
+              ),
+            ),
+          ],
+        ),
         bottom: TabBar(
           controller: _tabController,
           tabs: [
             Tab(
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
+                mainAxisSize: MainAxisSize.min,
                 children: [
                   const Text('Pending'),
                   if (pendingAll.isNotEmpty) ...[
-                    const SizedBox(width: 6),
+                    const SizedBox(width: 5),
                     Container(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 7,
+                        horizontal: 5,
                         vertical: 1.5,
                       ),
                       decoration: BoxDecoration(
@@ -496,6 +533,54 @@ class _FuturesApprovalsWidgetState extends State<FuturesApprovalsWidget>
               ),
             ),
             const Tab(text: 'History'),
+            Tab(
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text('Skipped'),
+                  Builder(builder: (context) {
+                    final isDemoMode = widget.service is DemoService;
+                    final activeMode = provider.config.paperTradingMode;
+                    final skippedCount = isDemoMode
+                        ? AutoTradeGateAuditService.futuresDemoDecisions()
+                            .where((d) => !d.passed)
+                            .length
+                        : provider.gateDecisions
+                            .where((d) =>
+                                !d.passed &&
+                                (d.isPaperMode == null ||
+                                    d.isPaperMode == activeMode))
+                            .length;
+                    if (skippedCount == 0) return const SizedBox.shrink();
+                    return Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const SizedBox(width: 5),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 5,
+                            vertical: 1.5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: colorScheme.secondaryContainer,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Text(
+                            '$skippedCount',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                              color: colorScheme.onSecondaryContainer,
+                            ),
+                          ),
+                        ),
+                      ],
+                    );
+                  }),
+                ],
+              ),
+            ),
           ],
         ),
       ),
@@ -508,6 +593,17 @@ class _FuturesApprovalsWidgetState extends State<FuturesApprovalsWidget>
             pendingFiltered,
           ),
           _buildHistoryTab(context, provider, history),
+          AutoTradeGateAuditTab(
+            decisions: widget.service is DemoService
+                ? const []
+                : provider.gateDecisions,
+            sampleDecisions: AutoTradeGateAuditService.futuresDemoDecisions(),
+            searchHint: 'Filter by contract (e.g. /ESH27, CYCLE)',
+            useSampleDataWhenEmpty: widget.service is DemoService,
+            paperModeFilter: provider.config.paperTradingMode,
+            onClear: provider.clearGateDecisions,
+            onRefresh: () => provider.loadGateDecisions(force: true),
+          ),
         ],
       ),
     );

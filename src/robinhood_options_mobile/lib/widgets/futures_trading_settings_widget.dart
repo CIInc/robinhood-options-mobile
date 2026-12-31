@@ -11,6 +11,8 @@ import 'package:robinhood_options_mobile/model/futures_strategy_config.dart';
 import 'package:robinhood_options_mobile/model/paper_trading_store.dart';
 import 'package:robinhood_options_mobile/model/user.dart';
 import 'package:robinhood_options_mobile/services/agentic_trading_run_journal.dart';
+import 'package:robinhood_options_mobile/services/auto_trade_gate_audit_service.dart';
+import 'package:robinhood_options_mobile/services/demo_service.dart';
 import 'package:robinhood_options_mobile/services/ibrokerage_service.dart';
 import 'package:robinhood_options_mobile/services/strategy_drift_monitor_service.dart';
 import 'package:robinhood_options_mobile/model/agentic_trading_config.dart';
@@ -4017,15 +4019,35 @@ class _FuturesTradingSettingsWidgetState
             color: colorScheme.onSurfaceVariant,
           ),
           title: const Text(
-            'Recent Approvals & History',
+            'Futures Audit Log',
             style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
           ),
-          subtitle: Text(
-            'Review past futures proposals and executions',
-            style: TextStyle(
-              fontSize: 11,
-              color: colorScheme.onSurfaceVariant,
-            ),
+          subtitle: Builder(
+            builder: (context) {
+              final isDemoMode = widget.service is DemoService;
+              final skipSummary = AutoTradeGateAuditService.summarize(
+                isDemoMode
+                    ? AutoTradeGateAuditService.futuresDemoDecisions()
+                    : provider.gateDecisions,
+                window: AutoTradeAuditWindow.last7d,
+                paperModeFilter:
+                    isDemoMode ? null : provider.config.paperTradingMode,
+              );
+              final text = skipSummary.blockedCount > 0
+                  ? '${skipSummary.blockedCount} skipped'
+                      '${skipSummary.topBlocker != null ? ' (Top: ${skipSummary.topBlocker!.shortLabel})' : ''}'
+                      ' · Review proposals & history'
+                  : 'Review proposals, executions & skipped cycles';
+              return Text(
+                text,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 11,
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              );
+            },
           ),
           trailing: const Icon(Icons.chevron_right, size: 18),
           onTap: () {

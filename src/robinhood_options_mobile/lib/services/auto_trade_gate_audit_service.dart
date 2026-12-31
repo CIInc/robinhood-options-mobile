@@ -247,6 +247,7 @@ class AutoTradeGateAuditService {
   const AutoTradeGateAuditService._();
 
   static const String storageKey = 'autoTradeGateAuditDecisions';
+  static const String futuresStorageKey = 'futuresAutoTradeGateAuditDecisions';
   static const int maxEntries = 100;
   static const int maxReasonLength = 140;
 
@@ -554,10 +555,12 @@ class AutoTradeGateAuditService {
   }
 
   /// Loads persisted audit decisions from [SharedPreferences], newest first.
-  static Future<List<AutoTradeGateDecision>> load() async {
+  static Future<List<AutoTradeGateDecision>> load({
+    String key = storageKey,
+  }) async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final raw = prefs.getString(storageKey);
+      final raw = prefs.getString(key);
       if (raw == null || raw.isEmpty) return const [];
       final decoded = jsonDecode(raw);
       if (decoded is! List) return const [];
@@ -578,10 +581,11 @@ class AutoTradeGateAuditService {
 
   /// Appends [newDecisions] and persists at most [maxEntries] newest records.
   static Future<List<AutoTradeGateDecision>> recordBatch(
-    List<AutoTradeGateDecision> newDecisions,
-  ) async {
-    if (newDecisions.isEmpty) return load();
-    final existing = await load();
+    List<AutoTradeGateDecision> newDecisions, {
+    String key = storageKey,
+  }) async {
+    if (newDecisions.isEmpty) return load(key: key);
+    final existing = await load(key: key);
     final combined = <AutoTradeGateDecision>[
       ...newDecisions.where((d) => !d.isSample),
       ...existing,
@@ -593,7 +597,7 @@ class AutoTradeGateAuditService {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(
-        storageKey,
+        key,
         jsonEncode(trimmed.map((d) => d.toJson()).toList(growable: false)),
       );
     } catch (_) {
@@ -602,10 +606,10 @@ class AutoTradeGateAuditService {
     return trimmed;
   }
 
-  static Future<void> clear() async {
+  static Future<void> clear({String key = storageKey}) async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.remove(storageKey);
+      await prefs.remove(key);
     } catch (_) {
       // Ignore storage clear failures.
     }
@@ -723,6 +727,88 @@ class AutoTradeGateAuditService {
         reason: 'Daily trade limit reached (3/3 entries today)',
         action: 'BUY',
         signalStrength: 69.5,
+        isSample: true,
+      ),
+    ];
+  }
+
+  /// Representative PII-free sample Futures decisions for Demo Mode previews.
+  static List<AutoTradeGateDecision> futuresDemoDecisions({DateTime? now}) {
+    final t = (now ?? DateTime.now()).toUtc();
+    return [
+      AutoTradeGateDecision(
+        symbol: '/NQH27',
+        timestamp: t.subtract(const Duration(minutes: 14)),
+        trigger: 'foreground',
+        category: AutoTradeGateCategory.riskGuard,
+        passed: false,
+        reason: 'Margin guard blocked entry: contract initial margin exceeds cap',
+        action: 'BUY',
+        signalStrength: 74.0,
+        isSample: true,
+      ),
+      AutoTradeGateDecision(
+        symbol: '/ESH27',
+        timestamp: t.subtract(const Duration(minutes: 28)),
+        trigger: 'foreground',
+        category: AutoTradeGateCategory.signalStrength,
+        passed: false,
+        reason: 'Strength 56.0% < 65% minimum threshold',
+        action: 'BUY',
+        signalStrength: 56.0,
+        isSample: true,
+      ),
+      AutoTradeGateDecision(
+        symbol: '/GCH27',
+        timestamp: t.subtract(const Duration(hours: 1)),
+        trigger: 'background',
+        category: AutoTradeGateCategory.quoteDeviation,
+        passed: false,
+        reason: 'Live quote deviated 3.4% from signal price (> 3.0% guard)',
+        action: 'BUY',
+        signalStrength: 78.5,
+        isSample: true,
+      ),
+      AutoTradeGateDecision(
+        symbol: '/CLH27',
+        timestamp: t.subtract(const Duration(hours: 2)),
+        trigger: 'foreground',
+        category: AutoTradeGateCategory.cooldown,
+        passed: false,
+        reason: 'Cooldown active (18 min remaining)',
+        action: 'BUY',
+        signalStrength: 69.0,
+        isSample: true,
+      ),
+      AutoTradeGateDecision(
+        symbol: '/MES',
+        timestamp: t.subtract(const Duration(hours: 3)),
+        trigger: 'foreground',
+        category: AutoTradeGateCategory.accepted,
+        passed: true,
+        reason: 'Passed all enabled futures entry gates',
+        action: 'BUY',
+        signalStrength: 82.0,
+        isSample: true,
+      ),
+      AutoTradeGateDecision(
+        symbol: 'CYCLE',
+        timestamp: t.subtract(const Duration(hours: 4)),
+        trigger: 'foreground',
+        category: AutoTradeGateCategory.marketHours,
+        passed: false,
+        reason: 'Futures session closed or outside allowed hours',
+        isSample: true,
+      ),
+      AutoTradeGateDecision(
+        symbol: '/MNQH27',
+        timestamp: t.subtract(const Duration(days: 1)),
+        trigger: 'foreground',
+        category: AutoTradeGateCategory.duplicatePosition,
+        passed: false,
+        reason: 'Skipped BUY for /MNQH27: position already held',
+        action: 'BUY',
+        signalStrength: 71.2,
         isSample: true,
       ),
     ];

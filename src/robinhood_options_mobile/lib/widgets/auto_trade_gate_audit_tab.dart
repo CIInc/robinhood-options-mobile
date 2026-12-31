@@ -5,9 +5,11 @@ import 'package:robinhood_options_mobile/services/auto_trade_gate_audit_service.
 /// `AutomatedTradingApprovalsWidget` ("Auto-Trade Audit Log").
 class AutoTradeGateAuditTab extends StatefulWidget {
   final List<AutoTradeGateDecision> decisions;
+  final List<AutoTradeGateDecision>? sampleDecisions;
   final bool useSampleDataWhenEmpty;
   final bool? paperModeFilter;
   final String initialSymbolFilter;
+  final String searchHint;
   final Future<void> Function()? onClear;
   final Future<void> Function()? onRefresh;
   final void Function(AutoTradeGateCategory category)? onAdjustGate;
@@ -15,9 +17,11 @@ class AutoTradeGateAuditTab extends StatefulWidget {
   const AutoTradeGateAuditTab({
     super.key,
     required this.decisions,
+    this.sampleDecisions,
     this.useSampleDataWhenEmpty = false,
     this.paperModeFilter,
     this.initialSymbolFilter = '',
+    this.searchHint = 'Filter by symbol (e.g. NVDA, CYCLE)',
     this.onClear,
     this.onRefresh,
     this.onAdjustGate,
@@ -59,7 +63,7 @@ class _AutoTradeGateAuditTabState extends State<AutoTradeGateAuditTab> {
   List<AutoTradeGateDecision> get _effectiveDecisions {
     if (widget.decisions.isNotEmpty) return widget.decisions;
     if (widget.useSampleDataWhenEmpty) {
-      return AutoTradeGateAuditService.demoDecisions();
+      return widget.sampleDecisions ?? AutoTradeGateAuditService.demoDecisions();
     }
     return const [];
   }
@@ -324,7 +328,7 @@ class _AutoTradeGateAuditTabState extends State<AutoTradeGateAuditTab> {
             controller: _searchController,
             onChanged: (_) => setState(() {}),
             decoration: InputDecoration(
-              hintText: 'Filter by symbol (e.g. NVDA, CYCLE)',
+              hintText: widget.searchHint,
               prefixIcon: const Icon(Icons.search, size: 18),
               suffixIcon: _searchController.text.isEmpty
                   ? null

@@ -23,6 +23,7 @@ import 'package:robinhood_options_mobile/services/agentic_approval_notification_
 import 'package:robinhood_options_mobile/services/agentic_trading_background_service.dart';
 import 'package:robinhood_options_mobile/services/agentic_trading_brokerage_service_factory.dart';
 import 'package:robinhood_options_mobile/services/agentic_trading_run_journal.dart';
+import 'package:robinhood_options_mobile/services/auto_trade_gate_audit_service.dart';
 import 'package:robinhood_options_mobile/services/auto_trading_safety_guard.dart';
 import 'package:robinhood_options_mobile/services/futures_entry_guard.dart';
 import 'package:robinhood_options_mobile/services/futures_market_data_service.dart';
@@ -55,6 +56,50 @@ class FuturesAutoTradingProvider with ChangeNotifier {
   final List<Map<String, dynamic>> _autoTradeHistory = [];
   final List<Map<String, dynamic>> _pendingOrders = [];
   final List<String> _activityLog = [];
+  List<AutoTradeGateDecision> _gateDecisions = [];
+  bool _gateDecisionsLoaded = false;
+
+  List<AutoTradeGateDecision> get gateDecisions =>
+      List.unmodifiable(_gateDecisions);
+
+  /// Loads persisted Futures cycle gate decisions lazily.
+  Future<void> loadGateDecisions({bool force = false}) async {
+    if (_gateDecisionsLoaded && !force) return;
+    _gateDecisionsLoaded = true;
+    final loaded = await AutoTradeGateAuditService.load(
+      key: AutoTradeGateAuditService.futuresStorageKey,
+    );
+    if (loaded.isEmpty && _gateDecisions.isEmpty) return;
+    final merged = <AutoTradeGateDecision>[..._gateDecisions, ...loaded];
+    merged.sort((a, b) => b.timestamp.compareTo(a.timestamp));
+    _gateDecisions = merged.length > AutoTradeGateAuditService.maxEntries
+        ? merged.sublist(0, AutoTradeGateAuditService.maxEntries)
+        : merged;
+    notifyListeners();
+  }
+
+  /// Clears locally persisted Futures cycle gate decisions.
+  Future<void> clearGateDecisions() async {
+    _gateDecisions = [];
+    await AutoTradeGateAuditService.clear(
+      key: AutoTradeGateAuditService.futuresStorageKey,
+    );
+    notifyListeners();
+  }
+
+  void _recordGateDecision(AutoTradeGateDecision decision) {
+    final combined = <AutoTradeGateDecision>[decision, ..._gateDecisions];
+    combined.sort((a, b) => b.timestamp.compareTo(a.timestamp));
+    _gateDecisions = combined.length > AutoTradeGateAuditService.maxEntries
+        ? combined.sublist(0, AutoTradeGateAuditService.maxEntries)
+        : combined;
+    unawaited(
+      AutoTradeGateAuditService.recordBatch(
+        [decision],
+        key: AutoTradeGateAuditService.futuresStorageKey,
+      ),
+    );
+  }
   final Map<String, Map<String, dynamic>> _latestSignals = {};
   static const String _highWaterMarksPrefsKey =
       'futures_trailing_high_water_marks_v1';
@@ -1101,6 +1146,17 @@ class FuturesAutoTradingProvider with ChangeNotifier {
 
     if (_emergencyStopActivated) {
       _log('🛑 Emergency stop is active, skipping cycle');
+      _recordGateDecision(
+        AutoTradeGateDecision(
+          symbol: 'CYCLE',
+          timestamp: DateTime.now().toUtc(),
+          trigger: 'foreground',
+          category: AutoTradeGateCategory.emergencyStop,
+          passed: false,
+          reason: 'Emergency stop is active',
+          isPaperMode: _config.paperTradingMode,
+        ),
+      );
       return;
     }
 
@@ -1111,11 +1167,33 @@ class FuturesAutoTradingProvider with ChangeNotifier {
 
     if (_emergencyStopActivated) {
       _log('🛑 Emergency stop is active; skipping futures auto-trade cycle');
+      _recordGateDecision(
+        AutoTradeGateDecision(
+          symbol: 'CYCLE',
+          timestamp: DateTime.now().toUtc(),
+          trigger: 'foreground',
+          category: AutoTradeGateCategory.emergencyStop,
+          passed: false,
+          reason: 'Emergency stop is active',
+          isPaperMode: _config.paperTradingMode,
+        ),
+      );
       return;
     }
 
     if (!_isInAllowedSession()) {
       _log('Futures auto-trade blocked by session rules');
+      _recordGateDecision(
+        AutoTradeGateDecision(
+          symbol: 'CYCLE',
+          timestamp: DateTime.now().toUtc(),
+          trigger: 'foreground',
+          category: AutoTradeGateCategory.marketHours,
+          passed: false,
+          reason: 'Futures session closed or outside allowed hours',
+          isPaperMode: _config.paperTradingMode,
+        ),
+      );
       return;
     }
 
@@ -1125,6 +1203,18 @@ class FuturesAutoTradingProvider with ChangeNotifier {
         now.difference(_lastAutoTradeTime!) < cooldown;
     if (isEntryCooldownActive) {
       _log('⏳ Entry cooldown active — monitoring open SL/TP only');
+      final remaining = (cooldown - now.difference(_lastAutoTradeTime!)).inMinutes;
+      _recordGateDecision(
+        AutoTradeGateDecision(
+          symbol: 'CYCLE',
+          timestamp: DateTime.now().toUtc(),
+          trigger: 'foreground',
+          category: AutoTradeGateCategory.cooldown,
+          passed: false,
+          reason: 'Cooldown active (${remaining < 0 ? 0 : remaining} min remaining)',
+          isPaperMode: _config.paperTradingMode,
+        ),
+      );
     }
 
     final cycleId = 'futures_${DateTime.now().microsecondsSinceEpoch}';
@@ -1134,6 +1224,17 @@ class FuturesAutoTradingProvider with ChangeNotifier {
     );
     if (!leaseAcquired) {
       _log('⚠️ Futures auto-trade cycle lease held by another run; skipping');
+      _recordGateDecision(
+        AutoTradeGateDecision(
+          symbol: 'CYCLE',
+          timestamp: DateTime.now().toUtc(),
+          trigger: 'foreground',
+          category: AutoTradeGateCategory.other,
+          passed: false,
+          reason: 'Cycle lease held by another run',
+          isPaperMode: _config.paperTradingMode,
+        ),
+      );
       return;
     }
     if (!context.mounted) {
