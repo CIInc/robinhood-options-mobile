@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
+import 'package:robinhood_options_mobile/model/account_store.dart';
 import 'package:robinhood_options_mobile/model/futures_auto_trading_provider.dart';
 import 'package:robinhood_options_mobile/model/user.dart';
 import 'package:robinhood_options_mobile/services/auto_trade_gate_audit_service.dart';
@@ -601,6 +602,7 @@ class _FuturesApprovalsWidgetState extends State<FuturesApprovalsWidget>
             searchHint: 'Filter by contract (e.g. /ESH27, CYCLE)',
             useSampleDataWhenEmpty: widget.service is DemoService,
             paperModeFilter: provider.config.paperTradingMode,
+            hideBalances: !Provider.of<AccountStore>(context).showBalances,
             onClear: provider.clearGateDecisions,
             onRefresh: () => provider.loadGateDecisions(force: true),
             onAdjustGate: (category) {

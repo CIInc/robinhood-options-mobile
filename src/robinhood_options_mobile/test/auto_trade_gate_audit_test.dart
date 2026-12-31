@@ -383,5 +383,167 @@ void main() {
       expect(find.text('AAPL'), findsNothing);
       expect(tester.takeException(), isNull);
     });
+
+    test('caps CYCLE/marketHours entries without evicting symbol entries', () {
+      final now = DateTime.utc(2026, 12, 31, 18, 0);
+      final decisions = <AutoTradeGateDecision>[
+        ...List.generate(
+          40,
+          (i) => AutoTradeGateDecision(
+            symbol: 'CYCLE',
+            timestamp: now.subtract(Duration(minutes: i)),
+            trigger: 'foreground',
+            category: AutoTradeGateCategory.marketHours,
+            passed: false,
+            reason: 'Market is closed',
+          ),
+        ),
+        AutoTradeGateDecision(
+          symbol: 'GLW',
+          timestamp: now.subtract(const Duration(hours: 3)),
+          trigger: 'foreground',
+          category: AutoTradeGateCategory.riskGuard,
+          passed: false,
+          reason: r'Total capital budget exceeded: $61,440.00 > $48,462.00',
+        ),
+      ];
+
+      final trimmed = AutoTradeGateAuditService.trimWithCycleBudget(decisions);
+      final cycleEntries = trimmed.where((d) => d.symbol == 'CYCLE').length;
+      expect(cycleEntries, AutoTradeGateAuditService.maxCycleEntries);
+      expect(trimmed.any((d) => d.symbol == 'GLW'), isTrue);
+    });
+
+    test('maskCurrencyAmounts masks positive and negative USD figures', () {
+      expect(
+        AutoTradeGateAuditService.maskCurrencyAmounts(
+          r'Budget exceeded: $61,440.00 vs $48,462.00 (delta -$12,978.00)',
+        ),
+        'Budget exceeded: •••••• vs •••••• (delta ••••••)',
+      );
+    });
+
+    testWidgets(
+        'supports detail sheet, balance masking, dynamic adjust, search toggle, and scope counts',
+        (tester) async {
+      tester.view.physicalSize = const Size(320, 740);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      AutoTradeGateCategory? adjusted;
+      String? openedSymbol;
+      final now = DateTime.now().toUtc();
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: AutoTradeGateAuditTab(
+              hideBalances: true,
+              onAdjustGate: (cat) => adjusted = cat,
+              onOpenSymbol: (sym) => openedSymbol = sym,
+              decisions: [
+                AutoTradeGateDecision(
+                  symbol: 'CYCLE',
+                  timestamp: now,
+                  trigger: 'foreground',
+                  category: AutoTradeGateCategory.marketHours,
+                  passed: false,
+                  reason: 'Market is closed',
+                ),
+                AutoTradeGateDecision(
+                  symbol: 'CYCLE',
+                  timestamp: now.subtract(const Duration(minutes: 5)),
+                  trigger: 'foreground',
+                  category: AutoTradeGateCategory.marketHours,
+                  passed: false,
+                  reason: 'Market is closed',
+                ),
+                AutoTradeGateDecision(
+                  symbol: 'GLW',
+                  timestamp: now.subtract(const Duration(minutes: 10)),
+                  trigger: 'foreground',
+                  category: AutoTradeGateCategory.riskGuard,
+                  passed: false,
+                  action: 'BUY',
+                  signalStrength: 72.5,
+                  isPaperMode: true,
+                  brokerageSource: 'Paper',
+                  reason:
+                      r'Total capital budget exceeded: $61,440.00 > $48,462.00',
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+
+      // Search bar collapsed by default and toggles cleanly.
+      expect(find.byType(TextField), findsNothing);
+      await tester.tap(find.byKey(const Key('toggle_audit_search_button')));
+      await tester.pumpAndSettle();
+      expect(find.byType(TextField), findsOneWidget);
+
+      // Scope counts match current window (horizontal chip bar scrolls at 320px).
+      final chipList = find
+          .byWidgetPredicate(
+            (w) => w is Scrollable && w.axisDirection == AxisDirection.right,
+          )
+          .last;
+      expect(find.text('All (3)'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Symbols (1)'),
+        100,
+        scrollable: chipList,
+      );
+      expect(find.text('Symbols (1)'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Cycle (2)'),
+        100,
+        scrollable: chipList,
+      );
+      expect(find.text('Cycle (2)'), findsOneWidget);
+
+      // Action pill and balance masking on row.
+      expect(find.text('BUY'), findsOneWidget);
+      expect(find.textContaining(r'$61,440.00'), findsNothing);
+      expect(find.textContaining('••••••'), findsWidgets);
+
+      // Selecting RiskGuard chip switches Adjust CTA to Adjust RiskGuard.
+      final riskGuardChip = find.widgetWithText(FilterChip, 'RiskGuard');
+      await tester.scrollUntilVisible(
+        riskGuardChip,
+        100,
+        scrollable: chipList,
+      );
+      await tester.ensureVisible(riskGuardChip);
+      await tester.pumpAndSettle();
+      await tester.tap(riskGuardChip);
+      await tester.pumpAndSettle();
+      expect(find.text('Adjust RiskGuard'), findsOneWidget);
+
+      // Tap row to open detail sheet and verify CTAs.
+      await tester.tap(find.text('GLW'));
+      await tester.pumpAndSettle();
+      expect(find.text('Last Evaluated'), findsOneWidget);
+      expect(find.text('Paper'), findsNWidgets(2));
+      expect(
+          find.byKey(const Key('detail_adjust_gate_button')), findsOneWidget);
+      expect(
+          find.byKey(const Key('detail_open_symbol_button')), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('detail_adjust_gate_button')));
+      await tester.pumpAndSettle();
+      expect(adjusted, AutoTradeGateCategory.riskGuard);
+
+      // Re-open detail sheet and tap View GLW.
+      await tester.tap(find.text('GLW'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('detail_open_symbol_button')));
+      await tester.pumpAndSettle();
+      expect(openedSymbol, 'GLW');
+
+      expect(tester.takeException(), isNull);
+    });
   });
 }

@@ -249,7 +249,18 @@ class AutoTradeGateAuditService {
   static const String storageKey = 'autoTradeGateAuditDecisions';
   static const String futuresStorageKey = 'futuresAutoTradeGateAuditDecisions';
   static const int maxEntries = 100;
+  static const int maxCycleEntries = 20;
   static const int maxReasonLength = 140;
+
+  static final RegExp _currencyPattern = RegExp(
+    r'-?\$[\d,]+(?:\.\d{1,2})?',
+  );
+
+  /// Replaces dollar amounts (e.g. `$61,440.00`, `-$120`) with a privacy mask
+  /// when `AccountStore.showBalances` is disabled.
+  static String maskCurrencyAmounts(String reason) {
+    return reason.replaceAll(_currencyPattern, '••••••');
+  }
 
   static final RegExp _urlPattern = RegExp(
     r'https?://\S+',
@@ -579,7 +590,34 @@ class AutoTradeGateAuditService {
     }
   }
 
-  /// Appends [newDecisions] and persists at most [maxEntries] newest records.
+  /// Sorts newest-first and trims to at most [totalLimit], capping
+  /// `CYCLE` / `marketHours` entries at [cycleLimit] so off-hours polling
+  /// does not evict actionable symbol-level decisions.
+  static List<AutoTradeGateDecision> trimWithCycleBudget(
+    List<AutoTradeGateDecision> decisions, {
+    int totalLimit = maxEntries,
+    int cycleLimit = maxCycleEntries,
+  }) {
+    final sorted = List<AutoTradeGateDecision>.from(decisions)
+      ..sort((a, b) => b.timestamp.compareTo(a.timestamp));
+    final kept = <AutoTradeGateDecision>[];
+    int cycleCount = 0;
+    for (final entry in sorted) {
+      if (kept.length >= totalLimit) break;
+      final isCycleNoise = entry.symbol == 'CYCLE' ||
+          entry.category == AutoTradeGateCategory.marketHours;
+      if (isCycleNoise) {
+        if (cycleCount >= cycleLimit) continue;
+        cycleCount++;
+      }
+      kept.add(entry);
+    }
+    return kept;
+  }
+
+  /// Appends [newDecisions] and persists at most [maxEntries] newest records,
+  /// reserving capacity so `CYCLE` / `marketHours` entries cannot crowd out
+  /// symbol-level diagnostics.
   static Future<List<AutoTradeGateDecision>> recordBatch(
     List<AutoTradeGateDecision> newDecisions, {
     String key = storageKey,
@@ -590,10 +628,7 @@ class AutoTradeGateAuditService {
       ...newDecisions.where((d) => !d.isSample),
       ...existing,
     ];
-    combined.sort((a, b) => b.timestamp.compareTo(a.timestamp));
-    final trimmed = combined.length > maxEntries
-        ? combined.sublist(0, maxEntries)
-        : combined;
+    final trimmed = trimWithCycleBudget(combined);
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(
