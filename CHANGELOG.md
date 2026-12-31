@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.76.19] - 2026-12-31
+
+### Added
+- feat(futures): Monitored Contracts UX, atomic Paper execution, exit P&L & Audit Log deep-links ([#745](https://github.com/CIInc/robinhood-options-mobile/pull/745))
+
 ## [0.76.18] - 2026-12-31
 
 ### Added
