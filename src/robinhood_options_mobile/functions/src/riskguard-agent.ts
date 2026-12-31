@@ -57,6 +57,19 @@ function calculateCorrelation(data1: number[], data2: number[]): number {
 }
 
 /**
+ * Formats a numeric amount as a USD string with thousands separators.
+ * @param {number} amount - The dollar amount to format.
+ * @return {string} Formatted USD string (e.g. "$61,440.00").
+ */
+function formatUsd(amount: number): string {
+  const absFormatted = Math.abs(amount).toLocaleString("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+  return amount < 0 ? `-$${absFormatted}` : `$${absFormatted}`;
+}
+
+/**
  * Calculates annualized volatility from price data.
  * @param {number[]} prices - Array of prices.
  * @return {number} Annualized volatility (0-1).
@@ -421,17 +434,17 @@ export async function assessTrade(proposal: any,
   }
 
   // Check aggregate auto-trading capital budget across all positions
-  let totalAllocatedCapital = 0;
+  let existingAllocatedCapital = 0;
   for (const pos of Object.values(positions)) {
-    totalAllocatedCapital += Math.abs(pos.quantity * pos.price);
+    existingAllocatedCapital += Math.abs(pos.quantity * pos.price);
   }
-  if (action === "BUY") {
-    totalAllocatedCapital += Math.abs(qty * price);
-  }
+  const orderCost = action === "BUY" ? Math.abs(qty * price) : 0;
+  const totalAllocatedCapital = existingAllocatedCapital + orderCost;
 
   const totalCapitalBudgetPercent =
     config?.totalCapitalBudgetPercent ?? 0.5;
   metrics.totalCapitalBudgetPercent = totalCapitalBudgetPercent;
+  metrics.existingAllocatedCapital = existingAllocatedCapital;
   metrics.totalAllocatedCapital = totalAllocatedCapital;
 
   const maxTotalBudget = totalPortfolioValue * totalCapitalBudgetPercent;
@@ -440,9 +453,11 @@ export async function assessTrade(proposal: any,
     return {
       approved: false,
       reason: "Total capital budget exceeded: " +
-        `$${totalAllocatedCapital.toFixed(2)} allocated would exceed ` +
+        `${formatUsd(totalAllocatedCapital)} allocated ` +
+        `(${formatUsd(existingAllocatedCapital)} existing + ` +
+        `${formatUsd(orderCost)} order) would exceed ` +
         `${(totalCapitalBudgetPercent * 100).toFixed(1)}% ` +
-        `budget ($${maxTotalBudget.toFixed(2)})`,
+        `budget (${formatUsd(maxTotalBudget)})`,
       metrics,
     };
   }
