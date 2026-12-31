@@ -624,13 +624,19 @@ class _AutomatedTradingApprovalsWidgetState
                       children: [
                         const Text('Skipped'),
                         Builder(builder: (context) {
+                          final isDemoMode =
+                              widget.service?.name.toLowerCase() == 'demo';
                           final activeMode = provider.config.paperTradingMode;
-                          final skippedCount = provider.gateDecisions
-                              .where((d) =>
-                                  !d.passed &&
-                                  (d.isPaperMode == null ||
-                                      d.isPaperMode == activeMode))
-                              .length;
+                          final skippedCount = isDemoMode
+                              ? AutoTradeGateAuditService.demoDecisions()
+                                  .where((d) => !d.passed)
+                                  .length
+                              : provider.gateDecisions
+                                  .where((d) =>
+                                      !d.passed &&
+                                      (d.isPaperMode == null ||
+                                          d.isPaperMode == activeMode))
+                                  .length;
                           if (skippedCount == 0) return const SizedBox.shrink();
                           return Row(
                             mainAxisSize: MainAxisSize.min,
@@ -721,13 +727,15 @@ class _AutomatedTradingApprovalsWidgetState
           _buildPendingTab(context, provider, allProposals, filteredProposals),
           _buildHistoryTab(context, provider),
           AutoTradeGateAuditTab(
-            decisions: provider.gateDecisions.isNotEmpty
-                ? provider.gateDecisions
-                : AutoTradeGateAuditService.fromSignalProcessingHistory(
-                    provider.signalProcessingHistory,
-                    isPaperMode: provider.config.paperTradingMode,
-                    brokerageSource: widget.service?.name,
-                  ),
+            decisions: widget.service?.name.toLowerCase() == 'demo'
+                ? const []
+                : provider.gateDecisions.isNotEmpty
+                    ? provider.gateDecisions
+                    : AutoTradeGateAuditService.fromSignalProcessingHistory(
+                        provider.signalProcessingHistory,
+                        isPaperMode: provider.config.paperTradingMode,
+                        brokerageSource: widget.service?.name,
+                      ),
             useSampleDataWhenEmpty:
                 widget.service?.name.toLowerCase() == 'demo',
             paperModeFilter: provider.config.paperTradingMode,

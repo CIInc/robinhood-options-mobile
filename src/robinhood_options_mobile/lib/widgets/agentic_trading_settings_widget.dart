@@ -3585,6 +3585,41 @@ class _AgenticTradingSettingsWidgetState
     );
   }
 
+  static List<Map<String, dynamic>> _demoAutoTradeHistory() {
+    final now = DateTime.now();
+    return [
+      {
+        'symbol': 'AAPL',
+        'action': 'BUY',
+        'quantity': 5,
+        'price': 228.40,
+        'paperMode': true,
+        'timestamp':
+            now.subtract(const Duration(minutes: 42)).millisecondsSinceEpoch,
+      },
+      {
+        'symbol': 'SPY',
+        'action': 'SELL',
+        'quantity': 4,
+        'price': 594.25,
+        'profitLoss': 268.40,
+        'paperMode': true,
+        'timestamp':
+            now.subtract(const Duration(days: 1)).millisecondsSinceEpoch,
+      },
+      {
+        'symbol': 'MSFT',
+        'action': 'SELL',
+        'quantity': 3,
+        'price': 442.10,
+        'profitLoss': 152.10,
+        'paperMode': true,
+        'timestamp':
+            now.subtract(const Duration(days: 3)).millisecondsSinceEpoch,
+      },
+    ];
+  }
+
   Widget _buildMonitoringCard(
       BuildContext context, AgenticTradingProvider agenticTradingProvider) {
     final colorScheme = Theme.of(context).colorScheme;
@@ -3602,14 +3637,19 @@ class _AgenticTradingSettingsWidgetState
       _ => null,
     };
 
+    final isDemoMode = widget.service?.name.toLowerCase() == 'demo';
+    final effectiveAutoTradeHistory = isDemoMode
+        ? _demoAutoTradeHistory()
+        : agenticTradingProvider.autoTradeHistory;
+
     // Pre-calculate Last Trade / Last Action
     String lastActionLabel = 'Last Trade';
     String lastActionValue = '--:--';
     Color? lastActionColor;
     IconData lastActionIcon = Icons.history;
 
-    if (agenticTradingProvider.autoTradeHistory.isNotEmpty) {
-      final last = agenticTradingProvider.autoTradeHistory.first;
+    if (effectiveAutoTradeHistory.isNotEmpty) {
+      final last = effectiveAutoTradeHistory.first;
       final isRejected =
           last['rejected'] == true || last['status'] == 'rejected';
       final symbol = last['symbol']?.toString() ?? '';
@@ -3687,10 +3727,10 @@ class _AgenticTradingSettingsWidgetState
                         );
                       }
 
-                      if (agenticTradingProvider.autoTradeHistory.isNotEmpty) {
+                      if (effectiveAutoTradeHistory.isNotEmpty) {
                         TradeExecutionDetailSheet.show(
                           context,
-                          trade: agenticTradingProvider.autoTradeHistory.first,
+                          trade: effectiveAutoTradeHistory.first,
                           onViewHistory: openPerformanceHistory,
                         );
                       } else {
@@ -3726,7 +3766,7 @@ class _AgenticTradingSettingsWidgetState
                     borderRadius: BorderRadius.circular(12),
                     child: Builder(builder: (context) {
                       final todayTrades = AgenticTradingProvider.countTradesOn(
-                        agenticTradingProvider.autoTradeHistory,
+                        effectiveAutoTradeHistory,
                         DateTime.now(),
                       );
                       return _buildSummaryItem(
@@ -3757,8 +3797,7 @@ class _AgenticTradingSettingsWidgetState
                     child: Builder(builder: (context) {
                       double totalPnl = 0;
                       int closedCount = 0;
-                      for (var trade
-                          in agenticTradingProvider.autoTradeHistory) {
+                      for (var trade in effectiveAutoTradeHistory) {
                         if (trade['profitLoss'] != null) {
                           totalPnl += (trade['profitLoss'] as num).toDouble();
                           closedCount++;
@@ -4226,13 +4265,21 @@ class _AgenticTradingSettingsWidgetState
           ),
           subtitle: Builder(
             builder: (context) {
+              final isDemoMode = widget.service?.name.toLowerCase() == 'demo';
+              final displayHistoryCount = isDemoMode
+                  ? _demoAutoTradeHistory().length
+                  : historyCount;
               final skipSummary = AutoTradeGateAuditService.summarize(
-                agenticTradingProvider.gateDecisions,
+                isDemoMode
+                    ? AutoTradeGateAuditService.demoDecisions()
+                    : agenticTradingProvider.gateDecisions,
                 window: AutoTradeAuditWindow.last7d,
-                paperModeFilter: agenticTradingProvider.config.paperTradingMode,
+                paperModeFilter: isDemoMode
+                    ? null
+                    : agenticTradingProvider.config.paperTradingMode,
               );
               final parts = <String>[
-                if (historyCount > 0) '$historyCount history',
+                if (displayHistoryCount > 0) '$displayHistoryCount history',
                 if (skipSummary.blockedCount > 0)
                   '${skipSummary.blockedCount} skipped'
                       '${skipSummary.topBlocker != null ? ' (Top: ${skipSummary.topBlocker!.shortLabel})' : ''}',
