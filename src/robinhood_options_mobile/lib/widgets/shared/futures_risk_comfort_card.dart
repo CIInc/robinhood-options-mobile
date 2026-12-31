@@ -330,6 +330,7 @@ class FuturesMarginBudgetCard extends StatelessWidget {
   final List<String> selectedContracts;
   final ValueChanged<double> onMaxNotionalChanged;
   final ValueChanged<double>? onMaxNotionalChangeEnd;
+  final VoidCallback? onSwapToMicros;
 
   const FuturesMarginBudgetCard({
     super.key,
@@ -341,6 +342,7 @@ class FuturesMarginBudgetCard extends StatelessWidget {
     this.selectedContracts = const [],
     required this.onMaxNotionalChanged,
     this.onMaxNotionalChangeEnd,
+    this.onSwapToMicros,
   });
 
   static final NumberFormat _currency = NumberFormat.simpleCurrency(
@@ -469,6 +471,60 @@ class FuturesMarginBudgetCard extends StatelessWidget {
               ],
             ),
             if (budgetEval != null &&
+                availableBuyingPower > 0 &&
+                budgetEval.totalMargin > 0) ...[
+              const SizedBox(height: 10),
+              Builder(
+                builder: (context) {
+                  final util = (budgetEval.totalMargin / availableBuyingPower)
+                      .clamp(0.0, 1.5);
+                  final utilPct = (util * 100).round();
+                  final barColor = util >= 0.75
+                      ? colorScheme.error
+                      : (util >= 0.5 ? Colors.orange : Colors.teal);
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              'Estimated Margin Utilization (1× each)',
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: colorScheme.onSurfaceVariant,
+                                fontSize: 10,
+                              ),
+                            ),
+                          ),
+                          Text(
+                            '$utilPct%',
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: barColor,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 10,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(999),
+                        child: LinearProgressIndicator(
+                          key: const ValueKey(
+                            'futures-margin-utilization-bar',
+                          ),
+                          value: util.clamp(0.0, 1.0),
+                          minHeight: 6,
+                          color: barColor,
+                          backgroundColor: colorScheme.surfaceContainerHighest,
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ],
+            if (budgetEval != null &&
                 budgetEval.overBudgetRoots.isNotEmpty) ...[
               const SizedBox(height: 10),
               Container(
@@ -482,25 +538,54 @@ class FuturesMarginBudgetCard extends StatelessWidget {
                     color: Colors.amber.shade700.withValues(alpha: 0.35),
                   ),
                 ),
-                child: Row(
+                child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(
-                      Icons.warning_amber_rounded,
-                      size: 16,
-                      color: Colors.amber.shade800,
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(
+                          Icons.warning_amber_rounded,
+                          size: 16,
+                          color: Colors.amber.shade800,
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            '${budgetEval.overBudgetRoots.join(', ')} exceed your ${fmt(clampedNotional)} cap or buying power—entries may be skipped.'
+                            '${budgetEval.microSuggestions.isNotEmpty ? ' Consider ${budgetEval.microSuggestions.join(', ')} for lower margin.' : ''}',
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: colorScheme.onSurface,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        '${budgetEval.overBudgetRoots.join(', ')} exceed your ${fmt(clampedNotional)} cap or buying power—entries may be skipped.'
-                        '${budgetEval.microSuggestions.isNotEmpty ? ' Consider ${budgetEval.microSuggestions.join(', ')} for lower margin.' : ''}',
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: colorScheme.onSurface,
+                    if (onSwapToMicros != null &&
+                        budgetEval.microSuggestions.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: ActionChip(
+                          key: const ValueKey(
+                            'futures-margin-swap-micros-button',
+                          ),
+                          avatar: const Icon(Icons.swap_horiz, size: 15),
+                          label: Text(
+                            'Swap to ${budgetEval.microSuggestions.join(', ')}',
+                            style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          visualDensity: VisualDensity.compact,
+                          materialTapTargetSize:
+                              MaterialTapTargetSize.shrinkWrap,
+                          onPressed: onSwapToMicros,
                         ),
                       ),
-                    ),
+                    ],
                   ],
                 ),
               ),

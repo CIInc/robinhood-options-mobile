@@ -487,9 +487,12 @@ class _FuturesTradingSettingsWidgetState
 
   void _applyTemplate(FuturesStrategyTemplate template) {
     final config = template.config;
+    final hasExistingContracts = _contractsController.text.trim().isNotEmpty;
     setState(() {
       _selectedTemplateId = template.id;
-      _contractsController.text = config.contractIds.join(',');
+      if (!hasExistingContracts) {
+        _contractsController.text = config.contractIds.join(',');
+      }
       _tradeQuantityController.text = config.tradeQuantity.toString();
       _maxContractsController.text = config.maxContracts.toString();
       _maxNotionalController.text = config.maxNotional.toStringAsFixed(0);
@@ -526,6 +529,55 @@ class _FuturesTradingSettingsWidgetState
       _requireAllIndicatorsGreen = config.requireAllIndicatorsGreen;
     });
     _refreshDirtyState();
+  }
+
+  Future<void> _swapOverBudgetToMicros(
+    FuturesAutoTradingProvider provider, {
+    required bool autoSave,
+  }) async {
+    final currentSymbols = _contractsController.text
+        .split(',')
+        .map((s) => s.trim().toUpperCase())
+        .where((s) => s.isNotEmpty)
+        .toList();
+    final overBudget = _overBudgetRoots(currentSymbols).toSet();
+    if (overBudget.isEmpty) return;
+
+    final updated = <String>[];
+    final swappedPairs = <String>[];
+    for (final s in currentSymbols) {
+      final root = FuturesEntryGuard.extractRoot(s);
+      final micro = FuturesEntryGuard.estimatedContractSize(root)?.micro;
+      if (overBudget.contains(root) && micro != null) {
+        final resolvedMicro =
+            FuturesEntryGuard.resolveActiveContractSymbol(micro);
+        if (!updated.contains(resolvedMicro)) updated.add(resolvedMicro);
+        swappedPairs.add('$root→$micro');
+      } else {
+        if (!updated.contains(s)) updated.add(s);
+      }
+    }
+    if (swappedPairs.isEmpty) return;
+    setState(() {
+      _contractsController.text = updated.join(',');
+    });
+    if (autoSave) {
+      await _autoSaveConfig(provider);
+    } else {
+      _refreshDirtyState();
+    }
+    if (mounted) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            behavior: SnackBarBehavior.floating,
+            content: Text(
+              'Swapped to lower-margin micros: ${swappedPairs.toSet().join(', ')}.',
+            ),
+          ),
+        );
+    }
   }
 
   void _toggleSymbol(String symbol) {
@@ -3446,12 +3498,37 @@ class _FuturesTradingSettingsWidgetState
                   ),
                   const SizedBox(width: 8),
                   Expanded(
-                    child: Text(
-                      '${overBudget.join(', ')} may exceed your current Margin Budget or buying power—entries may be skipped at trade time.$marginHint',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: colorScheme.onTertiaryContainer,
-                        fontSize: 11,
-                      ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '${overBudget.join(', ')} may exceed your current Margin Budget or buying power—entries may be skipped at trade time.$marginHint',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colorScheme.onTertiaryContainer,
+                            fontSize: 11,
+                          ),
+                        ),
+                        if (suggestions.isNotEmpty) ...[
+                          const SizedBox(height: 6),
+                          ActionChip(
+                            key: ValueKey('$keyPrefix-swap-micros-chip'),
+                            avatar: const Icon(Icons.swap_horiz, size: 14),
+                            label: Text(
+                              'Swap to ${suggestions.join(', ')}',
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            visualDensity: VisualDensity.compact,
+                            materialTapTargetSize:
+                                MaterialTapTargetSize.shrinkWrap,
+                            onPressed: () => _swapOverBudgetToMicros(
+                              provider,
+                              autoSave: autoSave,
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
                   ),
                 ],
@@ -4666,6 +4743,10 @@ class _FuturesTradingSettingsWidgetState
       maxContracts: int.tryParse(_maxContractsController.text) ?? 3,
       showBalances: accountStore.showBalances,
       selectedContracts: selectedContracts,
+      onSwapToMicros: () => _swapOverBudgetToMicros(
+        provider,
+        autoSave: _uiMode == AgenticTradingUiMode.simplified,
+      ),
       onMaxNotionalChanged: (value) {
         setState(() {
           _maxNotionalController.text = value.round().toString();

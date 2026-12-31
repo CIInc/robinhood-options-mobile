@@ -4449,8 +4449,13 @@ export function evaluateAllIndicators(
 
   let summary = "";
   if (overallSignal === "HOLD") {
-    summary = `Mixed Signals (Strength ${signalStrength}). ` +
-      `Buy: ${buyCount}, Sell: ${sellCount}.`;
+    if (buyCount === 0 && sellCount === 0) {
+      summary = `No Active Signals (All Neutral, Strength ${signalStrength}). ` +
+        `Buy: 0, Sell: 0.`;
+    } else {
+      summary = `Mixed Signals (Strength ${signalStrength}). ` +
+        `Buy: ${buyCount}, Sell: ${sellCount}.`;
+    }
   } else {
     const mainReasons = topSignals.map((s) => s.reason).join("; ");
     summary = `Strong ${overallSignal} (${signalStrength}/100) driven by: ` +

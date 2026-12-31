@@ -2007,10 +2007,40 @@ class FuturesAutoTradingProvider with ChangeNotifier {
         if (currentQty != 0 &&
             strategy.trailingStopEnabled &&
             atrValue != null) {
-          if (!_highWaterMarks.containsKey(contractId)) {
-            _updateHighWaterMark(contractId, currentPrice);
-          }
           final lastPrice = currentPrice;
+          final trailEntryPxForGuard =
+              (position?['price'] as num?)?.toDouble() ?? 0.0;
+          final hasScaleMismatch = trailEntryPxForGuard > 0 &&
+              lastPrice > 0 &&
+              (lastPrice / trailEntryPxForGuard > 2.0 ||
+                  trailEntryPxForGuard / lastPrice > 2.0);
+          if (hasScaleMismatch) {
+            _log(
+              '⚠️ Skipping trailing stop for $contractLabel: price scale '
+              'mismatch (last $lastPrice vs entry $trailEntryPxForGuard)',
+            );
+            _recordGateDecision(
+              AutoTradeGateDecision(
+                symbol: contractLabel,
+                timestamp: DateTime.now().toUtc(),
+                trigger: 'foreground',
+                category: AutoTradeGateCategory.quoteDeviation,
+                passed: false,
+                reason:
+                    'Trailing stop skipped: price scale mismatch ($lastPrice vs $trailEntryPxForGuard)',
+                isPaperMode: isPaperMode,
+              ),
+            );
+            continue;
+          }
+
+          final prevHwm = _highWaterMarks[contractId];
+          if (prevHwm == null ||
+              (prevHwm > 0 &&
+                  lastPrice > 0 &&
+                  (lastPrice / prevHwm > 2.0 || prevHwm / lastPrice > 2.0))) {
+            _updateHighWaterMark(contractId, lastPrice);
+          }
 
           if (currentQty > 0) {
             if (lastPrice > _highWaterMarks[contractId]!) {
