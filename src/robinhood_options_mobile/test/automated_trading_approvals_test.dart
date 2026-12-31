@@ -207,7 +207,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Trading Approvals'), findsOneWidget);
+      expect(find.text('Auto-Trade Audit Log'), findsOneWidget);
       expect(find.text('All Caught Up!'), findsOneWidget);
       expect(find.text('Review Trading Strategy'), findsNothing);
     });

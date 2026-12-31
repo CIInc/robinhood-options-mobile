@@ -59,6 +59,15 @@ Foreground and Workmanager cycles keep separate bounded journals (up to 40 recor
 
 Background start events are recorded locally before Firebase initialization; foreground `started` events remain best-effort. The local journal records the start and completion of the user-document read and stores a sanitized platform exception code without its message. Terminal events distinguish blocked, failed, and completed cycles; `lease_held`, `lease_claim_failed`, and `missing_user_document` distinguish cycle overlap from a Firestore lease error or missing execution context. A cycle that cannot start because it is already running or cannot claim the shared lease records `cycle_not_started` and returns a retryable task result. Once the cycle owns the lease, the task is not reported retryable because a brokerage submission may have an unknown outcome. `signal_fetch_failed` identifies a failed Firestore signal query separately from a successful query with no signals. Diagnostic delivery is best-effort and must not be used as an execution or order-state source of truth.
 
+### Auto-Trade Audit Log → Skipped ("Why Didn't It Trade?")
+
+`AutoTradeGateAuditService` (`lib/services/auto_trade_gate_audit_service.dart`) and `AutoTradeGateAuditTab` (`lib/widgets/auto_trade_gate_audit_card.dart`) surface redacted, mode-scoped cycle and signal gate decisions inside the **Skipped** tab of **Auto-Trade Audit Log** (`AutomatedTradingApprovalsWidget`, renamed from *Trading Approvals*). This replaces the duplicate *Latest Cycle Diagnostics* expansion card previously shown inside *Auto-Trade Performance → History*.
+
+- **Normalized categories:** Signal Strength, Consensus, Macro Blackout, Sector Velocity, Earnings Blackout, Macro Risk-Off, RiskGuard Cap, Quote Deviation, Cooldown / Limit, Already Held, Market Hours (including ET wall-clock time and active session cutoff), Emergency Stop, and Other. Legacy stored `other` entries are automatically reclassified on read when rules improve.
+- **Privacy & bounds:** Strips URLs and secret-like parameters, truncates reasons to 140 characters, caps local persistence at 100 newest records in `SharedPreferences` (`autoTradeGateAuditDecisions`), and scopes display and tab badge counts to the active `PAPER` / `LIVE` mode (keeping legacy untagged entries visible).
+- **Noise reduction & remediation:** Collapses consecutive identical skips into counted rows (`N×`) with oldest-to-newest time spans (collapsing `marketHours` skips across minute changes while keeping the latest ET timestamp), prompts before clearing history, supports `initialSymbolFilter` deep links, and exposes **`Adjust <Gate>`** chips that expand and highlight the matching control in `AgenticTradingSettingsWidget`.
+- **Settings summary:** The **Auto-Trade Audit Log** tile in `AgenticTradingSettingsWidget` surfaces live active-mode skipped counts and the top blocker in its subtitle.
+
 ## Architecture
 
 ### Components
