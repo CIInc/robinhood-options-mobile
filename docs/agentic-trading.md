@@ -53,13 +53,22 @@ When Market Close Exit is enabled, new automated entries are blocked once its co
 
 The session date uses Eastern Time and handles DST, standard NYSE holidays, and recurring 1:00 p.m. early closes on July 3, Christmas Eve, and the day after Thanksgiving. Unscheduled exchange closures are not represented and require manual verification. Status records are stored per user, tracked trade, and session date. Missed exits are not retried after the market closes. The emergency stop is stored on the user document and checked before each order submission; if its state cannot be loaded or the user-document reference is unavailable, the auto-trade cycle fails closed. A request already submitted to a brokerage cannot be recalled by activating the stop.
 
+## Live Broker Order Reconciliation & Orphaned-Position Recovery
+
+`ExecutionReconciliationService` (`lib/services/execution_reconciliation_service.dart`, [#741](https://github.com/CIInc/robinhood-options-mobile/issues/741)) provides a read-only-first reconciliation layer comparing pending/unknown claims from `agentic_trading_execution_claims` and `futures_auto_trading_execution_claims` (plus completed `BUY` claims for external closes) against normalized `BrokerOrderSnapshot` and `BrokerPositionSnapshot` records:
+
+- **Classifications:** `matched`, `partialFill`, `externallyClosed`, `rejected`, and `unknown`.
+- **No blind retries:** `shouldRetryOrder` is unconditionally `false` across all outcomes so ambiguous or `unknown`-outcome live submissions are never automatically resubmitted.
+- **Strict matching & Paper/Live isolation:** Matches by `brokerOrderId` first; only falls back to `symbol + side` (bounded by `attemptedAt`) or open position fallback when `brokerOrderId` is absent and no working/open order matched. Paper mode returns an empty isolated report without inspecting live broker records.
+- **Redacted audit & recovery:** `toAuditDecisions` emits redacted `AutoTradeGateDecision` entries for `AutoTradeGateAuditService`, and `applyRecoveryAction` executes Firestore-only `adopt`, `sync`, or `dismiss` claim updates with redacted exception logging (never placing or retrying brokerage orders).
+
 ## Single-Leg Directional & Yield Options Auto-Execution
 
 `SingleLegOptionsExecutionService` (`lib/services/single_leg_options_execution_service.dart`, [#743](https://github.com/CIInc/robinhood-options-mobile/issues/743)) converts directional trade signals and `OptionsYieldHarvestingService` candidates into approval-gated, Paper-first single-leg option proposals (`BUY_TO_OPEN` long calls/puts; `SELL_TO_OPEN` covered calls/CSPs):
 
 - **Naked-short blocking:** Every `SELL_TO_OPEN` yield proposal delegates unconditionally to `OptionsYieldHarvestingService.validateYieldOrder` to verify full share coverage or cash collateral.
 - **Guards & collared limits:** Enforces delta/DTE/IV-rank selection, bid/ask spread caps, `maxPremiumRisk` limits, earnings/macro blackouts, midpoint collared limits clamped inside `[bid, ask]`, `shouldRetryOrder: false`, and `hasValidQuote`-gated TP/SL/DTE/pin/ex-dividend exits.
-- **Configuration & UI:** Configured via 13 backward-compatible `AgenticTradingConfig` fields and the `320px`-safe, balance-masked `SingleLegOptionsSettingsCard` inside `AgenticTradingSettingsWidget`.
+- **Configuration & UI:** Configured via `AgenticTradingConfig` fields (incl. `stocksAutoTradeEnabled`, `singleLegOptionsAutoEnabled`, `directionalOptionsEnabled`) and the `320px`-safe, balance-masked `SingleLegOptionsSettingsCard` inside the dedicated `Options Auto-Trading` section (`QuantProSettingsView`).
 
 | Asset Classes selector | Options Auto-Trading (expanded) |
 | :---: | :---: |
