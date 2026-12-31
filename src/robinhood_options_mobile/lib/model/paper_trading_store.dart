@@ -2760,80 +2760,142 @@ class PaperTradingStore extends ChangeNotifier {
     }
   }
 
-  void applyFuturesTrade({
+  Future<bool> applyFuturesTrade({
     required String contractId,
     required String symbol,
     required String side,
     required int quantity,
     required double price,
     required double multiplier,
-  }) {
-    if (quantity <= 0) return;
-    final signedTradeQty = side.toLowerCase() == 'sell' ? -quantity : quantity;
+    DocumentReference? userDocRef,
+  }) async {
+    if (quantity <= 0 || !price.isFinite || price <= 0) return false;
+    return _runSerialized(() async {
+      final prevCash = _cashBalance;
+      final prevPositions = _futuresPositions
+          .map((p) => FuturesPaperPosition(
+                contractId: p.contractId,
+                symbol: p.symbol,
+                quantity: p.quantity,
+                avgPrice: p.avgPrice,
+                multiplier: p.multiplier,
+                lastPrice: p.lastPrice,
+              ))
+          .toList();
+      final prevHistoryLen = _history.length;
+      final prevPendingWritesLen = _pendingHistoryWrites.length;
 
-    final idx = _futuresPositions.indexWhere((p) => p.contractId == contractId);
-    if (idx >= 0) {
-      final pos = _futuresPositions[idx];
-      final currentQty = pos.quantity;
+      final signedTradeQty =
+          side.toLowerCase() == 'sell' ? -quantity : quantity;
 
-      // Check if we are closing part of the position or adding to it
-      bool isClosing = (currentQty > 0 && signedTradeQty < 0) ||
-          (currentQty < 0 && signedTradeQty > 0);
+      final idx =
+          _futuresPositions.indexWhere((p) => p.contractId == contractId);
+      if (idx >= 0) {
+        final pos = _futuresPositions[idx];
+        final currentQty = pos.quantity;
 
-      if (isClosing) {
-        final qtyToClose = signedTradeQty.abs() > currentQty.abs()
-            ? currentQty.abs()
-            : signedTradeQty.abs();
+        // Check if we are closing part of the position or adding to it
+        final isClosing = (currentQty > 0 && signedTradeQty < 0) ||
+            (currentQty < 0 && signedTradeQty > 0);
 
-        // Realize P&L for closed portion
-        final realizedPnL = (price - pos.avgPrice) *
-            qtyToClose *
-            pos.multiplier *
-            (currentQty > 0 ? 1 : -1);
-        _cashBalance += realizedPnL;
+        if (isClosing) {
+          final qtyToClose = signedTradeQty.abs() > currentQty.abs()
+              ? currentQty.abs()
+              : signedTradeQty.abs();
 
-        final newQty = currentQty + signedTradeQty;
-        if (newQty.abs() < 0.000001) {
-          _futuresPositions.removeAt(idx);
-        } else {
-          // If we reversed the position (went from long to short or vice-versa)
-          if ((currentQty > 0 && newQty < 0) ||
-              (currentQty < 0 && newQty > 0)) {
-            pos.avgPrice = price; // The "open" price for the reversed portion
+          // Realize P&L for closed portion
+          final realizedPnL = (price - pos.avgPrice) *
+              qtyToClose *
+              pos.multiplier *
+              (currentQty > 0 ? 1 : -1);
+          _cashBalance += realizedPnL;
+
+          final newQty = currentQty + signedTradeQty;
+          if (newQty.abs() < 0.000001) {
+            _futuresPositions.removeAt(idx);
+          } else {
+            // If we reversed the position (went from long to short or vice-versa)
+            if ((currentQty > 0 && newQty < 0) ||
+                (currentQty < 0 && newQty > 0)) {
+              pos.avgPrice = price; // The "open" price for the reversed portion
+            }
+            // If we just reduced the position, avgPrice stays the same
+            pos.quantity = newQty;
+            pos.lastPrice = price;
           }
-          // If we just reduced the position, avgPrice stays the same
+        } else {
+          // Adding to existing position
+          final totalCost =
+              (pos.avgPrice * currentQty.abs()) + (price * quantity);
+          final newQty = currentQty + signedTradeQty;
+          pos.avgPrice = totalCost / newQty.abs();
           pos.quantity = newQty;
           pos.lastPrice = price;
         }
       } else {
-        // Adding to existing position
-        final totalCost =
-            (pos.avgPrice * currentQty.abs()) + (price * quantity);
-        final newQty = currentQty + signedTradeQty;
-        pos.avgPrice = totalCost / newQty.abs();
-        pos.quantity = newQty;
-        pos.lastPrice = price;
+        // New position
+        _futuresPositions.add(FuturesPaperPosition(
+          contractId: contractId,
+          symbol: symbol,
+          quantity: signedTradeQty.toDouble(),
+          avgPrice: price,
+          multiplier: multiplier,
+          lastPrice: price,
+        ));
       }
-    } else {
-      // New position
-      _futuresPositions.add(FuturesPaperPosition(
-        contractId: contractId,
-        symbol: symbol,
-        quantity: signedTradeQty.toDouble(),
-        avgPrice: price,
-        multiplier: multiplier,
-        lastPrice: price,
-      ));
-    }
 
-    _cashBalance -= _commission; // Fee for opening/adjusting position
+      _cashBalance -= _commission; // Fee for opening/adjusting position
 
-    _addToHistory(
-        "futures", side.toLowerCase(), symbol, quantity.toDouble(), price,
-        detail: "Contract ID: $contractId, Multiplier: $multiplier",
-        multiplier: multiplier);
+      _addToHistory(
+          "futures", side.toLowerCase(), symbol, quantity.toDouble(), price,
+          detail: "Contract ID: $contractId, Multiplier: $multiplier",
+          multiplier: multiplier);
 
-    notifyListeners();
-    _save();
+      // Persist atomically: prefer explicit userDocRef so unhydrated _user
+      // in background/guest transitions never silently diverts to local storage.
+      final targetUserDoc = userDocRef ??
+          (_user != null
+              ? _firestore.collection('user').doc(_user!.uid)
+              : null);
+      if (targetUserDoc == null) {
+        _pendingHistoryWrites.clear();
+        await _saveLocal();
+        notifyListeners();
+        return true;
+      }
+
+      final fillsToWrite =
+          List<Map<String, dynamic>>.from(_pendingHistoryWrites);
+      _pendingHistoryWrites.clear();
+      try {
+        final batch = _firestore.batch();
+        batch.set(
+          targetUserDoc.collection('paper_account').doc('main'),
+          _buildAccountDocument(),
+        );
+        for (final entry in fillsToWrite) {
+          final id = entry['id']?.toString() ??
+              'paper_${DateTime.now().microsecondsSinceEpoch}';
+          batch.set(targetUserDoc.collection('paper_orders').doc(id), entry);
+        }
+        await batch.commit().timeout(const Duration(seconds: 10));
+        notifyListeners();
+        return true;
+      } catch (e) {
+        // Roll back in-memory mutation so callers fail closed instead of
+        // recording a phantom exit in futures_auto_trade_history.
+        _cashBalance = prevCash;
+        _futuresPositions = prevPositions;
+        if (_history.length > prevHistoryLen) {
+          _history.removeRange(prevHistoryLen, _history.length);
+        }
+        while (_pendingHistoryWrites.length > prevPendingWritesLen) {
+          _pendingHistoryWrites.removeLast();
+        }
+        debugPrint("Error saving paper futures trade: $e");
+        notifyListeners();
+        return false;
+      }
+    });
   }
 }

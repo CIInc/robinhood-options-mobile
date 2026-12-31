@@ -1,4 +1,5 @@
 // ignore_for_file: avoid_print
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -149,17 +150,19 @@ class FakePaperTradingStore extends ChangeNotifier
   List<OptionOrder> getOptionOrders({String? symbol, String? chainId}) => [];
 
   @override
-  void applyFuturesTrade({
+  Future<bool> applyFuturesTrade({
     required String contractId,
     required String symbol,
     required String side,
     required int quantity,
     required double price,
     required double multiplier,
-  }) {
+    DocumentReference? userDocRef,
+  }) async {
     print("EXECUTED FUTURES TRADE IN FAKE STORE - Side: $side, Qty: $quantity");
     executedStock = true;
     notifyListeners();
+    return true;
   }
 
   @override

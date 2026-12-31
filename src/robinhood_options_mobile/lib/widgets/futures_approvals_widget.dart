@@ -603,9 +603,9 @@ class _FuturesApprovalsWidgetState extends State<FuturesApprovalsWidget>
             paperModeFilter: provider.config.paperTradingMode,
             onClear: provider.clearGateDecisions,
             onRefresh: () => provider.loadGateDecisions(force: true),
-            onAdjustGate: (_) {
+            onAdjustGate: (category) {
               if (Navigator.canPop(context)) {
-                Navigator.pop(context);
+                Navigator.pop(context, category);
               }
             },
           ),

@@ -449,4 +449,80 @@ void main() {
       );
     });
   });
+
+  group('FuturesEntryGuard front-month resolver & root matching', () {
+    test('resolves quarterly micro root to active front month', () {
+      // Dec 30, 2026 -> Jan 1 is <5d away, March 1, 2027 (H27) is next quarterly.
+      final now = DateTime.utc(2026, 12, 30);
+      expect(
+        FuturesEntryGuard.resolveActiveContractSymbol('MES', now: now),
+        'MESH27',
+      );
+      expect(
+        FuturesEntryGuard.resolveActiveContractSymbol('mnq', now: now),
+        'MNQH27',
+      );
+    });
+
+    test('skips month within rollBufferDays', () {
+      // Feb 26, 2027 -> Mar 1 is 3 days away (<= 5), rolls to Jun 2027 (M27).
+      final now = DateTime.utc(2027, 2, 26);
+      expect(
+        FuturesEntryGuard.resolveActiveContractSymbol('MES', now: now),
+        'MESM27',
+      );
+      // Monthly contract (CL) rolls from Mar 1 to Apr 1 (J27).
+      expect(
+        FuturesEntryGuard.resolveActiveContractSymbol('CL', now: now),
+        'CLJ27',
+      );
+    });
+
+    test('leaves already-dated symbols intact', () {
+      expect(
+        FuturesEntryGuard.resolveActiveContractSymbol('/MESH27:XCME'),
+        'MESH27',
+      );
+      expect(
+        FuturesEntryGuard.resolveActiveContractSymbol('1OZJ26'),
+        '1OZJ26',
+      );
+    });
+
+    test('matchesRoot avoids false prefix collisions', () {
+      expect(FuturesEntryGuard.matchesRoot('MESH27', 'MES'), isTrue);
+      expect(FuturesEntryGuard.matchesRoot('MESH27', 'ES'), isFalse);
+      expect(FuturesEntryGuard.matchesRoot('ES', 'ES'), isTrue);
+      expect(FuturesEntryGuard.matchesRoot('ETHH27', 'ES'), isFalse);
+      expect(FuturesEntryGuard.matchesRoot('/MNQH27:XCME', 'MNQ'), isTrue);
+    });
+
+    test('suggestRollTarget detects expiring contracts and rolls forward', () {
+      // Dec 30, 2026 -> Jan 1, 2027 (F27) is 2 days away (<= 5).
+      final now = DateTime.utc(2026, 12, 30);
+      expect(
+        FuturesEntryGuard.suggestRollTarget('MBTF27', now: now),
+        'MBTG27',
+      );
+      expect(
+        FuturesEntryGuard.suggestRollTarget('MESH27', now: now),
+        isNull,
+      );
+    });
+
+    test('findUnderlyingOverlaps flags distinct roots sharing an underlying',
+        () {
+      final overlaps = FuturesEntryGuard.findUnderlyingOverlaps([
+        'MESH27',
+        'ESH27',
+        '1OZG27',
+        '1OZJ27',
+        'MNQH27',
+      ]);
+      // Only MES + ES share S&P 500; 1OZG27 + 1OZJ27 share the same root (1OZ).
+      expect(overlaps.length, 1);
+      expect(overlaps.single.underlying, 'S&P 500');
+      expect(overlaps.single.contracts, ['MESH27', 'ESH27']);
+    });
+  });
 }

@@ -18,6 +18,301 @@ class FuturesEntryGuard {
     'Z': 12, // Dec
   };
 
+  static const Map<int, String> _codeByMonth = {
+    1: 'F',
+    2: 'G',
+    3: 'H',
+    4: 'J',
+    5: 'K',
+    6: 'M',
+    7: 'N',
+    8: 'Q',
+    9: 'U',
+    10: 'V',
+    11: 'X',
+    12: 'Z',
+  };
+
+  /// Standard active delivery months per futures root symbol.
+  static const Map<String, List<int>> _deliveryMonthsByRoot = {
+    // Quarterly Equity Index, Rates & FX
+    'ES': [3, 6, 9, 12],
+    'MES': [3, 6, 9, 12],
+    'NQ': [3, 6, 9, 12],
+    'MNQ': [3, 6, 9, 12],
+    'YM': [3, 6, 9, 12],
+    'MYM': [3, 6, 9, 12],
+    'RTY': [3, 6, 9, 12],
+    'M2K': [3, 6, 9, 12],
+    'ZB': [3, 6, 9, 12],
+    'ZN': [3, 6, 9, 12],
+    'ZF': [3, 6, 9, 12],
+    '6E': [3, 6, 9, 12],
+    'M6E': [3, 6, 9, 12],
+    '6B': [3, 6, 9, 12],
+    'M6B': [3, 6, 9, 12],
+    '6A': [3, 6, 9, 12],
+    'M6A': [3, 6, 9, 12],
+    '6J': [3, 6, 9, 12],
+    'M6J': [3, 6, 9, 12],
+    // Metals
+    'GC': [2, 4, 6, 8, 10, 12],
+    'MGC': [2, 4, 6, 8, 10, 12],
+    '1OZ': [2, 4, 6, 8, 10, 12],
+    'SI': [3, 5, 7, 9, 12],
+    'SIL': [3, 5, 7, 9, 12],
+    'SIC': [3, 5, 7, 9, 12],
+    'HG': [3, 5, 7, 9, 12],
+    'MHG': [3, 5, 7, 9, 12],
+    // Grains
+    'ZC': [3, 5, 7, 9, 12],
+    'ZW': [3, 5, 7, 9, 12],
+    'ZS': [1, 3, 5, 7, 8, 9, 11],
+    // Monthly Energy & Crypto
+    'CL': [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+    'MCL': [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+    'NG': [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+    'MNG': [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+    'BTC': [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+    'MBT': [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+    'ETH': [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+    'MET': [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+  };
+
+  /// Approximate single-contract notional, initial margin, and lower-margin
+  /// micro equivalent for supported futures roots (descriptive planning estimates).
+  static const Map<String, ({double notional, double margin, String? micro})>
+      _estimatedContractSpecs = {
+    // Micros
+    'MES': (notional: 30000, margin: 1600, micro: null),
+    'MNQ': (notional: 42000, margin: 2200, micro: null),
+    'MYM': (notional: 21500, margin: 1100, micro: null),
+    'M2K': (notional: 11000, margin: 750, micro: null),
+    'MCL': (notional: 7000, margin: 650, micro: null),
+    'MNG': (notional: 3500, margin: 450, micro: null),
+    'MGC': (notional: 27000, margin: 1200, micro: null),
+    '1OZ': (notional: 2700, margin: 200, micro: null),
+    'SIL': (notional: 30000, margin: 2200, micro: null),
+    'SIC': (notional: 3000, margin: 350, micro: null),
+    'MHG': (notional: 10500, margin: 600, micro: null),
+    'M6E': (notional: 13500, margin: 300, micro: null),
+    'M6B': (notional: 8000, margin: 250, micro: null),
+    'M6A': (notional: 6500, margin: 200, micro: null),
+    'M6J': (notional: 8000, margin: 300, micro: null),
+    'MBT': (notional: 9000, margin: 2500, micro: null),
+    'MET': (notional: 3500, margin: 900, micro: null),
+    // Standards
+    'ES': (notional: 300000, margin: 16000, micro: 'MES'),
+    'NQ': (notional: 420000, margin: 22000, micro: 'MNQ'),
+    'YM': (notional: 215000, margin: 11000, micro: 'MYM'),
+    'RTY': (notional: 110000, margin: 7500, micro: 'M2K'),
+    'CL': (notional: 70000, margin: 6500, micro: 'MCL'),
+    'NG': (notional: 35000, margin: 4500, micro: 'MNG'),
+    'GC': (notional: 270000, margin: 12000, micro: 'MGC'),
+    'SI': (notional: 150000, margin: 11000, micro: 'SIL'),
+    'HG': (notional: 105000, margin: 6000, micro: 'MHG'),
+    'ZB': (notional: 115000, margin: 4000, micro: null),
+    'ZN': (notional: 110000, margin: 2500, micro: null),
+    'ZF': (notional: 107000, margin: 1500, micro: null),
+    'ZC': (notional: 22000, margin: 1500, micro: null),
+    'ZW': (notional: 28000, margin: 2000, micro: null),
+    'ZS': (notional: 50000, margin: 2500, micro: null),
+    '6E': (notional: 135000, margin: 3000, micro: 'M6E'),
+    '6B': (notional: 80000, margin: 2500, micro: 'M6B'),
+    '6A': (notional: 65000, margin: 2000, micro: 'M6A'),
+    '6J': (notional: 80000, margin: 3000, micro: 'M6J'),
+    'BTC': (notional: 450000, margin: 120000, micro: 'MBT'),
+    'ETH': (notional: 160000, margin: 40000, micro: 'MET'),
+  };
+
+  /// Returns the descriptive estimated notional, initial margin, and micro
+  /// equivalent for [symbolOrRoot], or `null` if unknown.
+  static ({double notional, double margin, String? micro})?
+      estimatedContractSize(String symbolOrRoot) {
+    return _estimatedContractSpecs[extractRoot(symbolOrRoot)];
+  }
+
+  /// Evaluates selected [contracts] against [maxNotional] and
+  /// [availableBuyingPower], returning aggregate estimated margin (1x each),
+  /// largest single-contract notional/margin, flagged roots, and suggested
+  /// micro alternatives.
+  static ({
+    double totalMargin,
+    double maxSingleNotional,
+    double maxSingleMargin,
+    List<String> overBudgetRoots,
+    List<String> microSuggestions,
+  }) evaluateContractsBudget({
+    required List<String> contracts,
+    required double maxNotional,
+    required double availableBuyingPower,
+  }) {
+    var totalMargin = 0.0;
+    var maxSingleNotional = 0.0;
+    var maxSingleMargin = 0.0;
+    final overBudgetRoots = <String>[];
+    final microSuggestions = <String>{};
+
+    for (final c in contracts) {
+      final root = extractRoot(c);
+      final spec = _estimatedContractSpecs[root];
+      if (spec == null) continue;
+      totalMargin += spec.margin;
+      if (spec.notional > maxSingleNotional) maxSingleNotional = spec.notional;
+      if (spec.margin > maxSingleMargin) maxSingleMargin = spec.margin;
+      final exceedsNotional = maxNotional > 0 && spec.notional > maxNotional;
+      final exceedsMargin =
+          availableBuyingPower > 0 && spec.margin > availableBuyingPower;
+      if ((exceedsNotional || exceedsMargin) &&
+          !overBudgetRoots.contains(root)) {
+        overBudgetRoots.add(root);
+        if (spec.micro != null) microSuggestions.add(spec.micro!);
+      }
+    }
+
+    return (
+      totalMargin: totalMargin,
+      maxSingleNotional: maxSingleNotional,
+      maxSingleMargin: maxSingleMargin,
+      overBudgetRoots: overBudgetRoots,
+      microSuggestions: microSuggestions.toList(),
+    );
+  }
+
+  /// Returns the normalized root of a futures symbol (e.g. `/MNQH27:XCME` -> `MNQ`).
+  static String extractRoot(String symbol) {
+    final cleaned =
+        symbol.trim().toUpperCase().replaceAll('/', '').split(':').first;
+    final match = RegExp(r'^(.+?)([FGHJKMNQUVXZ]\d{2})$').firstMatch(cleaned);
+    return match != null ? match.group(1)! : cleaned;
+  }
+
+  /// Returns `true` when [contractSymbol] belongs to the futures [root].
+  static bool matchesRoot(String contractSymbol, String root) {
+    final targetRoot = extractRoot(root);
+    if (targetRoot.isEmpty) return false;
+    return extractRoot(contractSymbol) == targetRoot;
+  }
+
+  /// Resolves a bare root symbol (e.g. `MES`) to its active front-month dated
+  /// contract symbol (e.g. `MESH27`) skipping months within [rollBufferDays].
+  /// Already-dated symbols (e.g. `MESH27`, `1OZJ26`) are returned normalized.
+  static String resolveActiveContractSymbol(
+    String symbolOrRoot, {
+    DateTime? now,
+    int rollBufferDays = defaultRollBufferDays,
+  }) {
+    final cleaned =
+        symbolOrRoot.trim().toUpperCase().replaceAll('/', '').split(':').first;
+    if (cleaned.isEmpty) return '';
+    if (parseContractMonth(cleaned) != null) return cleaned;
+
+    final refNow = (now ?? DateTime.now()).toUtc();
+    final cycle = _deliveryMonthsByRoot[cleaned] ?? const [3, 6, 9, 12];
+
+    for (var yearOffset = 0; yearOffset <= 2; yearOffset++) {
+      final year = refNow.year + yearOffset;
+      final yy = (year % 100).toString().padLeft(2, '0');
+      for (final month in cycle) {
+        final target = DateTime.utc(year, month, 1);
+        if (target.difference(refNow).inDays > rollBufferDays) {
+          final code = _codeByMonth[month]!;
+          return '$cleaned$code$yy';
+        }
+      }
+    }
+    return cleaned;
+  }
+
+  /// Maps futures roots to their shared underlying market name for overlap detection.
+  static const Map<String, String> _underlyingByRoot = {
+    'MES': 'S&P 500',
+    'ES': 'S&P 500',
+    'MNQ': 'Nasdaq-100',
+    'NQ': 'Nasdaq-100',
+    'MYM': 'Dow Jones',
+    'YM': 'Dow Jones',
+    'M2K': 'Russell 2000',
+    'RTY': 'Russell 2000',
+    'MCL': 'WTI Crude Oil',
+    'CL': 'WTI Crude Oil',
+    'MNG': 'Natural Gas',
+    'NG': 'Natural Gas',
+    'MGC': 'Gold',
+    '1OZ': 'Gold',
+    'GC': 'Gold',
+    'SIL': 'Silver',
+    'SIC': 'Silver',
+    'SI': 'Silver',
+    'MHG': 'Copper',
+    'HG': 'Copper',
+    'M6E': 'Euro/USD',
+    '6E': 'Euro/USD',
+    'M6B': 'GBP/USD',
+    '6B': 'GBP/USD',
+    'M6A': 'AUD/USD',
+    '6A': 'AUD/USD',
+    'M6J': 'JPY/USD',
+    '6J': 'JPY/USD',
+    'MBT': 'Bitcoin',
+    'BTC': 'Bitcoin',
+    'MET': 'Ether',
+    'ETH': 'Ether',
+  };
+
+  /// Returns groups of active [contracts] from **distinct roots** that share
+  /// the same underlying market (e.g. `MESH27` + `ESH27` for S&P 500, or
+  /// `MGC` + `1OZ` for Gold). Multiple delivery months of the same root
+  /// (e.g. `1OZG27` + `1OZJ27`) are not flagged as an overlap.
+  static List<({String underlying, List<String> contracts})>
+      findUnderlyingOverlaps(List<String> contracts) {
+    final byUnderlying = <String, List<String>>{};
+    final rootsByUnderlying = <String, Set<String>>{};
+    for (final raw in contracts) {
+      final cleaned =
+          raw.trim().toUpperCase().replaceAll('/', '').split(':').first;
+      if (cleaned.isEmpty) continue;
+      final root = extractRoot(cleaned);
+      final underlying = _underlyingByRoot[root] ?? root;
+      final list = byUnderlying.putIfAbsent(underlying, () => <String>[]);
+      if (!list.contains(cleaned)) {
+        list.add(cleaned);
+      }
+      rootsByUnderlying.putIfAbsent(underlying, () => <String>{}).add(root);
+    }
+    return byUnderlying.entries
+        .where((e) => (rootsByUnderlying[e.key]?.length ?? 0) > 1)
+        .map((e) => (underlying: e.key, contracts: e.value))
+        .toList();
+  }
+
+  /// Resolves the next active contract symbol for an expiring/dated [contract]
+  /// (skipping months within [rollBufferDays]). Returns `null` if the contract
+  /// does not need rolling or resolves to the same symbol.
+  static String? suggestRollTarget(
+    String contract, {
+    DateTime? now,
+    int rollBufferDays = defaultRollBufferDays,
+  }) {
+    final cleaned =
+        contract.trim().toUpperCase().replaceAll('/', '').split(':').first;
+    if (parseContractMonth(cleaned) == null) return null;
+    if (!isWithinRollWindow(
+      contractLabel: cleaned,
+      now: now,
+      rollBufferDays: rollBufferDays,
+    )) {
+      return null;
+    }
+    final root = extractRoot(cleaned);
+    final next = resolveActiveContractSymbol(
+      root,
+      now: now,
+      rollBufferDays: rollBufferDays,
+    );
+    return (next.isNotEmpty && next != cleaned) ? next : null;
+  }
+
   /// Default roll/First-Notice buffer days before the estimated expiry.
   static const int defaultRollBufferDays = 5;
 

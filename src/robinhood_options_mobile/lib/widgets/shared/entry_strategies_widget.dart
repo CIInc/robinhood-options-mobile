@@ -15,6 +15,7 @@ class EntryStrategiesWidget extends StatelessWidget {
   final bool requireAllIndicatorsGreen;
   final ValueChanged<bool> onRequireStrictEntryChanged;
   final TextEditingController minSignalStrengthController;
+  final Key? minSignalStrengthKey;
   final Map<String, bool> enabledIndicators;
   final Map<String, String> indicatorReasons;
   final Function(String key, bool value) onToggleIndicator;
@@ -93,6 +94,7 @@ class EntryStrategiesWidget extends StatelessWidget {
     required this.requireAllIndicatorsGreen,
     required this.onRequireStrictEntryChanged,
     required this.minSignalStrengthController,
+    this.minSignalStrengthKey,
     required this.enabledIndicators,
     this.indicatorReasons = const {},
     required this.onToggleIndicator,
@@ -311,6 +313,7 @@ class EntryStrategiesWidget extends StatelessWidget {
             final double currentValue =
                 double.tryParse(minSignalStrengthController.text) ?? 50.0;
             return Container(
+              key: minSignalStrengthKey,
               decoration: BoxDecoration(
                 color:
                     colorScheme.surfaceContainerHighest.withValues(alpha: 0.3),

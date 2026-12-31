@@ -205,5 +205,58 @@ Futures Auto-Trading now matches Stocks Auto-Trading across proposal review, exe
 ![Futures Proposal Detail View](images/auto-trading-backtesting/futures-proposal-detail.png)
 *`FuturesProposalDetailWidget` showing signal rationale, contract details, multiplier, estimated notional, mode, and selectable Contract ID.*
 
+## Monitored Contracts (Simplified View Guide)
+
+Futures Auto-Trading requires at least one contract in `contractIds`. If the list is empty, auto-trading cycles and background scheduling remain paused (there is no implicit fallback list). In **Simplified** mode, the **Monitored Contracts** card lets users tap popular chips to add/remove contracts with immediate persistence, and its **Info (`i`)** button summarizes contract sizing and symbol naming.
+
+### Micro vs. Standard Reference
+
+Micro contracts (usually prefixed with `M`) are typically **1/10th the size** of their Standard counterpart and require significantly less margin:
+
+| Micro | Full Name | Standard | Full Name |
+| :--- | :--- | :--- | :--- |
+| `MES` | Micro E-mini S&P 500 | `ES` | E-mini S&P 500 |
+| `MNQ` | Micro E-mini Nasdaq-100 | `NQ` | E-mini Nasdaq-100 |
+| `MYM` | Micro E-mini Dow Jones | `YM` | E-mini Dow Jones |
+| `M2K` | Micro E-mini Russell 2000 | `RTY` | E-mini Russell 2000 |
+| `MCL` | Micro WTI Crude Oil | `CL` | WTI Crude Oil |
+| `MNG` | Micro Henry Hub Natural Gas | `NG` | Henry Hub Natural Gas |
+| `MGC` | Micro Gold (`1OZ`: 1-Ounce Gold) | `GC` | Gold |
+| `SIL` | Micro Silver (`SIC`: 100-Ounce Silver) | `SI` | Silver |
+| `MHG` | Micro Copper | `HG` | Copper |
+| `M6E` / `M6B` | Micro Euro / GBP FX | `6E` / `6B` | Euro / British Pound FX |
+| `M6A` / `M6J` | Micro AUD / JPY FX | `6A` / `6J` | Australian Dollar / Yen FX |
+| `MBT` | Micro Bitcoin | `BTC` | Bitcoin |
+| `MET` | Micro Ether | `ETH` | Ether |
+
+### Reading Dated Contract Symbols
+
+Brokerage contracts include a **delivery month code** and **2-digit year** after the root symbol (for example, `MESH27` = `MES` Micro S&P 500 + `H` March + `27` 2027):
+
+- `F` Jan · `G` Feb · `H` Mar · `J` Apr · `K` May · `M` Jun
+- `N` Jul · `Q` Aug · `U` Sep · `V` Oct · `X` Nov · `Z` Dec
+
+Long-pressing any contract chip in Simplified mode reveals its plain-English description via tooltip. Selecting a **Strategy Template** pre-fills its suggested contracts automatically; use **Quant Pro** mode to type custom or specific dated contract symbols.
+
+### Key Enhancements & Visual Walkthrough
+
+- **Simplified & Quant Pro Parity:** `1. Strategy Selection` → **`2. Monitored Contracts`** → **`3. Margin Budget`** → **`4. Risk Comfort Level`** in Simplified mode, sharing grouped asset-class chips, `Micros | Standards | All` filter, zero-jargon labels, multi-month root counts (`1OZ · Gold 1oz (2)`), active-chip tray (`Clear`), roll-window amber chips with **1-tap Roll** (`MBTF27 → MBTG27`), distinct-root overlap banners, and non-blocking margin warnings with **Quant Pro**.
+- **Front-Month Resolution & Synced 38-Root Table:** `FuturesEntryGuard.resolveActiveContractSymbol` automatically maps bare roots (`MES` → `MESH27`, skipping contracts inside the 5-day roll buffer), and `matchesRoot` prevents prefix collisions (`ES` vs `MES`/`ETH`). Synced `1OZ`, `SIL`, `SIC`, `NG`, `MNG`, `6B`, `6A`, and `6J` across UI, guard, and Yahoo proxy maps (`6F` → `6B`).
+- **Dynamic Margin Budget Evaluation:** `FuturesMarginBudgetCard` evaluates selected contracts against `maxNotional` and available buying power (showing `Est. Margin (1× each)`, `Largest Notional`, and Micro suggestions, respecting `AccountStore.showBalances` masking).
+- **Atomic Paper Futures Execution & Exit P&L Persistence:** `PaperTradingStore.applyFuturesTrade` now returns `Future<bool>`, runs serialized via `_mutationQueue`, commits atomically with optional `userDocRef`, and rolls back on failure so Stop Loss exits cannot loop. All 5 exit paths (`TP/SL`, `Dynamic ATR`, `Partial`, `Trailing Stop`, `5-Tier`) persist `entryPrice` and `pnl`; `FuturesTradingPerformanceWidget` reads persisted `pnl` directly and computes `Avg P&L` over closed trades with P&L.
+- **Audit Log `Skipped` Parity & Auto-Expand Deep-Links:** `FuturesAutoTradingProvider` now logs per-contract skips (`duplicatePosition`, `consensus`, `riskGuard`, `quoteDeviation`, `macroRiskOff`, and server-classified reasons) to **Futures Audit Log → Skipped**. Tapping **`Adjust <Gate>`** pops back, switches to **Quant Pro**, auto-expands the target section, and scrolls directly to the exact control (`Min Signal Strength`, `Cooldown (m)`, `Macro & Event Protection`, `Macro Event Blackout`, `Session Rules`, or `Risk Management`).
+
+![Simplified Monitored Contracts](images/futures-monitored-contracts/simplified-contracts-grouped.png)
+*`1. Strategy Selection` (pill clipping fixed) and `2. Monitored Contracts` with `Micros | Standards | All` filter, short plain-English labels, and multi-month root count (`1OZ · Gold 1oz (2)`).*
+
+![Monitored Contracts Help Dialog](images/futures-monitored-contracts/monitored-contracts-help-dialog.png)
+*Scrollable **Monitored Contracts** guide explaining Micro vs. Standard sizing, all 38 supported roots, and dated delivery-month codes.*
+
+![Futures Performance P&L](images/futures-monitored-contracts/futures-performance-pnl.png)
+*Updated **Futures Performance** screen showing persisted realized P&L (`-$98.00`), win rate (`60.0%`), `3 / 2` wins/losses, Cumulative P&L Trend, and Win / Loss Distribution.*
+
+![Adjust Strength Deep-Link](images/futures-monitored-contracts/adjust-strength-deep-link.png)
+*Tapping **`Adjust Strength`** in **Futures Audit Log → Skipped** pops back, switches to **Quant Pro**, auto-expands **Entry Strategies**, and scrolls directly to **`Min Signal Strength` (`60%`)**.*
+
 ## Summary
 Futures support now delivers enriched contract context with transparent Open P&L and Day P&L calculations, and futures auto-trading extends the platform with configurable automated execution.

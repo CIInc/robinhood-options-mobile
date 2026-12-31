@@ -1,6 +1,7 @@
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:robinhood_options_mobile/model/agentic_trading_config.dart';
+import 'package:robinhood_options_mobile/services/futures_entry_guard.dart';
 
 /// Three-tier risk comfort presets for Futures Simplified Mode,
 /// mirroring Stock Auto-Trading's [RiskComfortLevel].
@@ -326,8 +327,10 @@ class FuturesMarginBudgetCard extends StatelessWidget {
   final int maxContracts;
   final bool showBalances;
   final String title;
+  final List<String> selectedContracts;
   final ValueChanged<double> onMaxNotionalChanged;
   final ValueChanged<double>? onMaxNotionalChangeEnd;
+  final VoidCallback? onSwapToMicros;
 
   const FuturesMarginBudgetCard({
     super.key,
@@ -336,8 +339,10 @@ class FuturesMarginBudgetCard extends StatelessWidget {
     required this.maxContracts,
     this.showBalances = true,
     this.title = '2. Margin Budget',
+    this.selectedContracts = const [],
     required this.onMaxNotionalChanged,
     this.onMaxNotionalChangeEnd,
+    this.onSwapToMicros,
   });
 
   static final NumberFormat _currency = NumberFormat.simpleCurrency(
@@ -353,6 +358,13 @@ class FuturesMarginBudgetCard extends StatelessWidget {
         ? (availableBuyingPower * 0.25)
         : (clampedNotional * 0.10);
     String fmt(double value) => showBalances ? _currency.format(value) : '••••';
+    final budgetEval = selectedContracts.isNotEmpty
+        ? FuturesEntryGuard.evaluateContractsBudget(
+            contracts: selectedContracts,
+            maxNotional: clampedNotional,
+            availableBuyingPower: availableBuyingPower,
+          )
+        : null;
 
     return Card(
       key: const ValueKey('futures-margin-budget-card'),
@@ -437,9 +449,169 @@ class FuturesMarginBudgetCard extends StatelessWidget {
                   value: '$maxContracts ct',
                   color: colorScheme.secondary,
                 ),
+                if (budgetEval != null && budgetEval.totalMargin > 0) ...[
+                  _pill(
+                    context,
+                    label: 'Est. Margin (1× each)',
+                    value: fmt(budgetEval.totalMargin),
+                    color: (availableBuyingPower > 0 &&
+                            budgetEval.maxSingleMargin > availableBuyingPower)
+                        ? colorScheme.error
+                        : Colors.teal,
+                  ),
+                  _pill(
+                    context,
+                    label: 'Largest Notional',
+                    value: fmt(budgetEval.maxSingleNotional),
+                    color: budgetEval.maxSingleNotional > clampedNotional
+                        ? colorScheme.error
+                        : colorScheme.primary,
+                  ),
+                ],
               ],
             ),
-            if (clampedNotional < 30000) ...[
+            if (budgetEval != null &&
+                availableBuyingPower > 0 &&
+                budgetEval.totalMargin > 0) ...[
+              const SizedBox(height: 10),
+              Builder(
+                builder: (context) {
+                  final util = (budgetEval.totalMargin / availableBuyingPower)
+                      .clamp(0.0, 1.5);
+                  final utilPct = (util * 100).round();
+                  final barColor = util >= 0.75
+                      ? colorScheme.error
+                      : (util >= 0.5 ? Colors.orange : Colors.teal);
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              'Estimated Margin Utilization (1× each)',
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: colorScheme.onSurfaceVariant,
+                                fontSize: 10,
+                              ),
+                            ),
+                          ),
+                          Text(
+                            '$utilPct%',
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: barColor,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 10,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(999),
+                        child: LinearProgressIndicator(
+                          key: const ValueKey(
+                            'futures-margin-utilization-bar',
+                          ),
+                          value: util.clamp(0.0, 1.0),
+                          minHeight: 6,
+                          color: barColor,
+                          backgroundColor: colorScheme.surfaceContainerHighest,
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ],
+            if (budgetEval != null &&
+                budgetEval.overBudgetRoots.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Container(
+                key: const ValueKey('futures-margin-budget-over-warning'),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                decoration: BoxDecoration(
+                  color: Colors.amber.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
+                    color: Colors.amber.shade700.withValues(alpha: 0.35),
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(
+                          Icons.warning_amber_rounded,
+                          size: 16,
+                          color: Colors.amber.shade800,
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            '${budgetEval.overBudgetRoots.join(', ')} exceed your ${fmt(clampedNotional)} cap or buying power—entries may be skipped.'
+                            '${budgetEval.microSuggestions.isNotEmpty ? ' Consider ${budgetEval.microSuggestions.join(', ')} for lower margin.' : ''}',
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: colorScheme.onSurface,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (onSwapToMicros != null &&
+                        budgetEval.microSuggestions.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: ActionChip(
+                          key: const ValueKey(
+                            'futures-margin-swap-micros-button',
+                          ),
+                          avatar: const Icon(Icons.swap_horiz, size: 15),
+                          label: Text(
+                            'Swap to ${budgetEval.microSuggestions.join(', ')}',
+                            style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          visualDensity: VisualDensity.compact,
+                          materialTapTargetSize:
+                              MaterialTapTargetSize.shrinkWrap,
+                          onPressed: onSwapToMicros,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ] else if (budgetEval != null &&
+                budgetEval.maxSingleNotional > 0) ...[
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Icon(
+                    Icons.check_circle_outline_rounded,
+                    size: 15,
+                    color: Colors.teal.shade600,
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      'All ${selectedContracts.length} selected ${selectedContracts.length == 1 ? 'contract fits' : 'contracts fit'} within your estimated Margin Budget (1× each).',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ] else if (clampedNotional < 30000) ...[
               const SizedBox(height: 10),
               Container(
                 padding:
