@@ -946,18 +946,48 @@ class _FuturesTradingSettingsWidgetState
     );
   }
 
+  static List<Map<String, dynamic>> _demoFuturesHistory() {
+    final now = DateTime.now();
+    return [
+      {
+        'symbol': '/ESH27',
+        'action': 'BUY',
+        'quantity': 1,
+        'price': 5982.50,
+        'pnl': 187.50,
+        'paperMode': true,
+        'timestamp':
+            now.subtract(const Duration(minutes: 35)).millisecondsSinceEpoch,
+      },
+      {
+        'symbol': '/NQH27',
+        'action': 'SELL',
+        'quantity': 1,
+        'price': 21450.00,
+        'pnl': 125.00,
+        'paperMode': true,
+        'timestamp':
+            now.subtract(const Duration(days: 1)).millisecondsSinceEpoch,
+      },
+    ];
+  }
+
   Widget _buildStatusHeader(FuturesAutoTradingProvider provider) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
 
-    final history = provider.autoTradeHistory;
+    final history = widget.service is DemoService
+        ? _demoFuturesHistory()
+        : provider.autoTradeHistory;
     final today = DateTime.now();
     final todayHistory = history.where((t) {
       final timestamp = t['timestamp'];
       if (timestamp == null) return false;
       final date = timestamp is Timestamp
           ? timestamp.toDate()
-          : DateTime.parse(timestamp.toString());
+          : timestamp is int
+              ? DateTime.fromMillisecondsSinceEpoch(timestamp)
+              : DateTime.parse(timestamp.toString());
       return date.year == today.year &&
           date.month == today.month &&
           date.day == today.day;

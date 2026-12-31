@@ -1,8 +1,11 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:robinhood_options_mobile/model/futures_auto_trading_provider.dart';
 import 'package:robinhood_options_mobile/model/futures_strategy_config.dart';
 import 'package:robinhood_options_mobile/model/trade_strategy_config.dart';
+import 'package:robinhood_options_mobile/services/auto_trade_gate_audit_service.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'firebase_mocks.dart';
 
 void main() {
@@ -16,6 +19,17 @@ void main() {
     });
 
     setUp(() {
+      SharedPreferences.setMockInitialValues({});
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMessageHandler(
+        'dev.flutter.pigeon.workmanager_platform_interface.WorkmanagerHostApi.registerPeriodicTask',
+        (_) async => const StandardMessageCodec().encodeMessage([null]),
+      );
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMessageHandler(
+        'dev.flutter.pigeon.workmanager_platform_interface.WorkmanagerHostApi.cancelByUniqueName',
+        (_) async => const StandardMessageCodec().encodeMessage([null]),
+      );
       analytics = FakeFirebaseAnalytics();
       firestore = FakeFirebaseFirestore();
       provider = FuturesAutoTradingProvider(analytics: analytics);
@@ -212,6 +226,32 @@ void main() {
         ),
         isNull,
       );
+    });
+
+    test('gateDecisions stay isolated under futuresStorageKey', () async {
+      final now = DateTime.utc(2026, 12, 30, 20, 0);
+      await AutoTradeGateAuditService.recordBatch(
+        [
+          AutoTradeGateDecision(
+            symbol: '/ESH27',
+            timestamp: now,
+            trigger: 'foreground',
+            category: AutoTradeGateCategory.marketHours,
+            passed: false,
+            reason: 'Futures session closed or outside allowed hours',
+            isPaperMode: true,
+          ),
+        ],
+        key: AutoTradeGateAuditService.futuresStorageKey,
+      );
+
+      await provider.loadGateDecisions(force: true);
+      expect(provider.gateDecisions.length, 1);
+      expect(provider.gateDecisions.first.symbol, '/ESH27');
+      expect(await AutoTradeGateAuditService.load(), isEmpty);
+
+      await provider.clearGateDecisions();
+      expect(provider.gateDecisions, isEmpty);
     });
   });
 }
