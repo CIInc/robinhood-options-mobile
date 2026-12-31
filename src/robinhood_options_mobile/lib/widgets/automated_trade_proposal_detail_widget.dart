@@ -475,6 +475,78 @@ class _AutomatedTradeProposalDetailWidgetState
                 ),
               ),
             ),
+            if (_proposal.rawMap['assetType'] == 'option' ||
+                _proposal.rawMap['optionStrategy'] != null) ...[
+              const SizedBox(height: 12),
+              Card(
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  side: BorderSide(
+                    color: colorScheme.primary.withValues(alpha: 0.35),
+                  ),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.candlestick_chart,
+                            size: 16,
+                            color: colorScheme.primary,
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            'Option Contract Details',
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 12,
+                        runSpacing: 6,
+                        children: [
+                          Text(
+                            'Strategy: ${_proposal.rawMap['optionStrategy'] ?? 'Single-Leg'}',
+                            style: theme.textTheme.bodySmall,
+                          ),
+                          if (_proposal.rawMap['strike'] != null)
+                            Text(
+                              'Strike: \$${_proposal.rawMap['strike']}',
+                              style: theme.textTheme.bodySmall,
+                            ),
+                          if (_proposal.rawMap['dte'] != null)
+                            Text(
+                              'DTE: ${_proposal.rawMap['dte']}d',
+                              style: theme.textTheme.bodySmall,
+                            ),
+                          if (_proposal.rawMap['delta'] != null)
+                            Text(
+                              'Δ ${(_proposal.rawMap['delta'] as num).toStringAsFixed(2)}',
+                              style: theme.textTheme.bodySmall,
+                            ),
+                          if (_proposal.rawMap['ivRank'] != null)
+                            Text(
+                              'IVR ${(_proposal.rawMap['ivRank'] as num).toStringAsFixed(0)}%',
+                              style: theme.textTheme.bodySmall,
+                            ),
+                          Text(
+                            'Max Risk: ${showBalances && _proposal.rawMap['estimatedPremiumRisk'] != null ? NumberFormat.simpleCurrency().format(_proposal.rawMap['estimatedPremiumRisk']) : '••••'}',
+                            style: theme.textTheme.bodySmall,
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
             const SizedBox(height: 14),
             TradeLifecycleTimelineCard(
               trade: _proposal.rawMap,

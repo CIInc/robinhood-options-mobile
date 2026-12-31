@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- **Single-Leg Directional & Yield Options Auto-Execution ([#743](https://github.com/CIInc/robinhood-options-mobile/issues/743), [docs](docs/agentic-trading.md)):** Added `SingleLegOptionsExecutionService` (approval-gated, Paper-first `longCall`/`longPut`/`coveredCall`/`cashSecuredPut` proposals, midpoint collared limits, spread/IV/`maxPremiumRisk`/blackout guards, unconditional naked-short blocking via `OptionsYieldHarvestingService.validateYieldOrder`, `hasValidQuote`-gated TP/SL/DTE/pin/ex-dividend exits), `AgenticTradingConfig` fields (incl. `stocksAutoTradeEnabled`, `singleLegOptionsAutoEnabled`, `directionalOptionsEnabled`), `AgenticTradingProvider` wiring (`evaluateSingleLegOptionProposals`, `evaluateSingleLegOptionExit`, `submitSingleLegOptionProposal`, `runSingleLegOptionsCycle`, `250ms` `_logNotifyTimer` throttle), `Asset Classes` pill chips & AppBar scroll-to-top in `AgenticTradingSettingsWidget`, dedicated `Options Auto-Trading` section (`QuantProSettingsView`, Groups A–D), option badges/details in Approvals, screenshots, and unit/widget tests (`test/single_leg_options_execution_test.dart`).
+
 ## [0.77.1] - 2026-12-31
 
 ### Added

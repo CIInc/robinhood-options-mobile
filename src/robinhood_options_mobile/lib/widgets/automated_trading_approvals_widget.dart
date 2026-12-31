@@ -1237,7 +1237,11 @@ class _AutomatedTradingApprovalsWidgetState
                                 .difference(proposal.timestamp)
                                 .inHours >=
                             2;
-                        if (!blackout.isBlackoutActive &&
+                        final isOptionProposal =
+                            proposal.rawMap['assetType'] == 'option' ||
+                                proposal.rawMap['optionStrategy'] != null;
+                        if (!isOptionProposal &&
+                            !blackout.isBlackoutActive &&
                             !showSector &&
                             !quoteDrifted &&
                             !isStale) {
@@ -1249,6 +1253,28 @@ class _AutomatedTradingApprovalsWidgetState
                             spacing: 6,
                             runSpacing: 4,
                             children: [
+                              if (isOptionProposal) ...[
+                                _buildWarningBadge(
+                                  context,
+                                  label: [
+                                    (proposal.rawMap['optionStrategy'] ??
+                                            'Option')
+                                        .toString(),
+                                    if (proposal.rawMap['strike'] != null)
+                                      '\$${proposal.rawMap['strike']}',
+                                    if (proposal.rawMap['dte'] != null)
+                                      '${proposal.rawMap['dte']}d',
+                                  ].join(' · '),
+                                  icon: Icons.candlestick_chart,
+                                  color: colorScheme.primary,
+                                ),
+                                _buildWarningBadge(
+                                  context,
+                                  label: 'No naked short',
+                                  icon: Icons.block,
+                                  color: Colors.teal.shade300,
+                                ),
+                              ],
                               if (quoteDrifted)
                                 _buildWarningBadge(
                                   context,
