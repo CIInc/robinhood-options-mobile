@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.76.18] - 2026-12-31
+
+### Added
+- feat(auto-trading): add Auto-Trade Audit Log Skipped tab and gate audit service ([#738](https://github.com/CIInc/robinhood-options-mobile/pull/738))
+
 ## [0.76.17] - 2026-12-30
 
 ### Fixed
