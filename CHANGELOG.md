@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- **Live Broker Order Reconciliation & Orphaned-Position Recovery ([#741](https://github.com/CIInc/robinhood-options-mobile/issues/741), [docs](docs/agentic-trading.md)):** Added read-only-first `ExecutionReconciliationService` (`lib/services/execution_reconciliation_service.dart`) classifying pending/unknown claims and completed positions into `matched`, `partialFill`, `externallyClosed`, `rejected`, or `unknown` with `shouldRetryOrder: false` enforced unconditionally, strict Paper/Live isolation, `orderId`-first matching with `attemptedAt`-bounded fallback only when `brokerOrderId` is absent, redacted `AutoTradeGateAuditService` audit conversion, Firestore-only `adopt`/`sync`/`dismiss` recovery actions, and unit tests (`test/execution_reconciliation_service_test.dart`).
+
 ## [0.77.0] - 2026-12-31
 
 ### Added
