@@ -1353,8 +1353,7 @@ class _FuturesTradingSettingsWidgetState
                             const SizedBox(height: 12),
                             OutlinedButton.icon(
                               onPressed: () async {
-                                final result =
-                                    await provider.runDryRunCycle();
+                                final result = await provider.runDryRunCycle();
                                 if (!sheetCtx.mounted) return;
                                 await showDialog<void>(
                                   context: sheetCtx,
@@ -1371,8 +1370,8 @@ class _FuturesTradingSettingsWidgetState
                                   ),
                                 );
                               },
-                              icon: const Icon(Icons.science_outlined,
-                                  size: 16),
+                              icon:
+                                  const Icon(Icons.science_outlined, size: 16),
                               label: const Text('Dry-Run Simulation'),
                             ),
                           ],
