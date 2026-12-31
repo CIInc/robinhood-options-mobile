@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.76.20] - 2026-12-31
+
+### Fixed
+- fix(alpha-factor): fix disabled date-preset chip contrast while loading (#747) ([#749](https://github.com/CIInc/robinhood-options-mobile/pull/749))
+- fix(futures): format Stop Loss/Take Profit prices with dollar sign and commas (#746) ([#748](https://github.com/CIInc/robinhood-options-mobile/pull/748))
+
 ## [0.76.19] - 2026-12-31
 
 ### Added
