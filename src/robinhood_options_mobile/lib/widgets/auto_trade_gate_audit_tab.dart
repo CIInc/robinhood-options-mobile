@@ -27,9 +27,19 @@ class AutoTradeGateAuditTab extends StatefulWidget {
   State<AutoTradeGateAuditTab> createState() => _AutoTradeGateAuditTabState();
 }
 
+enum _AuditScopeFilter {
+  all('All'),
+  symbols('Symbols'),
+  cycle('Cycle');
+
+  final String label;
+  const _AuditScopeFilter(this.label);
+}
+
 class _AutoTradeGateAuditTabState extends State<AutoTradeGateAuditTab> {
   AutoTradeAuditWindow _window = AutoTradeAuditWindow.last7d;
   AutoTradeGateCategory? _selectedCategory;
+  _AuditScopeFilter _scopeFilter = _AuditScopeFilter.all;
   late final TextEditingController _searchController;
 
   @override
@@ -61,8 +71,15 @@ class _AutoTradeGateAuditTabState extends State<AutoTradeGateAuditTab> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
+    final scopedDecisions = _effectiveDecisions.where((d) {
+      return switch (_scopeFilter) {
+        _AuditScopeFilter.all => true,
+        _AuditScopeFilter.symbols => d.symbol != 'CYCLE',
+        _AuditScopeFilter.cycle => d.symbol == 'CYCLE',
+      };
+    }).toList(growable: false);
     final summary = AutoTradeGateAuditService.summarize(
-      _effectiveDecisions,
+      scopedDecisions,
       window: _window,
       categoryFilter: _selectedCategory,
       symbolQuery: _searchController.text,
@@ -338,6 +355,16 @@ class _AutoTradeGateAuditTabState extends State<AutoTradeGateAuditTab> {
                   selected: _window == window,
                   visualDensity: VisualDensity.compact,
                   onSelected: (_) => setState(() => _window = window),
+                ),
+                const SizedBox(width: 6),
+              ],
+              const VerticalDivider(width: 12, indent: 6, endIndent: 6),
+              for (final scope in _AuditScopeFilter.values) ...[
+                ChoiceChip(
+                  label: Text(scope.label),
+                  selected: _scopeFilter == scope,
+                  visualDensity: VisualDensity.compact,
+                  onSelected: (_) => setState(() => _scopeFilter = scope),
                 ),
                 const SizedBox(width: 6),
               ],

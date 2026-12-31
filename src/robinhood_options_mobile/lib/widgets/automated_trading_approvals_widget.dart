@@ -19,10 +19,11 @@ import 'package:robinhood_options_mobile/model/paper_trading_store.dart';
 import 'package:robinhood_options_mobile/model/quote_store.dart';
 import 'package:robinhood_options_mobile/model/user.dart';
 import 'package:robinhood_options_mobile/services/auto_trade_gate_audit_service.dart';
+import 'package:robinhood_options_mobile/services/auto_trading_safety_guard.dart';
 import 'package:robinhood_options_mobile/services/generative_service.dart';
 import 'package:robinhood_options_mobile/services/ibrokerage_service.dart';
 import 'package:robinhood_options_mobile/widgets/agentic_trading_settings_widget.dart';
-import 'package:robinhood_options_mobile/widgets/auto_trade_gate_audit_card.dart';
+import 'package:robinhood_options_mobile/widgets/auto_trade_gate_audit_tab.dart';
 import 'package:robinhood_options_mobile/widgets/automated_trade_proposal_detail_widget.dart';
 
 enum ProposalSortOption {
@@ -823,6 +824,13 @@ class _AutomatedTradingApprovalsWidgetState
                   color: colorScheme.onSurfaceVariant,
                 ),
               ),
+              const SizedBox(height: 16),
+              OutlinedButton.icon(
+                key: const Key('pending_view_skipped_button'),
+                onPressed: () => _tabController.animateTo(2),
+                icon: const Icon(Icons.fact_check_outlined, size: 18),
+                label: const Text('View Skipped Cycles'),
+              ),
             ],
           ),
         ),
@@ -1201,7 +1209,31 @@ class _AutomatedTradingApprovalsWidgetState
                         final showSector = sectorGate != null &&
                             sectorGate.sectorEtf != null &&
                             provider?.sectorBreadthSnapshot != null;
-                        if (!blackout.isBlackoutActive && !showSector) {
+                        final quoteStore =
+                            Provider.of<QuoteStore?>(context, listen: false);
+                        double? livePrice;
+                        final cached = quoteStore?.items
+                            .where((q) =>
+                                q.symbol.toUpperCase() ==
+                                proposal.symbol.toUpperCase())
+                            .firstOrNull;
+                        if (cached != null) {
+                          livePrice = cached.lastExtendedHoursTradePrice ??
+                              cached.lastTradePrice;
+                        }
+                        final quoteDrifted = livePrice != null &&
+                            AutoTradingSafetyGuard.isLiveQuoteDeviationBlocked(
+                              signalPrice: proposal.price,
+                              livePrice: livePrice,
+                            );
+                        final isStale = DateTime.now()
+                                .difference(proposal.timestamp)
+                                .inHours >=
+                            2;
+                        if (!blackout.isBlackoutActive &&
+                            !showSector &&
+                            !quoteDrifted &&
+                            !isStale) {
                           return const SizedBox.shrink();
                         }
                         return Padding(
@@ -1210,6 +1242,20 @@ class _AutomatedTradingApprovalsWidgetState
                             spacing: 6,
                             runSpacing: 4,
                             children: [
+                              if (quoteDrifted)
+                                _buildWarningBadge(
+                                  context,
+                                  label: 'Quote >3%',
+                                  icon: Icons.compare_arrows_outlined,
+                                  color: Colors.orange.shade300,
+                                ),
+                              if (isStale)
+                                _buildWarningBadge(
+                                  context,
+                                  label: 'Stale',
+                                  icon: Icons.schedule_outlined,
+                                  color: Colors.amber.shade300,
+                                ),
                               if (blackout.isBlackoutActive)
                                 EarningsBlackoutBadge(blackout: blackout),
                               if (showSector)
@@ -1401,6 +1447,13 @@ class _AutomatedTradingApprovalsWidgetState
                 textAlign: TextAlign.center,
                 style: TextStyle(color: colorScheme.onSurfaceVariant),
               ),
+              const SizedBox(height: 16),
+              OutlinedButton.icon(
+                key: const Key('history_view_skipped_button'),
+                onPressed: () => _tabController.animateTo(2),
+                icon: const Icon(Icons.fact_check_outlined, size: 18),
+                label: const Text('View Skipped Cycles'),
+              ),
             ],
           ),
         ),
@@ -1591,6 +1644,39 @@ class _AutomatedTradingApprovalsWidgetState
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildWarningBadge(
+    BuildContext context, {
+    required String label,
+    required IconData icon,
+    required Color color,
+  }) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final fg = isDark ? color : Colors.orange.shade900;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+      decoration: BoxDecoration(
+        color: fg.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: fg.withValues(alpha: 0.4)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 12, color: fg),
+          const SizedBox(width: 4),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 10,
+              fontWeight: FontWeight.w700,
+              color: fg,
+            ),
+          ),
+        ],
+      ),
     );
   }
 

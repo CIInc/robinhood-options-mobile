@@ -2,7 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:robinhood_options_mobile/model/agentic_trading_provider.dart';
 import 'package:robinhood_options_mobile/services/auto_trade_gate_audit_service.dart';
-import 'package:robinhood_options_mobile/widgets/auto_trade_gate_audit_card.dart';
+import 'package:robinhood_options_mobile/widgets/auto_trade_gate_audit_tab.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
