@@ -68,6 +68,10 @@ Background start events are recorded locally before Firebase initialization; for
 - **Noise reduction & remediation:** Collapses consecutive identical skips into counted rows (`N×`) with oldest-to-newest time spans (collapsing `marketHours` skips across minute changes while keeping the latest ET timestamp), prompts before clearing history, supports `initialSymbolFilter` deep links, and exposes **`Adjust <Gate>`** chips that expand and highlight the matching control in `AgenticTradingSettingsWidget`.
 - **Settings summary:** The **Auto-Trade Audit Log** tile in `AgenticTradingSettingsWidget` surfaces live active-mode skipped counts and the top blocker in its subtitle.
 
+| Automated Trading Tile | Pending Tab Empty State | Skipped Tab ("Why Didn't It Trade?") |
+| :---: | :---: | :---: |
+| ![Auto-Trade Audit Log tile showing live skipped count and top blocker](images/auto-trade-audit-log/settings-tile.png) | ![Pending tab empty state with View Skipped Cycles link](images/auto-trade-audit-log/pending-tab.png) | ![Skipped tab showing collapsed market-hours gate decision and Adjust Hours chip](images/auto-trade-audit-log/skipped-tab.png) |
+
 ## Architecture
 
 ### Components
