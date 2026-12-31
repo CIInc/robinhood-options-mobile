@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.76.21] - 2026-12-31
+
+### Fixed
+- fix(ui): fix dropped minus, $-negative, and currency commas across 4 widgets ([#750](https://github.com/CIInc/robinhood-options-mobile/pull/750))
+
 ## [0.76.20] - 2026-12-31
 
 ### Fixed
