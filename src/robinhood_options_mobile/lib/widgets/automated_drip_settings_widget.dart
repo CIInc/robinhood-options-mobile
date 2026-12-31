@@ -627,7 +627,7 @@ class _AutomatedDripSettingsWidgetState
                   ),
                   subtitle: Text(
                     rule.thresholdMode == DripThresholdMode.belowFixedPrice
-                        ? 'Target: ≤ \$${rule.targetPrice?.toStringAsFixed(2) ?? "N/A"} (${rule.orderType.toUpperCase()})'
+                        ? 'Target: ≤ ${rule.targetPrice != null ? _currencyFormat.format(rule.targetPrice!) : "N/A"} (${rule.orderType.toUpperCase()})'
                         : rule.thresholdMode ==
                                 DripThresholdMode.discountFromCostBasis
                             ? '${rule.discountPercent?.toStringAsFixed(1)}% below Cost Basis (${rule.orderType.toUpperCase()})'
@@ -760,14 +760,14 @@ class _AutomatedDripSettingsWidgetState
                           ),
                           if (isExecuted)
                             Text(
-                              '+${tx.sharesPurchased.toStringAsFixed(3)} shs @ \$${tx.executionPrice.toStringAsFixed(2)}',
+                              '+${tx.sharesPurchased.toStringAsFixed(3)} shs @ ${_currencyFormat.format(tx.executionPrice)}',
                               style: theme.textTheme.bodySmall?.copyWith(
                                 fontWeight: FontWeight.bold,
                               ),
                             )
                           else
                             Text(
-                              'Price: \$${tx.executionPrice.toStringAsFixed(2)} (Thresh: \$${tx.thresholdPrice?.toStringAsFixed(2) ?? 'N/A'})',
+                              'Price: ${_currencyFormat.format(tx.executionPrice)} (Thresh: ${tx.thresholdPrice != null ? _currencyFormat.format(tx.thresholdPrice!) : 'N/A'})',
                               style: theme.textTheme.bodySmall?.copyWith(
                                 color: colorScheme.onSurfaceVariant,
                               ),

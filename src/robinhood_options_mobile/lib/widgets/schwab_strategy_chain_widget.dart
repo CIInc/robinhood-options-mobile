@@ -371,7 +371,7 @@ class _SchwabStrategyChainWidgetState extends State<SchwabStrategyChainWidget> {
                 ),
                 if (price != null)
                   Text(
-                    '\$${price.toStringAsFixed(2)}',
+                    NumberFormat.simpleCurrency().format(price),
                     style: theme.textTheme.bodyLarge
                         ?.copyWith(fontWeight: FontWeight.w600),
                   ),
@@ -472,7 +472,7 @@ class _SchwabStrategyChainWidgetState extends State<SchwabStrategyChainWidget> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Mark: ${mark != null ? '\$${mark.toStringAsFixed(2)}' : 'N/A'}',
+                        'Mark: ${mark != null ? NumberFormat.simpleCurrency().format(mark) : 'N/A'}',
                         style: theme.textTheme.bodyLarge?.copyWith(
                           fontWeight: FontWeight.w600,
                         ),
@@ -494,7 +494,7 @@ class _SchwabStrategyChainWidgetState extends State<SchwabStrategyChainWidget> {
                               ?.copyWith(color: Colors.grey),
                         ),
                         Text(
-                          '\$${width.toStringAsFixed(2)}',
+                          NumberFormat.simpleCurrency().format(width),
                           style: theme.textTheme.bodyMedium?.copyWith(
                             fontWeight: FontWeight.w500,
                           ),
@@ -571,7 +571,8 @@ class _SchwabStrategyChainWidgetState extends State<SchwabStrategyChainWidget> {
     final strikeStr = leg.strikePrice != null
         ? '\$${leg.strikePrice!.toStringAsFixed(1)}'
         : '';
-    final markStr = leg.mark != null ? '\$${leg.mark!.toStringAsFixed(2)}' : '';
+    final markStr =
+        leg.mark != null ? NumberFormat.simpleCurrency().format(leg.mark!) : '';
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 2.0),
