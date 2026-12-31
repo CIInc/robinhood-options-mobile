@@ -15,6 +15,7 @@ import 'package:robinhood_options_mobile/model/automated_trade_proposal.dart';
 import 'package:robinhood_options_mobile/model/brokerage_user.dart';
 import 'package:robinhood_options_mobile/model/brokerage_user_store.dart';
 import 'package:robinhood_options_mobile/model/instrument_position_store.dart';
+import 'package:robinhood_options_mobile/model/instrument_store.dart';
 import 'package:robinhood_options_mobile/model/paper_trading_store.dart';
 import 'package:robinhood_options_mobile/model/quote_store.dart';
 import 'package:robinhood_options_mobile/model/user.dart';
@@ -26,6 +27,7 @@ import 'package:robinhood_options_mobile/services/ibrokerage_service.dart';
 import 'package:robinhood_options_mobile/widgets/agentic_trading_settings_widget.dart';
 import 'package:robinhood_options_mobile/widgets/auto_trade_gate_audit_tab.dart';
 import 'package:robinhood_options_mobile/widgets/automated_trade_proposal_detail_widget.dart';
+import 'package:robinhood_options_mobile/widgets/instrument_widget.dart';
 
 enum ProposalSortOption {
   newest,
@@ -744,8 +746,52 @@ class _AutomatedTradingApprovalsWidgetState
             onRefresh: () => provider.loadGateDecisions(force: true),
             onAdjustGate: (category) => _openSettings(
                 initialSection: _settingsSectionForGate(category)),
+            onOpenSymbol: _openSymbol,
           ),
         ],
+      ),
+    );
+  }
+
+  Future<void> _openSymbol(String symbol) async {
+    final trimmed = symbol.trim().toUpperCase();
+    if (trimmed.isEmpty || trimmed == 'CYCLE') return;
+    final service = widget.service;
+    final brokerageUser = widget.brokerageUser ??
+        Provider.of<BrokerageUserStore>(context, listen: false).currentUser;
+    if (service == null || brokerageUser == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+            content: Text('Connect a brokerage account to view $trimmed.')),
+      );
+      return;
+    }
+    final instrumentStore =
+        Provider.of<InstrumentStore>(context, listen: false);
+    final instrument = await service.getInstrumentBySymbol(
+        brokerageUser, instrumentStore, trimmed);
+    if (!mounted) return;
+    if (instrument == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+            content: Text('Could not find instrument details for $trimmed.')),
+      );
+      return;
+    }
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => InstrumentWidget(
+          brokerageUser,
+          service,
+          instrument,
+          analytics: widget.analytics ?? FirebaseAnalytics.instance,
+          observer: widget.observer ??
+              FirebaseAnalyticsObserver(analytics: FirebaseAnalytics.instance),
+          generativeService: widget.generativeService ?? GenerativeService(),
+          user: widget.user,
+          userDocRef: widget.userDocRef,
+        ),
       ),
     );
   }

@@ -545,5 +545,44 @@ void main() {
 
       expect(tester.takeException(), isNull);
     });
+
+    testWidgets(
+        'labels All Indicators on row card and compares both in detail sheet',
+        (tester) async {
+      final now = DateTime.now().toUtc();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: AutoTradeGateAuditTab(
+              decisions: [
+                AutoTradeGateDecision(
+                  symbol: '^TNX',
+                  timestamp: now,
+                  trigger: 'foreground',
+                  category: AutoTradeGateCategory.signalStrength,
+                  passed: false,
+                  signalStrength: 63.0,
+                  reason: 'Strength 57.1% < 65.0%',
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+
+      // Card shows the gating reason and clearly labeled All Indicators score.
+      expect(find.text('Strength 57.1% < 65.0%'), findsOneWidget);
+      expect(find.text('All Indicators: 63.0%'), findsOneWidget);
+      expect(find.text('Strength: 63.0%'), findsNothing);
+
+      // Detail sheet shows both clearly labeled side by side.
+      await tester.tap(find.text('^TNX'));
+      await tester.pumpAndSettle();
+      expect(find.text('Your Indicators'), findsOneWidget);
+      expect(find.text('57.1%'), findsOneWidget);
+      expect(find.text('All Indicators'), findsOneWidget);
+      expect(find.text('63.0%'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
   });
 }
