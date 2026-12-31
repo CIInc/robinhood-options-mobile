@@ -1083,19 +1083,20 @@ class _AlphaFactorDiscoveryWidgetState
                 label: Text("Custom",
                     style: TextStyle(
                         fontSize: 11,
-                        color: _isLoading
-                            ? null
-                            : (isCustom
-                                ? theme.colorScheme.onPrimary
-                                : theme.colorScheme.onPrimaryContainer),
+                        color: isCustom
+                            ? theme.colorScheme.onPrimary
+                                .withValues(alpha: _isLoading ? 0.65 : 1.0)
+                            : theme.colorScheme.onPrimaryContainer
+                                .withValues(alpha: _isLoading ? 0.65 : 1.0),
                         fontWeight:
                             isCustom ? FontWeight.bold : FontWeight.normal)),
-                backgroundColor: _isLoading
-                    ? null
-                    : (isCustom
-                        ? theme.colorScheme.primary
-                        : theme.colorScheme.primaryContainer
-                            .withValues(alpha: 0.5)),
+                backgroundColor: isCustom
+                    ? theme.colorScheme.primary
+                    : theme.colorScheme.primaryContainer.withValues(alpha: 0.5),
+                disabledColor: isCustom
+                    ? theme.colorScheme.primary.withValues(alpha: 0.45)
+                    : theme.colorScheme.primaryContainer
+                        .withValues(alpha: 0.25),
                 padding: EdgeInsets.zero,
                 labelPadding: const EdgeInsets.symmetric(horizontal: 8),
                 side: isCustom ? BorderSide.none : null,
@@ -1198,17 +1199,18 @@ class _AlphaFactorDiscoveryWidgetState
       label: Text(label,
           style: TextStyle(
               fontSize: 11,
-              color: _isLoading
-                  ? null
-                  : (isSelected
-                      ? theme.colorScheme.onPrimary
-                      : theme.colorScheme.onPrimaryContainer),
+              color: isSelected
+                  ? theme.colorScheme.onPrimary
+                      .withValues(alpha: _isLoading ? 0.65 : 1.0)
+                  : theme.colorScheme.onPrimaryContainer
+                      .withValues(alpha: _isLoading ? 0.65 : 1.0),
               fontWeight: isSelected ? FontWeight.bold : FontWeight.normal)),
-      backgroundColor: _isLoading
-          ? null
-          : (isSelected
-              ? theme.colorScheme.primary
-              : theme.colorScheme.primaryContainer.withValues(alpha: 0.5)),
+      backgroundColor: isSelected
+          ? theme.colorScheme.primary
+          : theme.colorScheme.primaryContainer.withValues(alpha: 0.5),
+      disabledColor: isSelected
+          ? theme.colorScheme.primary.withValues(alpha: 0.45)
+          : theme.colorScheme.primaryContainer.withValues(alpha: 0.25),
       padding: EdgeInsets.zero,
       labelPadding: const EdgeInsets.symmetric(horizontal: 8),
       side: isSelected ? BorderSide.none : null,
