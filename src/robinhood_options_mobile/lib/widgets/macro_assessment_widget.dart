@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -593,7 +594,7 @@ class _MacroAssessmentWidgetState extends State<MacroAssessmentWidget> {
 
     final valueStr = value != null
         ? (unit == '\$'
-            ? '\$${value.toStringAsFixed(2)}'
+            ? NumberFormat.simpleCurrency().format(value)
             : "${value.toStringAsFixed(2)}${unit ?? ''}")
         : '--';
 

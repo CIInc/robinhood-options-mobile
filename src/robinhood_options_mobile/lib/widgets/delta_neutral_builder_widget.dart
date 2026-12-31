@@ -141,7 +141,7 @@ class _DeltaNeutralBuilderWidgetState extends State<DeltaNeutralBuilderWidget>
               style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
             ),
             Text(
-              'Spot: \$${_spotPrice.toStringAsFixed(2)}',
+              'Spot: ${NumberFormat.simpleCurrency().format(_spotPrice)}',
               style: TextStyle(
                 fontSize: 12,
                 color: colorScheme.onSurfaceVariant,
@@ -301,7 +301,7 @@ class _DeltaNeutralBuilderWidgetState extends State<DeltaNeutralBuilderWidget>
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    '${analysis.dollarDeltaPerOnePercent >= 0 ? "+" : ""}\$${analysis.dollarDeltaPerOnePercent.abs().toStringAsFixed(2)}',
+                    '${analysis.dollarDeltaPerOnePercent >= 0 ? "+" : ""}${NumberFormat.simpleCurrency().format(analysis.dollarDeltaPerOnePercent)}',
                     style: TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.bold,
@@ -337,7 +337,7 @@ class _DeltaNeutralBuilderWidgetState extends State<DeltaNeutralBuilderWidget>
               Expanded(
                 child: _buildGreekChip(
                   'Theta (Θ)',
-                  '${analysis.netTheta >= 0 ? "+" : ""}\$${analysis.netTheta.toStringAsFixed(2)}',
+                  '${analysis.netTheta >= 0 ? "+" : ""}${NumberFormat.simpleCurrency().format(analysis.netTheta)}',
                   '/ day',
                   colorScheme,
                 ),
@@ -345,7 +345,7 @@ class _DeltaNeutralBuilderWidgetState extends State<DeltaNeutralBuilderWidget>
               Expanded(
                 child: _buildGreekChip(
                   'Vega (V)',
-                  '${analysis.netVega >= 0 ? "+" : ""}\$${analysis.netVega.toStringAsFixed(2)}',
+                  '${analysis.netVega >= 0 ? "+" : ""}${NumberFormat.simpleCurrency().format(analysis.netVega)}',
                   '/ 1% IV',
                   colorScheme,
                 ),
@@ -939,7 +939,8 @@ class _DeltaNeutralBuilderWidgetState extends State<DeltaNeutralBuilderWidget>
                           fontSize: 10, color: colorScheme.onSurfaceVariant),
                     ),
                     Text(
-                      '\$${hedge.estimatedCashFlow.abs().toStringAsFixed(2)}',
+                      NumberFormat.simpleCurrency()
+                          .format(hedge.estimatedCashFlow.abs()),
                       style: TextStyle(
                         fontWeight: FontWeight.bold,
                         fontSize: 13,
@@ -1090,7 +1091,7 @@ class _DeltaNeutralBuilderWidgetState extends State<DeltaNeutralBuilderWidget>
                       ),
                       const SizedBox(width: 6),
                       Text(
-                        'Spot: \$${hp.spotPrice.toStringAsFixed(2)} (${hp.percentageShift >= 0 ? "+" : ""}${(hp.percentageShift * 100).toStringAsFixed(1)}%)',
+                        'Spot: ${NumberFormat.simpleCurrency().format(hp.spotPrice)} (${hp.percentageShift >= 0 ? "+" : ""}${(hp.percentageShift * 100).toStringAsFixed(1)}%)',
                         style: const TextStyle(
                           fontWeight: FontWeight.bold,
                           fontSize: 12,
