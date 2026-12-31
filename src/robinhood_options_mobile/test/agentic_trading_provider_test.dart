@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:robinhood_options_mobile/model/account.dart';
 import 'package:robinhood_options_mobile/model/agentic_trading_config.dart';
 import 'package:robinhood_options_mobile/model/brokerage_user.dart';
@@ -201,6 +202,7 @@ void main() {
     late AgenticTradingProvider provider;
 
     setUp(() {
+      SharedPreferences.setMockInitialValues({});
       provider = AgenticTradingProvider(analytics: FakeFirebaseAnalytics());
     });
 
@@ -2203,6 +2205,7 @@ void main() {
     late AgenticTradingProvider provider;
 
     setUp(() {
+      SharedPreferences.setMockInitialValues({});
       provider = AgenticTradingProvider(analytics: FakeFirebaseAnalytics());
     });
 
