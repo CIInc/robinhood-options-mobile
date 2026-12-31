@@ -739,6 +739,7 @@ class _AutomatedTradingApprovalsWidgetState
             useSampleDataWhenEmpty: widget.service is DemoService,
             paperModeFilter: provider.config.paperTradingMode,
             initialSymbolFilter: widget.initialSymbolFilter,
+            hideBalances: !Provider.of<AccountStore>(context).showBalances,
             onClear: provider.clearGateDecisions,
             onRefresh: () => provider.loadGateDecisions(force: true),
             onAdjustGate: (category) => _openSettings(
@@ -776,7 +777,7 @@ class _AutomatedTradingApprovalsWidgetState
       AutoTradeGateCategory.consensus ||
       AutoTradeGateCategory.macroRiskOff =>
         'entryStrategies',
-      AutoTradeGateCategory.riskGuard ||
+      AutoTradeGateCategory.riskGuard => 'capitalBudget',
       AutoTradeGateCategory.quoteDeviation ||
       AutoTradeGateCategory.duplicatePosition =>
         'riskManagement',

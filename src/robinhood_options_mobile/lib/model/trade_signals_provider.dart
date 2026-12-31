@@ -1133,9 +1133,14 @@ class TradeSignalsProvider with ChangeNotifier {
       'smaPeriodFast': config.strategyConfig.smaPeriodFast,
       'smaPeriodSlow': config.strategyConfig.smaPeriodSlow,
       'tradeQuantity': config.strategyConfig.tradeQuantity,
+      'positionSizingMode': config.strategyConfig.positionSizingMode.name,
+      'positionLimitMode': config.strategyConfig.positionLimitMode.name,
+      'targetDollarAllocation': config.strategyConfig.targetDollarAllocation,
       'maxPositionSize': config.strategyConfig.maxPositionSize,
       'maxPortfolioConcentration':
           config.strategyConfig.maxPortfolioConcentration,
+      'totalCapitalBudgetPercent':
+          config.strategyConfig.totalCapitalBudgetPercent,
       'enableDynamicPositionSizing':
           config.strategyConfig.enableDynamicPositionSizing,
       'riskPerTrade': config.strategyConfig.riskPerTrade,

@@ -282,6 +282,7 @@ class _AgenticTradingSettingsWidgetState
   final _formKey = GlobalKey<FormState>();
   final GlobalKey _entryStrategiesKey = GlobalKey();
   final GlobalKey _riskManagementKey = GlobalKey();
+  final GlobalKey _capitalBudgetKey = GlobalKey();
   final GlobalKey _executionHoursKey = GlobalKey();
   final GlobalKey _cooldownKey = GlobalKey();
   final GlobalKey _earningsBlackoutKey = GlobalKey();
@@ -375,6 +376,7 @@ class _AgenticTradingSettingsWidgetState
     final targetKey = switch (targetSection) {
       'entryStrategies' => _entryStrategiesKey,
       'riskManagement' => _riskManagementKey,
+      'capitalBudget' => _capitalBudgetKey,
       'executionHours' => _executionHoursKey,
       'cooldown' => _cooldownKey,
       'earningsBlackout' => _earningsBlackoutKey,
@@ -1847,6 +1849,7 @@ class _AgenticTradingSettingsWidgetState
                             key: _riskManagementKey,
                             initiallyExpanded: const {
                               'riskManagement',
+                              'capitalBudget',
                               'earningsBlackout',
                               'macroBlackout',
                               'sectorVelocity',
@@ -6223,16 +6226,20 @@ class _AgenticTradingSettingsWidgetState
           helpTooltip: 'About Capital Budget and Account Safeguards',
         ),
         const SizedBox(height: 8),
-        CapitalBudgetCard(
-          cardKey: const ValueKey('quant-pro-capital-allocation-card'),
-          title: 'Capital Budget',
-          subtitle: 'Max portfolio equity allocated to automated trading',
-          allocationPercent:
-              (strategy.totalCapitalBudgetPercent * 100).clamp(5.0, 100.0),
-          formattedDollarCap: dollarCap,
-          onAllocationChanged: (fraction) => _handleCapitalAllocationChanged(
-            agenticTradingProvider,
-            fraction,
+        _highlightWrap(
+          'capitalBudget',
+          _capitalBudgetKey,
+          CapitalBudgetCard(
+            cardKey: const ValueKey('quant-pro-capital-allocation-card'),
+            title: 'Capital Budget',
+            subtitle: 'Max portfolio equity allocated to automated trading',
+            allocationPercent:
+                (strategy.totalCapitalBudgetPercent * 100).clamp(5.0, 100.0),
+            formattedDollarCap: dollarCap,
+            onAllocationChanged: (fraction) => _handleCapitalAllocationChanged(
+              agenticTradingProvider,
+              fraction,
+            ),
           ),
         ),
         const SizedBox(height: 14),
