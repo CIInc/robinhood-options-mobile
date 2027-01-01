@@ -579,7 +579,7 @@ class FuturesParitySettingsSection extends StatelessWidget {
                     subtitle: Text(
                       strategy.exitStages.isEmpty
                           ? 'Adds default 50% / 50% exit stages'
-                          : '${strategy.exitStages.length} staged exit(s) active',
+                          : '${strategy.exitStages.length} staged exit${strategy.exitStages.length == 1 ? '' : 's'} active',
                       style: const TextStyle(fontSize: 12),
                     ),
                     value: strategy.enablePartialExits,

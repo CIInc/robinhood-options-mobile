@@ -1112,7 +1112,7 @@ class _PortfolioLookThroughSheetState extends State<PortfolioLookThroughSheet> {
         if (report.optionsPriceBackfilledCount > 0) ...[
           const SizedBox(height: 8),
           Text(
-            '${report.optionsPriceBackfilledCount} option position(s) '
+            '${report.optionsPriceBackfilledCount} option position${report.optionsPriceBackfilledCount == 1 ? '' : 's'} '
             'backfilled spot price from equity holdings.',
             style: theme.textTheme.labelSmall?.copyWith(
               color: colors.onSurfaceVariant,
@@ -1141,7 +1141,7 @@ class _PortfolioLookThroughSheetState extends State<PortfolioLookThroughSheet> {
       reasons.add('${report.optionsSkippedMissingSpot} missing spot');
     }
     final detail = reasons.isNotEmpty ? ' (${reasons.join(', ')})' : '';
-    return '${report.optionsSkippedCount} option position(s) omitted from '
+    return '${report.optionsSkippedCount} option position${report.optionsSkippedCount == 1 ? '' : 's'} omitted from '
         'delta-adjusted totals$detail.';
   }
 }

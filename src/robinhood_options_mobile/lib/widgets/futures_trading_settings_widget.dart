@@ -4328,7 +4328,7 @@ class _FuturesTradingSettingsWidgetState
           'Partial Exits (Scale-Out)',
           _exitStages.isEmpty
               ? 'Adds default 50% / 50% exit stages'
-              : '${_exitStages.length} staged exit(s) active',
+              : '${_exitStages.length} staged exit${_exitStages.length == 1 ? '' : 's'} active',
           _enablePartialExits,
           (value) {
             setState(() {

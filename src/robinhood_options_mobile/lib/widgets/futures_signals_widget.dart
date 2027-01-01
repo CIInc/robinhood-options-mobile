@@ -92,7 +92,7 @@ class FuturesSignalsSliver extends StatelessWidget {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    '${configured.length} contract(s) monitored',
+                    '${configured.length} contract${configured.length == 1 ? '' : 's'} monitored',
                     style: theme.textTheme.titleSmall?.copyWith(
                       fontWeight: FontWeight.bold,
                     ),
