@@ -109,19 +109,21 @@ void main() {
 
   group('RetirementHistory Model Tests', () {
     test('parses history with multiple years', () {
+      final currentYear = DateTime.now().year;
+      final previousYear = currentYear - 1;
       final json = {
         'account_number': 'ROTH1234',
         'total_contributions': '12500.00',
         'total_match': '375.00',
         'results': [
           {
-            'year': 2026,
+            'year': currentYear,
             'contribution_amount': '5500.00',
             'match_amount': '165.00',
             'limit': '7000.00',
           },
           {
-            'year': 2025,
+            'year': previousYear,
             'contribution_amount': '7000.00',
             'match_amount': '210.00',
             'limit': '7000.00',
@@ -136,13 +138,13 @@ void main() {
       expect(history.totalMatch, 375.0);
       expect(history.contributions.length, 2);
 
-      final c2026 = history.contributionForYear(2026);
-      expect(c2026, isNotNull);
-      expect(c2026!.contributionAmount, 5500.0);
+      final cCurrent = history.contributionForYear(currentYear);
+      expect(cCurrent, isNotNull);
+      expect(cCurrent!.contributionAmount, 5500.0);
 
-      final c2025 = history.contributionForYear(2025);
-      expect(c2025, isNotNull);
-      expect(c2025!.contributionAmount, 7000.0);
+      final cPrev = history.contributionForYear(previousYear);
+      expect(cPrev, isNotNull);
+      expect(cPrev!.contributionAmount, 7000.0);
 
       expect(history.contributionForYear(2020), isNull);
     });
@@ -370,13 +372,17 @@ void main() {
       expect(find.text('\$12,500.00'), findsWidgets);
 
       // Tax year selector chips are present
-      expect(find.text('2026 (Current)'), findsOneWidget);
+      expect(find.text('${DateTime.now().year} (Current)'), findsOneWidget);
       expect(find.text('2025'), findsWidgets);
 
       // Tax-advantaged badge in Wrap row
       expect(find.text('TAX-ADVANTAGED'), findsOneWidget);
 
       // Rollover explanation is displayed for 2026 Traditional IRA fixture
+      if (DateTime.now().year != 2026) {
+        await tester.tap(find.text('2026'));
+        await tester.pumpAndSettle();
+      }
       expect(find.text('Rollovers & Transfers: '), findsOneWidget);
     });
 
@@ -438,6 +444,7 @@ void main() {
         'portfolio_cash': '450.21',
       });
 
+      final currentYear = DateTime.now().year;
       final mockHistory = RetirementHistory.fromJson({
         'account_number': '7DM12345',
         'account_type': 'ira_traditional',
@@ -449,12 +456,12 @@ void main() {
             'amount': '1000.00',
             'direction': 'pull',
             'state': 'completed',
-            'created_at': '2026-09-25T23:14:45Z',
+            'created_at': '$currentYear-09-25T23:14:45Z',
             'contribution_details': {
               'payment_transfer_id': '57d18679-7ed7-4bd5-a61e-7cdb46a7ac7b',
               'rows': [
                 {'label': 'Contribution type', 'value': 'New IRA Contribution'},
-                {'label': 'Tax year', 'value': '2026'},
+                {'label': 'Tax year', 'value': '$currentYear'},
                 {'label': 'Match percentage', 'value': '3%'},
                 {'label': 'Total match amount', 'value': '\$30.00'},
               ],
@@ -465,12 +472,12 @@ void main() {
             'amount': '2000.00',
             'direction': 'pull',
             'state': 'completed',
-            'created_at': '2026-09-15T01:08:46Z',
+            'created_at': '$currentYear-09-15T01:08:46Z',
             'contribution_details': {
               'payment_transfer_id': '5c5a298e-eee1-43a8-8bef-bf74c1fd83c7',
               'rows': [
                 {'label': 'Contribution type', 'value': 'New IRA Contribution'},
-                {'label': 'Tax year', 'value': '2026'},
+                {'label': 'Tax year', 'value': '$currentYear'},
                 {'label': 'Match percentage', 'value': '3%'},
                 {'label': 'Total match amount', 'value': '\$60.00'},
               ],
