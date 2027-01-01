@@ -379,6 +379,10 @@ void main() {
       expect(find.text('TAX-ADVANTAGED'), findsOneWidget);
 
       // Rollover explanation is displayed for 2026 Traditional IRA fixture
+      if (DateTime.now().year != 2026) {
+        await tester.tap(find.text('2026'));
+        await tester.pumpAndSettle();
+      }
       expect(find.text('Rollovers & Transfers: '), findsOneWidget);
     });
 
