@@ -95,7 +95,7 @@ void main() {
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
 
-      final now = DateTime.now();
+      final now = DateTime(DateTime.now().year, 6, 15);
       final sampleEntries = [
         Form8949Entry.create(
           id: 'test_1',
@@ -169,7 +169,7 @@ void main() {
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
 
-      final now = DateTime.now();
+      final now = DateTime(DateTime.now().year, 6, 15);
       final sampleEntries = [
         Form8949Entry.create(
           id: 'test_st',
@@ -264,7 +264,7 @@ void main() {
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
 
-      final now = DateTime.now();
+      final now = DateTime(DateTime.now().year, 6, 15);
       final sampleEntries = [
         Form8949Entry.create(
           id: 'test_nvda',
