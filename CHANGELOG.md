@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.77.5] - 2027-01-01
+
+### Added
+- test: fix 2027 year-rollover failures in retirement, Form 8949, and margin tests ([#759](https://github.com/CIInc/robinhood-options-mobile/pull/759))
+
+### Fixed
+- fix(notifications): repair approval, macro, group chat, and in-app deep links ([#757](https://github.com/CIInc/robinhood-options-mobile/pull/757))
+
 ## [0.77.4] - 2026-12-31
 
 ### Fixed
