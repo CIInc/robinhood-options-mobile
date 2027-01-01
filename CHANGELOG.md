@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.77.7] - 2027-01-01
+
+### Fixed
+- fix(ui): fix literal (s) pluralization across 5 widgets ([#764](https://github.com/CIInc/robinhood-options-mobile/pull/764))
+
 ## [0.77.6] - 2027-01-01
 
 ### Fixed
