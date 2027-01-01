@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.77.6] - 2027-01-01
+
+### Fixed
+- fix(event-study): use neutral color for 0.00% and T+N post-event labels (#761) ([#763](https://github.com/CIInc/robinhood-options-mobile/pull/763))
+- fix(trade-lifecycle): humanize raw macro regime enum in Stage 2 summary (#760) ([#762](https://github.com/CIInc/robinhood-options-mobile/pull/762))
+
 ## [0.77.5] - 2027-01-01
 
 ### Added
