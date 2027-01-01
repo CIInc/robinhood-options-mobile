@@ -446,7 +446,9 @@ class _FuturesApprovalsWidgetState extends State<FuturesApprovalsWidget>
         messenger.showSnackBar(
           SnackBar(
             behavior: SnackBarBehavior.floating,
-            content: Text('Rejected ${orders.length} futures proposal(s).'),
+            content: Text(
+              'Rejected ${orders.length} futures proposal${orders.length == 1 ? '' : 's'}.',
+            ),
           ),
         );
       }
