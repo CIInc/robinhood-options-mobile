@@ -487,23 +487,27 @@ class _EventStudyWidgetState extends State<EventStudyWidget> {
             const SizedBox(height: 12),
             ...points.map((point) {
               final value = (point['abnormalReturn'] as num).toDouble();
-              final color = value >= 0 ? Colors.green : Colors.red;
+              final isNeutral = value == 0;
+              final color = isNeutral
+                  ? theme.colorScheme.outline
+                  : (value > 0 ? Colors.green : Colors.red);
+              final offsetLabel = _formatOffset(point['offset']);
               return Padding(
                 padding: const EdgeInsets.only(bottom: 6),
                 child: Row(
                   children: [
-                    SizedBox(
-                        width: 42,
-                        child: Text(point['offset'] == 0
-                            ? 'Event'
-                            : 'T${point['offset']}')),
+                    SizedBox(width: 46, child: Text(offsetLabel)),
                     Expanded(
                       child: Align(
-                        alignment: value >= 0
-                            ? Alignment.centerLeft
-                            : Alignment.centerRight,
+                        alignment: isNeutral
+                            ? Alignment.center
+                            : (value > 0
+                                ? Alignment.centerLeft
+                                : Alignment.centerRight),
                         child: FractionallySizedBox(
-                          widthFactor: (value.abs() / scale).clamp(0.02, 1.0),
+                          widthFactor: isNeutral
+                              ? 0.02
+                              : (value.abs() / scale).clamp(0.02, 1.0),
                           child: Container(
                             height: 10,
                             decoration: BoxDecoration(
@@ -528,26 +532,26 @@ class _EventStudyWidgetState extends State<EventStudyWidget> {
             Text('Returns are normalized to the first day of the window.',
                 style: theme.textTheme.bodySmall),
             const SizedBox(height: 6),
-            ...points.map((point) => ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  dense: true,
-                  leading: SizedBox(
-                      width: 42,
-                      child: Text(
-                          point['offset'] == 0
-                              ? 'Event'
-                              : 'T${point['offset']}',
-                          style: const TextStyle(fontWeight: FontWeight.bold))),
-                  title: Text(point['date'].toString()),
-                  trailing: Text(_percent(point['abnormalReturn']),
-                      style: TextStyle(
-                          color: (point['abnormalReturn'] as num) >= 0
-                              ? Colors.green
-                              : Colors.red,
-                          fontWeight: FontWeight.w600)),
-                  subtitle: Text(
-                      'Stock ${_percent(point['assetReturn'])}  |  ${result['benchmark']} ${_percent(point['benchmarkReturn'])}'),
-                )),
+            ...points.map((point) {
+              final abnormal = (point['abnormalReturn'] as num).toDouble();
+              final trailingColor = abnormal == 0
+                  ? theme.colorScheme.onSurfaceVariant
+                  : (abnormal > 0 ? Colors.green : Colors.red);
+              return ListTile(
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                leading: SizedBox(
+                    width: 46,
+                    child: Text(_formatOffset(point['offset']),
+                        style: const TextStyle(fontWeight: FontWeight.bold))),
+                title: Text(point['date'].toString()),
+                trailing: Text(_percent(abnormal),
+                    style: TextStyle(
+                        color: trailingColor, fontWeight: FontWeight.w600)),
+                subtitle: Text(
+                    'Stock ${_percent(point['assetReturn'])}  |  ${result['benchmark']} ${_percent(point['benchmarkReturn'])}'),
+              );
+            }),
           ],
         ),
       ),
@@ -595,5 +599,11 @@ class _EventStudyWidgetState extends State<EventStudyWidget> {
       physics: const NeverScrollableScrollPhysics(),
       children: metrics,
     );
+  }
+
+  String _formatOffset(dynamic rawOffset) {
+    final offset = rawOffset is num ? rawOffset.toInt() : 0;
+    if (offset == 0) return 'Event';
+    return offset > 0 ? 'T+$offset' : 'T$offset';
   }
 }
