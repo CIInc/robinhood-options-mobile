@@ -583,7 +583,7 @@ class TradeLifecycleAudit {
             ? 'Evaluated $totalIndicators technical indicators across ${clusters.length} clusters.'
             : 'Signal criteria satisfied for $action evaluation.');
 
-    final macroLabel = macroStatus ?? 'N/A';
+    final macroLabel = _humanizeMacroStatus(macroStatus);
     final gexLabel = gexPositioning ?? 'Neutral / Uncached';
     final stage2Status = macroStatus?.toUpperCase() == 'RISK_OFF'
         ? TradeLifecycleStageStatus.warning
@@ -702,5 +702,33 @@ class TradeLifecycleAudit {
         },
       ),
     ];
+  }
+
+  static String _humanizeMacroStatus(String? raw) {
+    if (raw == null || raw.trim().isEmpty) return 'N/A';
+    final normalized = raw.trim().toUpperCase();
+    switch (normalized) {
+      case 'RISK_OFF':
+        return 'Risk-Off';
+      case 'RISK_ON':
+        return 'Risk-On';
+      case 'NEUTRAL':
+        return 'Neutral';
+      case 'MIXED':
+        return 'Mixed';
+      case 'BULLISH':
+        return 'Bullish';
+      case 'BEARISH':
+        return 'Bearish';
+      default:
+        return normalized
+            .split('_')
+            .where((part) => part.isNotEmpty)
+            .map(
+              (part) =>
+                  '${part[0]}${part.length > 1 ? part.substring(1).toLowerCase() : ''}',
+            )
+            .join(' ');
+    }
   }
 }

@@ -184,6 +184,25 @@ void main() {
         audit.milestones[4].status,
         TradeLifecycleStageStatus.active,
       );
+      expect(
+        audit.milestones[1].summary,
+        contains('Macro regime: Bullish'),
+      );
+    });
+
+    test('humanizes RISK_OFF macro status in Stage 2 summary', () {
+      final audit = TradeLifecycleAudit.fromTradeMap(<String, dynamic>{
+        'symbol': 'GLW',
+        'action': 'BUY',
+        'quantity': 100,
+        'price': 102.80,
+        'macroStatus': 'RISK_OFF',
+      });
+      expect(audit.milestones[1].status, TradeLifecycleStageStatus.warning);
+      expect(
+        audit.milestones[1].summary,
+        'Macro regime: Risk-Off • Dealer GEX: Neutral / Uncached.',
+      );
     });
   });
 
