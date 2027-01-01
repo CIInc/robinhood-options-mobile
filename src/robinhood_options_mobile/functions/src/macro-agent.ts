@@ -1,7 +1,7 @@
 import * as logger from "firebase-functions/logger";
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { onSchedule } from "firebase-functions/v2/scheduler";
-import { getFirestore } from "firebase-admin/firestore";
+import { FieldValue, getFirestore } from "firebase-admin/firestore";
 import { getMessaging } from "firebase-admin/messaging";
 import { getMarketData } from "./market-data";
 import { computeSMA } from "./technical-indicators";
@@ -1881,6 +1881,7 @@ async function saveMacroAssessmentToHistory(assessment: MacroAssessment) {
         .get();
 
       const tokens: string[] = [];
+      const recipientIds: string[] = [];
       usersSnapshot.forEach((doc) => {
         const data = doc.data();
         // Check if user has macro notifications enabled
@@ -1889,6 +1890,7 @@ async function saveMacroAssessmentToHistory(assessment: MacroAssessment) {
         if (settings.macroAlerts !== false && data.fcmTokens &&
           Array.isArray(data.fcmTokens)) {
           tokens.push(...data.fcmTokens);
+          recipientIds.push(doc.id);
         }
       });
 
@@ -1919,6 +1921,38 @@ async function saveMacroAssessmentToHistory(assessment: MacroAssessment) {
           logger.info(`Sent macro alert to ${response.successCount} devices`);
         } catch (error) {
           logger.error("Error sending macro alert notifications", error);
+        }
+
+        // Persist in-app notification history for unified inbox
+        const uniqueRecipients = [...new Set(recipientIds)];
+        try {
+          const batchSize = 400;
+          for (let i = 0; i < uniqueRecipients.length; i += batchSize) {
+            const batch = db.batch();
+            for (const uid of uniqueRecipients.slice(i, i + batchSize)) {
+              const ref = db.collection("user").doc(uid)
+                .collection("signal_notifications").doc();
+              batch.set(ref, {
+                symbol: "MACRO",
+                signal: "INFO",
+                interval: "1d",
+                price: null,
+                confidence: null,
+                timestamp: FieldValue.serverTimestamp(),
+                title,
+                body,
+                read: false,
+                data: {
+                  type: "macro_alert",
+                  status: assessment.status,
+                  score: assessment.score.toString(),
+                },
+              });
+            }
+            await batch.commit();
+          }
+        } catch (historyError) {
+          logger.warn("Failed saving macro alert history", historyError);
         }
       }
     }

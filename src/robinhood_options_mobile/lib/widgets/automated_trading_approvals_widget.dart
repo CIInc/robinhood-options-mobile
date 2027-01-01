@@ -102,6 +102,7 @@ class _AutomatedTradingApprovalsWidgetState
   String _historyFilter = 'ALL'; // ALL, EXECUTED, REJECTED, EXITS
 
   bool _hasOpenedInitial = false;
+  AgenticTradingProvider? _initialProposalProvider;
 
   @override
   void initState() {
@@ -119,13 +120,31 @@ class _AutomatedTradingApprovalsWidgetState
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      context.read<AgenticTradingProvider>().loadGateDecisions();
+      final provider = context.read<AgenticTradingProvider>();
+      provider.loadGateDecisions();
+      if (widget.initialProposalId != null && !_hasOpenedInitial) {
+        _initialProposalProvider = provider;
+        provider.addListener(_onInitialProposalProviderUpdate);
+      }
       _checkInitialProposal();
     });
   }
 
+  void _onInitialProposalProviderUpdate() {
+    if (_hasOpenedInitial || !mounted) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _checkInitialProposal();
+    });
+  }
+
+  void _detachInitialProposalListener() {
+    _initialProposalProvider?.removeListener(_onInitialProposalProviderUpdate);
+    _initialProposalProvider = null;
+  }
+
   @override
   void dispose() {
+    _detachInitialProposalListener();
     _tabController.dispose();
     super.dispose();
   }
@@ -142,6 +161,7 @@ class _AutomatedTradingApprovalsWidgetState
 
     if (target != null && mounted) {
       _hasOpenedInitial = true;
+      _detachInitialProposalListener();
       final action = widget.initialNotificationAction;
       if (action == 'REJECT') {
         _rejectSingle(provider, target);
