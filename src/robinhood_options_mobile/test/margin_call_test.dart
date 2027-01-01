@@ -247,7 +247,14 @@ void main() {
 
       expect(summary.marginCalls, isNotEmpty);
       expect(summary.interestCharges.length, greaterThanOrEqualTo(4));
-      expect(summary.totalInterestYtd, greaterThan(0));
+      final hasCurrentYearCharges = summary.interestCharges
+          .any((c) => c.effectiveDate?.year == DateTime.now().year);
+      if (hasCurrentYearCharges) {
+        expect(summary.totalInterestYtd, greaterThan(0));
+      } else {
+        // Early January: prior-month demo charges all fall in the previous year.
+        expect(summary.totalInterestYtd, 0);
+      }
     });
   });
 
