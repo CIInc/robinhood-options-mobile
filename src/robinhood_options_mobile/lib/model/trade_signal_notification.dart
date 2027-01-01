@@ -50,6 +50,23 @@ class TradeSignalNotification {
   /// Optional backend event subtype (e.g. `emergency_stop`, `daily_summary`).
   String? get eventType => data?['eventType']?.toString().trim();
 
+  /// Returns true when this notification represents a macro regime shift alert.
+  bool get isMacroAlert {
+    final type = data?['type']?.toString();
+    return type == 'macro_alert' ||
+        type == 'macro_shift' ||
+        title.contains('Macro Regime Shift');
+  }
+
+  /// Returns true when this notification represents an investor group chat message.
+  bool get isGroupMessage => data?['type']?.toString() == 'group_message';
+
+  /// Optional investor group identifier for group chat deep links.
+  String? get groupId {
+    final id = data?['groupId']?.toString().trim();
+    return (id != null && id.isNotEmpty) ? id : null;
+  }
+
   factory TradeSignalNotification.fromDocument(DocumentSnapshot doc) {
     // print(doc.data());
     final data = doc.data() as Map<String, dynamic>;

@@ -86,6 +86,8 @@ export const onGroupMessageCreated = onDocumentCreated(
 
     // Deduplicate tokens
     const uniqueTokens = [...new Set(tokens)];
+    const notifTitle = `💬 ${groupName}`;
+    const notifBody = `${senderName}: ${text}`;
 
     // Send notification
     // FCM Multicast allows up to 500 tokens
@@ -93,8 +95,8 @@ export const onGroupMessageCreated = onDocumentCreated(
     const payload: admin.messaging.MulticastMessage = {
       tokens: uniqueTokens,
       notification: {
-        title: `💬 ${groupName}`,
-        body: `${senderName}: ${text}`,
+        title: notifTitle,
+        body: notifBody,
       },
       data: {
         type: "group_message",
@@ -147,6 +149,40 @@ export const onGroupMessageCreated = onDocumentCreated(
       } catch (e) {
         console.error(`${loggingPrefix} Error sending multicast:`, e);
       }
+    }
+
+    // Persist in-app notification history for unified inbox
+    try {
+      const db = admin.firestore();
+      const batchSize = 400;
+      for (let i = 0; i < recipients.length; i += batchSize) {
+        const batch = db.batch();
+        for (const uid of recipients.slice(i, i + batchSize)) {
+          const ref = db.collection("user").doc(uid)
+            .collection("signal_notifications").doc();
+          batch.set(ref, {
+            symbol: "GROUP",
+            signal: "INFO",
+            interval: "1d",
+            price: null,
+            confidence: null,
+            timestamp: admin.firestore.FieldValue.serverTimestamp(),
+            title: notifTitle,
+            body: notifBody,
+            read: false,
+            data: {
+              type: "group_message",
+              groupId,
+            },
+          });
+        }
+        await batch.commit();
+      }
+    } catch (historyError) {
+      console.warn(
+        `${loggingPrefix} Failed saving group message history:`,
+        historyError
+      );
     }
   }
 );

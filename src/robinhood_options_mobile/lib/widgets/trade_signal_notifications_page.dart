@@ -19,10 +19,12 @@ import 'package:robinhood_options_mobile/services/paper_service.dart';
 import 'package:robinhood_options_mobile/services/plaid_service.dart';
 import 'package:robinhood_options_mobile/services/demo_service.dart';
 import 'package:robinhood_options_mobile/services/generative_service.dart';
+import 'package:robinhood_options_mobile/services/firestore_service.dart';
 import 'package:robinhood_options_mobile/widgets/agentic_trading_performance_widget.dart';
 import 'package:robinhood_options_mobile/widgets/agentic_trading_settings_widget.dart';
 import 'package:robinhood_options_mobile/widgets/automated_trading_approvals_widget.dart';
 import 'package:robinhood_options_mobile/widgets/instrument_widget.dart';
+import 'package:robinhood_options_mobile/widgets/investor_group_detail_widget.dart';
 import 'package:robinhood_options_mobile/enums.dart';
 import 'package:robinhood_options_mobile/model/user.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -203,6 +205,10 @@ class _TradeSignalNotificationsPageState
             }
             // Filter chips
             if (!_selectedFilters.contains('All')) {
+              if (_selectedFilters.contains('Approvals') &&
+                  !n.isPendingApproval) {
+                return false;
+              }
               if (_selectedFilters.contains('Buy') && n.signal != 'BUY') {
                 return false;
               }
@@ -215,6 +221,8 @@ class _TradeSignalNotificationsPageState
             }
             return true;
           }).toList();
+          final approvalCount =
+              store.notifications.where((n) => n.isPendingApproval).length;
 
           // Group notifications by date
           final groupedNotifications =
@@ -275,6 +283,13 @@ class _TradeSignalNotificationsPageState
                         child: Row(
                           children: [
                             _buildFilterChip('All'),
+                            const SizedBox(width: 8),
+                            _buildFilterChip(
+                              'Approvals',
+                              displayLabel: approvalCount > 0
+                                  ? 'Approvals ($approvalCount)'
+                                  : 'Approvals',
+                            ),
                             const SizedBox(width: 8),
                             _buildFilterChip('Buy'),
                             const SizedBox(width: 8),
@@ -391,10 +406,10 @@ class _TradeSignalNotificationsPageState
     );
   }
 
-  Widget _buildFilterChip(String label) {
+  Widget _buildFilterChip(String label, {String? displayLabel}) {
     final isSelected = _selectedFilters.contains(label);
     return FilterChip(
-      label: Text(label),
+      label: Text(displayLabel ?? label),
       selected: isSelected,
       onSelected: (bool selected) {
         setState(() {
@@ -662,6 +677,11 @@ class _NotificationItem extends StatelessWidget {
           }
           if (notification.isPendingApproval) {
             _navigateToApprovals(context);
+          } else if (notification.isGroupMessage &&
+              notification.groupId != null) {
+            _navigateToGroup(context, notification.groupId!);
+          } else if (notification.isMacroAlert) {
+            Navigator.of(context).popUntil((route) => route.isFirst);
           } else if (notification.eventType == 'emergency_stop') {
             _navigateToAgenticSettings(context);
           } else if (notification.eventType == 'daily_summary' ||
@@ -970,6 +990,23 @@ class _NotificationItem extends StatelessWidget {
           user: user,
           userDocRef: userDocRef,
           service: _resolveActiveService(context),
+        ),
+      ),
+    );
+  }
+
+  void _navigateToGroup(BuildContext context, String groupId) {
+    final userStore = Provider.of<BrokerageUserStore>(context, listen: false);
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => InvestorGroupDetailWidget(
+          groupId: groupId,
+          firestoreService: FirestoreService(),
+          service: _resolveActiveService(context),
+          brokerageUser: userStore.currentUser,
+          analytics: FirebaseAnalytics.instance,
+          observer: MyApp.observer,
         ),
       ),
     );
