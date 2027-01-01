@@ -535,6 +535,7 @@ class _NavigationStatefulWidgetState extends State<NavigationStatefulWidget>
         _handleMessageData(message.data);
       }
     });
+    WidgetsBinding.instance.ensureVisualUpdate();
   }
 
   Future<Instrument?> _fetchInstrument(
@@ -767,44 +768,50 @@ class _NavigationStatefulWidgetState extends State<NavigationStatefulWidget>
       );
     } else if (data['type'] == 'agentic_trade') {
       final eventType = data['eventType'];
-      final symbol = data['symbol'];
+      final symbol = data['symbol'] as String?;
 
       if (eventType == 'buy' ||
           eventType == 'sell' ||
           eventType == 'take_profit' ||
           eventType == 'stop_loss' ||
           eventType == 'missed_exit') {
-        if (symbol != null) {
+        if (symbol != null && symbol.isNotEmpty) {
           final userStore =
               Provider.of<BrokerageUserStore>(context, listen: false);
           final instrumentStore =
               Provider.of<InstrumentStore>(context, listen: false);
-          if (userStore.items.isNotEmpty) {
-            var brokerageUser = userStore.currentUser ?? userStore.items.first;
-            service = _getService(brokerageUser);
+          final brokerageUser = userStore.currentUser ??
+              userStore.items.firstOrNull ??
+              BrokerageUser(BrokerageSource.demo, 'Demo', null, null);
+          final activeService = service ?? _getService(brokerageUser);
+          service = activeService;
 
-            service!
-                .getInstrumentBySymbol(brokerageUser, instrumentStore, symbol)
-                .then((instrument) {
-              if (!mounted) return;
-              if (instrument != null) {
-                Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                        builder: (context) => InstrumentWidget(
-                              brokerageUser,
-                              service!,
-                              instrument,
-                              analytics: widget.analytics,
-                              observer: widget.observer,
-                              generativeService: _generativeService,
-                              user: user,
-                              userDocRef: userDoc,
-                              initialCategory: 'Activity',
-                            )));
-              }
-            });
-          }
+          _fetchInstrument(
+            activeService,
+            brokerageUser,
+            instrumentStore,
+            symbol,
+          ).then((instrument) {
+            if (!mounted) return;
+            if (instrument != null) {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => InstrumentWidget(
+                    brokerageUser,
+                    activeService,
+                    instrument,
+                    analytics: widget.analytics,
+                    observer: widget.observer,
+                    generativeService: _generativeService,
+                    user: user,
+                    userDocRef: userDoc,
+                    initialCategory: 'Activity',
+                  ),
+                ),
+              );
+            }
+          });
         }
       } else if (eventType == 'emergency_stop') {
         if (user != null && userDoc != null) {
@@ -831,7 +838,27 @@ class _NavigationStatefulWidgetState extends State<NavigationStatefulWidget>
           ),
         );
       }
-    } else if (data['type'] == 'macro_shift') {
+    } else if (data['type'] == 'group_message') {
+      final groupId = (data['groupId'] as String?)?.trim();
+      _onPageChanged(4);
+      if (groupId != null && groupId.isNotEmpty) {
+        final userStore =
+            Provider.of<BrokerageUserStore>(context, listen: false);
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (context) => InvestorGroupDetailWidget(
+              groupId: groupId,
+              firestoreService: _firestoreService,
+              service: service,
+              brokerageUser: userStore.currentUser,
+              analytics: widget.analytics,
+              observer: widget.observer,
+            ),
+          ),
+        );
+      }
+    } else if (data['type'] == 'macro_alert' || data['type'] == 'macro_shift') {
       _onPageChanged(0);
     } else if (data['route'] == '/rebalancing') {
       _navigateToRebalancing(context);

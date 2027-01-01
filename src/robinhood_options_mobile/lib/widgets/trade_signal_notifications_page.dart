@@ -19,6 +19,9 @@ import 'package:robinhood_options_mobile/services/paper_service.dart';
 import 'package:robinhood_options_mobile/services/plaid_service.dart';
 import 'package:robinhood_options_mobile/services/demo_service.dart';
 import 'package:robinhood_options_mobile/services/generative_service.dart';
+import 'package:robinhood_options_mobile/widgets/agentic_trading_performance_widget.dart';
+import 'package:robinhood_options_mobile/widgets/agentic_trading_settings_widget.dart';
+import 'package:robinhood_options_mobile/widgets/automated_trading_approvals_widget.dart';
 import 'package:robinhood_options_mobile/widgets/instrument_widget.dart';
 import 'package:robinhood_options_mobile/enums.dart';
 import 'package:robinhood_options_mobile/model/user.dart';
@@ -657,7 +660,16 @@ class _NotificationItem extends StatelessWidget {
           if (!notification.read) {
             store.markAsRead(notification.id);
           }
-          _openContextSheet(context);
+          if (notification.isPendingApproval) {
+            _navigateToApprovals(context);
+          } else if (notification.eventType == 'emergency_stop') {
+            _navigateToAgenticSettings(context);
+          } else if (notification.eventType == 'daily_summary' ||
+              notification.eventType == 'sell_summary') {
+            _navigateToAgenticPerformance(context);
+          } else {
+            _openContextSheet(context);
+          }
         },
         onLongPress: () {
           if (notification.read) {
@@ -918,6 +930,78 @@ class _NotificationItem extends StatelessWidget {
               ],
             ),
           ),
+        ),
+      ),
+    );
+  }
+
+  IBrokerageService? _resolveActiveService(BuildContext context) {
+    final userStore = Provider.of<BrokerageUserStore>(context, listen: false);
+    final brokerageUser = userStore.currentUser ?? userStore.items.firstOrNull;
+    if (brokerageUser == null) return null;
+    return switch (brokerageUser.source) {
+      BrokerageSource.robinhood => RobinhoodService(),
+      BrokerageSource.schwab => SchwabService(),
+      BrokerageSource.fidelity => FidelityService(),
+      BrokerageSource.plaid => PlaidService(),
+      BrokerageSource.paper => PaperService(),
+      _ => DemoService(),
+    };
+  }
+
+  void _navigateToAgenticSettings(BuildContext context) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => AgenticTradingSettingsWidget(
+          user: user,
+          userDocRef: userDocRef,
+          service: _resolveActiveService(context),
+        ),
+      ),
+    );
+  }
+
+  void _navigateToAgenticPerformance(BuildContext context) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => AgenticTradingPerformanceWidget(
+          user: user,
+          userDocRef: userDocRef,
+          service: _resolveActiveService(context),
+        ),
+      ),
+    );
+  }
+
+  void _navigateToApprovals(BuildContext context) {
+    final userStore = Provider.of<BrokerageUserStore>(context, listen: false);
+    final brokerageUser = userStore.currentUser ?? userStore.items.firstOrNull;
+    IBrokerageService? service;
+    if (brokerageUser != null) {
+      service = switch (brokerageUser.source) {
+        BrokerageSource.robinhood => RobinhoodService(),
+        BrokerageSource.schwab => SchwabService(),
+        BrokerageSource.fidelity => FidelityService(),
+        BrokerageSource.plaid => PlaidService(),
+        BrokerageSource.paper => PaperService(),
+        _ => DemoService(),
+      };
+    }
+
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => AutomatedTradingApprovalsWidget(
+          user: user,
+          userDocRef: userDocRef,
+          service: service,
+          brokerageUser: brokerageUser,
+          analytics: FirebaseAnalytics.instance,
+          observer: MyApp.observer,
+          generativeService: GenerativeService(),
+          initialProposalId: notification.proposalId,
         ),
       ),
     );

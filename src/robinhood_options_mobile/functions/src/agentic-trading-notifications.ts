@@ -281,12 +281,14 @@ export const sendAgenticTradeNotification = onCall(async (request) => {
           body: body,
           read: false,
           data: {
-            type: "agentic_trade",
+            type: isPendingApproval ? "agentic_approval" : "agentic_trade",
             eventType: data.type,
             symbol: data.symbol || "",
             quantity: data.quantity?.toString() || "",
             price: data.price?.toString() || "",
             profitLoss: data.profitLoss?.toString() || "",
+            ...(data.proposalId ? { proposalId: data.proposalId } : {}),
+            ...(data.action ? { action: data.action } : {}),
           },
         });
       await recordNotificationDeliveryOutcome(db, {
