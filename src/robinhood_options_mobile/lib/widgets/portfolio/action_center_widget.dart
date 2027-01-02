@@ -126,7 +126,7 @@ class _ActionCenterWidgetState extends State<ActionCenterWidget> {
                           )),
                       Text(
                         actionable > 0
-                            ? '$actionable actionable item${actionable == 1 ? '' : 's'} require review'
+                            ? '$actionable actionable item${actionable == 1 ? ' requires' : 's require'} review'
                             : 'All systems nominal',
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: theme.colorScheme.onSurfaceVariant,

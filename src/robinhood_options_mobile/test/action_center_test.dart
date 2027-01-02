@@ -275,5 +275,33 @@ void main() {
       expect(find.text('Close / Roll Spread →'), findsOneWidget);
       expect(find.text('•'), findsOneWidget);
     });
+
+    testWidgets('uses singular verb for 1 actionable item at 320px width',
+        (tester) async {
+      await tester.binding.setSurfaceSize(const Size(320, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      await tester.pumpWidget(wrap(
+        ActionCenterWidget(
+          alerts: const [
+            PortfolioAlert(
+              id: 'single_1',
+              severity: PortfolioAlertSeverity.warning,
+              icon: Icons.warning_amber,
+              title: 'Concentration risk in TGT',
+              detail: 'Single holding exceeds target weight.',
+              symbol: 'TGT',
+              category: 'Allocation',
+              actionLabel: 'Rebalance',
+              target: PortfolioAlertTarget.performance,
+            ),
+          ],
+          onAlertTap: (_) {},
+        ),
+      ));
+
+      expect(find.text('1 actionable item requires review'), findsOneWidget);
+      expect(find.text('1 actionable item require review'), findsNothing);
+    });
   });
 }
