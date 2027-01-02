@@ -580,9 +580,14 @@ class _AutomatedTradingApprovalsWidgetState
               title: Row(
                 children: [
                   const Flexible(
-                    child: Text(
-                      'Auto-Trade Audit Log',
-                      overflow: TextOverflow.ellipsis,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        'Auto-Trade Audit Log',
+                        maxLines: 1,
+                        softWrap: false,
+                      ),
                     ),
                   ),
                   const SizedBox(width: 8),
