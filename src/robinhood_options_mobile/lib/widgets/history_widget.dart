@@ -968,7 +968,7 @@ class _HistoryPageState extends State<HistoryPage>
       filteredOptionOrders = optionOrders
           .where((element) =>
               (orderFilters.isEmpty || orderFilters.contains(element.state)) &&
-              (orderDateFilterSelection == 'This Year' ||
+              (orderDateFilterSelection != 'This Year' ||
                   element.createdAt!.year == DateTime.now().year) &&
               (days == 0 ||
                   (element.createdAt!
@@ -1011,7 +1011,7 @@ class _HistoryPageState extends State<HistoryPage>
       filteredPositionOrders = positionOrders
           .where((element) =>
               (orderFilters.isEmpty || orderFilters.contains(element.state)) &&
-              (orderDateFilterSelection == 'This Year' ||
+              (orderDateFilterSelection != 'This Year' ||
                   element.createdAt!.year == DateTime.now().year) &&
               (days == 0 ||
                   element.createdAt!
@@ -1138,7 +1138,7 @@ class _HistoryPageState extends State<HistoryPage>
       filteredDividends = dividends
           .where((element) =>
               //(orderFilters.isEmpty || orderFilters.contains(element["state"])) &&
-              (orderDateFilterSelection == 'This Year' ||
+              (orderDateFilterSelection != 'This Year' ||
                   DateTime.parse(element["payable_date"]!).year ==
                       DateTime.now().year) &&
               (days == 0 ||
@@ -1162,7 +1162,7 @@ class _HistoryPageState extends State<HistoryPage>
       filteredInterests = interests
           .where((element) =>
               //(orderFilters.isEmpty || orderFilters.contains(element["state"])) &&
-              (orderDateFilterSelection == 'This Year' ||
+              (orderDateFilterSelection != 'This Year' ||
                   DateTime.parse(element["pay_date"]!).year ==
                       DateTime.now().year) &&
               (days == 0 ||
