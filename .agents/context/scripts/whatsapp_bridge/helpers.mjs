@@ -222,6 +222,36 @@ export function formatDocumentAttachmentText(caption, docText, fileName = "", ma
 }
 
 /**
+ * Return true if an unhandled promise rejection comes from a known transient
+ * Baileys/libsignal background retry or session-decrypt error (e.g., stale
+ * prekey `bad-request` during `sendRetryRequest` or `MessageCounterError`).
+ */
+export function isTransientBaileysError(err) {
+  if (!err) return false;
+  const msg = String(err.message || err);
+  const stack = String(err.stack || "");
+  if (
+    msg.includes("MessageCounterError") ||
+    msg.includes("Key used already or never filled") ||
+    msg.includes("No matching sessions") ||
+    msg.includes("Bad MAC")
+  ) {
+    return true;
+  }
+  if (
+    err.isBoom &&
+    (msg === "bad-request" || msg === "rate-overlimit" || err.data === 400 || err.data === 429) &&
+    (stack.includes("sendRetryRequest") ||
+      stack.includes("sendPeerDataOperationMessage") ||
+      stack.includes("messages-recv.js") ||
+      stack.includes("assertSessions"))
+  ) {
+    return true;
+  }
+  return false;
+}
+
+/**
  * Format a single WhatsApp message record as an iOS export line for
  * collect_whatsapp_digest.py. Returns null if the message has no text, is
  * low-signal noise, or is not from an allowlisted group.

@@ -13,6 +13,7 @@ import {
   hashMessageId,
   isAllowedMessage,
   isLowSignalText,
+  isTransientBaileysError,
   parseGroupAllowlist,
   parseGroupChannelMap,
   requeueBatch,
@@ -255,6 +256,26 @@ describe("image attachment OCR helpers", () => {
     );
     assert.ok(line);
     assert.ok(line.includes('[image: "RenderFlex overflowed by 42 pixels"]'));
+  });
+});
+
+describe("isTransientBaileysError", () => {
+  it("matches transient Signal decrypt and Baileys retry-receipt errors only", () => {
+    assert.equal(
+      isTransientBaileysError(new Error("MessageCounterError: Key used already or never filled")),
+      true
+    );
+    const boomRetry = Object.assign(new Error("bad-request"), {
+      isBoom: true,
+      data: 400,
+      stack: "Error: bad-request\n    at sendRetryRequest (messages-recv.js:100:27)",
+    });
+    assert.equal(isTransientBaileysError(boomRetry), true);
+    assert.equal(isTransientBaileysError(new Error("disk full")), false);
+    assert.equal(
+      isTransientBaileysError(Object.assign(new Error("bad-request"), { isBoom: true, data: 400, stack: "Error: unrelated" })),
+      false
+    );
   });
 });
 
