@@ -12,7 +12,7 @@ Compact index of validated specs, workflows, modes, entry points, and remaining 
 
 | Spec / Area | Last Tested | Mode | Flows Verified | PRs | Untested / Next Gaps |
 | --- | --- | --- | --- | --- | --- |
-| `docs/agentic-trading.md` | 2026-12-29 | `paper` | Full-depth sweep + `AutomatedTradeProposalDetailWidget` & `PositionSizingSimulatorWidget` currency commas | `#466`–`#493`, `#601`, `#705`, `#706`, *(this PR)* | `Pending` approvals with active proposals (approve/reject), live backtest execution results view |
+| `docs/agentic-trading.md` | 2027-01-02 | `paper` | Full-depth sweep + `AutomatedTradeProposalDetailWidget` & `PositionSizingSimulatorWidget` currency commas + provider/service `(s)` pluralization cleanup | `#466`–`#493`, `#601`, `#705`, `#706`, *(this PR)* | `Pending` approvals with active proposals (approve/reject), live backtest execution results view |
 | `docs/insider-activity.md` (Whale Watch) | 2026-12-20 | `demo` | Smart Money Divergence scatter plot labels, neutral `0.00` bar color/sign | `#457`, `#464` | Top Institutional Holdings 13F fixture (`currently unavailable` in Demo), `My Holdings` filter, `Sort: Conv/Div` |
 | `docs/gamma-exposure-analysis.md` | 2026-12-27 | `demo` | GEX Leaders loaded rows & `C/P` ratio truncation, `_formatGEX` reuse to avoid `$-500000` / missing commas | `#462`, `#702` | `0DTE GEX & Pin`, `0DTE Squeeze` tabs, symbol search & Demo vs live spot mismatch |
 | `docs/carry-trade-optimizer.md` | 2026-12-20 | `demo` | `Macro Climate` banner formatting, pair metric spacing | `#460` | `Basket Builder` & `Unwind Risk` tabs, `Trade` action |
