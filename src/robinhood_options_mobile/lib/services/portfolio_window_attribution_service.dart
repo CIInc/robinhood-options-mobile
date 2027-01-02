@@ -521,9 +521,9 @@ class PortfolioWindowAttributionService {
       if (residualDollar.abs() >= 1.0)
         'Unexplained / Residual can reflect: (1) 5-minute historical bar closes lagging live portfolio mark/midpoint snapshots (especially on thinly traded options), (2) balances included in the broker performance chart outside hydrated stores (e.g., event contracts, futures cash/margin balances, pending cash sweep, or unsettled transfers), and (3) closed intra-window positions, bid/ask spreads, fees, or margin/borrow interest.',
       if (missing > 0)
-        '$missing position(s) lacked historical bars for this exact timeframe.',
+        '$missing position${missing == 1 ? '' : 's'} lacked historical bars for this exact timeframe.',
       if (tradesCount > 0)
-        '$tradesCount filled order(s) occurred inside this window and may shift current vs. historical share counts.',
+        '$tradesCount filled order${tradesCount == 1 ? '' : 's'} occurred inside this window and may shift current vs. historical share counts.',
     ];
 
     return PortfolioWindowAttribution(

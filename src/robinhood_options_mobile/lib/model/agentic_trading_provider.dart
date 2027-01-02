@@ -236,8 +236,8 @@ class AgenticTradingProvider with ChangeNotifier {
     final rollAlerts = triggers.where((t) => t.requiresRoll).length;
     if (candidates.isNotEmpty || rollAlerts > 0) {
       _log(
-        '🌾 Yield Harvest scan: ${candidates.length} candidate(s), '
-        '$rollAlerts defensive roll alert(s)',
+        '🌾 Yield Harvest scan: ${candidates.length} candidate${candidates.length == 1 ? '' : 's'}, '
+        '$rollAlerts defensive roll alert${rollAlerts == 1 ? '' : 's'}',
       );
     }
     if (!_isDisposed) notifyListeners();
@@ -4906,7 +4906,7 @@ class AgenticTradingProvider with ChangeNotifier {
 
       final message = executedTrades.isEmpty
           ? 'No trades executed'
-          : 'Executed ${executedTrades.length} trade(s)';
+          : 'Executed ${executedTrades.length} trade${executedTrades.length == 1 ? '' : 's'}';
 
       _log(
           '📊 Auto-trade summary: ${executedTrades.length} executed, ${processedSignals.length} processed');
@@ -6362,7 +6362,7 @@ class AgenticTradingProvider with ChangeNotifier {
         _automatedBuyTrades
             .removeWhere((trade) => tradesToRemove.contains(trade));
         _log(
-            '📝 Removed ${tradesToRemove.length} automated buy trade(s) from tracking');
+            '📝 Removed ${tradesToRemove.length} automated buy trade${tradesToRemove.length == 1 ? '' : 's'} from tracking');
 
         // Save updated list to Firestore
         await _saveAutomatedBuyTradesToFirestore(userDocRef);
@@ -6403,8 +6403,8 @@ class AgenticTradingProvider with ChangeNotifier {
       final message = executedExits.isEmpty
           ? (placedExits.isEmpty
               ? 'No exits triggered'
-              : 'Placed ${placedExits.length} exit(s) queued for market open')
-          : 'Executed ${executedExits.length} exit(s)${placedExits.isNotEmpty ? ', placed ${placedExits.length} queued for market open' : ''}';
+              : 'Placed ${placedExits.length} exit${placedExits.length == 1 ? '' : 's'} queued for market open')
+          : 'Executed ${executedExits.length} exit${executedExits.length == 1 ? '' : 's'}${placedExits.isNotEmpty ? ', placed ${placedExits.length} queued for market open' : ''}';
 
       return {
         'success': executedExits.isNotEmpty || placedExits.isNotEmpty,

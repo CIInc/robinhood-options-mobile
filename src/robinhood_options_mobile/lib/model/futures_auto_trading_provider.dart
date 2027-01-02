@@ -255,7 +255,8 @@ class FuturesAutoTradingProvider with ChangeNotifier {
       qualifiedSymbols: qualified,
       riskGuardStatus: riskGuardStatus,
       summary:
-          'Evaluated ${contracts.length} contract(s), ${_latestSignals.length} cached signal(s), '
+          'Evaluated ${contracts.length} contract${contracts.length == 1 ? '' : 's'}, '
+          '${_latestSignals.length} cached signal${_latestSignals.length == 1 ? '' : 's'}, '
           '${qualified.length} qualified. Guard: $riskGuardStatus.',
       timestamp: DateTime.now(),
     );
@@ -300,8 +301,8 @@ class FuturesAutoTradingProvider with ChangeNotifier {
       },
     );
     _log(
-      '📊 Futures daily summary: $tradesToday trade(s) today, '
-      '$pendingCount pending approval(s).',
+      '📊 Futures daily summary: $tradesToday trade${tradesToday == 1 ? '' : 's'} today, '
+      '$pendingCount pending approval${pendingCount == 1 ? '' : 's'}.',
     );
     if (userDocRef != null) {
       try {
@@ -1668,7 +1669,7 @@ class FuturesAutoTradingProvider with ChangeNotifier {
               ? '${quoteUser.source.name.toUpperCase()}→FALLBACK'
               : 'FALLBACK');
       _log(
-        '▶️ Checking ${contracts.length} contract(s) '
+        '▶️ Checking ${contracts.length} contract${contracts.length == 1 ? '' : 's'} '
         '(${isPaperMode ? 'PAPER · quotes: $quoteSourceLabel' : 'LIVE'})...',
       );
       for (final contract in contracts) {

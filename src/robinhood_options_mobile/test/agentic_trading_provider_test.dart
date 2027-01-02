@@ -642,7 +642,7 @@ void main() {
         expect(resultClosed['exitsExecuted'], equals(0));
         expect(resultClosed['exitsPlaced'], equals(1));
         expect(resultClosed['message'],
-            contains('Placed 1 exit(s) queued for market open'));
+            contains('Placed 1 exit queued for market open'));
         expect(provider.autoTradeHistory, isEmpty);
         expect(paperTradingStore.pendingOrders, hasLength(1));
         expect(paperTradingStore.pendingOrders.first.symbol, equals('AAPL'));

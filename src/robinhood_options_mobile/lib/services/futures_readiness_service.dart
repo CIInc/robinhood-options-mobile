@@ -56,7 +56,7 @@ class FuturesReadinessService {
         id: 'contracts',
         title: 'Contracts Configured',
         detail: hasContracts
-            ? '${strategy.contractIds.length} contract(s): $previewContracts$moreCount'
+            ? '${strategy.contractIds.length} contract${strategy.contractIds.length == 1 ? '' : 's'}: $previewContracts$moreCount'
             : 'Add at least one futures contract to monitor.',
         passed: hasContracts,
         remediationLabel: hasContracts ? null : 'Add',
