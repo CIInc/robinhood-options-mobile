@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.77.9] - 2027-01-02
+
+### Fixed
+- fix(ui): eliminate remaining literal (s) pluralization across providers and services ([#769](https://github.com/CIInc/robinhood-options-mobile/pull/769))
+
 ## [0.77.8] - 2027-01-02
 
 ### Fixed
