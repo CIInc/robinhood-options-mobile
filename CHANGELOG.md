@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.77.10] - 2027-01-02
+
+### Changed
+- docs(roadmap): deprioritize new brokerage integrations to v1.0.0+ Exploratory ([#772](https://github.com/CIInc/robinhood-options-mobile/pull/772))
+
+### Fixed
+- fix(history): fix inverted This Year date filter across year rollover ([#771](https://github.com/CIInc/robinhood-options-mobile/pull/771))
+- fix(whatsapp-bridge): handle transient Baileys/Signal errors and ignore non-allowlisted JIDs ([#770](https://github.com/CIInc/robinhood-options-mobile/pull/770))
+
 ## [0.77.9] - 2027-01-02
 
 ### Fixed
