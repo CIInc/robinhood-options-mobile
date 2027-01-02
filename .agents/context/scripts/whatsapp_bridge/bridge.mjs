@@ -35,6 +35,7 @@ import {
   hasSupportedDocumentAttachment,
   hashMessageId,
   isAllowedMessage,
+  isTransientBaileysError,
   parseGroupChannelMap,
   requeueBatch,
 } from "./helpers.mjs";
@@ -442,7 +443,7 @@ async function extractTextForDocument(msg, downloadMediaMessage, sock, opts) {
   }
 }
 
-async function createSocket(authDir) {
+async function createSocket(authDir, allowlist = new Set(), isListen = false) {
   const baileys = await import("@whiskeysockets/baileys");
   const { default: pino } = await import("pino");
   const { default: qrcode } = await import("qrcode-terminal");
@@ -464,6 +465,10 @@ async function createSocket(authDir) {
     logger: pino({ level: "silent" }),
     printQRInTerminal: false,
     syncFullHistory: false,
+    markOnlineOnConnect: false,
+    shouldIgnoreJid: isListen && allowlist.size > 0
+      ? (jid) => !allowlist.has(jid)
+      : undefined,
   });
 
   sock.ev.on("creds.update", saveCreds);
@@ -574,7 +579,11 @@ async function run() {
   }
 
   async function connect() {
-    const { sock, qrcode, DisconnectReason, downloadMediaMessage } = await createSocket(opts.authDir);
+    const { sock, qrcode, DisconnectReason, downloadMediaMessage } = await createSocket(
+      opts.authDir,
+      allowlist,
+      opts.command === "listen"
+    );
 
     sock.ev.on("connection.update", async (update) => {
       const { connection, lastDisconnect, qr } = update;
@@ -650,6 +659,18 @@ async function run() {
         }
       });
     }
+  }
+
+  if (opts.command === "listen") {
+    process.on("unhandledRejection", (reason) => {
+      if (isTransientBaileysError(reason)) {
+        const msg = reason?.message || String(reason);
+        console.warn(`[bridge] Ignored transient Baileys/Signal error: ${msg}`);
+        return;
+      }
+      console.error(`[bridge] Fatal unhandled rejection: ${reason?.stack || reason}`);
+      process.exit(1);
+    });
   }
 
   await connect();
