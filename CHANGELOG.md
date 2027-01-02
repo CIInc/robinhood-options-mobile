@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.77.8] - 2027-01-02
+
+### Fixed
+- fix(action-center): fix singular grammar '1 actionable item requires review' (#766) ([#768](https://github.com/CIInc/robinhood-options-mobile/pull/768))
+- fix(approvals): prevent Auto-Trade Audit Log AppBar title truncation (#765) ([#767](https://github.com/CIInc/robinhood-options-mobile/pull/767))
+
 ## [0.77.7] - 2027-01-01
 
 ### Fixed
